@@ -24,9 +24,10 @@ const PLAY_ICON = '<svg viewBox="0 0 24 24"><path d="M7 4v16l14-8z"/></svg>';
 const TALL = { bunny: 2.03, princess: 1.75, piggy: 1.41, rose: 1.4, carousel: 1.35, kitty: 1.32, mermaid: 1.32, castle: 1.26 }; // height / width
 class Abort extends Error { }
 
+const NUMS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'];
 function caption(text) {
-  if (!text) { captionEl.classList.remove('show'); return; }
-  captionEl.textContent = text;
+  if (!text || !text.length) { captionEl.classList.remove('show'); return; }
+  captionEl.textContent = Voice.text(text);
   captionEl.classList.add('show');
 }
 
@@ -100,13 +101,13 @@ function makeCtx() {
   g.wait = ms => g.guard(sleep(ms));
   /* A line worth pausing for. Still never traps the player: any tap skips it. */
   g.say = (text, opts) => {
-    g.lastLine = text; caption(text);
+    g.lastLine = text; g.reminded = false; caption(text);
     return g.guard(new Promise(res => {
       const t0 = performance.now(); let over = false;
       const end = () => { if (over) return; over = true; document.removeEventListener('pointerdown', skip, true); res(); };
       const skip = () => { if (performance.now() - t0 > T(500)) { Voice.stop(); end(); } };
       document.addEventListener('pointerdown', skip, true);
-      Voice.say(text, opts).then(end);
+      Voice.say(text).then(end);
     }));
   };
   /* A little emoji that floats up from something: instant feedback without words. */
@@ -121,8 +122,8 @@ function makeCtx() {
     node.addEventListener('pointerdown', () => { if (node.classList.contains('tapme')) return; pop(node); Sound.boing(); FX.hearts(node); });
     return node;
   };
-  g.tell = (text, opts) => { g.lastLine = text; caption(text); Voice.say(text, Object.assign({ hold: false }, opts)); };
-  g.count = async n => { Sound.note(n - 1); await g.say(String(n), { rate: 1.05 }); };
+  g.tell = text => { g.lastLine = text; g.reminded = false; caption(text); Voice.say(text); };
+  g.count = async n => { Sound.note(n - 1); await g.say(NUMS[n - 1]); };
   g.every = (ms, fn) => { const id = setInterval(() => { if (!g.dead) fn(); }, Math.max(15, T(ms))); timers.add(id); return () => { clearInterval(id); timers.delete(id); }; };
 
   g.kill = () => {
@@ -150,6 +151,8 @@ function makeCtx() {
     if (!g.hintTarget || performance.now() - g.lastInput < T(3500)) return;
     const t = typeof g.hintTarget === 'function' ? g.hintTarget() : g.hintTarget;
     if (t) showHand(t);
+    // still stuck after a while: say the instruction once more
+    if (!g.reminded && g.lastLine && performance.now() - g.lastInput > T(9000)) { g.reminded = true; Voice.say(g.lastLine); }
   });
 
   /* `w` is the width a sticker of ordinary shape gets; tall ones are narrowed so heights match. */
@@ -174,7 +177,7 @@ function makeCtx() {
   g.star = async () => {
     const s = $$('#stars .st')[stars++];
     if (s) { s.classList.add('on'); FX.at(s, { n: 12 }); }
-    Sound.star();
+    Sound.star(); Voice.cheer();
     await g.wait(350);
   };
   g.yay = node => { Sound.win(); if (node) FX.at(node, { n: 22, speed: 340 }); };

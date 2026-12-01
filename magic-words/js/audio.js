@@ -2,7 +2,7 @@
    Everything is synthesised with WebAudio, so there are no audio files to load. */
 
 const Sound = (() => {
-  let ac = null, master, musicBus, sfxBus, wet;
+  let ac = null, master, musicBus, sfxBus, wet, voiceBus;
   let muted = false, timer = null, nextT = 0, beat = 0, mood = 'map';
   const midi = n => 440 * Math.pow(2, (n - 69) / 12);
 
@@ -26,6 +26,7 @@ const Sound = (() => {
     const rev = ac.createConvolver(); rev.buffer = ir;
     wet = ac.createGain(); wet.gain.value = 0.32;
     wet.connect(rev); rev.connect(master);
+    voiceBus = ac.createGain(); voiceBus.gain.value = 1.25; voiceBus.connect(master);
   }
 
   /* A music-box / celesta note: sine with a bright partial and a quick bell decay. */
@@ -111,10 +112,11 @@ const Sound = (() => {
 
   return {
     init, startMusic, stopMusic,
+    ctx: () => ac, voiceOut: () => voiceBus,
     setMood(m) { mood = m; },
     get muted() { return muted; },
     setMuted(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.9, now(), 0.05); },
-    duck(on) { if (musicBus) musicBus.gain.setTargetAtTime(on ? 0.2 : 0.5, now(), 0.12); },
+    duck(on) { if (musicBus) musicBus.gain.setTargetAtTime(on ? 0.16 : 0.5, now(), 0.12); },
     pause() { if (ac && ac.state === 'running') ac.suspend(); },
     resume() { if (ac && ac.state === 'suspended') ac.resume(); },
 
@@ -148,50 +150,118 @@ const Sound = (() => {
   };
 })();
 
-/* The narrator. Uses the device's own voices; every line also shows as a caption,
-   so the game still works (with a grown-up reading aloud) when no voice exists. */
+/* The narrator: recorded voice-over in English and Mandarin.
+   Lines live in js/lines.js; tools/build_voice.py records them into audio/<group>.<lang>.mp3,
+   one pack per level, and js/clips.js says where each line sits in its pack. A pack is fetched
+   and decoded when its level starts. If a recording is missing or cannot load (for example the
+   page was opened straight from disk), the device's own voice reads the line instead, and every
+   line is always shown as a caption too. */
 const Voice = (() => {
   const synth = window.speechSynthesis || null;
-  let voice = null, token = 0;
-  const WANT = ['Samantha', 'Karen', 'Moira', 'Tessa', 'Serena', 'Google UK English Female', 'Google US English',
-    'Microsoft Aria', 'Microsoft Jenny', 'Microsoft Sonia', 'Microsoft Zira', 'Victoria', 'Fiona'];
+  const INDEX = {}; // English text → [group, position, Mandarin text]
+  for (const grp in LINES) Object.keys(LINES[grp]).forEach((t, i) => { INDEX[t] = [grp, i, LINES[grp][t]]; });
+  const PRAISE = ['Great job!', 'Wonderful!', 'You did it!', 'Super!', 'Amazing!', 'Yay!'];
+  const packs = new Map(); // "group.lang" → Promise<AudioBuffer|null>, most recent last
+  let lang = 'both', token = 0, src = null, speaking = false, cheerUntil = 0;
+  const speed = () => window.FAST === true ? 0.02 : (window.FAST || 1);
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const langs = () => lang === 'both' ? ['en', 'zh'] : [lang];
+  const zhOf = t => (INDEX[t] ? INDEX[t][2] : t);
+  const list = text => (Array.isArray(text) ? text : [text]).filter(Boolean);
 
-  function pick() {
-    if (!synth) return;
-    const vs = synth.getVoices().filter(v => /^en/i.test(v.lang));
-    if (!vs.length) return;
-    for (const name of WANT) { const v = vs.find(x => x.name.indexOf(name) >= 0); if (v) { voice = v; return; } }
-    voice = vs.find(v => /female/i.test(v.name)) || vs[0];
+  function pack(grp, l) {
+    const key = grp + '.' + l;
+    if (packs.has(key)) { const p = packs.get(key); packs.delete(key); packs.set(key, p); return p; }
+    const ac = Sound.ctx();
+    if (!ac || typeof CLIPS === 'undefined' || !CLIPS[l] || !CLIPS[l][grp]) return Promise.resolve(null);
+    const p = fetch(`audio/${key}.mp3`)
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(b => new Promise((res, rej) => ac.decodeAudioData(b, res, rej)))
+      .catch(() => null);
+    packs.set(key, p);
+    // keep memory small: the shared pack plus the two most recent levels, per language
+    const extra = [...packs.keys()].filter(k => !k.startsWith('common.'));
+    while (extra.length > 4) packs.delete(extra.shift());
+    return p;
   }
-  if (synth) { pick(); try { synth.addEventListener('voiceschanged', pick); } catch (e) { } }
+  function load(grp) { if (!window.FAST) langs().forEach(l => { pack('common', l); if (grp) pack(grp, l); }); }
 
-  function stop() { token++; if (synth) try { synth.cancel(); } catch (e) { } Sound.duck(false); }
+  function halt() {
+    if (src) { try { src.onended = null; src.stop(); } catch (e) { } src = null; }
+    if (synth) try { synth.cancel(); } catch (e) { }
+  }
+  function stop() { token++; halt(); speaking = false; Sound.duck(false); }
 
-  /* Speaks and resolves when the line has finished (or would have). */
-  function say(text, { rate = 0.92, pitch = 1.25, hold = true } = {}) {
-    const my = ++token, fast = window.FAST === true ? 0.02 : (window.FAST || 1);
-    const est = (Math.max(700, text.length * 78) / rate + 250) * fast;
+  /* Fallback: the device's own voice. */
+  function deviceSay(text, l, my) {
     return new Promise(res => {
-      let done = false;
-      const finish = () => { if (done) return; done = true; if (my === token) Sound.duck(false); res(); };
+      const est = Math.max(700, text.length * (l === 'zh' ? 230 : 78)) + 250;
       let spoke = false;
-      if (synth && !window.FAST) {
-        try {
-          synth.cancel();
-          const u = new SpeechSynthesisUtterance(text);
-          if (!voice) pick();
-          if (voice) u.voice = voice;
-          u.lang = (voice && voice.lang) || 'en-US';
-          u.rate = rate; u.pitch = pitch; u.volume = 1;
-          u.onend = finish; u.onerror = finish;
-          Sound.duck(true);
-          synth.speak(u); spoke = true;
-        } catch (e) { }
-      }
-      // Without a voice, wait about as long as reading the caption takes.
-      setTimeout(finish, spoke ? est * 2 + 2500 : (hold ? est : 0));
+      if (synth) try {
+        const u = new SpeechSynthesisUtterance(text);
+        const vs = synth.getVoices().filter(v => v.lang.toLowerCase().startsWith(l === 'zh' ? 'zh' : 'en'));
+        const v = vs.find(x => /Samantha|Karen|Tingting|Meijia|Xiaoxiao|Female|Aria|Jenny/i.test(x.name)) || vs[0];
+        if (v) u.voice = v;
+        u.lang = v ? v.lang : (l === 'zh' ? 'zh-CN' : 'en-US'); u.rate = 0.92; u.pitch = 1.2;
+        u.onend = res; u.onerror = res;
+        if (my === token) { synth.speak(u); spoke = true; }
+      } catch (e) { }
+      setTimeout(res, spoke ? est * 2 + 2500 : est);
     });
   }
 
-  return { say, stop, unlock() { if (synth) try { synth.resume(); } catch (e) { } } };
+  async function playLine(text, l, my, node) {
+    const info = INDEX[text];
+    if (!info) { console.error('NOLINE: ' + text); return deviceSay(text, 'en', my); }
+    const buf = await Promise.race([pack(info[0], l), pause(2500).then(() => null)]);
+    if (my !== token && !node) return;
+    const ac = Sound.ctx(), mark = buf && CLIPS[l][info[0]][info[1]];
+    if (!mark) return deviceSay(l === 'zh' ? info[2] : text, l, my);
+    return new Promise(res => {
+      const s = ac.createBufferSource();
+      s.buffer = buf; s.connect(Sound.voiceOut()); s.onended = res;
+      if (!node) src = s;
+      s.start(0, Math.max(0, mark[0] - 0.02), mark[1] + 0.06);
+    });
+  }
+
+  /* Speak one line, or several in a row. In "both" the whole thing is said in English, then
+     in Mandarin. Resolves when it has finished or been replaced by a newer line. */
+  function say(text) {
+    const parts = list(text), my = ++token;
+    parts.forEach(p => { if (!INDEX[p]) console.error('NOLINE: ' + p); });
+    halt(); speaking = true; Sound.duck(true);
+    const done = () => { if (my === token) { speaking = false; Sound.duck(false); } };
+    if (window.FAST) return pause(Math.max(700, parts.join(' ').length * 78) * speed()).then(done);
+    return (async () => {
+      const wait = cheerUntil - performance.now();
+      if (wait > 0) await pause(wait);
+      for (const l of langs()) for (const p of parts) { if (my !== token) return; await playLine(p, l, my); }
+    })().then(done, done);
+  }
+
+  /* A short "Great job!" on its own channel; skipped while a line is being spoken. */
+  function cheer() {
+    if (speaking || window.FAST || !Sound.ctx()) return;
+    const l = lang === 'both' ? (Math.random() < 0.5 ? 'en' : 'zh') : lang;
+    const text = PRAISE[(Math.random() * PRAISE.length) | 0], info = INDEX[text];
+    const mark = typeof CLIPS !== 'undefined' && CLIPS[l] && CLIPS[l].common && CLIPS[l].common[info[1]];
+    if (!mark) return;
+    cheerUntil = performance.now() + mark[1] * 1000 + 150;
+    playLine(text, l, token, true);
+  }
+
+  return {
+    say, stop, cheer, load, zhOf,
+    /* Resolves true when the recordings for a level have loaded, in every active language. */
+    ready: grp => Promise.all(langs().map(l => pack(grp, l))).then(bs => bs.every(Boolean)),
+    get lang() { return lang; },
+    setLang(l) { if (l !== 'en' && l !== 'zh' && l !== 'both') return; stop(); lang = l; },
+    /* What the caption shows for a line, in the chosen language(s). */
+    text(t) {
+      const parts = list(t), en = parts.join(' '), zh = parts.map(zhOf).join('');
+      return lang === 'en' ? en : lang === 'zh' ? zh : en + '\n' + zh;
+    },
+    unlock() { if (synth) try { synth.resume(); } catch (e) { } }
+  };
 })();

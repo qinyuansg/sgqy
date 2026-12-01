@@ -31,16 +31,33 @@ situation. The Sticker Book replays what each friend taught.
   straight into the next friend. The map is always one tap away (home button).
 - Nothing can be lost. A hand points at the next thing after a few idle seconds.
 
+## Voice-over
+
+A four-year-old cannot read the instructions, so every line is spoken: instructions, the
+consequence of each choice, and praise. The voice-over is recorded, in English and Mandarin,
+and the title screen (or the EN / 中 button on the map) switches between English, 中文, or
+one after the other. Captions show the same words. If she is idle for a while the last
+instruction is said again.
+
+- `js/lines.js` is the single table of every spoken line, English → Mandarin.
+- `tools/build_voice.py` records every line with the open Kokoro text-to-speech model, run
+  locally, into one small MP3 per level and language (`audio/<level>.<lang>.mp3`) and writes
+  `js/clips.js` (where each line sits). Re-run it after changing `lines.js`.
+- To use your own voice instead, record the lines and replace the MP3s, keeping the timings in
+  `js/clips.js` in step.
+- If a recording cannot load (for example the page was opened straight from disk rather than
+  served), the device's built-in voice reads the line instead.
+
 ## How it is built
 
-- Plain HTML, CSS and JavaScript. No build step, no dependencies, no audio files.
-- `js/audio.js` synthesises the music-box waltz and every sound effect with WebAudio, and speaks
-  each line with the device's own voice (Web Speech). Every line also shows as a caption.
+- Plain HTML, CSS and JavaScript. No dependencies and no build step for the game itself.
+- `js/audio.js` synthesises the music-box waltz and every sound effect with WebAudio, and plays
+  the recorded voice-over.
 - `js/games.js` holds the eight mini-games; `js/core.js` is the small engine they share;
   `js/main.js` is the map, level flow, sticker book and grown-ups page.
 - Progress is saved on the device (`localStorage`).
 
 ## Run it
 
-Open `index.html` in a browser, or serve the folder (for example with GitHub Pages) and open it
-on a tablet or phone. Tap the green Play button; sound starts on that first tap.
+Serve the folder (for example with GitHub Pages, or `python3 -m http.server`) and open it on a
+tablet or phone. Opening `index.html` straight from disk also works, with the device voice. Tap the green Play button; sound starts on that first tap.

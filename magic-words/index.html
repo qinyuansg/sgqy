@@ -34,6 +34,7 @@
       <div class="spr bob p2"><img src="assets/kitty.webp" alt=""></div>
       <div class="spr bob p3"><img src="assets/bunny.webp" alt=""></div>
       <button id="playBtn" class="jelly" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M7 4v16l14-8z"/></svg></button>
+      <div id="langSel" role="group" aria-label="Voice language"><button data-lang="en">English</button><button data-lang="zh">中文</button><button data-lang="both">English + 中文</button></div>
       <button id="grownBtn">For grown-ups</button>
     </section>
 
@@ -43,7 +44,7 @@
       <div id="petals" aria-hidden="true"></div>
       <div id="nodes"></div>
       <div class="topbar">
-        <button id="musicBtn" class="jelly ibtn" style="--c:var(--sky)" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M9 18a3 3 0 1 1-2-2.8V4l12-2v12a3 3 0 1 1-2-2.8V6L9 7.3z"/></svg></button>
+        <div class="lefts"><button id="musicBtn" class="jelly ibtn" style="--c:var(--sky)" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M9 18a3 3 0 1 1-2-2.8V4l12-2v12a3 3 0 1 1-2-2.8V6L9 7.3z"/></svg></button><button id="langBtn" class="jelly ibtn" style="--c:var(--paper)" aria-label="Voice language">EN</button></div>
         <button id="albumBtn" class="jelly ibtn" style="--c:var(--berry)" aria-label="Sticker book"><svg viewBox="0 0 24 24"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2z"/><path d="M12 8l1.2 2.6 2.8.3-2.1 1.9.6 2.8L12 14.2 9.5 15.6l.6-2.8L8 10.9l2.8-.3z" fill="#fffaf3" stroke="none"/></svg></button>
       </div>
     </section>
@@ -79,6 +80,8 @@
   <div id="wipe"></div>
 </div>
 <script src="js/data.js"></script>
+<script src="js/lines.js"></script>
+<script src="js/clips.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/core.js"></script>

@@ -1,7 +1,7 @@
 /* Rainbow Rose — screens and flow: title, story, map, level wrapper (intro → game → magic
    word → sticker), sticker book, grown-ups page, and the finale. */
 const SAVE_KEY = 'rainbow-rose-v1';
-const save = { done: {}, seenIntro: false, finale: false, unlockAll: false, muted: false, party: 0 };
+const save = { done: {}, seenIntro: false, finale: false, unlockAll: false, muted: false, party: 0, lang: 'both' };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); } catch (e) { }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { } };
 const doneCount = () => WORDS.filter(w => save.done[w.id]).length;
@@ -57,7 +57,7 @@ function buildMap() {
       if (b.classList.contains('locked')) {
         Sound.oops(); shake(b);
         const next = WORDS.find(x => !save.done[x.id]);
-        if (next) Voice.say(`First, visit ${next.hostName}!`);
+        if (next) Voice.say('Play the glowing friend first!');
         return;
       }
       startLevel(i);
@@ -98,6 +98,7 @@ async function toMap(celebrate) {
   if (current) { current.kill(); current = null; }
   Voice.stop();
   await wipe(() => { show('map'); setBg('sky'); clearField(); Sound.setMood('map'); if (!celebrate) refreshMap(); });
+  if (!celebrate) Voice.say('Tap a friend to play!');
   if (celebrate) {
     await sleep(250);
     refreshMap(); Sound.sparkle(); pop($('#mapRose')); FX.at($('#mapRose'), { n: 30, speed: 360 });
@@ -107,8 +108,9 @@ async function toMap(celebrate) {
 }
 
 /* ---------- a level: intro → game → magic word → sticker ---------- */
-async function runLevel(bg, body) {
+async function runLevel(bg, body, pack) {
   if (busy) return; busy = true;
+  Voice.stop(); Voice.load(pack);
   await wipe(() => { show('play'); setBg(bg); clearField(); resetHud(); Sound.setMood('game'); });
   const g = current = makeCtx();
   busy = false;
@@ -129,7 +131,7 @@ function startLevel(i) {
     const next = WORDS.findIndex(x => !save.done[x.id]);
     if (first && next >= 0) return startLevel(next);
     await toMap(false);
-  });
+  }, w.id);
 }
 
 function startParty() {
@@ -140,7 +142,7 @@ function startParty() {
     await goButton(g, 50, 60);
     current = null; g.kill();
     await toMap(false);
-  });
+  }, 'party');
 }
 
 async function goButton(g, x, y) {
@@ -168,7 +170,8 @@ async function finishCard(g, w, first) {
   const n = doneCount();
   const rose = g.spr('rose', 13, 72, 15, ''); rose.style.filter = `grayscale(${1 - n / WORDS.length})`; popIn(rose, 600);
   if (first) setTimeout(() => { if (rose.isConnected) { pop(rose); FX.at(rose, { n: 12 }); Sound.sparkle(); } }, T(900));
-  g.tell(w.done);
+  g.tell([first ? 'You won a new sticker!' : 'Great practice!', w.done]);
+  const next = WORDS.find(x => !save.done[x.id]); if (next) Voice.load(next.id); // have the next friend's voice ready
   await goButton(g);
 }
 
@@ -222,7 +225,8 @@ function runFinale() {
 /* ---------- sticker book ---------- */
 function openAlbum() {
   const grid = $('#albumGrid'); grid.innerHTML = '';
-  $('#albumSay').textContent = doneCount() ? 'Tap a sticker to hear what you learned.' : 'Play to win stickers!';
+  const prompt = doneCount() ? 'Tap a sticker to hear what you learned.' : 'Play to win stickers!';
+  $('#albumSay').textContent = Voice.text(prompt); Voice.say(prompt);
   WORDS.forEach(w => {
     const got = !!save.done[w.id];
     const c = el('button', 'cell' + (got ? '' : ' none'), grid, `<img src="${ASSET}${w.host}.webp" alt=""><b>${got ? w.word : '?'}</b>`);
@@ -231,7 +235,7 @@ function openAlbum() {
     c.addEventListener('click', () => {
       if (!got) { Sound.oops(); shake(c); return; }
       Sound.sparkle(); pop(c); FX.at(c, { n: 14 });
-      $('#albumSay').textContent = w.meaning;
+      $('#albumSay').textContent = Voice.text(w.meaning);
       Voice.say(w.meaning);
     });
   });
@@ -243,7 +247,7 @@ function openGrown() {
   const body = $('#grownBody');
   body.innerHTML =
     '<p>Eight big ideas, each one played rather than explained. She does the thing, sees what it causes, and only then hears its name. A sticker painted by her is the reward.</p>' +
-    '<p><em>Every line is spoken with your device\'s voice and shown at the bottom of the screen. Play never waits for the voice, and any tap skips it.</em></p>' +
+    '<p><em>Every instruction and every "well done" is spoken by a recorded storyteller, in English, Mandarin, or one after the other. Choose on the title screen, or with the EN / 中 button on the map. The same words show at the bottom of the screen. Play never waits for the voice, any tap skips it, and it repeats itself if she seems stuck.</em></p>' +
     WORDS.map(w => `<h3 style="--c:${w.color}">${w.word}</h3><p>Child-size: “${w.meaning}”</p><p><em>What she does:</em> ${w.grown}</p><p><em>Ask later:</em> ${w.ask}</p>`).join('') +
     '<div class="tools"><button id="unlockBtn"></button><button id="resetBtn">Start over</button></div>';
   const ub = $('#unlockBtn'), rb = $('#resetBtn');
@@ -267,8 +271,21 @@ function boot() {
   buildMap(); refreshMap();
   Sound.setMuted(!!save.muted);
 
+  // voice language: English, Mandarin, or one after the other
+  const LANG_TAG = { en: 'EN', zh: '中', both: 'EN中' };
+  const setLang = (l, greet) => {
+    Voice.setLang(l); save.lang = Voice.lang; persist();
+    $$('#langSel button').forEach(b => b.classList.toggle('on', b.dataset.lang === save.lang));
+    $('#langBtn').textContent = LANG_TAG[save.lang];
+    if (current && current.lastLine) caption(current.lastLine);
+    if (greet) { Sound.init(); Voice.load(); Voice.say('Hello! Let us play!'); }
+  };
+  setLang(save.lang);
+  $$('#langSel button').forEach(b => b.addEventListener('click', () => { Sound.init(); Sound.pop(); setLang(b.dataset.lang, true); }));
+  $('#langBtn').addEventListener('click', () => { Sound.pop(); setLang({ en: 'zh', zh: 'both', both: 'en' }[save.lang], true); });
+
   $('#playBtn').addEventListener('click', () => {
-    Sound.init(); Sound.startMusic(); Voice.unlock(); Sound.pop(); FX.at($('#playBtn'), { n: 24 });
+    Sound.init(); Sound.startMusic(); Voice.unlock(); Voice.load(); Sound.pop(); FX.at($('#playBtn'), { n: 24 });
     if (!save.seenIntro && !doneCount()) story(); else { if (busy) return; busy = true; toMap(false).then(() => { busy = false; }); }
   });
   $('#grownBtn').addEventListener('click', openGrown);
@@ -279,7 +296,7 @@ function boot() {
   }));
   $('#musicBtn').addEventListener('click', () => { save.muted = !Sound.muted; Sound.setMuted(save.muted); persist(); refreshMap(); Sound.pop(); });
   $('#homeBtn').addEventListener('click', () => { if (busy) return; busy = true; Sound.tap(); toMap(false).then(() => { busy = false; }); });
-  $('#sayBtn').addEventListener('click', () => { if (current && current.lastLine) { caption(current.lastLine); Voice.say(current.lastLine, { hold: false }); } });
+  $('#sayBtn').addEventListener('click', () => { if (current && current.lastLine) { caption(current.lastLine); Voice.say(current.lastLine); } });
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) { Sound.pause(); Voice.stop(); } else Sound.resume(); });
 }

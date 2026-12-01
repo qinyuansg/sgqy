@@ -190,7 +190,7 @@ Games.decide = async g => {
     const sc = pool[r], n = r < 2 ? 2 : 3;
     pane.textContent = sc.scene; pop(pane); Sound.gliss();
     L.forEach((l, i) => l.classList.toggle('on', i === 0));
-    g.tell(sc.q + (r === 0 ? ' Stop! Tap each idea to think what would happen.' : ' Stop, and think first.'));
+    g.tell([sc.q, r === 0 ? 'Stop! Tap each idea to think what would happen.' : 'Stop, and think first.']);
     const opts = shuffle(sc.opts.slice(0, n).map((o, i) => ({ e: o[0], line: o[1], out: o[2] || '😊', good: i === 0 })));
     const xs = n === 2 ? [30, 70] : [18, 50, 82];
     const cards = opts.map((o, i) => {
@@ -205,7 +205,7 @@ Games.decide = async g => {
         c.seen = true; c.classList.add('seen'); Sound.pop(); pop(c);
         L[1].classList.add('on');
         if (live.every(x => x.seen)) { L[2].classList.add('on'); Sound.note(4); }
-        g.tell(c.o.line + (live.every(x => x.seen) ? ' Now choose! Tap your pick.' : ''));
+        g.tell([c.o.line, live.every(x => x.seen) ? 'Now choose! Tap your pick.' : '']);
         continue;
       }
       if (c.o.good) {
@@ -219,11 +219,11 @@ Games.decide = async g => {
       Sound.oops(); shake(c); shake(princess); g.emote(c.o.out, princess, 11);
       pane.textContent = c.o.out; pop(pane);
       c.classList.add('dim'); live = live.filter(x => x !== c);
-      g.tell('Oh no! ' + c.o.line + ' Pick another one.');
+      g.tell(['Oh no!', c.o.line, 'Pick another one.']);
       setTimeout(() => { if (pane.isConnected && pane.textContent === c.o.out) pane.textContent = sc.scene; }, T(1400));
     }
     await g.star();
-    g.tell(r === 2 ? 'You thought ahead every time!' : 'Good choice! ' + cards.find(c => c.o.good).o.line);
+    g.tell(r === 2 ? 'You thought ahead every time!' : ['Good choice!', cards.find(c => c.o.good).o.line]);
     await g.wait(r === 2 ? 300 : 900);
     cards.forEach(c => popOut(c));
   }
@@ -385,7 +385,7 @@ Games.bias = async g => {
     left = left.filter(x => x !== b);
     const k = A.includes(b) ? 'a' : 'b', n = ++tally[k];
     b.innerHTML = `🎈<b class="num">${n}</b>`; pop(b); Sound.note(n - 1);
-    Voice.say(String(n), { hold: false, rate: 1.1 });
+    Voice.say(NUMS[n - 1]);
   }
   g.hint(null);
   rowB.classList.add('best'); g.yay(rowB); g.emote('😎', kitty, 11);
@@ -493,20 +493,20 @@ Games.geo = async g => {
   for (const [n, v] of shuffle([[1, 0], [2, 1], [0, 2]]).slice(0, 2)) {
     const needy = K[n], giver = K[v];
     const want = el('div', 'want', needy.el, giver.icon); popIn(want); Sound.pop(); face(needy, '😢');
-    g.tell(`The ${needy.name} has no ${giver.goods}. Who can help? Tap the kingdom that has ${giver.goods}!`);
+    g.tell(`A kingdom has no ${giver.goods}. Who can help? Tap the kingdom that has ${giver.goods}!`);
     while (true) {
       g.hint(giver.el);
       const c = await g.choose(K.map(k => k.el));
       if (c === giver.el) break;
       Sound.oops(); shake(c);
-      g.tell(c === needy.el ? `They are the ones who need ${giver.goods}. Who has some?` : `That kingdom has ${c.k.goods}. Find the ${giver.goods}!`);
+      g.tell(c === needy.el ? 'They are the ones who need it. Who has some?' : [`That kingdom has ${c.k.goods}.`, `Find the ${giver.goods}!`]);
     }
     g.hint(null);
     const boat = g.obj(`⛵<b>${giver.icon}</b>`, giver.x, giver.y + 6, 12, 'boat');
     Sound.whoosh();
     await g.guard(moveTo(boat, needy.x, needy.y + 6, 900, 'ease-in-out'));
     want.remove(); $('.goods', needy.el).append(giver.icon); pop(needy.el); FX.hearts(needy.el); Sound.coin(); face(needy, '😊');
-    g.tell(told ? 'And a gift goes back. Everyone gets something!' : `Thank you! Now they send ${needy.goods} back. That is trading!`); told = true;
+    g.tell(told ? 'And a gift goes back. Everyone gets something!' : 'Thank you! Now they send a gift back. That is trading!'); told = true;
     $('b', boat).textContent = needy.icon; Sound.whoosh();
     await g.guard(moveTo(boat, giver.x, giver.y + 6, 800, 'ease-in-out'));
     $('.goods', giver.el).append(needy.icon); pop(giver.el); FX.hearts(giver.el); Sound.coin(); face(giver, '😊');
@@ -655,7 +655,7 @@ Games.party = async g => {
     const flip = Math.random() < 0.5;
     const mkc = (o, x, good) => { const c = g.box('card act', x, 78, o[0]); c.good = good; c.line = o[1]; popIn(c, 300); return c; };
     const good = mkc(q.good, flip ? 72 : 28, true), bad = mkc(q.bad, flip ? 28 : 72, false);
-    g.tell(`${q.q} ${flip ? q.bad[1] : q.good[1]} Or, ${(flip ? q.good[1] : q.bad[1]).toLowerCase()}`);
+    g.tell([q.q, flip ? q.bad[1] : q.good[1], 'Or,', flip ? q.good[1] : q.bad[1]]);
     let live = [good, bad];
     while (true) {
       g.hint(live.length === 1 ? good : null);
