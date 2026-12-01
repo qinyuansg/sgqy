@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2a1a6e">
+<!--page-->
+<title>Rainbow Rose Magic Words</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@700;800&display=swap">
+<link rel="stylesheet" href="css/game.css">
+<!--/page-->
+</head>
+<body>
+<!--page-->
+<div id="app">
+  <div id="backdrop" class="sky">
+    <div class="stars"></div>
+    <svg class="cloud" viewBox="0 0 120 80"><path d="M28 66c-14 0-22-9-22-19 0-9 7-16 15-17 1-13 12-22 25-20 6-7 18-8 26-2 8-4 19 0 22 9 11 0 20 9 20 20 0 13-10 23-22 23-5 6-14 8-21 5-6 5-15 6-22 3-6 2-13 1-21-2z"/></svg>
+    <svg class="cloud" viewBox="0 0 120 80"><path d="M28 66c-14 0-22-9-22-19 0-9 7-16 15-17 1-13 12-22 25-20 6-7 18-8 26-2 8-4 19 0 22 9 11 0 20 9 20 20 0 13-10 23-22 23-5 6-14 8-21 5-6 5-15 6-22 3-6 2-13 1-21-2z"/></svg>
+    <svg class="cloud" viewBox="0 0 120 80"><path d="M28 66c-14 0-22-9-22-19 0-9 7-16 15-17 1-13 12-22 25-20 6-7 18-8 26-2 8-4 19 0 22 9 11 0 20 9 20 20 0 13-10 23-22 23-5 6-14 8-21 5-6 5-15 6-22 3-6 2-13 1-21-2z"/></svg>
+    <div class="hill back"></div>
+    <div class="hill"></div>
+  </div>
+
+  <div id="stage">
+    <section id="title" class="screen">
+      <h1 class="logo" id="logo" aria-label="Rainbow Rose"></h1>
+      <div class="sub">and the 8 Magic Words</div>
+      <div class="spr bob hero"><img src="assets/carousel.webp" alt=""></div>
+      <div class="spr bob p1"><img src="assets/rose.webp" alt=""></div>
+      <div class="spr bob p2"><img src="assets/kitty.webp" alt=""></div>
+      <div class="spr bob p3"><img src="assets/bunny.webp" alt=""></div>
+      <button id="playBtn" class="jelly" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M7 4v16l14-8z"/></svg></button>
+      <button id="grownBtn">For grown-ups</button>
+    </section>
+
+    <section id="map" class="screen" hidden>
+      <svg id="path" viewBox="0 0 100 100" preserveAspectRatio="none"><path class="p-out"/><path class="p-in"/></svg>
+      <div class="spr bob" id="mapRose"><img src="assets/rose.webp" alt="Rainbow Rose"></div>
+      <div id="petals" aria-hidden="true"></div>
+      <div id="nodes"></div>
+      <div class="topbar">
+        <button id="musicBtn" class="jelly ibtn" style="--c:var(--sky)" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M9 18a3 3 0 1 1-2-2.8V4l12-2v12a3 3 0 1 1-2-2.8V6L9 7.3z"/></svg></button>
+        <button id="albumBtn" class="jelly ibtn" style="--c:var(--berry)" aria-label="Sticker book"><svg viewBox="0 0 24 24"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2z"/><path d="M12 8l1.2 2.6 2.8.3-2.1 1.9.6 2.8L12 14.2 9.5 15.6l.6-2.8L8 10.9l2.8-.3z" fill="#fffaf3" stroke="none"/></svg></button>
+      </div>
+    </section>
+
+    <section id="play" class="screen" hidden>
+      <div id="field"></div>
+      <div id="hud">
+        <button id="homeBtn" class="jelly ibtn" style="--c:var(--paper)" aria-label="Back to the map"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button>
+        <div id="stars" aria-hidden="true"><i class="st"></i><i class="st"></i><i class="st"></i></div>
+        <button id="sayBtn" class="jelly ibtn" style="--c:var(--sun)" aria-label="Say it again"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9z"/><path d="M16.5 8a5.5 5.5 0 0 1 0 8" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+      </div>
+      <div id="caption" role="status" aria-live="polite"></div>
+      <div id="hand" hidden>👆</div>
+    </section>
+
+    <section id="album" class="screen" hidden>
+      <div class="sheet">
+        <header><button class="jelly ibtn backBtn" style="--c:var(--paper)" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>Sticker Book</h2></header>
+        <div id="albumGrid"></div>
+        <div id="albumSay">Tap a sticker to hear its magic word.</div>
+      </div>
+    </section>
+
+    <section id="grown" class="screen" hidden>
+      <div class="sheet">
+        <header><button class="jelly ibtn backBtn" style="--c:var(--paper)" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>For grown-ups</h2></header>
+        <div id="grownBody"></div>
+      </div>
+    </section>
+  </div>
+
+  <canvas id="fx"></canvas>
+  <div id="wipe"></div>
+</div>
+<script src="js/data.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/core.js"></script>
+<script src="js/games.js"></script>
+<script src="js/main.js"></script>
+<!--/page-->
+</body>
+</html>
