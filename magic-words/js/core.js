@@ -98,7 +98,29 @@ function makeCtx() {
     Promise.resolve(p).then(v => { rejecters.delete(rej); g.dead ? rej(new Abort()) : res(v); }, rej);
   });
   g.wait = ms => g.guard(sleep(ms));
-  g.say = (text, opts) => { g.lastLine = text; caption(text); return g.guard(Voice.say(text, opts)); };
+  /* A line worth pausing for. Still never traps the player: any tap skips it. */
+  g.say = (text, opts) => {
+    g.lastLine = text; caption(text);
+    return g.guard(new Promise(res => {
+      const t0 = performance.now(); let over = false;
+      const end = () => { if (over) return; over = true; document.removeEventListener('pointerdown', skip, true); res(); };
+      const skip = () => { if (performance.now() - t0 > T(500)) { Voice.stop(); end(); } };
+      document.addEventListener('pointerdown', skip, true);
+      Voice.say(text, opts).then(end);
+    }));
+  };
+  /* A little emoji that floats up from something: instant feedback without words. */
+  g.emote = (emoji, node, size = 9) => {
+    const [x, y] = posOf(node), e = g.obj(emoji, x, y - 6, size);
+    e.style.zIndex = 5;
+    tween(e, [{ translate: '0 0', opacity: 0, scale: 0.4 }, { translate: '0 -60%', opacity: 1, scale: 1.1, offset: 0.25 }, { translate: '0 -160%', opacity: 0, scale: 1 }], 1100, 'ease-out').then(() => e.remove());
+  };
+  /* Friends react when poked, so nothing on screen is dead. */
+  g.pet = node => {
+    node.style.pointerEvents = 'auto';
+    node.addEventListener('pointerdown', () => { if (node.classList.contains('tapme')) return; pop(node); Sound.boing(); FX.hearts(node); });
+    return node;
+  };
   g.tell = (text, opts) => { g.lastLine = text; caption(text); Voice.say(text, Object.assign({ hold: false }, opts)); };
   g.count = async n => { Sound.note(n - 1); await g.say(String(n), { rate: 1.05 }); };
   g.every = (ms, fn) => { const id = setInterval(() => { if (!g.dead) fn(); }, Math.max(15, T(ms))); timers.add(id); return () => { clearInterval(id); timers.delete(id); }; };
@@ -125,7 +147,7 @@ function makeCtx() {
   /* After a few idle seconds a hand points at `target` (an element, or a function returning one). */
   g.hint = target => { g.hintTarget = target; g.lastInput = performance.now(); hideHand(); };
   g.every(500, () => {
-    if (!g.hintTarget || performance.now() - g.lastInput < T(4500)) return;
+    if (!g.hintTarget || performance.now() - g.lastInput < T(3500)) return;
     const t = typeof g.hintTarget === 'function' ? g.hintTarget() : g.hintTarget;
     if (t) showHand(t);
   });

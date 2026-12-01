@@ -30,9 +30,9 @@ function resetHud() { $$('#stars .st').forEach(s => s.classList.remove('on')); }
 async function wipe(fn) {
   const w = $('#wipe');
   w.style.pointerEvents = 'auto'; Sound.whoosh();
-  await fin(w.animate([{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(125% at 50% 50%)' }], { duration: Math.max(1, T(320)), easing: 'ease-in', fill: 'forwards' }));
+  await fin(w.animate([{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(125% at 50% 50%)' }], { duration: Math.max(1, T(190)), easing: 'ease-in', fill: 'forwards' }));
   await fn();
-  await fin(w.animate([{ clipPath: 'circle(125% at 50% 50%)' }, { clipPath: 'circle(0% at 50% 50%)' }], { duration: Math.max(1, T(380)), easing: 'ease-out', fill: 'forwards' }));
+  await fin(w.animate([{ clipPath: 'circle(125% at 50% 50%)' }, { clipPath: 'circle(0% at 50% 50%)' }], { duration: Math.max(1, T(230)), easing: 'ease-out', fill: 'forwards' }));
   w.style.pointerEvents = 'none';
 }
 
@@ -66,9 +66,9 @@ function buildMap() {
   });
   const p = el('button', 'node', nodes, '<span class="disc jelly"></span><span class="big">🎉</span>');
   p.id = 'partyNode'; p.style.left = PARTY_POS[0] + '%'; p.style.top = PARTY_POS[1] + '%';
-  p.setAttribute('aria-label', 'Word Party quiz');
+  p.setAttribute('aria-label', 'Clever Party');
   p.addEventListener('click', () => {
-    if (p.classList.contains('locked')) { Sound.oops(); shake(p); Voice.say('Find all eight magic words to open the Word Party!'); return; }
+    if (p.classList.contains('locked')) { Sound.oops(); shake(p); Voice.say('Play with all eight friends to open the Clever Party!'); return; }
     startParty();
   });
   const petals = $('#petals');
@@ -119,17 +119,16 @@ async function runLevel(bg, body) {
 function startLevel(i) {
   const w = WORDS[i];
   return runLevel(w.bg, async g => {
-    await introCard(g, w);
     await Games[w.id](g);
-    await g.wait(700);
-    await wordCard(g, w);
     const first = !save.done[w.id];
     save.done[w.id] = true; persist();
-    await rewardCard(g, w, first);
+    await finishCard(g, w, first);
     current = null; g.kill();
-    const finale = doneCount() === WORDS.length && !save.finale;
-    if (finale) return runFinale();
-    await toMap(first);
+    if (doneCount() === WORDS.length && !save.finale) return runFinale();
+    // first time through, roll straight on to the next friend; replays go back to the map
+    const next = WORDS.findIndex(x => !save.done[x.id]);
+    if (first && next >= 0) return startLevel(next);
+    await toMap(false);
   });
 }
 
@@ -144,90 +143,50 @@ function startParty() {
   });
 }
 
-async function introCard(g, w) {
-  const card = el('div', 'introcard', field, `<img src="${ASSET}${w.host}.webp" alt=""><h2 class="wordtag" style="--c:${w.color}">${w.word}</h2>`);
-  popIn(card); Sound.gliss();
-  await g.say(w.intro);
-  pop($('.wordtag', card));
-  await g.say(`The magic word is, ${w.word}!`, { rate: 0.8 });
-  await g.guard(tween(card, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.6 }], 260, 'ease-in'));
-  card.remove(); caption('');
-}
-
-async function wordCard(g, w) {
-  await g.guard(tween(field, [{ opacity: 1 }, { opacity: 0 }], 250, 'ease-in'));
-  clearField(); field.style.opacity = '';
-  const host = g.spr(w.host, 50, 28, 28); popIn(host);
-  el('div', 'wc-label', field, 'Magic word!');
-  const row = el('div', 'syls', field);
-  const bubbles = [];
-  w.syl.forEach((s, k) => {
-    if (!s) { el('i', 'brk', row); return; }
-    const b = el('div', 'syl', row, s);
-    b.style.setProperty('--c', RAINBOW[bubbles.length % RAINBOW.length]); b.style.setProperty('--i', bubbles.length);
-    b.sound = w.say[k]; bubbles.push(b);
-  });
-  Sound.gliss();
-  await g.say('You found the magic word! Tap the bubbles to say it.');
-  for (let i = 0; i < bubbles.length; i++) {
-    const b = bubbles[i];
-    b.classList.add('next'); g.hint(b);
-    await g.tap(b);
-    b.classList.remove('next'); b.classList.add('on');
-    Sound.note(i); FX.at(b, { n: 9 }); pop(b);
-    Voice.say(b.sound, { hold: false, rate: 0.85 });
-    await g.wait(220);
-  }
-  g.hint(null);
-  await g.wait(650);
-  row.classList.add('done'); Sound.win(); FX.confetti(50); pop(host);
-  await g.say(w.word + '!', { rate: 0.72 });
-  await g.say('It means: ' + w.meaning);
-  await g.say(`Can you say it? ${w.word}!`, { rate: 0.78 });
-  await g.wait(1700);
-  await g.say(pick(CHEERS));
-}
-
 async function goButton(g, x, y) {
   const go = el('button', 'jelly goBtn', field, PLAY_ICON);
   go.setAttribute('aria-label', 'Next');
   if (x != null) { go.style.left = x + '%'; go.style.top = y + '%'; }
-  popIn(go); g.hint(go);
+  popIn(go, 260); g.hint(go);
   await g.tap(go);
   Sound.pop();
 }
 
-async function rewardCard(g, w, first) {
-  await g.guard(tween(field, [{ opacity: 1 }, { opacity: 0 }], 250, 'ease-in'));
+/* One quick card: the sticker lands, the idea she just played gets its name, and on we go. */
+async function finishCard(g, w, first) {
+  await g.guard(tween(field, [{ opacity: 1 }, { opacity: 0 }], 160, 'ease-in'));
   clearField(); field.style.opacity = '';
   el('div', 'rays', field);
   el('div', 'ribbon', field, first ? 'New sticker!' : 'Great practice!');
   const st = g.spr(w.host, 50, 42, 40, '');
-  Sound.bigWin(); FX.confetti(110);
-  await g.guard(tween(st, [{ scale: 3, rotate: '-40deg', opacity: 0 }, { scale: 0.9, rotate: '6deg', opacity: 1 }, { scale: 1, rotate: '-3deg', opacity: 1 }], 600, 'cubic-bezier(.3,1.3,.5,1)'));
-  st.style.rotate = '-3deg'; st.classList.add('bob'); FX.at(st, { n: 26, speed: 380 });
-  const row = el('div', 'bigstars', field, '<i class="st"></i><i class="st"></i><i class="st"></i>');
-  for (const s of $$('.st', row)) { await g.wait(260); s.classList.add('on'); Sound.star(); FX.at(s, { n: 10 }); }
-  await g.say(first ? `You won the ${w.hostName} sticker!` : 'You did it again! Practice makes you stronger.');
+  Sound.bigWin(); FX.confetti(100);
+  tween(st, [{ scale: 3, rotate: '-40deg', opacity: 0 }, { scale: 0.9, rotate: '6deg', opacity: 1 }, { scale: 1, rotate: '-3deg', opacity: 1 }], 450, 'cubic-bezier(.3,1.3,.5,1)')
+    .then(() => { st.classList.add('bob'); FX.at(st, { n: 26, speed: 380 }); });
+  st.style.rotate = '-3deg'; g.pet(st);
+  const tag = g.box('wordtag', 50, 70, w.word); tag.style.setProperty('--c', w.color);
+  tag.style.fontSize = `calc(var(--u) * ${w.word.length > 16 ? 6 : 7.6})`; tag.style.whiteSpace = 'nowrap'; popIn(tag, 500);
+  const n = doneCount();
+  const rose = g.spr('rose', 13, 72, 15, ''); rose.style.filter = `grayscale(${1 - n / WORDS.length})`; popIn(rose, 600);
+  if (first) setTimeout(() => { if (rose.isConnected) { pop(rose); FX.at(rose, { n: 12 }); Sound.sparkle(); } }, T(900));
+  g.tell(w.done);
   await goButton(g);
 }
 
 /* ---------- story + finale ---------- */
 function story() {
   return runLevel('sky', async g => {
-    const rose = g.spr('rose', 50, 44, 46);
+    const rose = g.pet(g.spr('rose', 50, 44, 46));
     rose.style.filter = 'grayscale(1) brightness(.9)'; popIn(rose);
-    await g.say('Oh no! The Rainbow Rose has lost her colours.');
-    const spots = [[16, 21], [84, 22], [12, 58], [88, 58], [24, 76], [76, 76], [50, 17]];
+    const spots = [[16, 21], [84, 22], [12, 58], [88, 58], [24, 78], [76, 78], [50, 16]];
     ['bunny', 'piggy', 'princess', 'mermaid', 'kitty', 'castle', 'carousel'].forEach((n, i) => {
-      const s = g.spr(n, spots[i][0], spots[i][1], 19); popIn(s, 400 + i * 110);
+      popIn(g.pet(g.spr(n, spots[i][0], spots[i][1], 19)), 300 + i * 90);
     });
     Sound.gliss();
-    await g.say('Her friends know eight magic words. Find them all to bring her colours back!');
+    g.tell('Oh no! The Rainbow Rose lost her colours. Play with her friends to bring them back!');
     save.seenIntro = true; persist();
-    await goButton(g, 50, 78);
+    await goButton(g, 50, 82);
     current = null; g.kill();
-    await toMap(false);
+    return startLevel(0);
   });
 }
 
@@ -249,18 +208,12 @@ function runFinale() {
     car.style.zIndex = 1;
     g.every(900, () => { FX.firework(); if (Math.random() < 0.5) Sound.sparkle(); });
     Sound.bigWin(); FX.confetti(140);
-    await g.say('You did it! The Rainbow Rose has all her colours back!');
-    const tag = g.box('wordtag qword', 50, 80, ''); tag.style.zIndex = 4;
-    for (const w of WORDS) {
-      tag.textContent = w.word; tag.style.setProperty('--c', w.color);
-      tag.style.fontSize = `calc(var(--u) * ${w.word.length > 16 ? 6 : 7.6})`;
-      pop(tag); Sound.star();
-      await g.say(w.word + '!', { rate: 0.85 });
-    }
-    tag.remove();
-    await g.say('Eight magic words. You are a superstar! The Word Party is open now.');
+    g.tell('You did it! The Rainbow Rose has all her colours back!');
+    riders.forEach(r => g.pet(r)); g.pet(car);
+    await g.wait(2600);
+    g.tell('You practised, saved, chose, shared, and looked closely. You are a superstar! The Clever Party is open now.');
     save.finale = true; persist();
-    await goButton(g, 50, 80);
+    await goButton(g, 50, 86);
     current = null; g.kill();
     await toMap(false);
   });
@@ -269,18 +222,17 @@ function runFinale() {
 /* ---------- sticker book ---------- */
 function openAlbum() {
   const grid = $('#albumGrid'); grid.innerHTML = '';
-  $('#albumSay').textContent = doneCount() ? 'Tap a sticker to hear its magic word.' : 'Play to win stickers!';
+  $('#albumSay').textContent = doneCount() ? 'Tap a sticker to hear what you learned.' : 'Play to win stickers!';
   WORDS.forEach(w => {
     const got = !!save.done[w.id];
     const c = el('button', 'cell' + (got ? '' : ' none'), grid, `<img src="${ASSET}${w.host}.webp" alt=""><b>${got ? w.word : '?'}</b>`);
     c.style.setProperty('--c', w.color);
     c.setAttribute('aria-label', got ? w.word : 'Sticker not won yet');
-    c.addEventListener('click', async () => {
+    c.addEventListener('click', () => {
       if (!got) { Sound.oops(); shake(c); return; }
       Sound.sparkle(); pop(c); FX.at(c, { n: 14 });
-      $('#albumSay').textContent = `${w.word}: ${w.meaning}`;
-      await Voice.say(w.word + '!', { rate: 0.78 });
-      if (screen === 'album' && $('#albumSay').textContent.indexOf(w.word) === 0) Voice.say(w.meaning);
+      $('#albumSay').textContent = w.meaning;
+      Voice.say(w.meaning);
     });
   });
   show('album');
@@ -290,9 +242,9 @@ function openAlbum() {
 function openGrown() {
   const body = $('#grownBody');
   body.innerHTML =
-    '<p>Eight big ideas, each met through a one-minute game and then named. Your child taps the syllables to say the word, and wins a sticker painted by her.</p>' +
-    '<p><em>Every line is spoken with your device\'s voice and shown at the bottom of the screen, so you can read along or read aloud.</em></p>' +
-    WORDS.map(w => `<h3 style="--c:${w.color}">${w.word}</h3><p>Child-size: “${w.meaning}”</p><p><em>In the game:</em> ${w.grown}</p><p><em>Ask later:</em> ${w.ask}</p>`).join('') +
+    '<p>Eight big ideas, each one played rather than explained. She does the thing, sees what it causes, and only then hears its name. A sticker painted by her is the reward.</p>' +
+    '<p><em>Every line is spoken with your device\'s voice and shown at the bottom of the screen. Play never waits for the voice, and any tap skips it.</em></p>' +
+    WORDS.map(w => `<h3 style="--c:${w.color}">${w.word}</h3><p>Child-size: “${w.meaning}”</p><p><em>What she does:</em> ${w.grown}</p><p><em>Ask later:</em> ${w.ask}</p>`).join('') +
     '<div class="tools"><button id="unlockBtn"></button><button id="resetBtn">Start over</button></div>';
   const ub = $('#unlockBtn'), rb = $('#resetBtn');
   const label = () => { ub.textContent = save.unlockAll ? 'Levels: all open' : 'Levels: one at a time'; };

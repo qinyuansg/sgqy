@@ -1,26 +1,35 @@
-# Rainbow Rose and the 8 Magic Words
+# Rainbow Rose and the 8 Big Ideas
 
-A tap-only learning game for a four-year-old. The Rainbow Rose has lost her colours; each of
-eight friends teaches one big word through a one-minute game, and every word learned gives the
-rose a colour back.
+A tap-only game for a four-year-old. The Rainbow Rose has lost her colours; eight friends each
+let her *play* one big idea, and every idea played gives the rose a colour back.
+
+The point is not vocabulary. In every level she does the thing, sees what it causes, and only
+afterwards hears what it is called.
 
 The characters are the child's own paintings (window-cling paint and crayon), cut out of the
 photos and turned into stickers: `assets/*.webp`.
 
-| # | Magic word | Friend | The game | Child-size meaning |
-|---|---|---|---|---|
-| 1 | Neuroplasticity | Bunny | Tap a star path three times; it grows thick and Bunny gets fast | My brain grows stronger every time I practice |
-| 2 | Financial Education | Piggy | Earn five coins, spend two on a balloon, save three | Learning how to earn, save and spend money |
-| 3 | Decision-Making | Princess | Traffic light: stop, think, choose the helpful thing | I stop, I think, and then I choose |
-| 4 | Procrastination | Mermaid | "Later" makes the mess bigger; "now" earns bubble playtime | Saying later, later, later. Do it now, then play |
-| 5 | Cognitive Bias | Kitty | The big box has one sweet, the small box five; peek and count | My brain guesses too fast, so I look carefully |
-| 6 | Metacognition | Carousel | Memory cards, with "how did you remember?" | Thinking about my own thinking |
-| 7 | Geopolitics | Castle | Three kingdoms trade apples, fish and corn by boat | How countries share, trade and get along |
-| 8 | Epigenetics | Rainbow Rose | Sun, water and love flip the rose's sleeping switches on | Good food, sleep, play and love switch on tiny helpers inside me |
+| # | Idea | Friend | What she does, and what it causes |
+|---|---|---|---|
+| 1 | Neuroplasticity | Bunny | The star path wiggles and is hard the first time. Each repeat is steadier and faster, until one tap does it. A new path starts wobbly again. |
+| 2 | Financial Education | Piggy | Waters flowers to earn coins, then chooses coin by coin: candy now (gone in a second) or the jar, one step closer to the scooter. Spending is allowed; the scooter just takes longer. |
+| 3 | Decision-Making | Princess | Taps an option once to see what would happen, taps again to choose it. A poor choice plays out (wet, cold, noisy) and she picks again. |
+| 4 | Procrastination | Mermaid | The mess keeps growing while she waits, and "later" makes it bigger. A job that looks too big shrinks once she starts with one toy. Then bubble playtime. |
+| 5 | Cognitive Bias | Kitty | Guesses that the big box has more and is surprised. Learns the fix: peek inside, and count the balloons with her own finger. |
+| 6 | Metacognition | Carousel | A memory game with self-checks: "do I know it, or do I need another look?" and "was that easy or tricky?" Her answers change the next round. |
+| 7 | Geopolitics | Castle | Three kingdoms trade what they have, split six gems fairly (an unfair split makes someone sad and is redone), and rebuild a bridge none could fix alone. |
+| 8 | Epigenetics | Rainbow Rose | Twin roses from the same seed: only the one given sun, water and love blooms. Bad things flip a switch off again. Then the same switches on a girl. |
 
-After each game the child taps the word's syllable bubbles to say it, hears what it means, and
-wins that friend's sticker. Finishing all eight opens the Word Party quiz (hear a word, find the
-friend who taught it). The Sticker Book replays any word.
+After the eighth, the Clever Party opens: each idea returns as a small "what would you do?"
+situation. The Sticker Book replays what each friend taught.
+
+## Pacing
+
+- Play never waits for the narrator. Lines are spoken while she plays, and any tap skips the
+  few that pause.
+- There is no intro screen per level and one short finish card; finishing a level rolls
+  straight into the next friend. The map is always one tap away (home button).
+- Nothing can be lost. A hand points at the next thing after a few idle seconds.
 
 ## How it is built
 
@@ -35,6 +44,3 @@ friend who taught it). The Sticker Book replays any word.
 
 Open `index.html` in a browser, or serve the folder (for example with GitHub Pages) and open it
 on a tablet or phone. Tap the green Play button; sound starts on that first tap.
-
-Design choices for a four-year-old: no reading needed, tap only, nothing can be lost, a hand
-points at the next thing after a few idle seconds, and a wrong tap gets a kind nudge and another go.

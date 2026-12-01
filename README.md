@@ -85,4 +85,4 @@ python3 -m http.server 8000   # then visit http://localhost:8000
 
 ## Also in this repo
 
-- [`magic-words/`](magic-words/) — **Rainbow Rose and the 8 Magic Words**, a tap-only learning game for a four-year-old, starring her own paintings. Open `magic-words/index.html`.
+- [`magic-words/`](magic-words/) — **Rainbow Rose and the 8 Big Ideas**, a tap-only game where a four-year-old plays eight big ideas, starring her own paintings. Open `magic-words/index.html`.
