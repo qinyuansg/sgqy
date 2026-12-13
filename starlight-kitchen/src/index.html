@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Starlight Kitchen</title>
+<meta name="claude:search" content="Starlight Kitchen is a pixel-art cooking game for toddlers. A child and Bobo the robot cook for hungry animal friends by tapping: ask what the friend wants, pick the food, stir the pot to a tune, taste and fix the dish, then share it with the whole town. A night-time kitchen with a golden glow, chiptune music and stickers to collect, in English or Chinese. A kids cooking game, toddler tap game and preschool learning game.">
+<meta name="theme-color" content="#241a52">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@600;800&amp;family=Pixelify+Sans:wght@500;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" class="port home">
+  <canvas id="bg" aria-hidden="true"></canvas>
+
+  <header id="hud"><ol id="track" aria-label="Steps"></ol></header>
+
+  <div id="main">
+    <main id="scene">
+      <button id="btnGrown" class="corner" type="button"></button>
+      <button id="btnBook" class="corner" type="button"></button>
+      <div id="sky"><div id="bubble" class="bubble" hidden></div></div>
+      <div id="actors">
+        <button id="friend" class="actor" type="button"></button>
+        <button id="pot" class="actor" type="button"></button>
+        <button id="bobo" class="actor" type="button"></button>
+      </div>
+      <p id="caption" aria-live="polite"></p>
+    </main>
+    <section id="tray" aria-label="Tray"></section>
+  </div>
+
+  <div id="fly" aria-hidden="true"></div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="hand" aria-hidden="true" hidden></div>
+  <div id="pop" aria-hidden="true"></div>
+
+  <section id="title" class="overlay">
+    <div class="title-in">
+      <h1 class="logo"><span id="logo1">Starlight</span><span id="logo2">Kitchen</span></h1>
+      <p id="tagline">Cook with Bobo the robot</p>
+      <div id="cast" aria-hidden="true"></div>
+      <button id="btnPlay" class="key big" type="button"><span id="playLabel">Play</span></button>
+      <div class="title-row">
+        <button id="btnLang" class="key chip" type="button">中文</button>
+        <button id="btnGrown2" class="key chip" type="button">Grown-ups: press and hold</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="card" class="overlay" hidden></section>
+  <section id="book" class="overlay" hidden></section>
+  <section id="grown" class="overlay" hidden></section>
+  <div id="iris" aria-hidden="true" hidden></div>
+</div>
+<script src="pixel.js"></script>
+<script src="sprites.js"></script>
+<script src="data.js"></script>
+<script src="audio.js"></script>
+<script src="fx.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
