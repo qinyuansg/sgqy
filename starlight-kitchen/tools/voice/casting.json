@@ -103,7 +103,7 @@
       "zh": {"voice": "zm_064", "tape": 0.87, "f0_range": 0.9, "speed": 0.85, "_note": "91 Hz, the lowest Mandarin voice"}
     },
     "puppy": {
-      "en": {"voice": "am_liam", "tape": 1.2, "f0_shift_st": 9.0, "f0_range": 1.2, "speed": 1.18, "_note": "123 Hz, widest natural pitch movement of the men"},
+      "en": {"voice": "am_liam", "tape": 1.2, "f0_shift_st": 6.0, "f0_range": 1.2, "speed": 1.18, "_note": "123 Hz, widest natural pitch movement of the men. Shift was 9: on the puppy's 8 lines UTMOS was 3.07, with 6 it is 3.46 and recognition is the same"},
       "zh": {"voice": "zm_082", "tape": 1.15, "f0_shift_st": 5.0, "f0_range": 1.1, "speed": 1.12, "_note": "168 Hz, widest natural pitch movement in the survey"}
     },
     "unicorn": {

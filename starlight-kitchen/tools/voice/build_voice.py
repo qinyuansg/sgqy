@@ -1097,7 +1097,9 @@ def write_pack(out_dir: Path, lang: str, rate: int, clips: dict):
     tmp.write_bytes(bytes(blob))
     tmp.replace(out_dir / f"{lang}.mp3")
     body = ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(v, ensure_ascii=False, separators=(',', ':'))}" for k, v in index.items())
-    (out_dir / f"{lang}.json").write_text('{"rate":%d,"clips":{\n%s\n}}\n' % (rate, body), encoding="utf-8")
+    tmp = out_dir / f".{lang}.json.tmp"
+    tmp.write_text('{"rate":%d,"clips":{\n%s\n}}\n' % (rate, body), encoding="utf-8")
+    tmp.replace(out_dir / f"{lang}.json")
     return index, len(blob)
 
 
