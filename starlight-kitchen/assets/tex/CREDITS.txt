@@ -1,0 +1,5 @@
+Textures in this folder are resized copies of CC0 (public domain) materials from Poly Haven, https://polyhaven.com
+  oak*.jpg      oak_veneer_01
+  fleece_n.jpg  polar_fleece
+  parquet*.jpg  herringbone_parquet
+  plaster_n.jpg painted_plaster_wall

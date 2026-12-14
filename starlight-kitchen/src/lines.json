@@ -1,0 +1,1623 @@
+{
+ "cast": {
+  "narrator": "The voice of the game. A warm, bright, smiling woman, like the host of a preschool TV show. Lively, clear, never flat.",
+  "bobo": "Bobo, a small friendly toy robot who helps the child cook. Sounds like a cheerful, bouncy young boy, NOT a monotone machine.",
+  "bunny": "Small plush bunny. Sweet, gentle, high little-girl voice.",
+  "monkey": "Cheeky plush monkey. Quick, energetic, high boy voice.",
+  "pig": "Jolly plush piglet. Round, giggly, mid pitch.",
+  "panda": "Calm plush panda. Soft, slow, a little lower.",
+  "cat": "Elegant plush kitten. Light, purring, high.",
+  "bear": "Big plush bear. Deep, warm, slow, kind.",
+  "fox": "Clever plush fox. Bright, quick, mid-high.",
+  "frog": "Funny plush frog. Bouncy, a bit croaky, mid-low.",
+  "penguin": "Tiny polite plush penguin. Very high and small.",
+  "elephant": "Gentle giant plush elephant. Deepest voice, slow.",
+  "puppy": "Over-excited plush puppy. Fast, high, panting with joy.",
+  "unicorn": "Dreamy plush unicorn. Sing-song, sparkly, high girl voice."
+ },
+ "lines": [
+  {
+   "id": "n.title",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Starlight Kitchen!",
+   "zh": "星光厨房！"
+  },
+  {
+   "id": "n.welcome",
+   "who": "narrator",
+   "mood": "warm",
+   "en": "Welcome, little chef! Let's cook!",
+   "zh": "欢迎你，小厨师！我们来做饭吧！"
+  },
+  {
+   "id": "n.doorbell.1",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Ding dong! Somebody is here!",
+   "zh": "叮咚！有朋友来啦！"
+  },
+  {
+   "id": "n.doorbell.2",
+   "who": "narrator",
+   "mood": "question",
+   "en": "Knock knock! Who could it be?",
+   "zh": "咚咚咚！会是谁呢？"
+  },
+  {
+   "id": "n.here.bunny",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Bunny!",
+   "zh": "是小兔！"
+  },
+  {
+   "id": "n.here.monkey",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Monkey!",
+   "zh": "是小猴！"
+  },
+  {
+   "id": "n.here.pig",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Piggy!",
+   "zh": "是小猪！"
+  },
+  {
+   "id": "n.here.panda",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Panda!",
+   "zh": "是熊猫！"
+  },
+  {
+   "id": "n.here.cat",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Kitty!",
+   "zh": "是小猫！"
+  },
+  {
+   "id": "n.here.bear",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Bear!",
+   "zh": "是小熊！"
+  },
+  {
+   "id": "n.here.fox",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Fox!",
+   "zh": "是小狐狸！"
+  },
+  {
+   "id": "n.here.frog",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Froggy!",
+   "zh": "是小青蛙！"
+  },
+  {
+   "id": "n.here.penguin",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Penguin!",
+   "zh": "是小企鹅！"
+  },
+  {
+   "id": "n.here.puppy",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Puppy!",
+   "zh": "是小狗！"
+  },
+  {
+   "id": "n.here.elephant",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Ellie!",
+   "zh": "是小象！"
+  },
+  {
+   "id": "n.here.unicorn",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's Unicorn!",
+   "zh": "是独角兽！"
+  },
+  {
+   "id": "n.ask",
+   "who": "narrator",
+   "mood": "question",
+   "en": "What would our friend like? Tap to ask!",
+   "zh": "朋友想吃什么呢？点一点，问问看！"
+  },
+  {
+   "id": "n.ask2",
+   "who": "narrator",
+   "mood": "warm",
+   "en": "Is Bobo right? Let's ask our friend!",
+   "zh": "波波说得对吗？我们问问朋友吧！"
+  },
+  {
+   "id": "n.know",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Now we know! Asking is the best way.",
+   "zh": "现在知道啦！问一问最管用。"
+  },
+  {
+   "id": "n.pick",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Find the food on the card, and pop it in the pot!",
+   "zh": "照着卡片找食材，放进锅里！"
+  },
+  {
+   "id": "n.pick2",
+   "who": "narrator",
+   "mood": "question",
+   "en": "What goes in the pot? Look at the card!",
+   "zh": "锅里要放什么？看看卡片！"
+  },
+  {
+   "id": "n.memory",
+   "who": "narrator",
+   "mood": "warm",
+   "en": "Remember the card! Tap it if you want to peek.",
+   "zh": "记住卡片哦！想再看一眼，就点一点它。"
+  },
+  {
+   "id": "n.food.carrot",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Carrot!",
+   "zh": "胡萝卜！"
+  },
+  {
+   "id": "n.food.tomato",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Tomato!",
+   "zh": "番茄！"
+  },
+  {
+   "id": "n.food.banana",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Banana!",
+   "zh": "香蕉！"
+  },
+  {
+   "id": "n.food.strawberry",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Strawberry!",
+   "zh": "草莓！"
+  },
+  {
+   "id": "n.food.milk",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Milk!",
+   "zh": "牛奶！"
+  },
+  {
+   "id": "n.food.bread",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Bread!",
+   "zh": "面包！"
+  },
+  {
+   "id": "n.food.cheese",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Cheese!",
+   "zh": "奶酪！"
+  },
+  {
+   "id": "n.food.rice",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Rice!",
+   "zh": "米饭！"
+  },
+  {
+   "id": "n.food.egg",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Egg!",
+   "zh": "鸡蛋！"
+  },
+  {
+   "id": "n.food.corn",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Corn!",
+   "zh": "玉米！"
+  },
+  {
+   "id": "n.food.noodles",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Noodles!",
+   "zh": "面条！"
+  },
+  {
+   "id": "n.food.fish",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Fish!",
+   "zh": "鱼！"
+  },
+  {
+   "id": "n.food.mushroom",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Mushroom!",
+   "zh": "蘑菇！"
+  },
+  {
+   "id": "n.food.honey",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Honey!",
+   "zh": "蜂蜜！"
+  },
+  {
+   "id": "n.food.salt",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Salt!",
+   "zh": "盐！"
+  },
+  {
+   "id": "n.food.herb",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Herbs!",
+   "zh": "香草！"
+  },
+  {
+   "id": "n.food.lemon",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Lemon!",
+   "zh": "柠檬！"
+  },
+  {
+   "id": "n.food.ice",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Ice!",
+   "zh": "冰块！"
+  },
+  {
+   "id": "n.food.cherry",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Cherry!",
+   "zh": "樱桃！"
+  },
+  {
+   "id": "n.food.sock",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A sock!",
+   "zh": "袜子！"
+  },
+  {
+   "id": "n.food.duck",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A rubber duck!",
+   "zh": "小鸭子！"
+  },
+  {
+   "id": "n.wrong.1",
+   "who": "narrator",
+   "mood": "gentle",
+   "en": "Oops, not that one. Look at the card!",
+   "zh": "哎呀，不是这个。看看卡片！"
+  },
+  {
+   "id": "n.wrong.2",
+   "who": "narrator",
+   "mood": "gentle",
+   "en": "Hmm, try another one!",
+   "zh": "嗯，换一个试试！"
+  },
+  {
+   "id": "n.silly.1",
+   "who": "narrator",
+   "mood": "silly",
+   "en": "That doesn't go in the pot! Silly!",
+   "zh": "这个可不能放进锅里！太逗啦！"
+  },
+  {
+   "id": "n.silly.2",
+   "who": "narrator",
+   "mood": "silly",
+   "en": "Ha ha! No, no, no! Not in the pot!",
+   "zh": "哈哈！不行不行！不能放进锅！"
+  },
+  {
+   "id": "n.stir",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Stir, stir, stir! Round and round!",
+   "zh": "搅一搅！转呀转！"
+  },
+  {
+   "id": "n.stirmore",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Keep stirring!",
+   "zh": "继续搅！"
+  },
+  {
+   "id": "n.stirdone",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "It's bubbling! Well done!",
+   "zh": "咕嘟咕嘟冒泡啦！真棒！"
+  },
+  {
+   "id": "n.taste",
+   "who": "narrator",
+   "mood": "warm",
+   "en": "One little taste first. Does our friend like it?",
+   "zh": "先尝一小口。朋友喜欢吗？"
+  },
+  {
+   "id": "n.fixpick",
+   "who": "narrator",
+   "mood": "question",
+   "en": "Which one is it? Tap it!",
+   "zh": "是哪一个呢？点一点！"
+  },
+  {
+   "id": "n.fixwrong",
+   "who": "narrator",
+   "mood": "gentle",
+   "en": "Not that one. Try again!",
+   "zh": "不是这个。再试一次！"
+  },
+  {
+   "id": "n.fixed",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "You fixed it! Tasting makes it better.",
+   "zh": "你把它变好吃啦！尝一尝，就会更好。"
+  },
+  {
+   "id": "n.tada",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Ta-da!",
+   "zh": "做好啦！"
+  },
+  {
+   "id": "n.dish.soup",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Carrot soup!",
+   "zh": "胡萝卜汤！"
+  },
+  {
+   "id": "n.dish.smoothie",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Fruit smoothie!",
+   "zh": "水果奶昔！"
+  },
+  {
+   "id": "n.dish.pizza",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Pizza!",
+   "zh": "披萨！"
+  },
+  {
+   "id": "n.dish.rice",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Egg fried rice!",
+   "zh": "蛋炒饭！"
+  },
+  {
+   "id": "n.dish.noodles",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Fish noodles!",
+   "zh": "鱼汤面！"
+  },
+  {
+   "id": "n.dish.pancakes",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Honey pancakes!",
+   "zh": "蜂蜜松饼！"
+  },
+  {
+   "id": "n.dish.stew",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Veggie stew!",
+   "zh": "蔬菜炖锅！"
+  },
+  {
+   "id": "n.dish.cornSoup",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Corn soup!",
+   "zh": "玉米浓汤！"
+  },
+  {
+   "id": "n.dish.fruitSalad",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Fruit salad!",
+   "zh": "水果沙拉！"
+  },
+  {
+   "id": "n.dish.toast",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Cheese toast!",
+   "zh": "奶酪吐司！"
+  },
+  {
+   "id": "n.dish.mushroomRice",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Mushroom rice!",
+   "zh": "蘑菇饭！"
+  },
+  {
+   "id": "n.dish.tomatoNoodles",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Tomato noodles!",
+   "zh": "番茄鸡蛋面！"
+  },
+  {
+   "id": "n.share",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Look! More friends are hungry!",
+   "zh": "看！又来了好多饿肚子的朋友！"
+  },
+  {
+   "id": "n.serve",
+   "who": "narrator",
+   "mood": "warm",
+   "en": "Tap each friend to give them a plate. Let's count!",
+   "zh": "点一点每位朋友，给他们一人一盘。我们来数一数！"
+  },
+  {
+   "id": "n.count.1",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "One!",
+   "zh": "一！"
+  },
+  {
+   "id": "n.count.2",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Two!",
+   "zh": "二！"
+  },
+  {
+   "id": "n.count.3",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Three!",
+   "zh": "三！"
+  },
+  {
+   "id": "n.count.4",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Four!",
+   "zh": "四！"
+  },
+  {
+   "id": "n.count.5",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Five!",
+   "zh": "五！"
+  },
+  {
+   "id": "n.all",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Everyone has a plate!",
+   "zh": "每个人都有啦！"
+  },
+  {
+   "id": "n.town",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "And there's more for the town! Look, a light came on!",
+   "zh": "还有多的送给小城！看，一盏灯亮了！"
+  },
+  {
+   "id": "n.party",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Dance party!",
+   "zh": "跳舞派对！"
+  },
+  {
+   "id": "n.star.ask",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A star for asking!",
+   "zh": "会问问题，得一颗星！"
+  },
+  {
+   "id": "n.star.taste",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A star for tasting and fixing!",
+   "zh": "会尝会改，得一颗星！"
+  },
+  {
+   "id": "n.star.share",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A star for sharing!",
+   "zh": "会分享，得一颗星！"
+  },
+  {
+   "id": "n.praise.1",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Great job!",
+   "zh": "真棒！"
+  },
+  {
+   "id": "n.praise.2",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Wonderful!",
+   "zh": "太好了！"
+  },
+  {
+   "id": "n.praise.3",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "You did it!",
+   "zh": "你做到啦！"
+  },
+  {
+   "id": "n.praise.4",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Super chef!",
+   "zh": "超级小厨师！"
+  },
+  {
+   "id": "n.praise.5",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Amazing!",
+   "zh": "太厉害了！"
+  },
+  {
+   "id": "n.praise.6",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Hooray!",
+   "zh": "好耶！"
+  },
+  {
+   "id": "n.gift",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A present! Tap, tap, tap!",
+   "zh": "有礼物！点点点！"
+  },
+  {
+   "id": "n.gift.hat",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A new hat for Bobo!",
+   "zh": "波波的新帽子！"
+  },
+  {
+   "id": "n.gift.pot",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A shiny new pot!",
+   "zh": "一口亮闪闪的新锅！"
+  },
+  {
+   "id": "n.gift.toy",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A new toy for the windowsill!",
+   "zh": "窗台上的新玩具！"
+  },
+  {
+   "id": "n.gift.bonus",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A golden star!",
+   "zh": "一颗金星星！"
+  },
+  {
+   "id": "n.jar",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "The star jar is full!",
+   "zh": "星星罐装满啦！"
+  },
+  {
+   "id": "n.chest",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A treasure chest! Tap to open it!",
+   "zh": "一个宝箱！点一点打开它！"
+  },
+  {
+   "id": "n.newfriend",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A new friend is coming to town!",
+   "zh": "小城来了一位新朋友！"
+  },
+  {
+   "id": "n.newdish",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "A new recipe!",
+   "zh": "一道新菜谱！"
+  },
+  {
+   "id": "n.daily",
+   "who": "narrator",
+   "mood": "warm",
+   "en": "Good to see you! The moon left you three stars.",
+   "zh": "见到你真好！月亮送给你三颗星星。"
+  },
+  {
+   "id": "n.sleepy",
+   "who": "narrator",
+   "mood": "gentle",
+   "en": "The kitchen is getting sleepy. See you tomorrow, little chef!",
+   "zh": "厨房困啦。明天见，小厨师！"
+  },
+  {
+   "id": "n.next",
+   "who": "narrator",
+   "mood": "question",
+   "en": "Who is coming next?",
+   "zh": "下一位会是谁呢？"
+  },
+  {
+   "id": "n.townfull",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "The whole town is shining! You did that, one dish at a time!",
+   "zh": "整座小城都亮啦！这是你一道菜一道菜做出来的！"
+  },
+  {
+   "id": "n.grad",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "You are a Star Chef!",
+   "zh": "你是星星大厨！"
+  },
+  {
+   "id": "n.hint",
+   "who": "narrator",
+   "mood": "warm",
+   "en": "Tap the shining one!",
+   "zh": "点一点发光的那个！"
+  },
+  {
+   "id": "n.wear",
+   "who": "narrator",
+   "mood": "excited",
+   "en": "Looking good, Bobo!",
+   "zh": "波波真好看！"
+  },
+  {
+   "id": "b.hello",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "Hi! I'm Bobo! Let's cook together!",
+   "zh": "嗨！我是波波！我们一起做饭吧！"
+  },
+  {
+   "id": "b.ready.1",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "Beep boop! Bobo is ready!",
+   "zh": "哔哔啵！波波准备好啦！"
+  },
+  {
+   "id": "b.ready.2",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "A hungry friend! Let's help!",
+   "zh": "有朋友饿啦！我们来帮忙！"
+  },
+  {
+   "id": "b.guess.sock",
+   "who": "bobo",
+   "mood": "silly",
+   "en": "I know, I know! Our friend wants… a sock!",
+   "zh": "我知道我知道！朋友想吃……袜子！"
+  },
+  {
+   "id": "b.guess.duck",
+   "who": "bobo",
+   "mood": "silly",
+   "en": "Ooh, I know! Our friend wants… a rubber duck!",
+   "zh": "哦，我知道！朋友想吃……小鸭子！"
+  },
+  {
+   "id": "b.guessoops",
+   "who": "bobo",
+   "mood": "silly",
+   "en": "Oopsie! Asking is better than guessing!",
+   "zh": "哎呀！问一问比瞎猜好！"
+  },
+  {
+   "id": "b.check.1",
+   "who": "bobo",
+   "mood": "question",
+   "en": "I'll help! Does this one go in?",
+   "zh": "我来帮忙！这个要放进去吗？"
+  },
+  {
+   "id": "b.check.2",
+   "who": "bobo",
+   "mood": "question",
+   "en": "Ooh, ooh! How about this one?",
+   "zh": "哦哦！这个怎么样？"
+  },
+  {
+   "id": "b.checkright",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "Yes! Good checking, chef!",
+   "zh": "对啦！小厨师检查得真好！"
+  },
+  {
+   "id": "b.checkoops.1",
+   "who": "bobo",
+   "mood": "silly",
+   "en": "Oops! Silly me! Thank you for checking!",
+   "zh": "哎呀！我弄错啦！谢谢你帮我检查！"
+  },
+  {
+   "id": "b.checkoops.2",
+   "who": "bobo",
+   "mood": "silly",
+   "en": "Whoops! Good thing you checked!",
+   "zh": "哎哟！还好有你检查！"
+  },
+  {
+   "id": "b.checklook",
+   "who": "bobo",
+   "mood": "warm",
+   "en": "Hmm, look at the card again!",
+   "zh": "嗯，再看看卡片吧！"
+  },
+  {
+   "id": "b.blech",
+   "who": "bobo",
+   "mood": "silly",
+   "en": "Uh-oh! That doesn't go in! Let's look carefully.",
+   "zh": "糟糕！这个不能放！我们仔细看看。"
+  },
+  {
+   "id": "b.heat",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "I'll make it hot. You stir!",
+   "zh": "我来加热，你来搅！"
+  },
+  {
+   "id": "b.hot",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "Hot, hot, hot!",
+   "zh": "热热热！"
+  },
+  {
+   "id": "b.topping.salt",
+   "who": "bobo",
+   "mood": "warm",
+   "en": "It needs a little salt!",
+   "zh": "要加一点盐！"
+  },
+  {
+   "id": "b.topping.herb",
+   "who": "bobo",
+   "mood": "warm",
+   "en": "It needs some green herbs!",
+   "zh": "要加一点香草！"
+  },
+  {
+   "id": "b.topping.lemon",
+   "who": "bobo",
+   "mood": "warm",
+   "en": "It needs a squeeze of lemon!",
+   "zh": "要挤一点柠檬！"
+  },
+  {
+   "id": "b.topping.ice",
+   "who": "bobo",
+   "mood": "warm",
+   "en": "It needs some ice!",
+   "zh": "要加一些冰块！"
+  },
+  {
+   "id": "b.topping.cherry",
+   "who": "bobo",
+   "mood": "warm",
+   "en": "It needs a cherry on top!",
+   "zh": "上面要放一颗樱桃！"
+  },
+  {
+   "id": "b.copy",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "I remember the recipe! I can make lots and lots!",
+   "zh": "我记住菜谱啦！我可以做好多好多！"
+  },
+  {
+   "id": "b.copy2",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "Beep beep! One more coming up!",
+   "zh": "哔哔！再来一盘！"
+  },
+  {
+   "id": "b.yay.1",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "Woo-hoo!",
+   "zh": "哇哦！"
+  },
+  {
+   "id": "b.yay.2",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "We did it!",
+   "zh": "我们做到啦！"
+  },
+  {
+   "id": "b.yay.3",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "High five, chef!",
+   "zh": "击个掌，小厨师！"
+  },
+  {
+   "id": "b.hint.1",
+   "who": "bobo",
+   "mood": "warm",
+   "en": "Psst! Try this one!",
+   "zh": "嘘！试试这个！"
+  },
+  {
+   "id": "b.hint.2",
+   "who": "bobo",
+   "mood": "warm",
+   "en": "Look! This one is shining!",
+   "zh": "看！这个在发光！"
+  },
+  {
+   "id": "b.hat",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "Ooh! Do I look fancy?",
+   "zh": "哇！我好看吗？"
+  },
+  {
+   "id": "b.bye",
+   "who": "bobo",
+   "mood": "gentle",
+   "en": "Bye-bye! See you tomorrow!",
+   "zh": "拜拜！明天见！"
+  },
+  {
+   "id": "b.team",
+   "who": "bobo",
+   "mood": "excited",
+   "en": "You and me, chef! What a team!",
+   "zh": "你和我，小厨师！我们是最佳拍档！"
+  },
+  {
+   "id": "b.tap",
+   "who": "bobo",
+   "mood": "silly",
+   "en": "That tickles!",
+   "zh": "好痒呀！"
+  },
+  {
+   "id": "f.bunny.hello",
+   "who": "bunny",
+   "mood": "warm",
+   "en": "Hello! I'm Bunny. My tummy is so empty!",
+   "zh": "你好！我是小兔。我的肚子空空的！"
+  },
+  {
+   "id": "f.bunny.wish.soup",
+   "who": "bunny",
+   "mood": "warm",
+   "en": "May I have carrot soup, please? I love carrots!",
+   "zh": "我想喝胡萝卜汤，可以吗？我最爱胡萝卜！"
+  },
+  {
+   "id": "f.bunny.wish.smoothie",
+   "who": "bunny",
+   "mood": "warm",
+   "en": "A fruit smoothie, please! Pink is my favourite!",
+   "zh": "我想喝水果奶昔！我最喜欢粉红色！"
+  },
+  {
+   "id": "f.bunny.wish.stew",
+   "who": "bunny",
+   "mood": "warm",
+   "en": "Veggie stew, please! Warm and cosy!",
+   "zh": "我想吃蔬菜炖锅！暖暖的！"
+  },
+  {
+   "id": "f.bunny.nosilly",
+   "who": "bunny",
+   "mood": "silly",
+   "en": "No, no! Silly Bobo!",
+   "zh": "不是不是！波波猜错啦！"
+  },
+  {
+   "id": "f.bunny.hmm",
+   "who": "bunny",
+   "mood": "question",
+   "en": "Hmm… it needs a little something.",
+   "zh": "嗯……好像少了一点什么。"
+  },
+  {
+   "id": "f.bunny.yum",
+   "who": "bunny",
+   "mood": "excited",
+   "en": "Yummy! It's just right!",
+   "zh": "真好吃！刚刚好！"
+  },
+  {
+   "id": "f.bunny.thanks",
+   "who": "bunny",
+   "mood": "warm",
+   "en": "Thank you, little chef!",
+   "zh": "谢谢你，小厨师！"
+  },
+  {
+   "id": "f.monkey.hello",
+   "who": "monkey",
+   "mood": "excited",
+   "en": "Ooh ooh! I'm Monkey! I'm hungry, hungry, hungry!",
+   "zh": "哦哦！我是小猴！我饿啦饿啦饿啦！"
+  },
+  {
+   "id": "f.monkey.wish.smoothie",
+   "who": "monkey",
+   "mood": "excited",
+   "en": "A fruit smoothie, please! With bananas!",
+   "zh": "我要水果奶昔！要放香蕉！"
+  },
+  {
+   "id": "f.monkey.wish.pancakes",
+   "who": "monkey",
+   "mood": "excited",
+   "en": "Honey pancakes! A big, big stack!",
+   "zh": "蜂蜜松饼！要高高的一大叠！"
+  },
+  {
+   "id": "f.monkey.wish.fruitSalad",
+   "who": "monkey",
+   "mood": "excited",
+   "en": "Fruit salad, please! Yum yum!",
+   "zh": "我要水果沙拉！好吃好吃！"
+  },
+  {
+   "id": "f.monkey.nosilly",
+   "who": "monkey",
+   "mood": "silly",
+   "en": "Hee hee! No way, Bobo!",
+   "zh": "嘻嘻！才不是呢，波波！"
+  },
+  {
+   "id": "f.monkey.hmm",
+   "who": "monkey",
+   "mood": "question",
+   "en": "Hmm! Not yet. It needs something!",
+   "zh": "嗯！还不行，还少点东西！"
+  },
+  {
+   "id": "f.monkey.yum",
+   "who": "monkey",
+   "mood": "excited",
+   "en": "Wow! So yummy!",
+   "zh": "哇！太好吃啦！"
+  },
+  {
+   "id": "f.monkey.thanks",
+   "who": "monkey",
+   "mood": "excited",
+   "en": "Thanks, chef! You're the best!",
+   "zh": "谢谢小厨师！你最棒！"
+  },
+  {
+   "id": "f.pig.hello",
+   "who": "pig",
+   "mood": "excited",
+   "en": "Oink oink! I'm Piggy! Is it lunch time yet?",
+   "zh": "哼哼！我是小猪！开饭了吗？"
+  },
+  {
+   "id": "f.pig.wish.pizza",
+   "who": "pig",
+   "mood": "excited",
+   "en": "Pizza, please! Pizza, pizza, pizza!",
+   "zh": "我要披萨！披萨披萨披萨！"
+  },
+  {
+   "id": "f.pig.wish.soup",
+   "who": "pig",
+   "mood": "excited",
+   "en": "Carrot soup, please! A great big bowl!",
+   "zh": "我要胡萝卜汤！要一大碗！"
+  },
+  {
+   "id": "f.pig.wish.toast",
+   "who": "pig",
+   "mood": "excited",
+   "en": "Cheese toast, please! Extra cheesy!",
+   "zh": "我要奶酪吐司！多多的奶酪！"
+  },
+  {
+   "id": "f.pig.nosilly",
+   "who": "pig",
+   "mood": "silly",
+   "en": "Oink! No, Bobo! That's not food!",
+   "zh": "哼哼！不对，波波！那个不能吃！"
+  },
+  {
+   "id": "f.pig.hmm",
+   "who": "pig",
+   "mood": "question",
+   "en": "Mmm… almost! It needs a little more.",
+   "zh": "嗯……差一点点！还要加一点。"
+  },
+  {
+   "id": "f.pig.yum",
+   "who": "pig",
+   "mood": "excited",
+   "en": "Yum yum yum! Delicious!",
+   "zh": "好吃好吃好吃！太香啦！"
+  },
+  {
+   "id": "f.pig.thanks",
+   "who": "pig",
+   "mood": "warm",
+   "en": "Thank you! My tummy is happy!",
+   "zh": "谢谢你！我的肚子好开心！"
+  },
+  {
+   "id": "f.panda.hello",
+   "who": "panda",
+   "mood": "gentle",
+   "en": "Hello. I'm Panda. I walked here very slowly.",
+   "zh": "你好。我是熊猫。我慢慢地走过来的。"
+  },
+  {
+   "id": "f.panda.wish.rice",
+   "who": "panda",
+   "mood": "gentle",
+   "en": "May I have egg fried rice, please?",
+   "zh": "我想吃蛋炒饭，可以吗？"
+  },
+  {
+   "id": "f.panda.wish.noodles",
+   "who": "panda",
+   "mood": "gentle",
+   "en": "Fish noodles, please. Nice and warm.",
+   "zh": "我想吃鱼汤面。热乎乎的。"
+  },
+  {
+   "id": "f.panda.wish.mushroomRice",
+   "who": "panda",
+   "mood": "gentle",
+   "en": "Mushroom rice, please. My favourite.",
+   "zh": "我想吃蘑菇饭。我的最爱。"
+  },
+  {
+   "id": "f.panda.nosilly",
+   "who": "panda",
+   "mood": "gentle",
+   "en": "Oh, Bobo. No, not that.",
+   "zh": "哎呀，波波。不是那个。"
+  },
+  {
+   "id": "f.panda.hmm",
+   "who": "panda",
+   "mood": "question",
+   "en": "Hmm. Something is missing.",
+   "zh": "嗯。好像少了什么。"
+  },
+  {
+   "id": "f.panda.yum",
+   "who": "panda",
+   "mood": "warm",
+   "en": "Mmm. That is very, very good.",
+   "zh": "嗯。真的真的很好吃。"
+  },
+  {
+   "id": "f.panda.thanks",
+   "who": "panda",
+   "mood": "gentle",
+   "en": "Thank you, kind chef.",
+   "zh": "谢谢你，好心的小厨师。"
+  },
+  {
+   "id": "f.cat.hello",
+   "who": "cat",
+   "mood": "warm",
+   "en": "Meow! I'm Kitty. How do you do?",
+   "zh": "喵！我是小猫。你好呀！"
+  },
+  {
+   "id": "f.cat.wish.noodles",
+   "who": "cat",
+   "mood": "warm",
+   "en": "Fish noodles would be purr-fect!",
+   "zh": "鱼汤面，喵，最合我心意！"
+  },
+  {
+   "id": "f.cat.wish.pizza",
+   "who": "cat",
+   "mood": "warm",
+   "en": "A little pizza, please. Meow!",
+   "zh": "我想吃一小块披萨。喵！"
+  },
+  {
+   "id": "f.cat.wish.tomatoNoodles",
+   "who": "cat",
+   "mood": "warm",
+   "en": "Tomato noodles, please! How lovely!",
+   "zh": "我想吃番茄鸡蛋面！真不错！"
+  },
+  {
+   "id": "f.cat.nosilly",
+   "who": "cat",
+   "mood": "silly",
+   "en": "Meow! Certainly not, Bobo!",
+   "zh": "喵！当然不是啦，波波！"
+  },
+  {
+   "id": "f.cat.hmm",
+   "who": "cat",
+   "mood": "question",
+   "en": "Hmm, not quite purr-fect yet.",
+   "zh": "喵……还差一点点。"
+  },
+  {
+   "id": "f.cat.yum",
+   "who": "cat",
+   "mood": "excited",
+   "en": "Purr! It's purr-fect!",
+   "zh": "喵呜！太完美啦！"
+  },
+  {
+   "id": "f.cat.thanks",
+   "who": "cat",
+   "mood": "warm",
+   "en": "Thank you, dear chef!",
+   "zh": "谢谢你，亲爱的小厨师！"
+  },
+  {
+   "id": "f.bear.hello",
+   "who": "bear",
+   "mood": "warm",
+   "en": "Hello there! I'm Bear. My tummy is rumbling!",
+   "zh": "你好呀！我是小熊。我的肚子咕咕叫！"
+  },
+  {
+   "id": "f.bear.wish.pancakes",
+   "who": "bear",
+   "mood": "warm",
+   "en": "Honey pancakes, please! I love honey!",
+   "zh": "我想吃蜂蜜松饼！我最爱蜂蜜！"
+  },
+  {
+   "id": "f.bear.wish.rice",
+   "who": "bear",
+   "mood": "warm",
+   "en": "A big bowl of egg fried rice, please!",
+   "zh": "我想吃一大碗蛋炒饭！"
+  },
+  {
+   "id": "f.bear.wish.cornSoup",
+   "who": "bear",
+   "mood": "warm",
+   "en": "Corn soup, please. Warm and sweet.",
+   "zh": "我想喝玉米浓汤。暖暖的，甜甜的。"
+  },
+  {
+   "id": "f.bear.nosilly",
+   "who": "bear",
+   "mood": "silly",
+   "en": "Ho ho! No, Bobo, not that!",
+   "zh": "呵呵！不对，波波，不是那个！"
+  },
+  {
+   "id": "f.bear.hmm",
+   "who": "bear",
+   "mood": "question",
+   "en": "Hmm. Good… but it needs something.",
+   "zh": "嗯。不错……但还少一点东西。"
+  },
+  {
+   "id": "f.bear.yum",
+   "who": "bear",
+   "mood": "excited",
+   "en": "Mmm! Now that is yummy!",
+   "zh": "嗯！这下真好吃！"
+  },
+  {
+   "id": "f.bear.thanks",
+   "who": "bear",
+   "mood": "warm",
+   "en": "Thank you! Big bear hug!",
+   "zh": "谢谢你！来个大大的熊抱！"
+  },
+  {
+   "id": "f.fox.hello",
+   "who": "fox",
+   "mood": "excited",
+   "en": "Hi! I'm Fox! Something smells good in here!",
+   "zh": "嗨！我是小狐狸！这里好香呀！"
+  },
+  {
+   "id": "f.fox.wish.stew",
+   "who": "fox",
+   "mood": "excited",
+   "en": "Veggie stew, please! I'm starving!",
+   "zh": "我要蔬菜炖锅！我饿坏啦！"
+  },
+  {
+   "id": "f.fox.wish.pizza",
+   "who": "fox",
+   "mood": "excited",
+   "en": "Pizza, please! Quick, quick!",
+   "zh": "我要披萨！快快快！"
+  },
+  {
+   "id": "f.fox.wish.noodles",
+   "who": "fox",
+   "mood": "excited",
+   "en": "Fish noodles, please! Slurp!",
+   "zh": "我要鱼汤面！吸溜吸溜！"
+  },
+  {
+   "id": "f.fox.nosilly",
+   "who": "fox",
+   "mood": "silly",
+   "en": "Ha! Nice try, Bobo. No!",
+   "zh": "哈！猜得不对哦，波波！"
+  },
+  {
+   "id": "f.fox.hmm",
+   "who": "fox",
+   "mood": "question",
+   "en": "Hmm! I know! Something is missing.",
+   "zh": "嗯！我知道！少了一样东西。"
+  },
+  {
+   "id": "f.fox.yum",
+   "who": "fox",
+   "mood": "excited",
+   "en": "Yes! That's it! Yummy!",
+   "zh": "对啦！就是这个味道！好吃！"
+  },
+  {
+   "id": "f.fox.thanks",
+   "who": "fox",
+   "mood": "excited",
+   "en": "Thanks, clever chef!",
+   "zh": "谢谢你，聪明的小厨师！"
+  },
+  {
+   "id": "f.frog.hello",
+   "who": "frog",
+   "mood": "silly",
+   "en": "Ribbit! I'm Froggy! I hopped all the way here!",
+   "zh": "呱呱！我是小青蛙！我一路跳过来的！"
+  },
+  {
+   "id": "f.frog.wish.cornSoup",
+   "who": "frog",
+   "mood": "excited",
+   "en": "Corn soup, please! Ribbit!",
+   "zh": "我要玉米浓汤！呱！"
+  },
+  {
+   "id": "f.frog.wish.soup",
+   "who": "frog",
+   "mood": "excited",
+   "en": "Carrot soup, please! Hop hop!",
+   "zh": "我要胡萝卜汤！跳跳！"
+  },
+  {
+   "id": "f.frog.wish.rice",
+   "who": "frog",
+   "mood": "excited",
+   "en": "Egg fried rice, please! Ribbit ribbit!",
+   "zh": "我要蛋炒饭！呱呱！"
+  },
+  {
+   "id": "f.frog.nosilly",
+   "who": "frog",
+   "mood": "silly",
+   "en": "Ribbit! No, Bobo! Ha ha!",
+   "zh": "呱！不对啦，波波！哈哈！"
+  },
+  {
+   "id": "f.frog.hmm",
+   "who": "frog",
+   "mood": "question",
+   "en": "Hmm, ribbit. It needs a little more!",
+   "zh": "嗯，呱。还要加一点点！"
+  },
+  {
+   "id": "f.frog.yum",
+   "who": "frog",
+   "mood": "excited",
+   "en": "Ribbit! Yummy in my tummy!",
+   "zh": "呱！好吃到肚子里啦！"
+  },
+  {
+   "id": "f.frog.thanks",
+   "who": "frog",
+   "mood": "excited",
+   "en": "Thank you! Hop, hop, hooray!",
+   "zh": "谢谢你！跳一跳，真开心！"
+  },
+  {
+   "id": "f.penguin.hello",
+   "who": "penguin",
+   "mood": "warm",
+   "en": "Hello! I'm Penguin. Pleased to meet you!",
+   "zh": "你好！我是小企鹅。很高兴认识你！"
+  },
+  {
+   "id": "f.penguin.wish.fruitSalad",
+   "who": "penguin",
+   "mood": "warm",
+   "en": "Fruit salad, please. Nice and cool!",
+   "zh": "我想吃水果沙拉。凉凉的！"
+  },
+  {
+   "id": "f.penguin.wish.smoothie",
+   "who": "penguin",
+   "mood": "warm",
+   "en": "A fruit smoothie, please! Brr, lovely!",
+   "zh": "我想喝水果奶昔！冰冰的，真好！"
+  },
+  {
+   "id": "f.penguin.wish.noodles",
+   "who": "penguin",
+   "mood": "warm",
+   "en": "Fish noodles, please! I love fish!",
+   "zh": "我想吃鱼汤面！我最爱吃鱼！"
+  },
+  {
+   "id": "f.penguin.nosilly",
+   "who": "penguin",
+   "mood": "gentle",
+   "en": "Oh! No thank you, Bobo!",
+   "zh": "哎呀！不是的，波波！"
+  },
+  {
+   "id": "f.penguin.hmm",
+   "who": "penguin",
+   "mood": "question",
+   "en": "Um… it needs a tiny little something.",
+   "zh": "嗯……还少一点点东西。"
+  },
+  {
+   "id": "f.penguin.yum",
+   "who": "penguin",
+   "mood": "excited",
+   "en": "Oh! It's wonderful!",
+   "zh": "哇！太好吃了！"
+  },
+  {
+   "id": "f.penguin.thanks",
+   "who": "penguin",
+   "mood": "warm",
+   "en": "Thank you very much!",
+   "zh": "非常谢谢你！"
+  },
+  {
+   "id": "f.puppy.hello",
+   "who": "puppy",
+   "mood": "excited",
+   "en": "Woof woof! I'm Puppy! Is it dinner time?",
+   "zh": "汪汪！我是小狗！开饭了吗？"
+  },
+  {
+   "id": "f.puppy.wish.toast",
+   "who": "puppy",
+   "mood": "excited",
+   "en": "Cheese toast, please! Woof!",
+   "zh": "我要奶酪吐司！汪！"
+  },
+  {
+   "id": "f.puppy.wish.rice",
+   "who": "puppy",
+   "mood": "excited",
+   "en": "Egg fried rice! Yes, yes, yes!",
+   "zh": "蛋炒饭！要要要！"
+  },
+  {
+   "id": "f.puppy.wish.pizza",
+   "who": "puppy",
+   "mood": "excited",
+   "en": "Pizza, please! Woof woof woof!",
+   "zh": "我要披萨！汪汪汪！"
+  },
+  {
+   "id": "f.puppy.nosilly",
+   "who": "puppy",
+   "mood": "silly",
+   "en": "Woof! No, Bobo! Ha ha ha!",
+   "zh": "汪！不对，波波！哈哈哈！"
+  },
+  {
+   "id": "f.puppy.hmm",
+   "who": "puppy",
+   "mood": "question",
+   "en": "Hmm! Sniff, sniff. Something is missing!",
+   "zh": "嗯！闻一闻。少了点什么！"
+  },
+  {
+   "id": "f.puppy.yum",
+   "who": "puppy",
+   "mood": "excited",
+   "en": "Woof! Yummy, yummy, yummy!",
+   "zh": "汪！好吃好吃好吃！"
+  },
+  {
+   "id": "f.puppy.thanks",
+   "who": "puppy",
+   "mood": "excited",
+   "en": "Thank you! Woof! You're my best friend!",
+   "zh": "谢谢你！汪！你是我最好的朋友！"
+  },
+  {
+   "id": "f.elephant.hello",
+   "who": "elephant",
+   "mood": "gentle",
+   "en": "Hello, little chef. I'm Ellie the elephant.",
+   "zh": "小厨师你好。我是小象。"
+  },
+  {
+   "id": "f.elephant.wish.mushroomRice",
+   "who": "elephant",
+   "mood": "gentle",
+   "en": "Mushroom rice, please. A big bowl.",
+   "zh": "我想吃蘑菇饭。要一大碗。"
+  },
+  {
+   "id": "f.elephant.wish.pancakes",
+   "who": "elephant",
+   "mood": "gentle",
+   "en": "Honey pancakes, please. So soft.",
+   "zh": "我想吃蜂蜜松饼。软软的。"
+  },
+  {
+   "id": "f.elephant.wish.soup",
+   "who": "elephant",
+   "mood": "gentle",
+   "en": "Carrot soup, please. I will sip it slowly.",
+   "zh": "我想喝胡萝卜汤。我要慢慢地喝。"
+  },
+  {
+   "id": "f.elephant.nosilly",
+   "who": "elephant",
+   "mood": "gentle",
+   "en": "Oh dear, Bobo. No, no.",
+   "zh": "哎呀，波波。不是不是。"
+  },
+  {
+   "id": "f.elephant.hmm",
+   "who": "elephant",
+   "mood": "question",
+   "en": "Hmm. Nearly. It needs a little more.",
+   "zh": "嗯。快好了。还要加一点。"
+  },
+  {
+   "id": "f.elephant.yum",
+   "who": "elephant",
+   "mood": "warm",
+   "en": "Ahh. That is lovely.",
+   "zh": "啊。真好吃。"
+  },
+  {
+   "id": "f.elephant.thanks",
+   "who": "elephant",
+   "mood": "gentle",
+   "en": "Thank you. You are very kind.",
+   "zh": "谢谢你。你真好。"
+  },
+  {
+   "id": "f.unicorn.hello",
+   "who": "unicorn",
+   "mood": "warm",
+   "en": "Hello! I'm Unicorn! I flew here on a rainbow!",
+   "zh": "你好！我是独角兽！我乘着彩虹飞来的！"
+  },
+  {
+   "id": "f.unicorn.wish.tomatoNoodles",
+   "who": "unicorn",
+   "mood": "warm",
+   "en": "Tomato noodles, please! With sparkles!",
+   "zh": "我想吃番茄鸡蛋面！要亮晶晶的！"
+  },
+  {
+   "id": "f.unicorn.wish.smoothie",
+   "who": "unicorn",
+   "mood": "warm",
+   "en": "A fruit smoothie, please! Pink like a sunset!",
+   "zh": "我想喝水果奶昔！粉粉的像晚霞！"
+  },
+  {
+   "id": "f.unicorn.wish.pancakes",
+   "who": "unicorn",
+   "mood": "warm",
+   "en": "Honey pancakes, please! Sweet as a dream!",
+   "zh": "我想吃蜂蜜松饼！像梦一样甜！"
+  },
+  {
+   "id": "f.unicorn.nosilly",
+   "who": "unicorn",
+   "mood": "silly",
+   "en": "Oh, Bobo! That's so silly!",
+   "zh": "哎呀，波波！你太逗啦！"
+  },
+  {
+   "id": "f.unicorn.hmm",
+   "who": "unicorn",
+   "mood": "question",
+   "en": "Hmm… it needs one more bit of magic.",
+   "zh": "嗯……还差一点点魔法。"
+  },
+  {
+   "id": "f.unicorn.yum",
+   "who": "unicorn",
+   "mood": "excited",
+   "en": "Ooh! It tastes like a rainbow!",
+   "zh": "哇！尝起来像彩虹！"
+  },
+  {
+   "id": "f.unicorn.thanks",
+   "who": "unicorn",
+   "mood": "warm",
+   "en": "Thank you! You're magical!",
+   "zh": "谢谢你！你真神奇！"
+  }
+ ]
+}

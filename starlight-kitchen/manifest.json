@@ -1,0 +1,18 @@
+{
+  "name": "Starlight Kitchen",
+  "short_name": "Starlight",
+  "description": "A 3D cooking game for young children: cook with Bobo the robot for hungry animal friends.",
+  "lang": "en",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#141a3c",
+  "theme_color": "#141a3c",
+  "categories": ["games", "kids", "education"],
+  "icons": [
+    { "src": "assets/icon/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

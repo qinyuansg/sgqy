@@ -1,0 +1,8 @@
+kitchen.mp3   a 24-bar loop cut from "Carefree"
+party.mp3     a 16-bar loop cut from "Life of Riley"
+
+Both by Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+The loops were cut, level-matched and re-encoded with tools/music/make_loops.py.

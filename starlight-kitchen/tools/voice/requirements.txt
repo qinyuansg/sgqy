@@ -1,0 +1,18 @@
+# Python 3.12 (kokoro 0.9.4 does not install on 3.13). Versions are the ones the pack was built and measured with.
+kokoro==0.9.4
+misaki[en,zh]==0.9.4
+torch==2.15.0
+numpy==2.5.5
+scipy==1.18.1
+soxr==1.2.0
+pyloudnorm==0.2.0
+zhconv==1.4.3
+# spaCy model used by the English G2P; not on PyPI, and a uv venv has no pip for spaCy to fetch it with
+en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+# clip verification during the build
+sherpa-onnx==2.0.4
+faster-whisper==1.2.1
+# measurements (eval_voice.py)
+praat-parselmouth==0.4.7
+onnxruntime==1.32.0
+librosa==1.0.1

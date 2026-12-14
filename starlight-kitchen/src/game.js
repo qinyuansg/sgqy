@@ -1,1062 +1,729 @@
-/* Starlight Kitchen: the game.
-   One round is five steps (ask, pick, stir, taste, share), then a dance party and a sticker.
-   The round is written as one long async function; every wait can be cancelled when the player goes home. */
-'use strict';
-(() => {
-  const $ = (s, r = document) => r.querySelector(s);
-  const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
-  const pick = a => a[(Math.random() * a.length) | 0];
-  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-  const SPEED = window.__SK_SPEED || 1;
-  const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+/* Starlight Kitchen: the game itself. One visit runs through five steps:
+     Ask   - tap the hungry friend to hear what they want (Bobo sometimes guesses first, and is wrong)
+     Pick  - find the food on the recipe card; Bobo offers one and the child decides yes or no
+     Stir  - stir the pot (drag circles or tap) and a nursery tune plays note by note while Bobo heats
+     Taste - the friend tastes, something is missing, add it, taste again
+     Share - count out a plate for every friend, then Bobo sends more to the town and a window lights up
+   then a dance, a present, and now and then a treasure chest. */
+import { ENG, rig, project } from './engine.js';
+import { tween, sleep, anim, wait, E, Cancel, cancelAll, stopDeco, onFrame, TIME, rand, pick, shuffle, clamp, TAU, quiet } from './anim.js';
+import { FOODS, PANTRY, TOPPINGS, SILLY, TUNES, POTS, TOWN, friendById, dishById } from './data.js';
+import { S, SESSION, friendsOpen, difficulty, nextOrder, addStar, jarFull, openChest, openGift, finishOrder, dailyDue, claimDaily, markDay, sleepyDue, wakeUp } from './meta.js';
+import { SND, VO, MUSIC } from './audio.js';
+import { HIT } from './hit.js';
+import { UI, IMG, tr, nameOf, LINES, lineText } from './ui.js';
+import { FX } from './fx3d.js';
+import { ST, V, shot, cut, showFriend, hideFriend, hideAllFriends, moveFriend, addThing, removeThing, clearThings, food, dish, popIn, popOut, wiggle, hop, fly, sprinkle, worldOf, foodColor, syncToys, adoptToy, sillSpot, applyLook, setDim } from './stage.js';
+import { traySlot, rowSlots, rowFrame } from './layout.js';
+import { buildGift, buildChest, buildStar, buildSpoon } from './props.js';
+import { buildDecor } from './decor.js';
+import { buildHat } from './bobo.js';
+import { buildPot } from './pot.js';
 
-  /* ---------- saved state: language, sound choices, stickers ---------- */
-  const KEY = 'starlight-kitchen-v1';
-  const S = { lang: /^zh/i.test(navigator.language || '') ? 'zh' : 'en', voice: true, music: true, stickers: [], rounds: 0, city: 0, grad: false };
-  function load(extra) {
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
-    [saved, extra].forEach(o => {
-      if (!o || typeof o !== 'object') return;
-      if (o.lang === 'en' || o.lang === 'zh') S.lang = o.lang;
-      if (typeof o.voice === 'boolean') S.voice = o.voice;
-      if (typeof o.music === 'boolean') S.music = o.music;
-      if (Array.isArray(o.stickers)) S.stickers = o.stickers.filter(id => DATA.dishes.some(d => d.id === id));
-      if (Number.isFinite(o.rounds)) S.rounds = Math.max(0, o.rounds | 0);
-      if (Number.isFinite(o.city)) S.city = Math.max(0, o.city | 0);
-      if (typeof o.grad === 'boolean') S.grad = o.grad;
-    });
+export const G = { token: 0, mode: 'boot', step: -1, O: null, hintN: 0, awake: null, toldMemory: false, played: false };
+const $ = id => document.getElementById(id);
+
+/* ---------- small tools for the script ---------- */
+const alive = t => { if (t !== G.token) throw new Cancel(); };
+/* wait for something that is not on the game clock (a tap, a sound starting); stop here if the round was abandoned */
+async function ext(p) { const t = G.token, v = await p; alive(t); return v; }
+const tapOn = h => new Promise(res => { h.onTap = () => res(h); });
+const P = (x, y, z) => V(x, y, z);
+/* somebody's head, for a thought bubble to sit beside */
+const headOf = c => (c === ST.bobo ? { at: out => c.headPos(out), r: .25 } : { at: out => c.headPos(out), r: .3 * (c.size || 1) });
+
+function speakerOf(who) { return who === 'bobo' ? ST.bobo : who === 'narrator' ? null : ST.friends.get(who) || null; }
+function whoName(who) { return who === 'narrator' ? '' : who === 'bobo' ? (S.lang === 'zh' ? '波波' : 'Bobo') : nameOf(friendById(who)); }
+const readTime = text => clamp(.7 + [...text].length * (S.lang === 'zh' ? .2 : .06), 1.1, 5);
+
+/* say a line: the clip plays, the words show, the speaker's mouth moves. With wait: false it returns as the line starts. */
+async function say(id, { wait: block = true, pad = .12 } = {}) {
+  const line = LINES[id]; if (!line) return;
+  const text = lineText(id), cap = UI.caption(whoName(line.who), text);
+  const v = await ext(VO.say(id));
+  const dur = v.silent ? (v.dur ? Math.max(1, v.dur * .75) : readTime(text)) : v.dur;
+  const sp = speakerOf(line.who);
+  if (G.mouth) { G.mouth.cancel(); G.mouth = null; }
+  if (sp && sp.root.visible) G.mouth = sp.speak(v.silent ? '' : v.env, dur);
+  const p = sleep(dur + pad).then(() => UI.captionOff(cap));
+  if (block) await p; else quiet(p);
+}
+const praise = () => say('n.praise.' + (1 + Math.floor(rand(6))), { wait: false });
+
+function hintAfter(sec, fn) { const t = G.token, n = ++G.hintN; wait(sec).then(() => { if (t === G.token && n === G.hintN && TIME.speed > 0) fn(); }); }
+function noHint() { G.hintN++; UI.hand(null); for (const h of HIT.list) h.glow(false); }
+function setStep(i) { G.step = i; UI.track(i); if (i >= 0 && i < 5) SND.fx.step(i); }
+
+/* a star pops out of the world and flies into the jar */
+async function star(at, why) {
+  const p = project(at, {});
+  SND.fx.star(S.jar); FX.burst('star', at, { n: 12 });
+  addStar(1);
+  const line = why && S.orders < 3 ? say('n.star.' + why) : null;        // in the first visits each star says what it is for
+  if (line) line.catch(() => {});
+  await ext(UI.flyStar(p.x, p.y));
+  UI.jar(true); SND.fx.ding(S.jar);
+  if (line) await line;
+}
+
+/* ---------- the stage between visits ---------- */
+function resetCounter() {
+  const L = ST.L, pot = ST.pot, B = ST.bobo;
+  HIT.clear(); UI.clearOrder(); clearThings(); FX.clear();
+  pot.group.visible = true; pot.clear(); pot.body.rotation.z = 0; pot.body.position.y = 0; pot.lid.position.set(0, 1.6, 0); pot.lid.rotation.set(0, 0, 0);
+  ST.K.heat = 0; ST.K.party = 0; SND.sizzle(false); MUSIC.setBase(1);
+  B.reset(); B.place(L.boboX, L.boboZ, L.boboRy); B.root.rotation.z = 0;
+  applyLook(); setDim(0); G.O = null;
+}
+function resetScene() { resetCounter(); hideAllFriends(); }
+
+export function showTitle() {
+  G.mode = 'title'; G.step = -1;
+  resetScene(); cut('title');
+  const L = ST.L, open = shuffle(friendsOpen()).slice(0, 3);
+  const tr3 = L.titleRow;
+  [-1, 0, 1].forEach((k, i) => { if (open[i]) { const c = showFriend(open[i], tr3.cx + k * tr3.dx, k ? L.row.zOdd : L.row.z, tr3.s, .3 + i * .25); c.setMood('happy'); wait(1.2 + i * .5).then(() => { if (G.mode === 'title') c.wave(1.6, i % 2 ? 1 : -1); }); } });
+  ST.bobo.face('happy'); wait(.8).then(() => { if (G.mode === 'title') ST.bobo.wave(1.8); });
+  ST.pot.lid.visible = true; ST.pot.lid.position.set(0, .368, 0); ST.pot.spoon.visible = false;
+  UI.title(true); UI.track(-1); UI.jar();
+  MUSIC.play('kitchen');
+}
+
+function abort() {
+  G.token++; cancelAll(); stopDeco(); VO.stop(); noHint();
+  if (G.stirOff) G.stirOff();
+  UI.sleepy(false); G.awake = null;
+}
+export function home() { abort(); showTitle(); }
+
+/* the Play button */
+export function play() {
+  SND.unlock(); SND.fx.tap();
+  if (G.mode !== 'title') return;
+  G.token++; cancelAll();
+  UI.title(false);
+  G.mode = 'play'; G.played = true;
+  go(false);
+}
+const go = again => quiet(run(again)).catch(err => { console.error(err); home(); });
+
+async function run(again) {
+  const my = G.token;
+  if (S.limit > 0 && SESSION.slept) { await sleepy(true); alive(my); }
+  if (!again) { SND.fx.fanfare(); await intro(); } else { shot('main', .6); await sleep(.4); }
+  for (;;) { await order(); alive(my); }
+}
+
+async function intro() {
+  const B = ST.bobo;
+  for (const c of [...ST.live]) hideFriend(c);
+  shot('main', 1);
+  ST.pot.lidOff();
+  await say('n.title');
+  if (S.orders === 0) { B.wave(1.6); await say('b.hello'); markDay(); }
+  else if (dailyDue()) {
+    claimDaily();
+    UI.banner(tr('daily')); SND.fx.sparkle();
+    await say('n.daily', { wait: false });
+    for (let i = 0; i < 3; i++) { addStar(1); quiet(ext(UI.flyStar(ENG.w * (.3 + i * .2), ENG.h * .18, i * .22)).then(() => { UI.jar(true); SND.fx.ding(i); })); }
+    await sleep(2.4); UI.bannerOff();
+  } else { B.wave(1.2); await say('n.welcome', { wait: false }); await sleep(1.2); }
+  await sleep(.3);
+}
+
+/* ---------- one visit ---------- */
+async function order() {
+  const L = ST.L, next = nextOrder();
+  const O = G.O = { fid: next.friend, did: next.dish, dish: dishById(next.dish), D: difficulty(L.portrait), mistakes: 0, wrong: 0, left: [], tray: [], guests: [], lock: false };
+  VO.warm([`f.${O.fid}.hello`, `f.${O.fid}.wish.${O.did}`, 'n.ask', 'n.here.' + O.fid, 'n.pick', 'n.pick2']);
+  await arrive(O);
+  await stepAsk(O);
+  await stepPick(O);
+  await stepStir(O);
+  await stepTaste(O);
+  await tada(O);
+  const fin = await stepShare(O);
+  await party(O);
+  await rewards(O, fin);
+}
+
+async function arrive(O) {
+  const L = ST.L, B = ST.bobo;
+  UI.track(-1); shot('main', .8);
+  /* Bobo can be tickled at any time; this target is made first, so everything made later lies on top of it */
+  HIT.add({ id: 'bobo', at: out => B.headPos(out), r: .24, min: 64, label: whoName('bobo'), onTap: () => { if (B.dance) return; B.spin(); B.jump(.6); SND.fx.robot(); FX.burst('heart', B.topPos(V()), { n: 4 }); if (!VO.cur && rand() < .6) quiet(say('b.tap', { wait: false })); } });
+  ST.pot.setSoup(0xbfe6f5, true); ST.pot.spoon.visible = true; ST.pot.restSpoon();
+  let C = ST.friends.get(O.fid);
+  if (C && ST.live.has(C) && C.root.visible) {                 // a brand-new friend is already standing there
+    O.C = C; if (C.size !== L.friend.s) await ext(moveFriend(C, L.friend.x, L.friend.z, L.friend.s, .5));
+    B.face('happy'); await say(pick(['b.ready.1', 'b.ready.2']));
+    return;
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be unavailable */ } }
+  SND.fx.doorbell(); B.face('wow');
+  await say(pick(['n.doorbell.1', 'n.doorbell.2']), { wait: false });
+  await sleep(1.1);
+  C = O.C = showFriend(O.fid, L.friend.x, L.friend.z, L.friend.s); SND.fx.boing();
+  await sleep(.5);
+  B.lookAt(C.headPos(V())); B.face('happy'); FX.burst('star', C.topPos(V()), { n: 8 });
+  await say('n.here.' + O.fid);
+  C.wave(1.5); await say(`f.${O.fid}.hello`);
+  B.lookAt(null);
+  if (S.orders > 0 && rand() < .3) await say(pick(['b.ready.1', 'b.ready.2']));
+}
 
-  /* ---------- words ---------- */
-  const tr = (k, v) => {
-    const s = (TXT[S.lang] && TXT[S.lang][k]) ?? TXT.en[k] ?? k;
-    return typeof s === 'string' ? s.replace(/\{(\w)\}/g, (_, n) => (v && v[n]) ?? '') : s;
+/* ----- ASK: start from what the friend really wants ----- */
+async function stepAsk(O) {
+  const L = ST.L, B = ST.bobo, C = O.C;
+  setStep(0); shot('ask', .9);
+  B.moveTo(L.boboAsk[0], L.boboAsk[1], .7);
+  let guess = null;
+  if (O.D.guess && rand() < .4) {
+    guess = pick(SILLY);
+    B.face('think'); await sleep(.7); B.face('happy'); B.jump(.7); SND.fx.robot();
+    UI.bubble(2, IMG.food(guess), headOf(B));
+    await say('b.guess.' + guess);
+    C.setMood('hmm');
+    await say('n.ask2', { wait: false });
+  } else await say('n.ask', { wait: false });
+  const h = HIT.add({ id: 'ask', at: out => C.headPos(out), r: .4, tag: { icon: 'ask' }, label: tr('steps').ask });
+  h.glow(true);
+  hintAfter(6, () => { UI.hand(out => C.headPos(out)); quiet(say('n.hint', { wait: false })); });
+  await ext(tapOn(h)); noHint(); h.remove();
+  SND.fx.pop(); C.jump(.7);
+  if (guess) { UI.bubble(2, IMG.food(guess), headOf(B), true); C.no(); B.face('oops'); SND.fx.no(); await say(`f.${O.fid}.nosilly`); UI.bubbleOff(2); }
+  C.setMood('happy');
+  UI.bubble(1, IMG.dish(O.did), headOf(C)); SND.fx.sparkle();
+  await say(`f.${O.fid}.wish.${O.did}`);
+  if (guess) { B.face('happy'); await say('b.guessoops'); }
+  await star(C.topPos(V()), 'ask');
+  if (S.orders < 2) await say('n.know'); else await sleep(.2);
+  C.setMood('idle'); UI.bubbleOff(1);
+}
+
+/* ----- PICK: build the dish from parts; check the helper's suggestion ----- */
+async function stepPick(O) {
+  const L = ST.L, B = ST.bobo, C = O.C, needs = O.dish.needs.slice(), D = O.D;
+  setStep(1); shot('pick', .9);                               // tall screens look down a little more, to tell the two rows of food apart
+  B.moveTo(L.boboX, L.boboZ, .6); B.face('idle');
+  UI.card.show(O.did, needs);
+  const n = clamp(D.tray, needs.length + 1, L.tray.max), silly = n >= 4 ? 1 : 0;
+  const others = shuffle(PANTRY.filter(f => !needs.includes(f))).slice(0, n - needs.length - silly);
+  const ids = shuffle([...needs, ...others, ...(silly ? [pick(SILLY)] : [])]);
+  O.left = needs.slice();
+  O.tray = ids.map((id, i) => {
+    const slot = traySlot(L, i, ids.length), obj = addThing(food(id), slot.x, 0, slot.z);
+    popIn(obj, 1, .35, i * .08); wait(i * .08).then(() => SND.fx.pop());
+    const it = { id, obj, slot, done: false };
+    it.hit = HIT.add({ id: 'food-' + id, obj, r: .2, dy: .11, label: nameOf(FOODS[id]), onTap: () => quiet(tapFood(it)) });
+    it.hit.enable(false);
+    return it;
+  });
+  VO.warm(ids.map(id => 'n.food.' + id));
+  await sleep(.4 + ids.length * .08);
+  await say(S.orders < 2 ? 'n.pick' : 'n.pick2', { wait: false });
+  for (const it of O.tray) it.hit.enable(true);
+  O.picking = true;
+  if (D.memory) wait(4.5).then(() => { if (G.O === O && O.picking && !O.lock) { UI.card.flip(true); SND.fx.whoosh(.08); if (!G.toldMemory) { G.toldMemory = true; quiet(say('n.memory', { wait: false })); } } });
+  hintAfter(8, hintPick);
+  await ext(new Promise(res => { O.pickDone = res; }));
+  O.picking = false; noHint();
+  for (const it of O.tray) if (!it.done) { it.hit.remove(); popOut(it.obj); }
+  SND.fx.yes(); C.cheer(1); B.face('happy'); FX.burst('star', ST.pot.mouth(V()), { n: 12 });
+  await sleep(.6);
+  UI.card.hide();
+}
+export function peek() {
+  const O = G.O; if (!O || !O.picking || !UI.card.flipped) return;
+  UI.card.flip(false); SND.fx.tap();
+  wait(2.6).then(() => { if (G.O === O && O.picking && !O.lock) UI.card.flip(true); });
+}
+function hintPick() {
+  const O = G.O; if (!O || !O.picking || O.lock) return;
+  const it = O.tray.find(t => !t.done && O.left.includes(t.id)); if (!it) return;
+  it.hit.glow(true); UI.hand(out => worldOf(it.obj, .14, out)); hop(it.obj);
+  if (UI.card.flipped) UI.card.flip(false);
+  UI.card.flash(it.id);
+  quiet(say(pick(['b.hint.1', 'b.hint.2']), { wait: false }));
+}
+async function toPot(obj, id) {
+  const pot = ST.pot, m = pot.mouth(V()); m.y += .12;
+  SND.fx.whoosh();
+  await fly(obj, m, { dur: .5, height: .42, spin: rand(-2.5, 2.5) });
+  await fly(obj, pot.surface(V()), { dur: .15, height: 0, scale: obj.scale.x * .55, ease: E.in2 });
+  removeThing(obj);
+  SND.fx.plop(); pot.plop(1); FX.burst('splash', pot.mouth(V()), { n: 10, color: pot.color.getHex() });
+  pot.addBits(foodColor(id), 3); pot.mix(foodColor(id), .4);
+}
+async function tossOut(it) {
+  const o = it.obj, to = P(o.position.x + rand(-1.4, 1.4), 2.9, o.position.z - 1.2);
+  it.done = true; it.hit.remove();
+  await fly(o, to, { dur: .7, height: .5, spin: 10, scale: .4, ease: E.out2 });
+  removeThing(o);
+}
+async function tapFood(it) {
+  const O = G.O; if (!O || !O.picking || it.done || O.lock) return;
+  const id = it.id, C = O.C, B = ST.bobo;
+  noHint();
+  if (O.left.includes(id)) {
+    it.done = true; it.hit.remove(); O.left.splice(O.left.indexOf(id), 1);
+    await say('n.food.' + id, { wait: false });
+    await toPot(it.obj, id);
+    UI.card.tick(id); C.nod();
+    if (!O.left.length) return O.pickDone();
+    if (O.left.length === 1 && O.D.check && !O.checked && rand() < .7) { O.checked = true; await boboCheck(O); } else hintAfter(8, hintPick);
+  } else if (SILLY.includes(id)) {
+    it.done = true; it.hit.remove();
+    await say('n.food.' + id, { wait: false });
+    const m = ST.pot.mouth(V()); m.y += .12;
+    await fly(it.obj, m, { dur: .5, height: .45, spin: 3 });
+    SND.fx.boing(); if (id === 'duck') SND.fx.quack();
+    ST.pot.plop(1.5); rig.bump(.4); C.setMood('happy'); C.jump(.8); B.face('wow');
+    await fly(it.obj, P(m.x + rand(-1.3, 1.3), 2.9, m.z - 1.2), { dur: .7, height: .5, spin: 10, scale: .4, ease: E.out2 });
+    removeThing(it.obj);
+    await say(pick(['n.silly.1', 'n.silly.2']), { wait: false });
+    await sleep(.8); B.face('idle'); C.setMood('idle');
+    hintAfter(8, hintPick);
+  } else {
+    O.mistakes++; O.wrong++;
+    SND.fx.no(); wiggle(it.obj); C.no();
+    if (UI.card.flipped) UI.card.flip(false);
+    if (O.wrong === 1 || rand() < .5) await say(pick(['n.wrong.1', 'n.wrong.2']), { wait: false });
+    if (O.wrong >= 2) hintAfter(1.2, hintPick); else hintAfter(6, hintPick);
+  }
+}
+/* Bobo offers the last ingredient. He is often wrong, so the child decides. */
+async function boboCheck(O) {
+  const L = ST.L, B = ST.bobo, C = O.C, need = O.left[0];
+  O.lock = true; for (const t of O.tray) if (!t.done) t.hit.enable(false);
+  const wrongs = O.tray.filter(t => !t.done && t.id !== need);
+  const bad = wrongs.length > 0 && rand() < .6;
+  const it = bad ? wrongs.find(t => SILLY.includes(t.id)) || pick(wrongs) : O.tray.find(t => !t.done && t.id === need);
+  if (UI.card.flipped) UI.card.flip(false);
+  O.offer = it.id;
+  B.face('think');
+  await ext(B.moveTo(it.slot.x - .3, it.slot.z - .12, .55));
+  B.armR = 1; SND.fx.robot();
+  const up = P(it.slot.x - .06, .8, it.slot.z - .12);
+  await fly(it.obj, up, { dur: .35, height: .1 });
+  B.face('happy');
+  let again = false;
+  for (;;) {
+    await say(pick(['b.check.1', 'b.check.2']));
+    const yes = await ext(UI.yesNo(again ? true : null));
+    SND.fx.tap();
+    if (!bad && yes) {
+      B.armR = 0; SND.fx.yes(); FX.burst('star', up, { n: 10 });
+      await say('b.checkright', { wait: false });
+      it.done = true; it.hit.remove(); O.left = [];
+      await toPot(it.obj, it.id); UI.card.tick(it.id);
+      break;
+    }
+    if (!bad) { UI.card.flash(need); B.face('think'); await say('b.checklook'); B.face('happy'); again = true; continue; }
+    if (!yes) {                                                   // well judged
+      B.face('oops'); B.armR = 0; SND.fx.yes(); FX.burst('star', up, { n: 14 }); C.setMood('happy'); C.jump(.6);
+      await say(pick(['b.checkoops.1', 'b.checkoops.2']));
+      if (SILLY.includes(it.id)) await tossOut(it); else await fly(it.obj, P(it.slot.x, 0, it.slot.z), { dur: .35, height: .15 });
+      break;
+    }
+    B.armR = 0; O.mistakes++;                                     // it went in, and the pot does not like it
+    const m = ST.pot.mouth(V()); m.y += .12;
+    await fly(it.obj, m, { dur: .5, height: .4, spin: 3 });
+    SND.fx.blech(); ST.pot.plop(1.7); rig.bump(.5); B.face('oops'); C.setMood('hmm');
+    if (SILLY.includes(it.id)) await tossOut(it); else await fly(it.obj, P(it.slot.x, 0, it.slot.z), { dur: .5, height: .6, spin: -3 });
+    it.obj.rotation.z = 0;
+    await say('b.blech');
+    break;
+  }
+  B.face('idle'); C.setMood('idle');
+  await ext(B.moveTo(L.boboX, L.boboZ, .5));
+  O.lock = false; for (const t of O.tray) if (!t.done) t.hit.enable(true);
+  if (!O.left.length) O.pickDone(); else hintAfter(5, hintPick);
+}
+
+/* ----- STIR: the child works, the robot helps ----- */
+async function stepStir(O) {
+  const L = ST.L, B = ST.bobo, pot = ST.pot, K = ST.K, C = O.C, tune = TUNES[O.dish.tune] || TUNES.twinkle;
+  setStep(2); shot('stir', 1);
+  await ext(B.moveTo(L.boboStir[0], L.boboStir[1], .6));
+  B.lookAt(P(L.potX, .3, L.potZ + .75)); B.face('happy');
+  anim(.9, k => { B.heat = k; K.heat = k; pot.heat = k; }); SND.sizzle(true); SND.fx.whir();
+  await say('b.heat');
+  await say('n.stir', { wait: false });
+  MUSIC.setBase(.22);
+  UI.notes(tune);
+  const pad = $('stirpad'), total = tune.length;
+  let idx = 0, acc = 0, last = null, finish;
+  const done = new Promise(res => { finish = res; });
+  const angle = e => { const c = project(pot.surface(V()), {}); return Math.atan2(e.clientY - c.y, e.clientX - c.x); };
+  const tick = () => {
+    while (idx < total && tune[idx] < 0) idx++;
+    if (idx >= total) return;
+    SND.note(tune[idx]); UI.noteOn(idx); idx++;
+    if (idx === Math.ceil(total / 2) && S.orders > 0) quiet(say('b.hot', { wait: false }));
+    pot.push(2.4); pot.plop(.3); FX.burst('note', pot.mouth(V()), { n: 1 }); if (rand() < .6) SND.fx.bubble();
+    pot.mix(O.dish.soup, .16); C.jump(.22);
+    while (idx < total && tune[idx] < 0) idx++;
+    if (idx >= total) finish();
   };
-  const foodName = f => DATA.foods[f][S.lang];
-  const friendName = k => DATA.friends[k][S.lang];
-
-  /* ---------- page ---------- */
-  const app = $('#app'), hud = $('#hud'), track = $('#track'), sky = $('#sky'), actors = $('#actors'), bubble = $('#bubble'),
-    caption = $('#caption'), tray = $('#tray'), flyLayer = $('#fly'), hand = $('#hand'), popLayer = $('#pop'),
-    title = $('#title'), card = $('#card'), book = $('#book'), grown = $('#grown'), irisEl = $('#iris'),
-    btnBook = $('#btnBook'), btnGrown = $('#btnGrown');
-  let P = 5, U = 10;                    // css px per art pixel and per rem
-  const A = {};                         // friend, pot, bobo
-  const blinkers = new Set();
-  let current = null;                   // the round being played (also read by tests)
-
-  function layout() {
-    const w = document.documentElement.clientWidth, hgt = document.documentElement.clientHeight;
-    if (!w || !hgt) return;
-    const land = w / hgt > 1.05, dpr = window.devicePixelRatio || 1;
-    let p = Math.min(w / (land ? 128 : 80), hgt / (land ? 88 : 134));
-    p = Math.max(1 / dpr, Math.floor(p * dpr) / dpr);        // whole device pixels per art pixel: crisp sprites
-    P = p; U = p * 2;
-    document.documentElement.style.fontSize = U + 'px';
-    app.classList.toggle('land', land);
-    app.classList.toggle('port', !land);
-    const ar = actors.getBoundingClientRect(), pr = A.pot.el.getBoundingClientRect(), hr = hud.getBoundingClientRect();
-    BG.layout({
-      W: Math.ceil(w / p), H: Math.ceil(hgt / p), p, floorY: Math.round(ar.bottom / p) - 5, potX: Math.round((pr.left + pr.width / 2) / p),
-      top: Math.round(hr.bottom / p), skyB: Math.round(ar.top / p), side: land ? Math.round(tray.offsetLeft / p) : 0,
-    });
-    FX.resize(w, hgt, p);
-  }
-
-  /* ---------- cancellable time ---------- */
-  class Cancel extends Error {}
-  let epoch = 0;
-  const cancels = new Set();
-  function cancelAll() {
-    epoch++;
-    [...cancels].forEach(fn => { try { fn(); } catch (e) { /* keep unwinding */ } });
-    cancels.clear();
-  }
-  function sleep(ms) {
-    const e = epoch;
-    return new Promise((res, rej) => {
-      const stop = () => { clearTimeout(id); rej(new Cancel()); };
-      const id = setTimeout(() => { cancels.delete(stop); if (e === epoch) res(); else rej(new Cancel()); }, ms / SPEED);
-      cancels.add(stop);
-    });
-  }
-  const fire = p => { if (p && p.catch) p.catch(() => {}); };
-
-  /* ---------- motion ---------- */
-  const KF = {
-    hop: [{ transform: 'translateY(0) scale(1.12,.88)' }, { transform: 'translateY(-3rem) scale(.92,1.1)', offset: .4 }, { transform: 'translateY(0) scale(1.14,.86)', offset: .78 }, { transform: 'translateY(0) scale(1,1)' }],
-    jello: [{ transform: 'scale(1,1)' }, { transform: 'scale(1.22,.8)' }, { transform: 'scale(.88,1.14)' }, { transform: 'scale(1.08,.94)' }, { transform: 'scale(1,1)' }],
-    no: [{ transform: 'rotate(0)' }, { transform: 'rotate(-9deg)' }, { transform: 'rotate(8deg)' }, { transform: 'rotate(-6deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' }],
-    popIn: [{ transform: 'scale(0)' }, { transform: 'scale(1.2)', offset: .6 }, { transform: 'scale(.94)', offset: .82 }, { transform: 'scale(1)' }],
-    popOut: [{ transform: 'scale(1)' }, { transform: 'scale(1.12)', offset: .3 }, { transform: 'scale(0)' }],
-    spin: [{ transform: 'rotate(0) scale(1)' }, { transform: 'rotate(180deg) scale(1.15)' }, { transform: 'rotate(360deg) scale(1)' }],
-    chew: [{ transform: 'scale(1,1)' }, { transform: 'scale(1.08,.93)' }, { transform: 'scale(1,1)' }],
-    tilt: [{ transform: 'rotate(0)' }, { transform: 'rotate(-10deg)', offset: .2 }, { transform: 'rotate(-10deg)', offset: .8 }, { transform: 'rotate(0)' }],
+  const stirHint = () => { UI.hand(out => pot.surface(out), true); quiet(say('n.stirmore', { wait: false })); };
+  const down = e => { if (e.button > 0) return; last = angle(e); pot.stirTo(last); tick(); noHint(); hintAfter(6, stirHint); try { pad.setPointerCapture(e.pointerId); } catch (err) { /* fine */ } };
+  const move = e => {
+    if (last == null) return;
+    const a = angle(e); let d = a - last; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU;
+    last = a; acc += Math.abs(d); pot.stirTo(a); pot.push(d * 1.6);
+    if (acc > 1.5) { acc = 0; tick(); }
   };
-  /* resolves when the animation ends; rejects with Cancel if the round was abandoned meanwhile */
-  function anim(el, kf, dur = 400, opt = {}) {
-    const e = epoch;
-    let a;
-    try { a = el.animate(typeof kf === 'string' ? KF[kf] : kf, Object.assign({ duration: Math.max(1, dur / SPEED), easing: 'ease-out' }, opt)); }
-    catch (err) { return Promise.resolve(); }
-    return a.finished.then(() => {}, () => {}).then(() => { if (e !== epoch) throw new Cancel(); });
-  }
-  const center = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-  /* a small camera bump for the big moments */
-  const bump = () => { if (!REDUCED) fire(anim($('#main'), [{ transform: 'translateY(0)' }, { transform: 'translateY(-.75rem)' }, { transform: 'translateY(.5rem)' }, { transform: 'translateY(0)' }], 240)); };
+  const up = () => { last = null; };
+  const key = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tick(); } };
+  pad.hidden = false; pad.addEventListener('pointerdown', down); pad.addEventListener('pointermove', move); pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up); window.addEventListener('keydown', key);
+  G.stirTick = tick;
+  const off = () => { pad.hidden = true; pad.removeEventListener('pointerdown', down); pad.removeEventListener('pointermove', move); pad.removeEventListener('pointerup', up); pad.removeEventListener('pointercancel', up); window.removeEventListener('keydown', key); G.stirTick = null; };
+  G.stirOff = off;
+  hintAfter(4, stirHint);
+  try { await ext(done); } finally { off(); G.stirOff = null; }
+  noHint(); UI.notesOff(); pot.restSpoon(); MUSIC.setBase(1); pot.setSoup(O.dish.soup);
+  SND.fx.yes(); SND.fx.sparkle(); FX.burst('star', pot.mouth(V()), { n: 16 });
+  anim(.9, k => { B.heat = 1 - k; K.heat = 1 - k * .8; pot.heat = 1 - k * .72; }); SND.sizzle(false);
+  B.face('happy'); B.cheer(1); C.cheer(1); B.lookAt(null);
+  await say('n.stirdone');
+}
 
-  /* a sprite flies along an arc from one place to another */
-  async function fly(name, from, to, o = {}) {
-    const { dur = 600, arc = 6, spin = 0, s0 = 1, s1 = 1, keep = false } = o;
-    const [ax, ay] = Array.isArray(from) ? from : center(from), [bx, by] = Array.isArray(to) ? to : center(to);
-    const s = PX.SPR[name], w = s.w * P, hh = s.h * P, el = PX.el(name, 0, 'flyer'), kf = [], n = 14;
-    for (let i = 0; i <= n; i++) {
-      const k = i / n, x = ax + (bx - ax) * k, y = ay + (by - ay) * k - Math.sin(Math.PI * k) * arc * U;
-      kf.push({ transform: `translate(${x - w / 2}px,${y - hh / 2}px) rotate(${spin * k}deg) scale(${s0 + (s1 - s0) * k})` });
-    }
-    el.style.transform = kf[0].transform;
-    flyLayer.append(el);
-    try { await anim(el, kf, dur, { easing: 'ease-in-out', fill: 'forwards' }); }
-    finally { if (!keep) el.remove(); }
-    return el;
+/* ----- TASTE: test with one friend, listen, fix, test again ----- */
+async function sip(O) {
+  const C = O.C, pot = ST.pot, from = pot.surface(V());
+  const sp = addThing(buildSpoon(pot.color.getHex()), from.x, from.y + .05, from.z, .01);
+  sp.rotation.y = -Math.PI / 2; popIn(sp, 1.1, .2);
+  C.lookAt(pot.mouth(V()));
+  const m = C.mouthPos(V()); m.z += .14; m.y -= .02;
+  await fly(sp, m, { dur: .65, height: .22 });
+  C.eat(); SND.fx.slurp();
+  await sleep(.3); popOut(sp, .2); await sleep(1); C.lookAt(null);
+}
+async function stepTaste(O) {
+  const L = ST.L, B = ST.bobo, C = O.C;
+  setStep(3); shot('taste', .9);
+  B.moveTo(L.boboX, L.boboZ, .6);
+  if (S.orders < 2) await say('n.taste'); else await sleep(.3);
+  await sip(O);
+  const want = O.want = pick(O.dish.fix);
+  VO.warm(['b.topping.' + want, `f.${O.fid}.yum`, 'n.food.' + want]);
+  C.setMood('hmm'); SND.fx.hmm();
+  await say(`f.${O.fid}.hmm`);
+  UI.bubble(1, IMG.food(want), headOf(C)); B.face('think');
+  await say('b.topping.' + want, { wait: false });
+  const ids = shuffle([want, ...shuffle(TOPPINGS.filter(t => t !== want)).slice(0, O.D.tier >= 1 ? 2 : 1)]);
+  O.fix = ids.map((id, i) => {
+    const x = L.fix.x0 + (i - (ids.length - 1) / 2) * L.fix.dx, obj = addThing(food(id), x, 0, L.fix.z);
+    popIn(obj, 1.2, .35, i * .09); wait(i * .09).then(() => SND.fx.pop());
+    const it = { id, obj, x };
+    it.hit = HIT.add({ id: 'fix-' + id, obj, r: .22, dy: .13, label: nameOf(FOODS[id]), onTap: () => quiet(tapFix(it)) });
+    return it;
+  });
+  O.fixing = true; O.fixWrong = 0;
+  hintAfter(8, hintFix);
+  await ext(new Promise(res => { O.fixDone = res; }));
+  UI.bubbleOff(1); B.face('happy');
+  await sip(O);
+  C.setMood('happy'); C.cheer(1.2); FX.burst('heart', C.topPos(V()), { n: 12 }); SND.fx.yes();
+  await say(`f.${O.fid}.yum`);
+  await star(C.topPos(V()), 'taste');
+  if (S.orders < 2) await say('n.fixed'); else await sleep(.2);
+}
+function hintFix() {
+  const O = G.O; if (!O || !O.fixing) return;
+  const it = O.fix.find(f => f.id === O.want); if (!it) return;
+  it.hit.glow(true); UI.hand(out => worldOf(it.obj, .16, out)); hop(it.obj);
+  quiet(say('n.fixpick', { wait: false }));
+}
+async function tapFix(it) {
+  const O = G.O; if (!O || !O.fixing) return;
+  noHint();
+  if (it.id !== O.want) {
+    O.mistakes++; O.fixWrong++; SND.fx.no(); wiggle(it.obj); O.C.no();
+    await say('n.fixwrong', { wait: false });
+    hintAfter(O.fixWrong >= 2 ? 1 : 4, hintFix);
+    return;
   }
+  O.fixing = false;
+  for (const f of O.fix) f.hit.remove();
+  await say('n.food.' + it.id, { wait: false });
+  const m = ST.pot.mouth(V()); m.y += .4;
+  await fly(it.obj, m, { dur: .5, height: .3 });
+  anim(.7, (k, u) => { it.obj.rotation.z = Math.sin(u * Math.PI) * 2; }, E.lin);
+  sprinkle(foodColor(it.id)); SND.fx.sparkle(); ST.pot.mix(foodColor(it.id), .1); ST.pot.addBits(foodColor(it.id), 2, 'leaf');
+  await sleep(.75);
+  for (const f of O.fix) popOut(f.obj);
+  O.fixDone();
+}
 
-  /* ---------- input ---------- */
-  /* pointerdown for fingers (a toddler's tap often drifts, which cancels a click), click for the keyboard */
-  function listen(els, fn) {
-    els = [].concat(els);
-    const hd = ev => {
-      if (ev.type === 'click' && ev.detail !== 0) return;
-      if (ev.type === 'pointerdown' && ev.button > 0) return;
-      fn(ev.currentTarget, ev);
+/* ----- the reveal ----- */
+async function tada(O) {
+  const L = ST.L, B = ST.bobo, C = O.C, pot = ST.pot;
+  shot('main', .8);
+  B.moveTo(L.boboX, L.boboZ, .5);
+  pot.restSpoon(); pot.lidOn(); await sleep(.45); SND.fx.lid();
+  SND.fx.roll(1.1); pot.rattle(1.15); B.face('wow'); C.setMood('wow');
+  await sleep(1.2);
+  const at = P(L.potX, 0, L.potZ);
+  FX.burst('poof', P(at.x, .25, at.z), { n: 18 }); FX.burst('star', P(at.x, .4, at.z), { n: 20 }); SND.fx.poof(); SND.fx.fanfare(); rig.bump(.5);
+  pot.group.visible = false; ST.K.heat = 0; pot.heat = 0;
+  O.master = addThing(dish(O.did), at.x, 0, at.z, .01); popIn(O.master, 1.3, .5);
+  anim(1.3, k => { O.master.rotation.y = (1 - k) * TAU; }, E.out3);
+  B.cheer(1.2); C.cheer(1.2); FX.confetti(P(at.x, 1.4, at.z), 40, .9, 2.2);
+  await say('n.tada');
+  await say('n.dish.' + O.did);
+  B.face('happy'); C.setMood('happy');
+}
+
+/* ----- SHARE: one good result becomes many ----- */
+async function stepShare(O) {
+  const L = ST.L, B = ST.bobo, C = O.C;
+  setStep(4);
+  const pool = shuffle(friendsOpen().filter(f => f !== O.fid)).slice(0, Math.min(O.D.guests, L.row.max - 1));
+  const slots = rowSlots(L, pool.length + 1), mi = Math.ceil(pool.length / 2), rest = slots.filter((g, i) => i !== mi);
+  const fr = O.frame = rowFrame(L, slots);
+  shot('share', 1, fr);
+  moveFriend(C, ...slots[mi], .7); C.slot = slots[mi];
+  SND.fx.doorbell();
+  O.guests = pool.map((id, i) => { const g = rest[i], c = showFriend(id, g[0], g[1], g[2], .2 + i * .2); c.slot = g; c.setMood('hmm'); wait(.2 + i * .2).then(() => SND.fx.boing()); return c; });
+  const all = [C, ...O.guests].sort((a, b) => a.slot[0] - b.slot[0]);
+  for (const c of all) c.fed = false;
+  VO.warm(all.map((c, i) => 'n.count.' + (i + 1)));
+  await say('n.share');
+  B.moveTo(fr.bobo[0], fr.bobo[1], .6).then(() => { if (G.O === O) B.lookAt(P(O.master.position.x, .3, O.master.position.z + .9)); });
+  B.face('happy'); B.jump(.8); SND.fx.robot();
+  await say('b.copy');
+  await say('n.serve', { wait: false });
+  let served = 0, finish;
+  const done = new Promise(res => { finish = res; });
+  const hits = all.map(c => {
+    const h = HIT.add({ id: 'serve-' + c.id, at: out => c.headPos(out), r: .34 * (c.size || 1) + .06, tag: { icon: 'heart', cls: 'gold' }, label: nameOf(friendById(c.id)), onTap: () => quiet(serve(c, h)) });
+    h.glow(true); return h;
+  });
+  const serve = async (c, h) => {
+    if (c.fed) return; c.fed = true; h.remove(); noHint();
+    const n = ++served;
+    B.pointing = 1; B.face('wow'); SND.fx.whir();
+    const plate = addThing(dish(O.did), O.master.position.x, .05, O.master.position.z, .3);
+    FX.burst('spark', worldOf(O.master, .2), { n: 10 });
+    const to = P(c.slot[0], 0, c.slot[1] + L.plateDz);
+    SND.fx.count(n - 1); UI.count(n, out => out.copy(to).setY(.35));
+    await say('n.count.' + n, { wait: false });
+    await fly(plate, to, { dur: .55, height: .55, scale: .9 * c.slot[2] });
+    SND.fx.plop(); c.setMood('happy'); c.eat(); FX.burst('heart', c.topPos(V()), { n: 6 }); SND.fx.nom();
+    B.pointing = 0; B.face('happy');
+    if (served >= all.length) finish(); else { if (n === 2 && !VO.cur) quiet(say('b.copy2', { wait: false })); hintAfter(6, serveHint); }
+  };
+  const serveHint = () => { const c = all.find(x => !x.fed); if (c) UI.hand(out => c.headPos(out)); };
+  hintAfter(7, serveHint);
+  await ext(done);
+  noHint(); for (const h of hits) h.remove();
+  await sleep(.9); UI.countOff();
+  SND.fx.yes(); for (const c of all) c.cheer(1);
+  await say('n.all');
+  /* and now for the whole town */
+  const fin = finishOrder(O.fid, O.did, O.mistakes);
+  B.face('love'); B.cheer(1.4); SND.fx.whir();
+  shot('town', 1.3);
+  /* the town swings with the camera, so the house we are aiming for is asked for again on every frame */
+  const house = Math.max(0, S.town - 1), target = V(), aim = () => ST.city.target(house, target);
+  aim();
+  for (let i = 0; i < 5; i++) {
+    const mini = addThing(dish(O.did), O.master.position.x, .2, O.master.position.z, .25);
+    const off = P(rand(-2, 2), rand(-.5, 1.5), 0), to = V();
+    anim(.2 + i * .13, null).then(() => { SND.fx.whoosh(.07); return anim(1, k => { to.copy(aim()).add(off); mini.position.lerpVectors(O.master.position, to, k); mini.position.y += Math.sin(k * Math.PI) * 1.6; mini.scale.setScalar(.25 + k * .5); mini.rotation.y = k * 9; }, E.io2); }).then(() => removeThing(mini));
+  }
+  await sleep(1.5);
+  aim();
+  if (fin.lit) { ST.city.lightNext(); SND.fx.star(3); SND.fx.sparkle(); FX.burst('star', target, { n: 26, scale: 5 }); }
+  else { ST.city.fireworks(2.5); SND.fx.firework(); }
+  await say('n.town');
+  await star(target, 'share');
+  return fin;
+}
+
+async function party(O) {
+  const B = ST.bobo, all = [O.C, ...O.guests];
+  shot('party', .9, O.frame ? { lx: O.frame.lx, hw: O.frame.hw * 1.06 } : null); MUSIC.play('party', .4); ST.K.party = 1; B.lookAt(null);
+  for (const c of all) { c.dance = 1; c.setMood('happy'); } B.dance = 1; B.face('happy');
+  SND.fx.cheer(); FX.confetti(P(0, 2.3, -.2), 70, 1.6, 1.2);
+  if (S.orders <= 3) await say('n.party', { wait: false }); else await praise();
+  const hits = all.map(c => HIT.add({ id: 'dance-' + c.id, at: out => c.headPos(out), r: .3, onTap: () => { c.jump(1.1); SND.fx.boing(); FX.burst('heart', c.topPos(V()), { n: 5 }); } }));
+  hits.push(HIT.add({ id: 'dance-bobo', at: out => B.headPos(out), r: .28, onTap: () => { B.spin(); SND.fx.robot(); FX.burst('note', B.topPos(V()), { n: 5 }); } }));
+  for (let i = 0; i < 16; i++) {
+    for (const c of all) c.onBeat(i); B.onBeat(i);
+    if (i % 4 === 2) FX.confetti(P(rand(-1.2, 1.2), 2.2, rand(-.5, .2)), 18, 1.2, 1);
+    if (i === 3) { O.C.wave(1.4); await say(`f.${O.fid}.thanks`, { wait: false }); }
+    if (i === 9) await say(rand() < .4 ? 'b.team' : pick(['b.yay.1', 'b.yay.2', 'b.yay.3']), { wait: false });
+    const w = TIME.speed === 1 ? MUSIC.toBeat() : null;                // hop on the beat of the party tune when it is playing
+    await sleep(w == null ? .5 : w < .2 ? w + MUSIC.cur.beat : w);
+  }
+  for (const h of hits) h.remove();
+  for (const c of all) c.dance = 0; B.dance = 0; ST.K.party = 0;
+  MUSIC.play('kitchen', .8);
+}
+
+/* ---------- presents, the chest, bedtime ---------- */
+async function reveal(r, from) {
+  const L = ST.L, B = ST.bobo, mid = P(L.gift.x, .62, L.gift.z);
+  let obj, text, line, size = 1.5, after;
+  if (r.kind === 'hat') {
+    obj = buildHat(r.id); text = tr('newHat'); line = 'n.gift.hat'; size = 1.7;
+    after = async () => { await fly(obj, B.topPos(V()), { dur: .5, height: .3, scale: 1 }); removeThing(obj); applyLook(); B.jump(1); B.spin(); SND.fx.yes(); FX.burst('star', B.topPos(V()), { n: 10 }); await say('b.hat'); };
+  } else if (r.kind === 'pot') {
+    const p = buildPot((POTS.find(x => x.id === r.id) || POTS[0]).c); p.empty(); p.spoon.visible = false; obj = p.group; text = tr('newPot'); line = 'n.gift.pot'; size = .8;
+    after = async () => { await ext(popOut(obj)); applyLook(); };
+  } else if (r.kind === 'toy') {
+    obj = buildDecor(r.id); text = tr('newToy'); line = 'n.gift.toy';
+    after = async () => {
+      const i = Math.max(0, S.toys.indexOf(r.id)), to = sillSpot(i);
+      shot('main', .9);
+      await fly(obj, to, { dur: 1, height: .9, scale: 1 }); obj.userData.update = own; adoptToy(r.id, obj); SND.fx.ding(4); FX.burst('star', to.clone().setY(to.y + .2), { n: 10, scale: 2 });
+      await sleep(.5);
     };
-    els.forEach(el => { el.addEventListener('pointerdown', hd); el.addEventListener('click', hd); });
-    return () => els.forEach(el => { el.removeEventListener('pointerdown', hd); el.removeEventListener('click', hd); });
-  }
-  /* an interactive wait: setup(done) wires listeners and returns its cleanup */
-  function phase(setup) {
-    const e = epoch;
-    return new Promise((res, rej) => {
-      let clean = null, over = false;
-      const end = () => { over = true; cancels.delete(stop); if (clean) { try { clean(); } catch (x) { /* ignore */ } } };
-      const stop = () => { if (over) return; end(); rej(new Cancel()); };
-      const done = v => { if (over) return; end(); if (e === epoch) res(v); else rej(new Cancel()); };
-      cancels.add(stop);
-      clean = setup(done);
-      if (over && clean) clean();
-    });
-  }
-  function showHand(target) {
-    const r = target.getBoundingClientRect();
-    hand.style.left = (r.left + r.width * .55) + 'px';
-    hand.style.top = (r.top + r.height * .55) + 'px';
-    hand.hidden = false;
-  }
-  const hideHand = () => { hand.hidden = true; };
-  /* wait for a tap on one target; a pointing hand appears if nothing happens */
-  function tap(el, hint = 3500) {
-    return phase(done => {
-      el.classList.add('can-tap');
-      const off = listen(el, () => done(el));
-      const tm = setTimeout(() => showHand(el), hint / SPEED);
-      return () => { off(); clearTimeout(tm); el.classList.remove('can-tap'); hideHand(); };
-    });
-  }
+  } else { obj = buildStar(.17); text = tr('bonus'); line = 'n.gift.bonus'; size = 1.3; after = async () => { await ext(popOut(obj)); }; }
+  let spinning = true; const own = obj.userData.update;
+  obj.userData.update = (dt, t) => { if (own) own(dt, t); if (spinning) obj.rotation.y += dt * 1.9; };
+  addThing(obj, from.x, from.y, from.z, .01);
+  UI.banner(text);
+  await fly(obj, mid, { dur: .6, height: .25, scale: size });
+  await say(line);
+  await sleep(.6);
+  UI.bannerOff(); spinning = false; obj.rotation.y = 0;
+  await after();
+}
 
-  /* ---------- actors ---------- */
-  function actor(el, sprite) {
-    el.textContent = '';
-    const body = h('span', 'body'), spr = PX.el(sprite);
-    body.append(spr);
-    el.append(PX.el('shadow', 0, 'shadow'), body);
-    const a = { el, body, spr, kind: sprite, expr: 'idle' };
-    blinkers.add(a);
-    return a;
+async function present() {
+  const L = ST.L, B = ST.bobo;
+  shot('gift', .9);
+  B.moveTo(L.boboGift[0], L.boboGift[1], .6); B.face('wow');
+  const papers = [[0xff5d8f, 0xffd23f], [0x4d8dff, 0xffffff], [0x2cc4a8, 0xff8fb5], [0x8a5cf0, 0xffd23f], [0xff8a2a, 0x4d8dff]];
+  const gift = buildGift(...pick(papers)), g = addThing(gift.group, L.gift.x, 2.4, L.gift.z);
+  g.userData.update = gift.update;
+  await fly(g, P(L.gift.x, 0, L.gift.z), { dur: .6, height: 0, ease: E.outBounce }); SND.fx.boing(); rig.bump(.3);
+  await say('n.gift', { wait: false });
+  const h = HIT.add({ id: 'gift', obj: g, r: .3, dy: .17, label: tr('newToy') }); h.glow(true);
+  hintAfter(5, () => { UI.hand(out => worldOf(g, .2, out)); quiet(say('n.hint', { wait: false })); });
+  for (let i = 0; i < 3; i++) {
+    await ext(tapOn(h)); noHint();
+    gift.shake = .6 + i * .35; SND.fx.rattle(); hop(g, .05 + i * .03); FX.burst('spark', worldOf(g, .3), { n: 6 + i * 3 });
   }
-  const face = (a, e) => { a.expr = e; PX.frame(a.spr, e); };
-  const faceFor = (a, e, ms) => { face(a, e); setTimeout(() => { if (a.expr === e) face(a, 'idle'); }, ms / SPEED); };
-  const pitchOf = kind => (DATA.friends[kind] ? DATA.friends[kind].pitch : 72);
-  function poke(a) {
-    fire(anim(a.body, 'jello', 380));
-    if (a.kind === 'bobo') SND.fx.robot(); else if (a.kind === 'pot') SND.fx.ding(2); else SND.fx.talk(pitchOf(a.kind), 3);
-  }
-  const mouthOf = a => { const r = a.spr.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * .66]; };
-  const chestOf = a => { const r = a.spr.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * .78]; };
-  const lapOf = a => { const r = a.el.getBoundingClientRect(); return [r.left + r.width / 2, r.bottom - 3.5 * U]; };
-  function hold(a, dish) {
-    a.el.querySelectorAll('.held').forEach(x => x.remove());
-    const s = PX.el(dish, 0, 'held');
-    a.el.append(s);
-    fire(anim(s, 'jello', 300));
-  }
+  h.remove();
+  SND.fx.pop(); SND.fx.fanfare(); gift.inner.visible = true;
+  anim(.7, k => { gift.lid.position.set(k * .9, .24 + Math.sin(k * Math.PI) * .9 + k * .6, -k * .5); gift.lid.rotation.z = -k * 2.6; }, E.out2).then(() => { gift.lid.visible = false; });
+  FX.burst('star', worldOf(g, .35), { n: 26 }); FX.confetti(worldOf(g, .7), 50, .6, 2.6);
+  await reveal(openGift(), worldOf(g, .3));
+  popOut(g);
+}
 
-  function buildStage() {
-    A.friend = actor($('#friend'), 'bunny');
-    A.bobo = actor($('#bobo'), 'bobo');
-    A.bobo.body.append(PX.el('jet', 0, 'jet'));
-    const el = $('#pot');
-    el.textContent = '';
-    const body = h('span', 'body'), spr = PX.el('pot'), soup = PX.el('soup', 'water', 'soup'), box = h('span', 'spoonbox'), spoon = PX.el('spoon');
-    box.append(spoon);
-    body.append(h('span', 'glow'), spr, soup, box);
-    el.append(PX.el('flame', 0, 'flame'), body, PX.el('stove', 0, 'stove'));
-    A.pot = { el, body, spr, soup, box, spoon, kind: 'pot', expr: 'idle' };
-    blinkers.add(A.pot);
-    /* everything answers a touch, even when it is not its turn */
-    [A.friend, A.pot, A.bobo].forEach(a => listen(a.el, () => {
-      if (a.el.classList.contains('can-tap') || app.classList.contains('party')) return;
-      poke(a);
-    }));
-    hand.append(PX.el('hand'));
-    btnBook.append(PX.el('book'), h('b', '', '0'));
-    btnGrown.append(PX.el('gear'));
-    $('#btnPlay').prepend(PX.el('play'));
-    setInterval(() => blinkers.forEach(a => {
-      if (!a.el.isConnected) { blinkers.delete(a); return; }
-      if (a.expr !== 'idle' || Math.random() > .45) return;
-      PX.frame(a.spr, 'blink');
-      setTimeout(() => { if (a.expr === 'idle') PX.frame(a.spr, 'idle'); }, 140);
-    }), 1700);
+async function chest() {
+  const L = ST.L, B = ST.bobo;
+  shot('gift', .8);
+  SND.fx.big(); UI.jar(true);
+  await say('n.jar');
+  const ch = buildChest(), c = addThing(ch.group, L.gift.x, 2.5, L.gift.z);
+  c.userData.update = ch.update;
+  await fly(c, P(L.gift.x, 0, L.gift.z), { dur: .6, height: 0, ease: E.outBounce }); SND.fx.boing(); rig.bump(.5); B.face('wow');
+  await say('n.chest', { wait: false });
+  const h = HIT.add({ id: 'chest', obj: c, r: .34, dy: .2, label: tr('locked') }); h.glow(true);
+  hintAfter(5, () => { UI.hand(out => worldOf(c, .25, out)); quiet(say('n.hint', { wait: false })); });
+  await ext(tapOn(h)); noHint(); h.remove();
+  ch.shake = 1; SND.fx.rattle(); await sleep(.55);
+  SND.fx.creak(); await tween(.6, k => ch.setOpen(k), E.outBack); SND.fx.big();
+  FX.burst('star', worldOf(c, .4), { n: 30 }); FX.confetti(worldOf(c, .9), 80, .8, 3);
+  const r = openChest(); UI.jar();
+  if (r.kind === 'friend') {
+    UI.banner(tr('newFriend'));
+    await say('n.newfriend');
+    for (const f of [...ST.live]) hideFriend(f);
+    popOut(c); await sleep(.5);
+    shot('main', .8);
+    const nf = showFriend(r.id, L.friend.x, L.friend.z, L.friend.s); SND.fx.boing(); FX.confetti(P(L.friend.x, 2, L.friend.z), 60, 1, 1.5);
+    await sleep(.5);
+    await say('n.here.' + r.id); nf.wave(1.5); nf.setMood('happy');
+    await say(`f.${r.id}.hello`);
+    UI.bannerOff();
+  } else if (r.kind === 'dish') {
+    const d = addThing(dish(r.id), c.position.x, .3, c.position.z, .01);
+    d.userData.update = dt => { d.rotation.y += dt * 1.6; };
+    UI.banner(tr('newDish'));
+    await fly(d, P(L.gift.x, .66, L.gift.z + .1), { dur: .6, height: .2, scale: 1.5 });
+    await say('n.newdish'); await say('n.dish.' + r.id);
+    await sleep(.5); UI.bannerOff(); popOut(d); popOut(c);
+  } else {
+    UI.banner(tr('bonus'));
+    for (let i = 0; i < 3; i++) { const s = addThing(buildStar(.14), c.position.x, .35, c.position.z, .01); anim(1.4, k => { s.position.set(c.position.x + (i - 1) * .34 * k, .35 + Math.sin(k * Math.PI) * .5 + k * .3, c.position.z); s.scale.setScalar(Math.max(.01, Math.sin(k * Math.PI) * 1.4)); s.rotation.y = k * 8; }, E.out2).then(() => removeThing(s)); }
+    await say('n.gift.bonus'); await sleep(.6); UI.bannerOff(); popOut(c);
   }
+}
 
-  function buildTitle() {
-    const cast = $('#cast');
-    cast.textContent = '';
-    [['bunny', 'cast-a'], ['bobo', 'cast-b'], ['cat', 'cast-a']].forEach(([k, cls]) => {
-      const a = actor(h('div', 'actor ' + cls), k);
-      if (k === 'bobo') a.body.append(PX.el('jet', 0, 'jet'));
-      cast.append(a.el);
-      listen(a.el, () => poke(a));
-    });
-  }
+async function graduation() {
+  shot('town', 1.4); MUSIC.play('party', .5);
+  ST.city.fireworks(8); UI.banner(tr('gradTitle'));
+  quiet((async () => { for (let i = 0; i < 7; i++) { SND.fx.firework(); await sleep(1); } })());
+  await say('n.townfull'); await say('n.grad');
+  await sleep(2.5); UI.bannerOff(); MUSIC.play('kitchen', 1);
+}
 
-  /* a sprite frame as a small picture of fixed size, for the grown-ups sheet, which is not on the art-pixel grid */
-  function icon(name, f, scale) {
-    const sp = PX.SPR[name], c = document.createElement('canvas');
-    c.width = sp.w; c.height = sp.h;
-    PX.paint(sp.frames[typeof f === 'string' ? (sp.idx[f] ?? 0) : f], c.getContext('2d'));
-    c.className = 'icon';
-    c.style.width = sp.w * scale + 'px'; c.style.height = sp.h * scale + 'px';
-    return c;
-  }
+/* the kitchen gets sleepy: a natural place to stop. Only a grown-up's long press keeps it open. */
+async function sleepy(again = false) {
+  SESSION.slept = true; G.mode = 'sleepy';
+  if (!again) {
+    MUSIC.silence(1.6); SND.fx.lullaby(); shot('main', 1.5);
+    anim(2.6, k => setDim(k), E.io2); ST.bobo.face('sleep');
+    for (const c of ST.live) { c.setMood('idle'); c.wave(2); }
+    await say('n.sleepy'); await say('b.bye', { wait: false });
+  } else setDim(1);
+  UI.sleepy(true); UI.hud(false);
+  await ext(new Promise(res => { G.awake = res; }));
+  G.awake = null; G.mode = 'play'; UI.sleepy(false); UI.hud(true); wakeUp();
+  anim(1.2, k => setDim(1 - k), E.io2); MUSIC.play('kitchen'); ST.bobo.face('happy'); SND.fx.sparkle();
+}
+export function awake() { if (G.awake) G.awake(); }
 
-  /* ---------- step track ---------- */
-  function buildTrack() {
-    track.textContent = '';
-    DATA.steps.forEach(s => track.append(h('li', 'step todo', PX.el('step-' + s, 'todo'), h('b'))));
+async function rewards(O, fin) {
+  const L = ST.L;
+  UI.track(5);
+  for (const o of [...ST.things]) popOut(o);
+  /* the guests go home full and happy; the friend who asked stays in the middle to see the present */
+  if (O.guests.length) {
+    for (const g of O.guests) g.wave(.7);
+    await sleep(.6);
+    for (const g of O.guests) hideFriend(g);
+    SND.fx.pop(); moveFriend(O.C, L.friend.x, L.friend.z, L.friend.s, .7);
   }
-  function setStep(i, quiet) {
-    [...track.children].forEach((li, j) => {
-      const st = j < i ? 'done' : j === i ? 'now' : 'todo';
-      li.className = 'step ' + st;
-      PX.frame(li.firstChild, st);
-    });
-    app.dataset.step = i >= 0 && i < 5 ? DATA.steps[i] : '';
-    if (!quiet && i >= 0 && i < 5) SND.fx.step(i);
-  }
-  /* a star flies from the action to the step tile, which turns gold */
-  async function winStep(i, from) {
-    const li = track.children[i], [x, y] = center(from);
-    FX.burst(x, y, 'spark', 8);
-    SND.fx.whoosh();
-    await fly('star', [x, y], li.firstChild, { dur: 560, arc: 5, spin: 360 });
-    li.className = 'step done';
-    PX.frame(li.firstChild, 'done');
-    SND.fx.ding(i + 2);
-    const [tx, ty] = center(li.firstChild);
-    FX.burst(tx, ty, 'spark', 10);
-    fire(anim(li, 'jello', 400));
-    await sleep(350);
-  }
+  await sleep(.3);
+  await present();
+  if (jarFull()) await chest();
+  if (fin.townDone) await graduation();
+  UI.jar();
+  if (sleepyDue()) await sleepy();
+  shot('main', .9); ST.bobo.moveTo(L.boboX, L.boboZ, .6); ST.bobo.face('happy');
+  await say('n.next', { wait: false });
+  await ext(UI.next(tr('next')));
+  SND.fx.tap();
+  /* whoever is coming next (a friend fresh out of a chest, say) stays at the counter; everybody else goes home */
+  const stay = S.queue.length ? ST.friends.get(S.queue[0][0]) : null;
+  const keep = stay && ST.live.has(stay) && stay.root.visible ? stay : null;
+  for (const c of [...ST.live]) if (c !== keep) hideFriend(c);
+  await sleep(.5);
+  resetCounter();
+  if (keep) { keep.setMood('idle'); keep.dance = 0; }
+}
 
-  /* ---------- words on screen and aloud ---------- */
-  function say(key, vars, quiet) {
-    const text = tr(key, vars);
-    caption.textContent = text;
-    fire(anim(caption, [{ transform: 'scale(.9)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }], 260));
-    if (!quiet) VOICE.say(text, S.lang);
-  }
-  const speak = (text, queue) => VOICE.say(text, S.lang, queue);
-  function pop(text, color) {
-    const el = h('div', 'popword', text), r = sky.getBoundingClientRect();
-    if (color) el.style.color = color;
-    popLayer.append(el);
-    const x = r.left + r.width / 2, y = r.top + r.height * .45;
-    const T = s => `translate(${x}px,${y}px) translate(-50%,-50%) ${s}`;
-    el.animate([
-      { transform: T('scale(0) rotate(-10deg)'), opacity: 1 }, { transform: T('scale(1.2) rotate(4deg)'), opacity: 1, offset: .22 },
-      { transform: T('scale(1) rotate(-2deg)'), opacity: 1, offset: .36 }, { transform: T('scale(1.03) rotate(0deg)'), opacity: 1, offset: .8 },
-      { transform: T('scale(1.5) rotate(0deg)'), opacity: 0 },
-    ], { duration: 1300 / SPEED, easing: 'ease-out', fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
-  }
-
-  /* ---------- bubble and tray ---------- */
-  let bubbleGen = 0;
-  const slot = food => { const s = h('span', 'slot', PX.el(food)); s.dataset.food = food; return s; };
-  function bubbleShow(nodes, cls) {
-    bubbleGen++;
-    bubble.className = 'bubble ' + (cls || '');
-    bubble.textContent = '';
-    bubble.append(...nodes, PX.el('tail'));
-    bubble.hidden = false;
-    fire(anim(bubble, 'popIn', 320));
-  }
-  function bubbleHide() {
-    const g = ++bubbleGen;
-    if (bubble.hidden) return;
-    fire(anim(bubble, 'popOut', 200).then(() => { if (g === bubbleGen) bubble.hidden = true; }));
-  }
-  let trayGen = 0;
-  /* the tray comes up with something to press on it, and slides away again when there is nothing to press */
-  function trayShow(cls) { trayGen++; tray.textContent = ''; tray.className = cls || ''; }
-  function trayHide(now) {
-    const g = ++trayGen;
-    tray.classList.add('empty');
-    if (now) tray.textContent = ''; else setTimeout(() => { if (g === trayGen) tray.textContent = ''; }, 260);
-  }
-  function trayItems(list) {
-    trayShow();
-    const grid = h('div', 'grid');
-    grid.dataset.n = list.length;
-    list.forEach((f, i) => {
-      const b = h('button', 'key item', PX.el(f));
-      b.type = 'button'; b.dataset.food = f; b.setAttribute('aria-label', foodName(f));
-      grid.append(b);
-      fire(anim(b, 'popIn', 300, { delay: i * 60 / SPEED, fill: 'backwards' }));
-    });
-    tray.append(grid);
-    return [...grid.children];
-  }
-
-  /* pick the foods that match the bubble; wrong picks are funny, never punished */
-  function choose(needs, onGood) {
-    const need = new Set(needs), btns = [...tray.querySelectorAll('.item')];
-    let landed = 0, wrong = 0;
-    return phase(done => {
-      let idle = 0;
-      const hint = () => {
-        const b = btns.find(x => need.has(x.dataset.food));
-        if (b) { b.classList.add('hint'); showHand(b); }
-      };
-      const arm = ms => { clearTimeout(idle); idle = setTimeout(hint, ms / SPEED); };
-      const off = listen(btns, async b => {
-        if (b.classList.contains('used') || b.classList.contains('busy')) return;
-        const food = b.dataset.food;
-        hideHand();
-        btns.forEach(x => x.classList.remove('hint'));
-        try {
-          if (need.has(food)) {
-            need.delete(food);
-            b.classList.add('used');
-            SND.fx.pop(); speak(foodName(food));
-            arm(4500);
-            await fly(food, b, A.pot.soup, { dur: 520, arc: 9, spin: 200 });
-            onGood(food, landed++);
-            if (landed === needs.length) done();
-          } else {
-            b.classList.add('busy');
-            wrong++;
-            if (DATA.silly.includes(food)) {
-              if (food === 'duck') SND.fx.quack(); else SND.fx.giggle();
-              fire(anim(b, [{ transform: 'translateY(0) rotate(0)' }, { transform: 'translateY(-4rem) rotate(180deg)' }, { transform: 'translateY(0) rotate(360deg)' }], 520));
-              faceFor(A.friend, 'yum', 900);
-              fire(anim(A.friend.body, 'hop', 420));
-              say('silly', { X: foodName(food) });
-            } else {
-              SND.fx.boing();
-              fire(anim(b, 'no', 380));
-              faceFor(A.bobo, 'hmm', 800);
-              fire(anim(A.bobo.body, 'no', 380));
-              fire(anim(bubble, 'jello', 380));
-              say('nope', null, wrong > 1);
-            }
-            await sleep(480);
-            b.classList.remove('busy');
-            arm(wrong >= 2 ? 400 : 2500);
-          }
-        } catch (err) { if (!(err instanceof Cancel)) throw err; }
-      });
-      arm(current && current.n === 0 ? 2500 : 4500);
-      return () => { off(); clearTimeout(idle); hideHand(); btns.forEach(x => x.classList.remove('hint')); };
-    });
-  }
-
-  /* ---------- the round ---------- */
-  let lastDish = '', lastFriend = '';
-  function plan(n) {
-    const D = DATA.dishes, names = Object.keys(DATA.friends);
-    let dish, friend;
-    if (n < D.length) { dish = D[n]; friend = dish.friend; }
-    else { dish = pick(D.filter(d => d.id !== lastDish)); friend = pick(names.filter(k => k !== lastFriend)); }
-    lastDish = dish.id; lastFriend = friend;
-    const size = n === 0 ? 4 : n < 3 ? 5 : 6;
-    const others = shuffle(DATA.pantry.filter(f => !dish.needs.includes(f)));
-    const items = shuffle([...dish.needs, DATA.silly[n % 2], ...others.slice(0, size - dish.needs.length - 1)]);
-    const fix = pick(dish.fix);
-    const fixChoices = shuffle([fix, ...shuffle(DATA.toppings.filter(t => t !== fix)).slice(0, 2)]);
-    const guests = shuffle(names.filter(k => k !== friend)).slice(0, 3);
-    return { n, dish, friend, items, fix, fixChoices, guests, seats: [] };
-  }
-
-  function reset(R) {
-    flyLayer.textContent = ''; popLayer.textContent = '';
-    FX.clear(); hideHand();
-    bubbleGen++; bubble.hidden = true;
-    trayHide(true);
-    card.hidden = true;
-    app.classList.remove('party', 'b0', 'b1');
-    BG.party(false); BG.setLit(S.city);
-    [A.friend, A.pot, A.bobo].forEach(a => {
-      a.el.classList.remove('can-tap', 'dancer', 'alt');
-      a.el.querySelectorAll('.think,.held').forEach(x => x.remove());
-      face(a, 'idle');
-    });
-    A.pot.el.classList.remove('hot', 'magic');
-    A.pot.box.classList.remove('in');
-    A.pot.soup.style.visibility = '';
-    PX.frame(A.pot.soup, 'water');
-    A.friend.el.classList.add('away');
-    if (R) {
-      PX.swap(A.friend.spr, R.friend, 'idle');
-      A.friend.kind = R.friend;
-      A.friend.el.setAttribute('aria-label', friendName(R.friend));
-    }
-    caption.textContent = '';
-    setStep(-1, true);
-    SND.play('kitchen');
-  }
-
-  async function iris(open) {
-    const d = Math.hypot(window.innerWidth, window.innerHeight) * 2.1, [x, y] = center(A.pot.el);
-    const big = { width: d + 'px', height: d + 'px' }, none = { width: '0px', height: '0px' };
-    irisEl.style.left = x + 'px'; irisEl.style.top = y + 'px';
-    Object.assign(irisEl.style, open ? none : big);
-    irisEl.getAnimations().forEach(a => a.cancel());
-    irisEl.hidden = false;
-    try { await anim(irisEl, open ? [none, big] : [big, none], REDUCED ? 1 : 520, { easing: open ? 'ease-out' : 'ease-in', fill: 'forwards' }); }
-    finally { if (open) { irisEl.hidden = true; irisEl.getAnimations().forEach(a => a.cancel()); } }
-  }
-
-  /* the friend hops in from the left edge of the screen */
-  async function enter() {
-    const a = A.friend, hops = 4, kf = [];
-    a.el.classList.remove('away');
-    const dist = a.el.getBoundingClientRect().right + 2 * U;
-    for (let i = 0; i <= hops * 2; i++) {
-      kf.push({ transform: `translate(${-dist * (1 - i / (hops * 2))}px,${i % 2 ? -3 * U : 0}px)`, easing: i % 2 ? 'ease-in' : 'ease-out' });
-      if (i && i % 2 === 0) setTimeout(() => SND.fx.tap(), i / (hops * 2) * 1100 / SPEED);
-    }
-    await anim(a.el, kf, 1100, { easing: 'linear' });
-    fire(anim(a.body, 'jello', 350));
-  }
-
-  /* a spoonful travels from the pot to the friend, who chews it over while the drum rolls */
-  async function sip() {
-    face(A.friend, 'open');
-    A.pot.box.classList.remove('in');
-    SND.fx.whoosh();
-    await fly('spoon', A.pot.box, mouthOf(A.friend), { dur: 480, arc: 5, spin: -80 });
-    A.pot.box.classList.add('in');
-    SND.fx.slurp();
-    SND.fx.roll(.85);
-    for (let i = 0; i < 3; i++) {
-      face(A.friend, i % 2 ? 'open' : 'chew');
-      fire(anim(A.friend.body, 'chew', 260));
-      await sleep(290);
-    }
-  }
-  async function eat(a) {
-    face(a, 'open');
-    await sleep(160);
-    SND.fx.nom();
-    for (let i = 0; i < 4; i++) {
-      face(a, i % 2 ? 'open' : 'chew');
-      fire(anim(a.body, 'chew', 200));
-      await sleep(140);
-    }
-    face(a, 'yum');
-    const [x, y] = center(a.spr);
-    FX.burst(x, y, 'heart', 4);
-    SND.fx.talk(pitchOf(a.kind), 3);
-  }
-
-  const TUNE = [72, 74, 76, 72, 72, 74, 76, 72];        // the first eight notes of a nursery round, one per stir
-  const PADS = ['#ff5d5d', '#ff9a3c', '#ffd23f', '#4ecb5c', '#35d4b3', '#58c4f5', '#8f63e8', '#ff7aa8'];
-  function stirOnce(i, R) {
-    const [x, y] = center(A.pot.soup), dir = i % 2 ? 1 : -1, pad = tray.querySelectorAll('.pad')[i];
-    SND.fx.note(TUNE[i]);
-    if (pad) { pad.classList.add('on'); fire(anim(pad, 'jello', 300)); }
-    fire(anim(A.pot.spoon, [
-      { transform: 'translateX(0) rotate(16deg)' }, { transform: `translateX(${-3.5 * dir}rem) rotate(${-14 * dir}deg)` },
-      { transform: `translateX(${2 * dir}rem) rotate(${24 * dir}deg)` }, { transform: 'translateX(0) rotate(16deg)' },
-    ], 320));
-    fire(anim(A.pot.body, 'chew', 260));
-    FX.burst(x, y, 'bubble', 3);
-    if (i % 2 === 0) FX.burst(x, y - 3 * U, 'note', 1);
-    A.pot.el.classList.add('hot');
-    face(A.bobo, 'work');
-    fire(anim(A.bobo.body, 'hop', 300));
-    const flame = A.pot.el.querySelector('.flame');
-    fire(fly('star', chestOf(A.bobo), flame, { dur: 220, arc: 1, spin: 180, s0: .5, s1: .5 }).then(() => {
-      const [fx, fy] = center(flame);
-      FX.burst(fx, fy, 'spark', 4, { color: '#ff9a3c', speed: 9 });
-    }));
-    if (i === 3) {                                         // halfway: the water turns into the dish
-      PX.frame(A.pot.soup, R.dish.soup);
-      SND.fx.sparkle();
-      FX.burst(x, y, 'spark', 10);
-      faceFor(A.pot, 'wow', 600);
-    }
-  }
-  async function stir(R) {
-    trayShow();
-    const pads = h('div', 'pads');
-    PADS.forEach(c => { const p = h('span', 'pad'); p.style.setProperty('--c', c); pads.append(p); });
-    tray.append(pads);
-    A.pot.box.classList.add('in');
-    fire(anim(A.pot.box, 'popIn', 300));
-    let count = 0, lastT = 0;
-    await phase(done => {
-      let idle = 0;
-      const arm = ms => { clearTimeout(idle); idle = setTimeout(() => showHand(A.pot.el), ms / SPEED); };
-      A.pot.el.classList.add('can-tap');
-      const off = listen([A.pot.el, tray], () => {
-        const now = performance.now();
-        if (count >= 8 || now - lastT < 90) return;
-        lastT = now; hideHand(); arm(3500);
-        stirOnce(count++, R);
-        if (count === 3) say('team');
-        if (count === 8) done();
-      });
-      arm(R.n === 0 ? 1500 : 3500);
-      return () => { off(); clearTimeout(idle); hideHand(); A.pot.el.classList.remove('can-tap'); };
-    });
-    await sleep(200);
-    SND.fx.tune([76, 77, 79, 76, 77, 79, 84], .1);
-    A.pot.el.classList.add('magic');
-    face(A.pot, 'happy'); face(A.bobo, 'happy');
-    fire(anim(A.bobo.body, 'spin', 600));
-    const [x, y] = center(A.pot.soup);
-    FX.burst(x, y, 'spark', 16);
-    FX.burst(x, y - 2 * U, 'note', 4);
-    await sleep(950);
-    A.pot.el.classList.remove('hot');
-  }
-
-  async function serve(R, V) {
-    const dish = 'dish-' + R.dish.id, [sx, sy] = center(A.pot.soup), up = [sx, sy - 9 * U];
-    SND.fx.poof();
-    FX.burst(sx, sy, 'poof', 18);
-    A.pot.box.classList.remove('in');
-    A.pot.el.classList.remove('magic');
-    pop(tr('popTada'));
-    bump();
-    say('tada', V);
-    const shown = await fly(dish, [sx, sy], up, { dur: 420, arc: 0, s0: .2, s1: 1.4, keep: true });
-    A.pot.soup.style.visibility = 'hidden';
-    SND.fx.sparkle();
-    FX.burst(up[0], up[1], 'spark', 14);
-    await sleep(1000);
-    shown.remove();
-    face(A.friend, 'wow');
-    await fly(dish, up, lapOf(A.friend), { dur: 480, arc: 3, s0: 1.4, s1: 1 });
-    hold(A.friend, dish);
-    await eat(A.friend);
-    await sleep(500);
-  }
-
-  /* three more friends sit down; each tap on Bobo sends one a bowl */
-  async function guests(R, V) {
-    const dish = 'dish-' + R.dish.id;
-    SND.fx.bell();
-    await sleep(450);
-    trayShow('table');
-    R.seats = R.guests.map(kind => {
-      const el = h('button', 'actor guest'), seat = h('div', 'seat', el);
-      el.type = 'button'; el.style.visibility = 'hidden'; el.setAttribute('aria-label', friendName(kind));
-      const a = actor(el, kind);
-      tray.append(seat);
-      listen(el, () => { if (!app.classList.contains('party')) poke(a); });
-      return { seat, a };
-    });
-    for (const g of R.seats) {
-      face(g.a, 'hungry');
-      g.a.el.style.visibility = '';
-      SND.fx.pop(); SND.fx.talk(pitchOf(g.a.kind), 3);
-      fire(anim(g.a.el, [{ transform: 'translateY(100%)' }, { transform: 'translateY(-8%)', offset: .7 }, { transform: 'translateY(0)' }], 420));
-      await sleep(260);
-    }
-    say('more', V);
-    let sent = 0, fed = 0;
-    await phase(done => {
-      let idle = 0;
-      const arm = ms => { clearTimeout(idle); idle = setTimeout(() => showHand(A.bobo.el), ms / SPEED); };
-      const send = async i => {
-        const g = R.seats[i], from = chestOf(A.bobo);
-        face(A.bobo, 'work');
-        SND.fx.robot();
-        fire(anim(A.bobo.body, 'jello', 300));
-        FX.burst(from[0], from[1], 'spark', 5);
-        await fly(dish, from, lapOf(g.a), { dur: 560, arc: 9, spin: 360, s0: .4, s1: 1 });
-        hold(g.a, dish);
-        SND.fx.ding(i + 1);
-        speak(tr('count')[i]);
-        const num = h('span', 'num', String(i + 1));
-        g.seat.append(num);
-        num.animate([{ transform: 'translateX(-50%) scale(0)' }, { transform: 'translateX(-50%) scale(1.2)', offset: .3 }, { transform: 'translateX(-50%) scale(1)', offset: .8 }, { transform: 'translateX(-50%) scale(0)' }],
-          { duration: 1000 / SPEED }).finished.then(() => num.remove(), () => num.remove());
-        face(A.bobo, 'happy');
-        await eat(g.a);
-        if (++fed === R.seats.length) done();
-      };
-      A.bobo.el.classList.add('can-tap');
-      const off = listen(A.bobo.el, () => {
-        if (sent >= R.seats.length) return;
-        hideHand(); arm(3200);
-        fire(send(sent++));
-        if (sent === R.seats.length) { clearTimeout(idle); A.bobo.el.classList.remove('can-tap'); }
-      });
-      arm(R.n === 0 ? 1500 : 3200);
-      return () => { off(); clearTimeout(idle); hideHand(); A.bobo.el.classList.remove('can-tap'); };
-    });
-    say('thanks', V);
-    R.seats.forEach((g, i) => setTimeout(() => fire(anim(g.a.body, 'hop', 420)), i * 120 / SPEED));
-    await sleep(1400);
-  }
-
-  /* Bobo has learned the recipe: bowls fly out to the town, and its windows light up */
-  async function fountain(R, V) {
-    const dish = 'dish-' + R.dish.id, base = S.city, n = 10;
-    face(A.bobo, 'star');
-    SND.fx.whir();
-    fire(anim(A.bobo.body, 'spin', 700));
-    say('learned', V);
-    await sleep(800);
-    const from = chestOf(A.bobo);
-    for (let i = 0; i < n; i++) {
-      const to = BG.cityPoint(base + i);
-      SND.fx.pop();
-      fire(anim(A.bobo.body, 'chew', 180));
-      fire(fly(dish, from, to, { dur: 760, arc: 8, spin: 540, s0: .5, s1: .2 }).then(() => {
-        BG.setLit(base + i + 1);
-        SND.fx.ding(i);
-        FX.burst(to[0], to[1], 'spark', 3);
-      }));
-      await sleep(125);
-    }
-    await sleep(900);
-    S.city = Math.min(BG.lights, base + n);
-    save();
-    SND.fx.cheer();
-    await sleep(500);
-  }
-
-  let fallbackBeat = 0, drumI = 0;
-  async function party(R, V) {
-    const all = [A.friend, A.pot, A.bobo, ...R.seats.map(s => s.a)];
-    const SCALE = [72, 74, 76, 79, 81, 84, 86];
-    SND.play('party');
-    BG.party(true);
-    app.classList.add('party', 'b0');
-    if (!SND.ready) { let b = 0; fallbackBeat = setInterval(() => beat(b++), 455); }
-    FX.rain(3);
-    pop(tr('popParty'));
-    say('party', V);
-    all.forEach((a, i) => { a.el.classList.add('dancer'); a.el.classList.toggle('alt', i % 2 === 1); face(a, 'happy'); });
-    face(A.bobo, 'star');
-    try {
-      /* the party lasts five bars of the song; every friend is an instrument while it does */
-      await phase(done => {
-        const off = listen(all.map(a => a.el), el => {
-          const i = all.findIndex(a => a.el === el), a = all[i], [x, y] = center(a.spr);
-          fire(anim(a.body, 'hop', 420));
-          if (a.kind === 'bobo') SND.fx.drum(drumI++); else SND.fx.note(SCALE[i % SCALE.length], 'triangle');
-          FX.burst(x, y - 4 * U, 'note', 2);
-          FX.burst(x, y, 'spark', 4);
-        });
-        const tm = setTimeout(done, 9100 / SPEED);
-        return () => { off(); clearTimeout(tm); };
-      });
-    } finally {
-      clearInterval(fallbackBeat);
-      app.classList.remove('party', 'b0', 'b1');
-      all.forEach(a => a.el.classList.remove('dancer', 'alt'));
-      BG.party(false);
-    }
-  }
-  function beat(b) {
-    if (!app.classList.contains('party')) return;
-    app.classList.toggle('b0', b % 2 === 0);
-    app.classList.toggle('b1', b % 2 === 1);
-  }
-
-  /* the dish becomes a sticker, and the five steps are sung back in order */
-  async function award(R, V) {
-    const isNew = !S.stickers.includes(R.dish.id), dish = 'dish-' + R.dish.id;
-    const tiles = DATA.steps.map(s => PX.el('step-' + s, 'done'));
-    const st = h('div', 'sticker', PX.el(dish)), btn = h('button', 'key', PX.el('play'));
-    btn.type = 'button'; btn.setAttribute('aria-label', tr('next'));
-    card.textContent = '';
-    card.append(h('div', 'card-in', h('div', 'rays'), st, h('div', 'card-title', tr(isNew ? 'sticker' : 'again', V)),
-      h('div', 'card-steps', ...tiles), h('div', 'card-sub', tr('recap')), btn));
-    btn.style.visibility = 'hidden';                     // it appears once the five steps have been sung back
-    card.hidden = false;
-    SND.fx.big();
-    fire(anim(st, 'popIn', 450));
-    speak(tr(isNew ? 'sticker' : 'again', V));
-    speak(tr('recap'), true);
-    await sleep(500);
-    const [cx, cy] = center(st);
-    FX.burst(cx, cy, 'confetti', 30);
-    for (let i = 0; i < 5; i++) {
-      SND.fx.step(i);
-      fire(anim(tiles[i], 'jello', 300));
-      await sleep(330);
-    }
-    btn.style.visibility = '';
-    fire(anim(btn, 'popIn', 300));
-    await phase(done => {
-      const off = listen(btn, () => { SND.fx.tap(); done(); });
-      const tm = setTimeout(done, 12000 / SPEED);
-      return () => { off(); clearTimeout(tm); };
-    });
-    const from = center(st);
-    card.hidden = true;
-    await fly(dish, from, btnBook, { dur: 620, arc: 6, spin: 360, s0: 2, s1: .6 });
-    if (isNew) S.stickers.push(R.dish.id);
-    S.rounds++;
-    save();
-    updateBook();
-    SND.fx.stamp();
-    fire(anim(btnBook, 'jello', 400));
-    const [bx, by] = center(btnBook);
-    FX.burst(bx, by, 'star', 6);
-    await sleep(600);
-  }
-
-  async function graduate() {
-    S.grad = true;
-    S.city = BG.lights;
-    save();
-    const btn = h('button', 'key', tr('more2'));
-    btn.type = 'button';
-    const st = h('div', 'sticker', PX.el('hat'));
-    card.textContent = '';
-    card.append(h('div', 'card-in', h('div', 'rays'), st, h('div', 'card-title', tr('grad')), h('div', 'card-sub', tr('gradSub')), btn));
-    btn.style.visibility = 'hidden';
-    card.hidden = false;
-    BG.setLit(S.city);
-    SND.fx.big();
-    speak(tr('grad'));
-    fire(anim(st, 'popIn', 500));
-    const boom = setInterval(() => {
-      FX.burst(Math.random() * window.innerWidth, Math.random() * window.innerHeight * .6, pick(['confetti', 'spark', 'star']), 22);
-      SND.fx.pop();
-    }, 420);
-    try {
-      await sleep(1200);
-      SND.fx.fanfare();
-      btn.style.visibility = '';
-      fire(anim(btn, 'popIn', 300));
-      await phase(done => {
-        const off = listen(btn, () => { SND.fx.tap(); done(); });
-        const tm = setTimeout(done, 40000 / SPEED);
-        return () => { off(); clearTimeout(tm); };
-      });
-    } finally { clearInterval(boom); card.hidden = true; }
-  }
-
-  async function round(n) {
-    const R = current = plan(n);
-    const V = { F: friendName(R.friend), D: cap(R.dish[S.lang]), d: R.dish[S.lang] };
-    const quick = n === 0 ? 1300 : 3500;       // the pointing hand shows up sooner in the very first round
-    reset(R);
-    await iris(true);
-
-    /* 1 ASK: find out what the friend wants before cooking anything */
-    setStep(0);
-    SND.fx.bell();
-    await sleep(450);
-    await enter();
-    face(A.friend, 'hungry');
-    SND.fx.rumble();
-    fire(anim(A.friend.body, [{ transform: 'scale(1,1)' }, { transform: 'scale(1.1,.92)' }, { transform: 'scale(.96,1.04)' }, { transform: 'scale(1.08,.94)' }, { transform: 'scale(1,1)' }], 600));
-    say('hungry', V);
-    const think = h('span', 'think', PX.el('step-ask', 'now'));
-    A.friend.el.append(think);
-    fire(anim(think, 'popIn', 300));
-    SND.fx.pop();
-    await sleep(1400);
-    say('askTap', V);
-    await tap(A.friend.el, quick);
-    think.remove();
-    face(A.friend, 'happy');
-    SND.fx.talk(pitchOf(R.friend), 6);
-    fire(anim(A.friend.body, 'hop', 450));
-    bubbleShow([slot('dish-' + R.dish.id)], 'wish');
-    say('wish', V);
-    await sleep(1800);
-    await winStep(0, A.friend.spr);
-
-    /* 2 PICK: the dish is made of parts; match them to the picture */
-    setStep(1);
-    face(A.friend, 'idle');
-    bubbleShow(R.dish.needs.map(slot));
-    say('pick', V);
-    speak(R.dish.needs.map(foodName).join(S.lang === 'zh' ? '、' : ', '), true);
-    trayItems(R.items);
-    await sleep(400);
-    await choose(R.dish.needs, (food, i) => {
-      const [x, y] = center(A.pot.soup), s = bubble.querySelector(`.slot[data-food="${food}"]`);
-      SND.fx.plop(); SND.fx.ding(i);
-      FX.burst(x, y, 'splash', 12, { color: DATA.foods[food].splash });
-      fire(anim(A.pot.body, 'jello', 380));
-      faceFor(A.pot, 'wow', 500);
-      if (s) { s.classList.add('got'); fire(anim(s, 'jello', 350)); }
-      faceFor(A.friend, 'happy', 700);
-      fire(anim(A.friend.body, 'hop', 420));
-    });
-    await sleep(450);
-    await winStep(1, A.pot.soup);
-    bubbleHide();
-
-    /* 3 STIR: the child stirs, Bobo heats; a tune plays one note per stir */
-    setStep(2);
-    say('stir', V);
-    await stir(R);
-    await winStep(2, A.pot.soup);
-    trayHide();
-
-    /* 4 TASTE: one friend tries it first; something is missing, so fix it and taste again */
-    setStep(3);
-    face(A.pot, 'idle'); face(A.bobo, 'idle');
-    say('tasteTap', V);
-    await tap(A.friend.el, quick);
-    await sip();
-    face(A.friend, 'hmm'); face(A.bobo, 'hmm');
-    SND.fx.hmm();
-    pop(tr('popHmm'), '#c7a6ff');
-    fire(anim(A.friend.body, 'tilt', 900));
-    await sleep(700);
-    bubbleShow([slot(R.fix)]);
-    say('needs', { X: foodName(R.fix) });
-    trayItems(R.fixChoices);
-    await choose([R.fix], food => {
-      const [x, y] = center(A.pot.soup), s = bubble.querySelector('.slot');
-      SND.fx.sparkle();
-      FX.burst(x, y - 3 * U, 'sprinkle', 14, { color: DATA.foods[food].splash });
-      fire(anim(A.pot.body, 'jello', 380));
-      if (s) { s.classList.add('got'); fire(anim(s, 'jello', 350)); }
-    });
-    await sleep(600);
-    bubbleHide();
-    trayHide();
-    face(A.friend, 'idle'); face(A.bobo, 'idle');
-    say('tasteAgain', V);
-    await tap(A.friend.el, 2500);
-    await sip();
-    face(A.friend, 'yum'); face(A.pot, 'happy'); face(A.bobo, 'happy');
-    pop(tr('popYum'));
-    bump();
-    say('yummy');
-    SND.fx.fanfare();
-    for (let i = 0; i < 2; i++) {
-      const [x, y] = center(A.friend.spr);
-      FX.burst(x, y, 'heart', 6);
-      fire(anim(A.friend.body, 'hop', 450));
-      await sleep(520);
-    }
-    await sleep(500);
-    await winStep(3, A.friend.spr);
-
-    /* 5 SHARE: serve the friend, then Bobo copies the dish for everyone */
-    setStep(4);
-    face(A.pot, 'idle'); face(A.bobo, 'idle');
-    await serve(R, V);
-    await guests(R, V);
-    await fountain(R, V);
-    await winStep(4, A.bobo.spr);
-
-    await party(R, V);
-    await award(R, V);
-    if (!S.grad && DATA.dishes.every(d => S.stickers.includes(d.id))) await graduate();
-    await iris(false);
-  }
-
-  let running = false;
-  async function loop() {
-    const e = epoch;
-    let errors = 0;
-    while (e === epoch) {
-      try { await round(S.rounds); errors = 0; }
-      catch (err) {
-        if (err instanceof Cancel || e !== epoch) return;
-        console.error(err);
-        if (++errors > 2) { goHome(); return; }
-        try { await sleep(400); } catch (x) { return; }
-      }
-    }
-  }
-
-  async function start() {
-    if (running) return;
-    running = true;
-    SND.unlock();
-    SND.fx.fanfare();
-    SND.play('kitchen');
-    VOICE.say(tr('title1') + ' ' + tr('title2'), S.lang, true);       // spoken inside the tap itself: phones only start speech from a gesture
-    cancelAll();
-    try { await iris(false); } catch (e) { return; }
-    title.hidden = true;
-    app.classList.remove('home');
-    BG.bare(false);
-    loop();
-  }
-  function goHome() {
-    cancelAll();
-    running = false;
-    grown.hidden = true; book.hidden = true;
-    reset(null);
-    irisEl.hidden = true;
-    app.classList.add('home');
-    BG.bare(true);
-    title.hidden = false;
-  }
-
-  /* ---------- sticker book ---------- */
-  function updateBook() { btnBook.querySelector('b').textContent = String(S.stickers.length); }
-  function openBook() {
-    SND.fx.pop();
-    const grid = h('div', 'book-grid'), close = h('button', 'key', tr('close'));
-    close.type = 'button';
-    DATA.dishes.forEach(d => {
-      const have = S.stickers.includes(d.id), b = h('button', have ? 'have' : '', PX.el('dish-' + d.id));
-      b.type = 'button'; b.setAttribute('aria-label', d[S.lang]);
-      b.addEventListener('click', ev => {
-        ev.stopPropagation();
-        fire(anim(b, 'jello', 350));
-        if (have) { SND.fx.ding(3); speak(d[S.lang]); } else SND.fx.boing();
-      });
-      grid.append(b);
-    });
-    const inner = h('div', 'book-in', h('h2', '', tr('book'), h('b', '', ` ${S.stickers.length}/${DATA.dishes.length}`)), grid, close);
-    inner.addEventListener('click', ev => ev.stopPropagation());
-    close.addEventListener('click', () => { book.hidden = true; });
-    book.textContent = '';
-    book.append(inner);
-    book.hidden = false;
-    fire(anim(inner, 'popIn', 300));
-  }
-
-  /* ---------- grown-ups sheet ---------- */
-  function setLang(l) { S.lang = l; save(); applyLang(); }
-  function renderGrown() {
-    const btn = (label, pressed, fn, cls) => {
-      const b = h('button', cls || '', label);
-      b.type = 'button';
-      if (pressed !== null) b.setAttribute('aria-pressed', String(pressed));
-      b.addEventListener('click', fn);
-      return b;
-    };
-    const row = (label, ...btns) => h('div', 'set-row', h('span', '', label), ...btns);
-    const table = h('table');
-    table.append(h('tr', '', h('th'), h('th', '', tr('gPlay')), h('th', '', tr('gIdea'))));
-    tr('gRows').forEach(([game, idea], i) => {
-      table.append(h('tr', '', h('td', '', h('span', '', icon('step-' + DATA.steps[i], 'now', 4), tr('steps')[i])), h('td', '', game), h('td', 'idea', idea)));
-    });
-    const talk = h('ul');
-    tr('gTalk').forEach(s => talk.append(h('li', '', s)));
-    const reset = btn(tr('gReset'), null, () => {
-      Object.assign(S, { stickers: [], rounds: 0, city: 0, grad: false });
-      save(); updateBook(); BG.setLit(0);
-      reset.textContent = tr('gCleared');
-    }, 'warn');
-    grown.textContent = '';
-    grown.append(h('div', 'sheet',
-      h('h2', '', tr('gTitle')), h('p', '', tr('gIntro')), table,
-      h('h3', '', tr('gTalkTitle')), talk,
-      h('h3', '', tr('gSet')),
-      row(tr('gLang'), btn('English', S.lang === 'en', () => { setLang('en'); renderGrown(); }), btn('中文', S.lang === 'zh', () => { setLang('zh'); renderGrown(); })),
-      row(tr('gVoice'), btn(tr('on'), S.voice, () => { S.voice = true; VOICE.set(true); VOICE.say(tr('gVoice'), S.lang, true); save(); renderGrown(); }), btn(tr('off'), !S.voice, () => { S.voice = false; VOICE.set(false); save(); renderGrown(); })),
-      row(tr('gMusic'), btn(tr('on'), S.music, () => { S.music = true; SND.setMusic(true); save(); renderGrown(); }), btn(tr('off'), !S.music, () => { S.music = false; SND.setMusic(false); save(); renderGrown(); })),
-      h('div', 'sheet-foot', btn(tr('gBack'), null, () => { grown.hidden = true; }, 'go'), btn(tr('gHome'), null, goHome), reset)));
-  }
-  function openGrown() { SND.fx.pop(); renderGrown(); grown.hidden = false; }
-  /* a toddler taps; only a held press opens the grown-ups sheet */
-  function holdToOpen(btn) {
-    let tm = 0;
-    const stop = () => { clearTimeout(tm); btn.classList.remove('holding'); };
-    btn.addEventListener('pointerdown', ev => {
-      if (ev.button > 0) return;
-      btn.classList.add('holding');
-      tm = setTimeout(() => { stop(); openGrown(); }, 900);
-    });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => btn.addEventListener(t, stop));
-    btn.addEventListener('click', ev => { if (ev.detail === 0) openGrown(); });
-  }
-
-  function applyLang() {
-    document.documentElement.lang = S.lang === 'zh' ? 'zh-Hans' : 'en';
-    $('#logo1').textContent = tr('title1'); $('#logo2').textContent = tr('title2');
-    $('#tagline').textContent = tr('tagline'); $('#playLabel').textContent = tr('play');
-    $('#btnLang').textContent = tr('otherLang'); $('#btnGrown2').textContent = tr('hold');
-    [...track.children].forEach((li, i) => { li.lastChild.textContent = tr('steps')[i]; });
-    btnGrown.setAttribute('aria-label', tr('hold')); btnBook.setAttribute('aria-label', tr('book'));
-    A.pot.el.setAttribute('aria-label', tr('aPot')); A.bobo.el.setAttribute('aria-label', tr('aBobo'));
-    A.friend.el.setAttribute('aria-label', tr('aFriend'));
-  }
-  /* Chinese display face, fetched as a subset holding only the characters the game uses */
-  function loadChineseFont() {
-    const all = JSON.stringify(TXT.zh) + JSON.stringify(DATA);
-    const chars = [...new Set([...all].filter(ch => ch.charCodeAt(0) > 0x2000))].join('');
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap&text=' + encodeURIComponent(chars);
-    document.head.append(link);
-  }
-
-  function boot(data) {
-    load(data);
-    const st = document.createElement('style');
-    st.textContent = PX.css();
-    document.head.append(st);
-    loadChineseFont();
-    BG.mount($('#bg'));
-    BG.bare(true);
-    FX.mount($('#fx'), REDUCED);
-    buildTrack(); buildStage(); buildTitle();
-    VOICE.set(S.voice); SND.setMusic(S.music);
-    applyLang(); updateBook();
-    setStep(-1, true);
-    layout();
-    BG.setLit(S.city);
-    window.addEventListener('resize', layout);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout).catch(() => {});
-    SND.onBeat(beat);
-
-    $('#btnPlay').addEventListener('click', start);
-    $('#btnLang').addEventListener('click', () => { SND.unlock(); SND.fx.tap(); setLang(S.lang === 'en' ? 'zh' : 'en'); });
-    holdToOpen(btnGrown); holdToOpen($('#btnGrown2'));
-    listen(btnBook, openBook);
-    book.addEventListener('click', () => { book.hidden = true; });
-    /* housekeeping for touch screens */
-    ['pointerup', 'touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, () => SND.unlock(), { passive: true }));
-    document.addEventListener('contextmenu', ev => ev.preventDefault());
-    document.addEventListener('gesturestart', ev => ev.preventDefault());
-    document.addEventListener('touchstart', () => {}, { passive: true });
-    document.addEventListener('visibilitychange', () => {
-      SND.pause(document.hidden);
-      if (document.hidden) { try { window.speechSynthesis.cancel(); } catch (e) { /* no speech */ } }
-    });
-
-    const hot = window.claude && window.claude.hot;
-    if (hot && hot.snapshot) hot.snapshot(() => ({ lang: S.lang, voice: S.voice, music: S.music, stickers: S.stickers, rounds: S.rounds, city: S.city, grad: S.grad }));
-    window.__sk = { S, get round() { return current; } };
-  }
-
-  const hot = window.claude && window.claude.hot;
-  if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
-})();
+/* ---------- things that run all the time ---------- */
+export function initGame() {
+  const _m = V();
+  onFrame(dt => {
+    const pot = ST.pot;
+    if (pot.group.visible && pot.heat > .08 && !pot.lid.visible) FX.steam(pot.mouth(_m), pot.heat, dt, .22);
+  });
+  /* a turned screen has a different layout: tidy up and start the visit again (stars and presents are kept) */
+  ST.onLayout = () => {
+    if (G.mode === 'title') return showTitle();
+    if (G.mode === 'play' || G.mode === 'sleepy') { abort(); resetScene(); G.mode = 'play'; go(true); }
+  };
+  ENG.renderer.domElement.addEventListener('pointerdown', () => { SND.unlock(); });
+}
+export function pauseGame(p) { TIME.speed = p ? 0 : (window.__SK_SPEED || 1); }
+export { say, resetScene };

@@ -1,0 +1,3 @@
+Fredoka (variable weight, Latin subset) by Milena Brandao and Hafontia, from Google Fonts.
+Licensed under the SIL Open Font License 1.1: https://openfontlicense.org
+The build embeds this file in index.html so that the page needs no font host.
