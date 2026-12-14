@@ -224,7 +224,7 @@
    "who": "narrator",
    "mood": "excited",
    "en": "Rice!",
-   "zh": "米饭！"
+   "zh": "白米饭！"
   },
   {
    "id": "n.food.egg",
@@ -252,7 +252,7 @@
    "who": "narrator",
    "mood": "excited",
    "en": "Fish!",
-   "zh": "鱼！"
+   "zh": "一条鱼！"
   },
   {
    "id": "n.food.mushroom",
@@ -273,7 +273,7 @@
    "who": "narrator",
    "mood": "excited",
    "en": "Salt!",
-   "zh": "盐！"
+   "zh": "一点盐！"
   },
   {
    "id": "n.food.herb",
@@ -328,7 +328,7 @@
    "id": "n.wrong.2",
    "who": "narrator",
    "mood": "gentle",
-   "en": "Hmm, try another one!",
+   "en": "Let's try another one!",
    "zh": "嗯，换一个试试！"
   },
   {
@@ -342,7 +342,7 @@
    "id": "n.silly.2",
    "who": "narrator",
    "mood": "silly",
-   "en": "Ha ha! No, no, no! Not in the pot!",
+   "en": "Oh no, no, no! Not in the pot!",
    "zh": "哈哈！不行不行！不能放进锅！"
   },
   {
@@ -350,14 +350,14 @@
    "who": "narrator",
    "mood": "excited",
    "en": "Stir, stir, stir! Round and round!",
-   "zh": "搅一搅！转呀转！"
+   "zh": "搅拌搅拌！转呀转！"
   },
   {
    "id": "n.stirmore",
    "who": "narrator",
    "mood": "excited",
    "en": "Keep stirring!",
-   "zh": "继续搅！"
+   "zh": "继续搅拌！"
   },
   {
    "id": "n.stirdone",
@@ -434,7 +434,7 @@
    "who": "narrator",
    "mood": "excited",
    "en": "Fish noodles!",
-   "zh": "鱼汤面！"
+   "zh": "一碗鱼汤面！"
   },
   {
    "id": "n.dish.pancakes",
@@ -469,7 +469,7 @@
    "who": "narrator",
    "mood": "excited",
    "en": "Cheese toast!",
-   "zh": "奶酪吐司！"
+   "zh": "一份奶酪吐司！"
   },
   {
    "id": "n.dish.mushroomRice",
@@ -504,35 +504,35 @@
    "who": "narrator",
    "mood": "excited",
    "en": "One!",
-   "zh": "一！"
+   "zh": "一个！"
   },
   {
    "id": "n.count.2",
    "who": "narrator",
    "mood": "excited",
    "en": "Two!",
-   "zh": "二！"
+   "zh": "两个！"
   },
   {
    "id": "n.count.3",
    "who": "narrator",
    "mood": "excited",
    "en": "Three!",
-   "zh": "三！"
+   "zh": "三个！"
   },
   {
    "id": "n.count.4",
    "who": "narrator",
    "mood": "excited",
    "en": "Four!",
-   "zh": "四！"
+   "zh": "四个！"
   },
   {
    "id": "n.count.5",
    "who": "narrator",
    "mood": "excited",
    "en": "Five!",
-   "zh": "五！"
+   "zh": "五个！"
   },
   {
    "id": "n.all",
@@ -595,7 +595,7 @@
    "who": "narrator",
    "mood": "excited",
    "en": "You did it!",
-   "zh": "你做到啦！"
+   "zh": "你做到了！"
   },
   {
    "id": "n.praise.4",
@@ -616,7 +616,7 @@
    "who": "narrator",
    "mood": "excited",
    "en": "Hooray!",
-   "zh": "好耶！"
+   "zh": "好极了！"
   },
   {
    "id": "n.gift",
@@ -637,7 +637,7 @@
    "who": "narrator",
    "mood": "excited",
    "en": "A shiny new pot!",
-   "zh": "一口亮闪闪的新锅！"
+   "zh": "亮闪闪的新锅子！"
   },
   {
    "id": "n.gift.toy",
@@ -651,7 +651,7 @@
    "who": "narrator",
    "mood": "excited",
    "en": "A golden star!",
-   "zh": "一颗金星星！"
+   "zh": "一颗金色的星星！"
   },
   {
    "id": "n.jar",
@@ -672,7 +672,7 @@
    "who": "narrator",
    "mood": "excited",
    "en": "A new friend is coming to town!",
-   "zh": "小城来了一位新朋友！"
+   "zh": "小城里来了一位新朋友！"
   },
   {
    "id": "n.newdish",
@@ -805,13 +805,13 @@
    "who": "bobo",
    "mood": "silly",
    "en": "Whoops! Good thing you checked!",
-   "zh": "哎哟！还好有你检查！"
+   "zh": "哎哟！多亏你帮我检查！"
   },
   {
    "id": "b.checklook",
    "who": "bobo",
    "mood": "warm",
-   "en": "Hmm, look at the card again!",
+   "en": "Let's look at the card again!",
    "zh": "嗯，再看看卡片吧！"
   },
   {
@@ -903,13 +903,13 @@
    "who": "bobo",
    "mood": "excited",
    "en": "High five, chef!",
-   "zh": "击个掌，小厨师！"
+   "zh": "小厨师，我们击掌吧！"
   },
   {
    "id": "b.hint.1",
    "who": "bobo",
    "mood": "warm",
-   "en": "Psst! Try this one!",
+   "en": "Hey! Try this one!",
    "zh": "嘘！试试这个！"
   },
   {
@@ -986,7 +986,7 @@
    "id": "f.bunny.hmm",
    "who": "bunny",
    "mood": "question",
-   "en": "Hmm… it needs a little something.",
+   "en": "Ooh… it needs a little something.",
    "zh": "嗯……好像少了一点什么。"
   },
   {
@@ -1042,7 +1042,7 @@
    "id": "f.monkey.hmm",
    "who": "monkey",
    "mood": "question",
-   "en": "Hmm! Not yet. It needs something!",
+   "en": "Ooh ooh! Not yet! It needs something!",
    "zh": "嗯！还不行，还少点东西！"
   },
   {
@@ -1092,14 +1092,14 @@
    "who": "pig",
    "mood": "silly",
    "en": "Oink! No, Bobo! That's not food!",
-   "zh": "哼哼！不对，波波！那个不能吃！"
+   "zh": "哼哼！不对不对，波波！那个不能吃！"
   },
   {
    "id": "f.pig.hmm",
    "who": "pig",
    "mood": "question",
-   "en": "Mmm… almost! It needs a little more.",
-   "zh": "嗯……差一点点！还要加一点。"
+   "en": "Ooh… almost! It needs a little more.",
+   "zh": "哼哼，差一点点！还要加一点。"
   },
   {
    "id": "f.pig.yum",
@@ -1154,14 +1154,14 @@
    "id": "f.panda.hmm",
    "who": "panda",
    "mood": "question",
-   "en": "Hmm. Something is missing.",
+   "en": "Let me think… Something is missing.",
    "zh": "嗯。好像少了什么。"
   },
   {
    "id": "f.panda.yum",
    "who": "panda",
    "mood": "warm",
-   "en": "Mmm. That is very, very good.",
+   "en": "Oh my. That is very, very good.",
    "zh": "嗯。真的真的很好吃。"
   },
   {
@@ -1210,7 +1210,7 @@
    "id": "f.cat.hmm",
    "who": "cat",
    "mood": "question",
-   "en": "Hmm, not quite purr-fect yet.",
+   "en": "Oh dear, not quite purr-fect yet.",
    "zh": "喵……还差一点点。"
   },
   {
@@ -1266,14 +1266,14 @@
    "id": "f.bear.hmm",
    "who": "bear",
    "mood": "question",
-   "en": "Hmm. Good… but it needs something.",
+   "en": "Not bad… but it needs something.",
    "zh": "嗯。不错……但还少一点东西。"
   },
   {
    "id": "f.bear.yum",
    "who": "bear",
    "mood": "excited",
-   "en": "Mmm! Now that is yummy!",
+   "en": "Oh yes! Now that is yummy!",
    "zh": "嗯！这下真好吃！"
   },
   {
@@ -1322,7 +1322,7 @@
    "id": "f.fox.hmm",
    "who": "fox",
    "mood": "question",
-   "en": "Hmm! I know! Something is missing.",
+   "en": "Aha! I know! Something is missing.",
    "zh": "嗯！我知道！少了一样东西。"
   },
   {
@@ -1378,7 +1378,7 @@
    "id": "f.frog.hmm",
    "who": "frog",
    "mood": "question",
-   "en": "Hmm, ribbit. It needs a little more!",
+   "en": "Ribbit, ribbit. It needs a little more!",
    "zh": "嗯，呱。还要加一点点！"
   },
   {
@@ -1427,7 +1427,7 @@
    "id": "f.penguin.nosilly",
    "who": "penguin",
    "mood": "gentle",
-   "en": "Oh! No thank you, Bobo!",
+   "en": "No thank you, Bobo!",
    "zh": "哎呀！不是的，波波！"
   },
   {
@@ -1435,7 +1435,7 @@
    "who": "penguin",
    "mood": "question",
    "en": "Um… it needs a tiny little something.",
-   "zh": "嗯……还少一点点东西。"
+   "zh": "嗯，还少一点点东西。"
   },
   {
    "id": "f.penguin.yum",
@@ -1462,7 +1462,7 @@
    "id": "f.puppy.wish.toast",
    "who": "puppy",
    "mood": "excited",
-   "en": "Cheese toast, please! Woof!",
+   "en": "Cheese toast, please! Woof woof!",
    "zh": "我要奶酪吐司！汪！"
   },
   {
@@ -1483,28 +1483,28 @@
    "id": "f.puppy.nosilly",
    "who": "puppy",
    "mood": "silly",
-   "en": "Woof! No, Bobo! Ha ha ha!",
+   "en": "Woof woof! Not that, Bobo! Ha ha ha!",
    "zh": "汪！不对，波波！哈哈哈！"
   },
   {
    "id": "f.puppy.hmm",
    "who": "puppy",
    "mood": "question",
-   "en": "Hmm! Sniff, sniff. Something is missing!",
+   "en": "Sniff, sniff, sniff! Something is missing!",
    "zh": "嗯！闻一闻。少了点什么！"
   },
   {
    "id": "f.puppy.yum",
    "who": "puppy",
    "mood": "excited",
-   "en": "Woof! Yummy, yummy, yummy!",
+   "en": "Woof woof! Yummy, yummy, yummy!",
    "zh": "汪！好吃好吃好吃！"
   },
   {
    "id": "f.puppy.thanks",
    "who": "puppy",
    "mood": "excited",
-   "en": "Thank you! Woof! You're my best friend!",
+   "en": "Thank you! Woof woof! You're my best friend!",
    "zh": "谢谢你！汪！你是我最好的朋友！"
   },
   {
@@ -1540,13 +1540,13 @@
    "who": "elephant",
    "mood": "gentle",
    "en": "Oh dear, Bobo. No, no.",
-   "zh": "哎呀，波波。不是不是。"
+   "zh": "哎呀，波波，不是不是。"
   },
   {
    "id": "f.elephant.hmm",
    "who": "elephant",
    "mood": "question",
-   "en": "Hmm. Nearly. It needs a little more.",
+   "en": "Oh… nearly. It needs a little more.",
    "zh": "嗯。快好了。还要加一点。"
   },
   {
@@ -1582,7 +1582,7 @@
    "who": "unicorn",
    "mood": "warm",
    "en": "A fruit smoothie, please! Pink like a sunset!",
-   "zh": "我想喝水果奶昔！粉粉的像晚霞！"
+   "zh": "我想喝水果奶昔！粉红色的，像晚霞！"
   },
   {
    "id": "f.unicorn.wish.pancakes",
@@ -1602,8 +1602,8 @@
    "id": "f.unicorn.hmm",
    "who": "unicorn",
    "mood": "question",
-   "en": "Hmm… it needs one more bit of magic.",
-   "zh": "嗯……还差一点点魔法。"
+   "en": "Almost… it needs one more bit of magic.",
+   "zh": "嗯。还差一点点魔法。"
   },
   {
    "id": "f.unicorn.yum",

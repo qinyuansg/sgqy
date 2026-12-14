@@ -83,12 +83,17 @@ its own Info/LAME header so decoders drop the encoder delay and padding) and con
 `<lang>.json`:
 
 ```json
-{"rate": 24000, "clips": {"b.blech": {"o": 0, "n": 18816, "d": 2.28, "e": "4777775687…"}, "b.bye": {"o": 18816, "n": 12480, "d": 1.49, "e": "2687687654…"}}}
+{"rate": 24000, "bytes": 3142848, "adler": 1217356976, "clips": {"b.blech": {"o": 0, "n": 18816, "d": 2.28, "e": "4777775687…"}, "b.bye": {"o": 18816, "n": 12480, "d": 1.49, "e": "2687687654…"}}}
 ```
 
 `o`/`n` byte offset and length of the clip's slice, `d` duration in seconds, `e` loudness envelope:
 one digit per 50 ms (20 Hz), `digit = round(9 · min(1, rms / 0.251)^0.5)`, i.e. 9 at −12 dBFS RMS and
 above, 0 for silence. Each slice is a complete MP3 file: `decodeAudioData(buf.slice(o, o + n))`.
+
+`bytes` and `adler` are the size and the Adler-32 checksum of the MP3. The game compares them with
+the file it downloaded, because a browser can hold an older copy of one of the two files in its
+cache; an index that points into another build's MP3 would play the wrong words. If they do not
+match, the game fetches both again past the cache, and shows words only if they still do not match.
 
 ## casting.json
 
@@ -141,11 +146,15 @@ whatever the pack size) 9 minutes.
 
 - A Mandarin word of one syllable said on its own (鱼！ 盐！ 五！) gets the same rise-fall melody
   whatever its tone, and second- and third-tone words are then heard as fourth tone. Other
-  punctuation or settings do not change that. With a neighbour the tone is heard right (一条鱼,
-  食盐, 五个).
+  punctuation or settings do not change that, and neither does a flat pitch range. With a
+  neighbour the tone is heard right, so the script says 一条鱼！ 一点盐！ 五个！ instead.
 - The Mandarin check compares syllables without their tones, so it cannot tell whether a tone is right.
 - "Hmm" and "Mmm" are spoken as the word "hum" (see `pronounce`); "Psst" has no vowel and is not
-  really spoken.
+  really spoken. The script no longer uses them: a thinking friend says "Ooh…", "Let me think…",
+  "Not bad… but".
+- A short excited Mandarin phrase can have a third tone heard as a fourth (米饭 as 秘饭, 搅一搅 as
+  叫一脚). A longer phrase with the same word is heard right (白米饭, 搅拌搅拌), so when the check
+  reports another tone, try a rewording before anything else.
 - Sound words (Woof, Meow, 喵, 呱) are only checked loosely: recognisers write them their own way.
 - The −18 LUFS target is met on the PCM; the MP3s decode 0.45 dB lower (see step 3 above).
 

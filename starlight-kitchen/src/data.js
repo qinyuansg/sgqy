@@ -140,7 +140,7 @@ export const TXT = {
     steps: { ask: '问', pick: '选', stir: '搅', taste: '尝', share: '分' },
     yes: '对', no: '不对', peek: '看一眼',
     tabFriends: '朋友', tabDishes: '菜谱', tabThings: '宝贝', hats: '波波的帽子', pots: '锅', toys: '窗台玩具', locked: '惊喜',
-    newFriend: '新朋友来了！', newDish: '新菜谱！', newHat: '波波的新帽子！', newPot: '一口新锅！', newToy: '新玩具！', bonus: '一颗金星星！',
+    newFriend: '新朋友来了！', newDish: '新菜谱！', newHat: '波波的新帽子！', newPot: '一口新锅！', newToy: '新玩具！', bonus: '一颗金色的星星！',
     daily: '月亮送给你 3 颗星星！', sleepyTitle: '厨房困了', sleepy: '明天见，小厨师！', grownHold: '家长：按住可以继续玩',
     gradTitle: '星星大厨！', grad: '整座小城都亮了。',
     noGl: '这个游戏需要 3D 图形（WebGL），但这个浏览器或设备把它关掉了。', noGl2: '换一个浏览器，或者打开硬件加速试试。',

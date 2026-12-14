@@ -6,8 +6,9 @@
 Reads a script ({"cast": {...}, "lines": [{"id", "who", "mood", "en", "zh"}]}) and writes, per language,
 
     <out>/<lang>.mp3   every clip encoded separately as a mono MP3, concatenated in id order
-    <out>/<lang>.json  {"rate": hz, "clips": {id: {"o": byte offset, "n": byte length,
-                                                   "d": seconds, "e": "loudness envelope, one digit per 50 ms"}}}
+    <out>/<lang>.json  {"rate": hz, "bytes": size of the MP3, "adler": Adler-32 of the MP3,
+                        "clips": {id: {"o": byte offset, "n": byte length,
+                                       "d": seconds, "e": "loudness envelope, one digit per 50 ms"}}}
 
 Each character's voice is defined in casting.json (next to this file); nothing about a voice is
 hard-coded here. Clips are cached by a hash of text + settings, so a re-run only synthesises what changed.
@@ -1097,8 +1098,11 @@ def write_pack(out_dir: Path, lang: str, rate: int, clips: dict):
     tmp.write_bytes(bytes(blob))
     tmp.replace(out_dir / f"{lang}.mp3")
     body = ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(v, ensure_ascii=False, separators=(',', ':'))}" for k, v in index.items())
+    # "bytes" and "adler" (Adler-32 of the MP3) let the game see that it holds the index and the sound file of
+    # the same build: a browser may have an older copy of one of them in its cache
     tmp = out_dir / f".{lang}.json.tmp"
-    tmp.write_text('{"rate":%d,"clips":{\n%s\n}}\n' % (rate, body), encoding="utf-8")
+    tmp.write_text('{"rate":%d,"bytes":%d,"adler":%d,"clips":{\n%s\n}}\n' % (rate, len(blob), zlib.adler32(bytes(blob)) & 0xFFFFFFFF, body),
+                   encoding="utf-8")
     tmp.replace(out_dir / f"{lang}.json")
     return index, len(blob)
 

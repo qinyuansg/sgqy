@@ -35,10 +35,11 @@
       "Brr": "[Brr](/bˈɜɹ/)",
       "I'm Bobo": "[I'm](/ˈIm/) Bobo",
       "Ooh ooh": "Ooh, ooh",
-      "_lines": "A whole line as key changes that one line. In these three 'please' was heard as 'plays'; unstressed with a long vowel it is heard right.",
+      "_lines": "A whole line as key changes that one line. In these four 'please' was heard as 'plays'; unstressed with a long vowel it is heard right.",
       "Corn soup, please. Warm and sweet.": "Corn soup, [please](/pliːz/). Warm and sweet.",
       "Fish noodles, please. Nice and warm.": "Fish noodles, [please](/pliːz/). Nice and warm.",
-      "Pizza, please! Woof woof woof!": "Pizza, [please](/pliːz/)! Woof woof woof!"
+      "Pizza, please! Woof woof woof!": "Pizza, [please](/pliːz/)! Woof woof woof!",
+      "Cheese toast, please! Woof woof!": "Cheese toast, [please](/pliːz/)! Woof woof!"
     },
     "zh": {
       "呱呱": "{gua1 gua1}", "呱": "{gua1}",
@@ -103,7 +104,7 @@
       "zh": {"voice": "zm_064", "tape": 0.87, "f0_range": 0.9, "speed": 0.85, "_note": "91 Hz, the lowest Mandarin voice"}
     },
     "puppy": {
-      "en": {"voice": "am_liam", "tape": 1.2, "f0_shift_st": 6.0, "f0_range": 1.2, "speed": 1.18, "_note": "123 Hz, widest natural pitch movement of the men. Shift was 9: on the puppy's 8 lines UTMOS was 3.07, with 6 it is 3.46 and recognition is the same"},
+      "en": {"voice": "am_adam", "tape": 1.12, "f0_shift_st": 7.0, "f0_range": 1.7, "speed": 1.1, "_note": "about 213 Hz as cast. Was am_liam (tape 1.2, shift +6, speed 1.18), the hardest voice to understand: on the puppy's 8 lines Parakeet got 12% of the words wrong, UTMOS 3.49. am_adam with these settings: 0%, UTMOS 3.78, per-line pitch range 13.6 st (am_liam: 22.5)"},
       "zh": {"voice": "zm_082", "tape": 1.15, "f0_shift_st": 5.0, "f0_range": 1.1, "speed": 1.12, "_note": "168 Hz, widest natural pitch movement in the survey"}
     },
     "unicorn": {

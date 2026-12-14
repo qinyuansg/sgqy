@@ -165,28 +165,46 @@ export const MUSIC = {
 };
 
 /* ---------- voices: one file of clips per language ---------- */
+/* do this index and this sound file come from the same build? */
+function packFits(idx, buf) {
+  const clips = idx && idx.clips; if (!clips) return false;
+  let end = 0; for (const id in clips) end = Math.max(end, clips[id].o + clips[id].n);
+  if (end !== buf.byteLength || (idx.bytes && idx.bytes !== buf.byteLength)) return false;
+  if (idx.adler == null) return true;
+  const u = new Uint8Array(buf); let a = 1, b = 0;       // Adler-32, as zlib computes it
+  for (let i = 0; i < u.length;) { const stop = Math.min(i + 3800, u.length); for (; i < stop; i++) { a += u[i]; b += a; } a %= 65521; b %= 65521; }
+  return (b * 65536 + a) === idx.adler;
+}
 export const VO = {
   lang: '', index: null, bytes: null, cache: new Map(), cur: null, ducks: 0,
-  /* fetch the pack for a language; resolves false if it is not there (the game then shows words only) */
+  /* fetch the pack for a language; resolves false if it is not there (the game then shows words only).
+     The index and the sound file are two downloads, so after an update a browser may pair an old copy of one with
+     a new copy of the other, and every line would then be spoken with the wrong words. So check that the two belong
+     together; if they do not, fetch both again past the browser's cache, and if that does not help show words only. */
   async load(lang, base = 'assets/voice/', onProgress) {
     if (VO.lang === lang && VO.index) return true;
     VO.stop(); VO.index = null; VO.bytes = null; VO.cache.clear(); VO.lang = lang;
-    try {
-      const idx = await fetch(`${base}${lang}.json`).then(r => { if (!r.ok) throw new Error('voice index ' + r.status); return r.json(); });
-      const res = await fetch(`${base}${lang}.mp3`); if (!res.ok) throw new Error('voice pack ' + res.status);
-      let buf;
-      const total = +res.headers.get('content-length') || 0;
-      if (res.body && onProgress) {                     // read in pieces, to show how far along the download is
-        const reader = res.body.getReader(), parts = []; let got = 0;
-        for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; if (total) onProgress(Math.min(1, got / total)); }
-        const out = new Uint8Array(got); let at = 0;
-        for (const part of parts) { out.set(part, at); at += part.length; }
-        buf = out.buffer;
-      } else buf = await res.arrayBuffer();
-      if (VO.lang !== lang) return false;
-      VO.index = idx.clips || {}; VO.bytes = buf;
-      return true;
-    } catch (e) { VO.index = null; VO.bytes = null; return false; }
+    for (const fresh of [false, true]) {
+      try {
+        const opt = fresh ? { cache: 'reload' } : undefined;
+        const idx = await fetch(`${base}${lang}.json`, opt).then(r => { if (!r.ok) throw new Error('voice index ' + r.status); return r.json(); });
+        const res = await fetch(`${base}${lang}.mp3`, opt); if (!res.ok) throw new Error('voice pack ' + res.status);
+        let buf;
+        const total = +res.headers.get('content-length') || 0;
+        if (res.body && onProgress) {                     // read in pieces, to show how far along the download is
+          const reader = res.body.getReader(), parts = []; let got = 0;
+          for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; if (total) onProgress(Math.min(1, got / total)); }
+          const out = new Uint8Array(got); let at = 0;
+          for (const part of parts) { out.set(part, at); at += part.length; }
+          buf = out.buffer;
+        } else buf = await res.arrayBuffer();
+        if (VO.lang !== lang) return false;
+        if (!packFits(idx, buf)) continue;
+        VO.index = idx.clips; VO.bytes = buf;
+        return true;
+      } catch (e) { break; }
+    }
+    VO.index = null; VO.bytes = null; return false;
   },
   has(id) { return !!(VO.index && VO.index[id]); },
   info(id) { return VO.index ? VO.index[id] : null; },

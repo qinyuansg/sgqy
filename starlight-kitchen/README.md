@@ -79,7 +79,7 @@ node tools/play.cjs --orders 1 --voice --home --rotate --sleepy  # every line mu
 
 Every spoken line lives in `src/lines.json` (229 lines, each in English and Chinese). The voice packs in `assets/voice/` are built from it by `tools/voice/build_voice.py`: synthetic speech from the open Kokoro-82M models, with one shaped voice per character (a warm narrator, Bobo, and each of the twelve friends), and every clip checked against the script with speech recognition. No real person's voice is recorded or cloned.
 
-Each pack is one MP3 of all clips plus an index with, for every line, where its clip sits, how long it is and how loud it is over time; the game uses that last part to move mouths in time with the words. If a pack is missing or cannot be loaded the game shows the words on screen instead. It never falls back to the browser's robot voice.
+Each pack is one MP3 of all clips plus an index with, for every line, where its clip sits, how long it is and how loud it is over time; the game uses that last part to move mouths in time with the words. The index also carries the size and a checksum of the MP3, so the game notices when a browser pairs an old copy of one file with a new copy of the other, and fetches both again. If a pack is missing or cannot be loaded the game shows the words on screen instead. It never falls back to the browser's robot voice.
 
 To change a line, edit `src/lines.json` and rebuild only that line; to recast a character, edit `tools/voice/casting.json`. `tools/voice/README.md` has the commands.
 
