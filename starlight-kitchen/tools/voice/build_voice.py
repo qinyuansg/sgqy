@@ -871,16 +871,17 @@ class Verifier:
             out[name] = self._whisper_text(lang, a16) if name == "whisper" else self._sherpa_text(name, lang, a16)
         return out
 
-    def check(self, pcm: np.ndarray, sr: int, lang: str, ref: str, all_systems: bool = False) -> dict:
+    def check(self, pcm: np.ndarray, sr: int, lang: str, ref: str, all_systems: bool = False, slow: bool = True) -> dict:
         """Stops at the first recogniser that returns the script exactly, and does not wake Whisper (slow on a
-        CPU) when a fast recogniser already got at least 'near' - unless all_systems is set."""
+        CPU) when a fast recogniser already got at least 'near' - unless all_systems is set.
+        slow=False leaves Whisper out altogether."""
         import soxr
         a16 = soxr.resample(pcm.astype(np.float32), sr, 16000, quality="HQ")
         a16 = np.concatenate([np.zeros(3200, np.float32), a16, np.zeros(4800, np.float32)])
         res, best = {}, None
         order = {"exact": 0, "near": 1, "miss": 2}
         for name in self.systems(lang):
-            if name == "whisper" and not all_systems and best is not None and best["level"] != "miss":
+            if name == "whisper" and not all_systems and (not slow or (best is not None and best["level"] != "miss")):
                 break
             hyp = self._whisper_text(lang, a16) if name == "whisper" else self._sherpa_text(name, lang, a16)
             c = compare(ref, hyp, lang)
@@ -987,7 +988,8 @@ class Builder:
                 tried.append({"variant": vi, "error": str(e)})
                 continue
             if self.verifier is not None:
-                v = self.verifier.check(clip["pcm"], clip["rate"], lang, script_text)
+                # Whisper gets one say, on the line as cast; the retry variations are judged by the fast recognisers
+                v = self.verifier.check(clip["pcm"], clip["rate"], lang, script_text, slow=(vi == 0))
             else:
                 v = {"level": "unchecked", "rate": None, "asr": {}}
             tried.append({"variant": vi, "level": v["level"], "rate": v["rate"]})
