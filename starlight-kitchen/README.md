@@ -70,6 +70,7 @@ The only runtime dependency is [three.js](https://threejs.org). All 3D models (k
 node tools/play.cjs --orders 2 --shots out/                      # two visits, landscape, with screenshots
 node tools/play.cjs --orders 2 --w 430 --h 932 --wrong           # portrait, with wrong answers on purpose
 node tools/play.cjs --orders 2 --lang zh --save '{"orders":6,"tier":3,"chests":3,"gifts":6}'
+node tools/play.cjs --orders 1 --voice --home --rotate --sleepy  # every line must be spoken; go home, turn the screen, bedtime
 ```
 
 `tools/shot.cjs` takes a single screenshot of any page of the game, and `tools/icon.cjs` redraws the app icon from Bobo's model.

@@ -608,7 +608,54 @@ def encode_mp3(x: np.ndarray, sr: int, kbps: int, tmpdir: Path) -> bytes:
     out.unlink(missing_ok=True)
     if data[:3] == b"ID3" or data[-128:-125] == b"TAG" or not (data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
         raise RuntimeError("encoder produced an MP3 with tags or without a leading frame sync")
-    return data
+    return fix_end_padding(data, len(x))
+
+
+def _crc16_arc(data: bytes) -> int:
+    crc = 0
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
+def fix_end_padding(data: bytes, n_samples: int) -> bytes:
+    """Make the end-padding field of the Info frame exact, so that a decoder returns exactly n_samples.
+
+    ffmpeg's MP3 muxer takes the padding from the last packet alone. When LAME flushes one frame more than
+    ffmpeg's bookkeeping expects (at 24 kHz: 1 <= n_samples % 576 <= 46) the field comes out up to 46
+    samples short, and a decoder that honours it returns that many extra samples. The true value follows
+    from the frame count and the PCM length. The tag checksum is rewritten the way ffmpeg computes it.
+    """
+    b = bytearray(data)
+    lsf = ((b[1] >> 3) & 3) != 3  # MPEG-2 / 2.5: 576 samples per frame
+    mono = ((b[3] >> 6) & 3) == 3
+    spf = 576 if lsf else 1152
+    off = 4 + {(False, False): 32, (False, True): 17, (True, False): 17, (True, True): 9}[(lsf, mono)]
+    if bytes(b[off:off + 4]) not in (b"Info", b"Xing") or (int.from_bytes(b[off + 4:off + 8], "big") & 0x0F) != 0x0F:
+        raise RuntimeError("encoder produced an MP3 without a complete Info frame")
+    frames = int.from_bytes(b[off + 8:off + 12], "big")
+    v = int.from_bytes(b[off + 141:off + 144], "big")
+    delay, pad = v >> 12, v & 0xFFF
+    true_pad = frames * spf - delay - n_samples
+    if true_pad == pad:
+        return data
+    if not 0 <= true_pad < 4096:
+        raise RuntimeError(f"implausible MP3 end padding {true_pad} (frames {frames}, samples {n_samples})")
+    crc_at = off + 154
+
+    def tag_crc(buf: bytearray) -> int:  # ffmpeg: CRC-16 of the first 190 bytes, checksum field still zero
+        z = bytearray(buf[:190])
+        if crc_at + 2 <= len(z):
+            z[crc_at:crc_at + 2] = b"\0\0"
+        return _crc16_arc(bytes(z))
+
+    crc_was_valid = int.from_bytes(b[crc_at:crc_at + 2], "big") == tag_crc(b)
+    b[off + 141:off + 144] = ((delay << 12) | true_pad).to_bytes(3, "big")
+    if crc_was_valid:
+        b[crc_at:crc_at + 2] = tag_crc(b).to_bytes(2, "big")
+    return bytes(b)
 
 
 def decode_mp3(data: bytes, tmpdir: Path | None = None) -> tuple[np.ndarray, int]:
@@ -1019,7 +1066,7 @@ class Builder:
             notes.append("no silence before the first sound in the raw synthesis (possible clipped onset)")
         if clip["raw_tail_ms"] < 5:
             notes.append("no silence after the last sound in the raw synthesis (possible clipped ending)")
-        if abs(clip["samples"] - clip["decoded_samples"]) > 2:
+        if clip["samples"] != clip["decoded_samples"]:
             notes.append(f"decoded length differs from encoded length by {clip['decoded_samples'] - clip['samples']} samples")
         meta["notes"] = notes
         self.cache.put(key, clip["mp3"], meta)

@@ -34,6 +34,8 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ?
     await p.goto(`http://127.0.0.1:${port}/index.html`);
     await p.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
     note(`ready (${W}x${H}, tier ${tier}, speed x${speed})`); await snap('title');
+    /* count the lines that are really spoken, and those that only show as words */
+    await p.evaluate(() => { const VO = window.__game.VO, say = VO.say.bind(VO), n = window.__vo = { spoken: 0, words: 0, missing: [] }; VO.say = async (id, o) => { const r = await say(id, o); if (!r.silent) n.spoken++; else { n.words++; if (r.missing) n.missing.push(id); } return r; }; });
     await p.click('#btnPlay', { force: true });
     let done = 0, last = '', lastChange = Date.now(), snapped = new Set(), stirred = 0, triedWrong = new Set(), lastOrder = -1;
     const first = (await state()).orders;                    // a seeded save may already have visits behind it
@@ -112,6 +114,9 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ?
     if (bedtime && !slept) throw new Error('bedtime never came');
     const fin = await state();
     note(`finished ${done} visits: ${JSON.stringify({ stars: fin.stars, jar: fin.jar, town: fin.town, gifts: fin.gifts, chests: fin.chests })}`);
+    const vo = await p.evaluate(() => window.__vo);
+    note(`voice: ${vo.spoken} lines spoken, ${vo.words} shown as words only${vo.missing.length ? ', no clip for: ' + [...new Set(vo.missing)].join(' ') : ''}`);
+    if (arg('voice', false) && (!vo.spoken || vo.missing.length)) throw new Error('the voice pack did not play every line');
   } catch (e) { errors.push(String(e.stack || e).slice(0, 1200)); await snap('FAILED').catch(() => {}); }
   await b.close(); s.close();
   if (errors.length) { console.log('ERRORS:\n' + errors.join('\n')); process.exit(1); }
