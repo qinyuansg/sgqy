@@ -31,6 +31,8 @@ async function boot() {
   UI.loader.progress(.04, tr('loading'));
   try { createEngine(document.getElementById('c')); } catch (e) { UI.loader.fail(tr('noGl'), tr('noGl2')); return; }
   ENG.baseTier = ENG.tier;
+  /* the graphics chip took the picture away and has not given it back for a while: say so; and if it does come back, carry on */
+  ENG.onGone = gone => { if (gone) { SND.pause(true); UI.loader.fail(tr('gone'), tr('gone2')); } else { UI.loader.clear(); SND.pause(document.hidden); } };
   applyQuality();
   await loadTextures('assets/tex/', k => UI.loader.progress(.04 + k * .3));
   buildStage();

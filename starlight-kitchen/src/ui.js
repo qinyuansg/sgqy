@@ -103,7 +103,8 @@ export const UI = {
   loader: {
     progress(k, msg) { $('barFill').style.width = `${Math.round(4 + k * 96)}%`; if (msg) $('loadMsg').textContent = msg; },
     done() { $('loader').classList.add('gone'); setTimeout(() => { $('loader').hidden = true; }, 700); },
-    fail(a, b) { $('loader').classList.add('fail'); $('loadMsg').innerHTML = ''; $('loadMsg').append(a, document.createElement('br'), b); },
+    fail(a, b) { const l = $('loader'); l.hidden = false; l.classList.remove('gone'); l.classList.add('fail'); $('loadMsg').innerHTML = ''; $('loadMsg').append(a, document.createElement('br'), b); },
+    clear() { const l = $('loader'); l.classList.remove('fail'); l.classList.add('gone'); l.hidden = true; },
   },
   fade(on) { $('fade').classList.toggle('on', on); return new Promise(r => setTimeout(r, 520)); },
 

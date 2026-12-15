@@ -3,7 +3,7 @@
    Serves this folder over http so fetch() and textures work. Prints console errors. */
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(process.env.SK_ROOT || path.join(__dirname, '..'));        // SK_ROOT: test another copy of the game (an older build, the published files)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.css': 'text/css' };
 function serve() {
   return new Promise(res => {

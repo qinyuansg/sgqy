@@ -9,7 +9,7 @@ import { TAU } from './anim.js';
 export const ROOM = { wallZ: -3.05, floorY: -1, backEdge: -.42, frontEdge: 1.05, sill: .52, winTop: 2.95, ceil: 3.7 };
 
 export function buildKitchen() {
-  const K = { group: new THREE.Group(), heat: 0, party: 0, bulbs: [], lamps: [], t: 0 };
+  const K = { group: new THREE.Group(), heat: 0, party: 0, wave: 0, bulbs: [], lamps: [], t: 0 };
   const add = o => { K.group.add(o); return o; };
 
   /* ----- counter ----- */
@@ -116,7 +116,9 @@ export function buildKitchen() {
     const t = (i + .5) / 31, c = colors[i % colors.length];
     const mat = new THREE.MeshBasicMaterial({ color: c });
     const b = add(mesh(G.ball(.032, .042, .032, 10), mat, { x: -3.7 + t * 7.4, y: 2.8 + sag(t), z: z + .14, shadow: false }));
-    K.bulbs.push({ mesh: b, mat, base: new THREE.Color(c), phase: Math.random() * TAU, i });
+    /* every colour at the same brightness: pink is not dimmer than yellow, and all sit clear of the glow's threshold */
+    const base = new THREE.Color(c); base.multiplyScalar(.58 / (base.r * .299 + base.g * .587 + base.b * .114));
+    K.bulbs.push({ mesh: b, mat, base, phase: Math.random() * TAU, i });
   }
 
   /* ----- props at the far ends of the counter (seen on wide screens) ----- */
@@ -136,10 +138,14 @@ export function buildKitchen() {
     const h = K.heat;
     K.ringMat.color.setRGB(1.9 * h + .03, .5 * h * h + .012, .06 * h * h);
     K.ring2Mat.color.setRGB(.9 * h, .2 * h * h, .02 * h);
-    ENG.lights.pot.intensity = h * (1.1 + Math.sin(t * 13) * .12 + Math.sin(t * 7.3) * .1);
+    /* the stove light breathes slowly; a quick flame flicker made the whole glow around the pot pulse */
+    ENG.lights.pot.intensity = h * (1.1 + Math.sin(t * 2.9) * .035 + Math.sin(t * 1.7) * .025);
+    /* string lights: a slow, slight twinkle, and at the party a soft wave that runs along the string. Always lit:
+       a bulb that goes dark and bright again is a blinking bulb, and its halo comes and goes with it. */
+    K.wave = K.wave + (K.party - K.wave) * (1 - Math.exp(-dt * 3));
     for (const b of K.bulbs) {
-      const tw = K.party > 0 ? (Math.sin(t * 9 - b.i * .9) > .2 ? 4.2 : .5) : 1.9 + Math.sin(t * 1.7 + b.phase) * .7;
-      b.mat.color.copy(b.base).multiplyScalar(tw);
+      const calm = 2.55 + Math.sin(t * 1.3 + b.phase) * .25, run = .5 + .5 * Math.sin(t * 3.6 - b.i * .9);
+      b.mat.color.copy(b.base).multiplyScalar(calm + (2.45 + run * run * 1.3 - calm) * K.wave);
     }
     for (const [i, l] of K.lamps.entries()) l.rotation.z = Math.sin(t * .7 + i * 2) * .012 * (1 + K.party * 4);
   };

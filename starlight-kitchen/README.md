@@ -39,7 +39,8 @@ npx serve .            # or: python3 -m http.server
 - **Portrait or landscape**, phone, tablet or desktop; touch, mouse or keyboard (Tab and Enter; Space or Enter stirs).
 - **English / 中文** on the title screen.
 - **For grown-ups**: press and hold the button on the title screen. It explains each step, suggests questions to ask afterwards and holds the settings: voices, music, words on screen, bedtime reminder, graphics quality, start over.
-- Graphics quality adjusts itself to the device. Without WebGL 2 the page says so instead of starting.
+- Graphics quality adjusts itself to the device: three levels, chosen at the start, lowered (never raised) when the device cannot hold about 25 pictures a second, and lowered again if the browser takes the graphics context away while the game is in view. A steady 30 pictures a second counts as fine. Without WebGL 2 the page says so instead of starting.
+- A steady picture: the screen is drawn again in the same step as every change of size or quality, and pictures for cards and stickers are drawn off screen. Nothing switches between dark and bright: the glow fades in above its threshold instead of cutting in (a lamp that breathed across a hard threshold had a halo that popped on and off), it ignores stray over-bright pixels, every lamp sits clear of the threshold whatever its colour, and lights, the stove and the tap-here ring breathe slowly instead of flashing.
 
 ## Build
 
@@ -72,6 +73,25 @@ node tools/play.cjs --orders 2 --w 430 --h 932 --wrong           # portrait, wit
 node tools/play.cjs --orders 2 --lang zh --save '{"orders":6,"tier":3,"chests":3,"gifts":6}'
 node tools/play.cjs --orders 1 --voice --home --rotate --sleepy  # every line must be spoken; go home, turn the screen, bedtime
 ```
+
+To look for flicker, keep every picture the browser puts on screen and let `tools/blink.py` (Python 3 with Pillow and NumPy) search them for blank frames, one-frame flashes and sudden jumps in brightness:
+
+```sh
+node tools/play.cjs --orders 1 --tier 2 --w 640 --h 360 --frames out/frames   # records every presented frame
+python3 tools/blink.py out/frames --sheet out/sheet.png
+node tools/play.cjs --orders 1 --tier auto --pace 45        # the game is told every frame took 45 ms: quality must step down, once
+node tools/play.cjs --orders 1 --tier auto --pace 33.4      # a steady 30 a second: quality must stay
+node tools/play.cjs --orders 1 --jitter 0.7 --frames out/j  # the screen changes size by a few pixels every 0.7 s
+```
+
+`tools/steady.cjs` measures the lights instead: it holds five quiet moments (the title, Bobo talking, the pot heating, the party lights, the town with every light on), moves the game clock one sixtieth of a second per frame, and reports how much the glow and each part of the picture change more than once a second, and where on screen the glow jumps:
+
+```sh
+node tools/steady.cjs                      # all five moments at the highest quality
+node tools/steady.cjs --only heat --secs 12
+```
+
+`--tier auto` lets the game choose and adapt as on a real device, `--raf 2` lets it draw only on every second screen refresh, `--pace` also takes a pattern such as `'16.7*150,1300*3'`, and `--inject file.js` runs a diagnostic script in the page and prints what it leaves in `window.__report`. `SK_ROOT=/path/to/another/copy` runs any of these against another build.
 
 `tools/shot.cjs` takes a single screenshot of any page of the game, and `tools/icon.cjs` redraws the app icon from Bobo's model.
 

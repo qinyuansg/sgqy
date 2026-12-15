@@ -177,8 +177,9 @@ void main() {
 }`;
 
 /* light sprites. aData = group, order (0 first .. 1 last to come on), seed, mode; aParm = halo, glass, twinkle, pulse.
-   modes: 0 flickers on and stays, 1 soft glow that follows the group, 2 blinking beacon, 3 running lights,
-          4 lighthouse lamp, 5 a pane that stays dark */
+   modes: 0 comes on with a little shimmer and stays, 1 soft glow that follows the group, 2 beacon that breathes,
+          3 running lights, 4 lighthouse lamp, 5 a pane that stays dark.
+   Nothing here switches hard between off and on: seen through the kitchen window all game long, that reads as blinking. */
 const LIGHT_VS = /* glsl */`
 attribute vec3 aColor; attribute vec4 aData; attribute vec4 aParm;
 uniform float uOn[${NB}]; uniform float uPulse[${NB}]; uniform float uTime; uniform float uBeam; uniform vec3 uGlass;
@@ -192,13 +193,12 @@ void main() {
   float w = clamp( ( on - aData.y * 0.7 ) / 0.3, 0.0, 1.0 );
   float lit = 0.0, boost = 1.0 + pulse * aParm.w;
   if ( mode < 0.5 ) {
-    lit = w >= 1.0 ? 1.0 : w * step( 0.42, fract( w * 2.6 + seed * 7.3 ) );
+    lit = w * mix( 0.75 + 0.25 * sin( w * 14.0 + seed * 40.0 ), 1.0, w );
   } else if ( mode < 1.5 ) {
     lit = on * on; boost = 1.0;
     lit += pulse * aParm.w;
   } else if ( mode < 2.5 ) {
-    float b = fract( uTime * 0.55 + seed );
-    lit = w * ( 0.1 + 0.9 * smoothstep( 0.0, 0.08, b ) * smoothstep( 0.55, 0.3, b ) );
+    lit = w * ( 0.72 + 0.28 * sin( 6.2832 * ( uTime * 0.4 + seed ) ) );
   } else if ( mode < 3.5 ) {
     float s = 0.5 + 0.5 * sin( uTime * 3.2 - seed * 6.2832 );
     lit = w * ( 0.4 + 0.6 * s * s );

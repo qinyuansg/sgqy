@@ -73,8 +73,9 @@ function drawFace(g, expr, mouth, blink, t) {
   if (expr === 'happy' || expr === 'love') { block(2, 9, 2, 1, PINK); block(20, 9, 2, 1, PINK); }
 }
 
+const LIGHT = .733;                               // the brightness (luma) every colour of Bobo's lights is brought to
 export function buildBobo(hat = 'chef') {
-  const B = { root: new THREE.Group(), t: 0, expr: 'idle', mouth: 0, talk: 0, armL: 0, armR: 0, waveL: 0, waveR: 0, heat: 0, dance: 0, beat: 0, pointing: 0, glow: new THREE.Color(0x66d9ff), hat: null, nodHead: 0, shakeHead: 0, spinY: 0 };
+  const B = { root: new THREE.Group(), t: 0, ph: 0, lit: 0, expr: 'idle', mouth: 0, talk: 0, armL: 0, armR: 0, waveL: 0, waveR: 0, heat: 0, dance: 0, beat: 0, pointing: 0, glow: new THREE.Color(0x66d9ff), hat: null, nodHead: 0, shakeHead: 0, spinY: 0 };
   B.root.name = 'bobo';
   const gold = new THREE.MeshPhysicalMaterial({ color: 0xffbe2e, roughness: .32, clearcoat: 1, clearcoatRoughness: .08, metalness: .15 });
   const cream = M.gloss(0xfff3dc, { rough: .35 }), dark = M.gloss(0x1c2233, { rough: .3 });
@@ -186,14 +187,21 @@ export function buildBobo(hat = 'chef') {
     const reach = Math.max(B.heat, B.pointing);
     pose(B.aL, -1, Math.max(B.armL, dl) * (1 - B.heat), B.waveL, B.heat);
     pose(B.aR, 1, Math.max(B.armR, dr, B.held ? .92 : 0) * (1 - reach), B.waveR, reach);
-    /* lights: antenna and chest go from cool blue to hot orange while heating */
-    const pulse = .75 + Math.sin(tt * (3 + B.heat * 9)) * .25;
+    /* lights: antenna and chest go from cool blue to hot orange while heating.  They breathe slowly and never flash:
+       - the pulse keeps its own phase (time x speed would race while the speed changes) and is shallow;
+       - the bulb swells softly while Bobo talks instead of following every syllable;
+       - every colour is brought to the same brightness, and that brightness sits clear of the glow's threshold, so a
+         halo never comes and goes with the pulse or with the hue (dark blue used to switch it off, yellow on). */
+    B.ph += dt * (2.6 + B.heat * 1.6);
+    const pulse = .93 + Math.sin(B.ph) * (.07 - B.heat * .03);
+    B.lit = damp(B.lit, Math.min(1, B.talk * 1.5), 4, dt);
     B.glow.setRGB(lerp(.4, 1, B.heat), lerp(.85, .55, B.heat), lerp(1, .15, B.heat));
-    if (B.dance) B.glow.setHSL((tt * .5) % 1, .9, .62);
-    B.bulbMat.color.copy(B.glow).multiplyScalar(2.2 * pulse + B.talk);
-    B.chestMat.color.copy(B.glow).multiplyScalar(1.6 * pulse);
-    B.ringMat.color.copy(B.glow).multiplyScalar(1.7);
-    B.handMatGlow.opacity = B.heat * (.35 + pulse * .25); B.handMatGlow.color.setRGB(2.4, .9, .2);
+    if (B.dance) B.glow.setHSL((tt * .22) % 1, .9, .62);
+    B.glow.multiplyScalar(LIGHT / (B.glow.r * .299 + B.glow.g * .587 + B.glow.b * .114));
+    B.bulbMat.color.copy(B.glow).multiplyScalar(2.2 * pulse + B.lit * .5);
+    B.chestMat.color.copy(B.glow).multiplyScalar(1.95 * (.5 + .5 * pulse));
+    B.ringMat.color.copy(B.glow).multiplyScalar(1.95);
+    B.handMatGlow.opacity = B.heat * (.42 + pulse * .18); B.handMatGlow.color.setRGB(3.3, 1.25, .28);
     if (B.hat && B.hatId === 'propeller') B.hat.getObjectByName('spin').rotation.y += dt * (6 + B.dance * 14 + Math.abs(hv) * 40);
     /* face: redraw only when something on it changes */
     B.blink -= dt; if (B.blink < 0) B.blink = rand(2, 5);
