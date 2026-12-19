@@ -222,7 +222,14 @@
     if (G.scene && H.A) H.A.sfx('whoosh', { vol: .35 });
   };
   function swapScene(tr) {
-    if (G.scene && G.scene.exit) { try { G.scene.exit(); } catch (e) { console.error(e); } }
+    var old = G.scene, k;
+    if (old && old.exit) { try { old.exit(); } catch (e) { console.error(e); } }
+    // Phones have little picture memory: when a world is left for good (not just for the Heart Bloom,
+    // which returns to it), let go of everything it painted so the next world starts light.
+    if (tr.to !== 'bloom' && G.sceneName !== 'bloom') {
+      if (old && old.isWorld) { for (k in old) if (Object.prototype.hasOwnProperty.call(old, k) && k !== 'id') delete old[k]; }
+      if (H.Art) H.Art.flush();
+    }
     G.timers.length = 0; G.tweens.length = 0;
     H.P.clear();
     if (H.UI) H.UI.reset();

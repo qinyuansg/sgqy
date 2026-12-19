@@ -201,7 +201,19 @@
   NoteBub.prototype.update = function (dt, w) {
     this.t += dt; this.k = Math.min(1, this.k + dt * 2.5);
     U.spring(this.sq, 0, 150, 8, Math.min(dt, 1 / 30));
-    if (this.held || this.go) return;
+    if (this.go) {                    // floating over to teach a sea-flower its song
+      var hp = this.go.headPos();
+      this.x = U.approach(this.x, hp[0], 9, dt); this.y = U.approach(this.y, hp[1], 9, dt);
+      if (U.dist(this.x, this.y, hp[0], hp[1]) < 7) {
+        this.dead = true;
+        P.ring(hp[0], hp[1], this.color, 60, .6, 3);
+        P.burst('bubble', hp[0], hp[1], 7, { s0: 30, s1: 100, g: -40, colors: ['#F2FBFF', U.lighten(this.color, .4)], z0: 2, z1: 5, l0: .5, l1: 1 });
+        this.go.learn(w, this.motif, this.color);
+        w.noteBubT = 3.5;
+      }
+      return;
+    }
+    if (this.held) return;
     this.x += sin(this.t * .42 + this.ph) * 9 * dt; this.y += cos(this.t * .6 + this.ph) * 7 * dt;
     this.x = U.clamp(this.x, 40, G.W - 40); this.y = U.clamp(this.y, w.top + 20, w.sandY - 84);
   };
@@ -228,17 +240,7 @@
     if (f) this.teach(w, f);
     return true;
   };
-  NoteBub.prototype.teach = function (w, f) {
-    var self = this, hp = f.headPos();
-    this.go = f; this.drag = false;
-    G.tween(this, { x: hp[0], y: hp[1] }, .45, U.ease.io2, function () {
-      self.dead = true;
-      P.ring(hp[0], hp[1], self.color, 60, .6, 3);
-      P.burst('bubble', hp[0], hp[1], 7, { s0: 30, s1: 100, g: -40, colors: ['#F2FBFF', U.lighten(self.color, .4)], z0: 2, z1: 5, l0: .5, l1: 1 });
-      f.learn(w, self.motif, self.color);
-      w.noteBubT = 3.5;
-    });
-  };
+  NoteBub.prototype.teach = function (w, f) { this.go = f; this.drag = false; this.sq.vel += 3; };
 
   // ---------------------------------------------------------------- jellyfish: soft percussion
   function makeJelly(w, x, y, col, idx) {
@@ -263,7 +265,7 @@
       dr.call(this, c);
     };
     j.boop = function (w, soft) {
-      this.glow = 1; this.bounce(1.5); this.emote('laugh', .9); this.used = true;
+      this.glow = 1; this.bounce(1.5); this.emote('laugh', .9); this.used = true; w.watch(this);
       w.play('mar', this.idx, soft ? .4 : .6);
       H.A.blip({ f0: 200 - this.idx * 9, f1: 92, dur: .14, vol: soft ? .08 : .15 });
       P.ring(this.x, this.y - 22, this.color, 54, .6, 3);
@@ -306,7 +308,7 @@
       }
     };
     wh.sing = function (w, i, soft) {
-      this.singT = 1.5; this.ringT = 0; this.bounce(1.2); this.used = true;
+      this.singT = 1.5; this.ringT = 0; this.bounce(1.2); this.used = true; w.watch(this);
       w.play('whale', i === undefined ? this.idx : i, soft ? .32 : .56, 1.6);
       P.burst('bubble', this.x - this.flip * 18 * this.s, this.y - 68 * this.s, 5, { a0: -2.1, a1: -1.05, s0: 50, s1: 120, g: -20, colors: ['#F2FBFF'], z0: 2, z1: 4.5, l0: .6, l1: 1.1 });
       G.wonder(.35);
@@ -430,14 +432,14 @@
   SP.pop = function (sec) { this.openT = sec || .85; this.sq.vel += 3; };
   SP.ring = function (w, soft) {
     var p = this.pearl();
-    this.pop(); this.used = true;
+    this.pop(); this.used = true; w.watch(this);
     w.play('box', 5 + this.i, soft ? .42 : .6);
     P.burst('spark', p[0], p[1], 5, { s0: 30, s1: 90, g: -10, colors: ['#FFFFFF', '#FFE9A8', U.lighten(this.col, .4)], z0: 2.5, z1: 5, l0: .4, l1: .9 });
     P.spawn({ type: 'note', x: p[0], y: p[1] - 14, vx: U.rand(-14, 14), vy: -56, g: -6, size: 8.5, color: U.darken(this.col, .1), life: 1.2, vr: 0, rot: U.rand(-.4, .4) });
     G.wonder(.3);
   };
   SP.tap = function (x, y, w) {
-    if (this.isClam) { this.pop(.7); this.used = true; w.launch(this.x + 6, this.y - 40 * this.k); return; }
+    if (this.isClam) { this.pop(.7); this.used = true; w.launch(this.x + 4, this.y - 40 * this.k); return; }
     this.ring(w);
   };
   SP.strum = function (w) { if (this.isClam) this.tap(0, 0, w); else this.ring(w, true); };
@@ -486,7 +488,7 @@
   };
   FP.sing = function (w, soft) {
     var hp = this.headPos();
-    this.sq.vel += 4; this.used = true;
+    this.sq.vel += 4; this.used = true; w.watch(this);
     if (this.song) { this.singT = this.song.length * .24 + .35; w.playMotif(this.song, 'cel', hp[0], hp[1] - 22, this.songCol, soft); }
     else {
       w.play('pizz', this.idx, soft ? .4 : .58);
@@ -563,7 +565,7 @@
 
   // ================================================================ the world
   H.defineWorld('ocean', {
-    flyMode: true, canDraw: false, hannaScale: .44, hello: 'wow', customArrival: true, noStepFlowers: true,
+    flyMode: true, canDraw: false, hannaScale: .46, hello: 'wow', customArrival: true, noStepFlowers: true,
     flyK: 7, flyD: 4.6, flyMax: 430,
 
     build: function (opts) {
@@ -602,7 +604,7 @@
         // soft sand
         var sf = Art.hillFn(sandY, 10, 12, W);
         Art.hills(c, W, sf, Hh, '#FFF1CF', '#F7D8A6', { rnd: r, n: 80, hatchColor: '#E8BA7C', line: '#E6B982', lineA: .7, hatchH: Hh - sandY });
-        coralBrain(c, 18, sandY + 16, .9, '#9EE6B4', r); coralBrain(c, 378, sandY + 18, 1, '#FFD98A', r);
+        coralBrain(c, 236, f2(236) + 8, .8, '#9EE6B4', r);
         c.save(); c.strokeStyle = 'rgba(214,160,98,.45)'; c.lineWidth = 1.8; c.lineCap = 'round';
         for (k = 0; k < 9; k++) { x = 20 + r() * (W - 40); var ry = sandY + 20 + r() * (Hh - sandY - 26); c.beginPath(); c.moveTo(x - 14, ry); c.quadraticCurveTo(x, ry - 4, x + 14, ry); c.stroke(); }
         c.restore();
@@ -617,7 +619,7 @@
       }, .5);
       // back seaweed + glow spots on the reef (for the heart-diamond bioluminescence)
       this.weeds = []; this.bioPts = [];
-      var wx = [14, 46, 104, 150, 236, 290, 344, 378];
+      var wx = [12, 88, 164, 236, 304, 378];
       for (i = 0; i < wx.length; i++) this.weeds.push([wx[i], sandY + 6 + (i % 3) * 3, 40 + rnd() * 44, rnd() * TAU, i % 2 ? '#7FD9BE' : '#8FE0C4']);
       for (i = 0; i < 16; i++) { var side = i % 2 ? rnd() * 110 : W - rnd() * 110; this.bioPts.push([i < 4 ? rnd() * W : side, sandY - 46 + rnd() * 60, rnd() * TAU, U.pick(PASTEL)]); }
 
@@ -638,7 +640,7 @@
       this.flowers = [];
       for (i = 0; i < 3; i++) this.flowers.push(this.add(new SeaFlower(this, 128 + i * 72, sandY + 9, i, fk[(i + this.visit) % 3], fc[i])));
       var clam = this.clam = new Shell(this, 52, sandY + 14, 0, '#B9A2F7', 1.42);
-      clam.isClam = true; clam.ajar = .13; clam.flip = 1; clam.r = 46; clam.hy = 34;
+      clam.isClam = true; clam.ajar = .13; clam.flip = -1; clam.r = 46; clam.hy = 34;
       this.add(clam);
       this.star = this.add(new StarFish(this, 342, sandY + 10));
       // ----- five singing shells along the sand
@@ -669,8 +671,12 @@
         H.A.note(inst, H.A.pent(i), 0, dur, vel === undefined ? .5 : vel);
         H.A.played.push(i); if (H.A.played.length > 16) H.A.played.shift();
       } else H.A.tone(inst, i, vel);
-      if (!this.concert) this.notes++;
+      if (this.concert) return;
+      this.notes++;
+      var h = this.hanna;                // Hanna grooves along now and then
+      if (this.notes % 9 === 0 && !h.busy()) h.play(U.pick(['sway', 'nod', 'hop', 'sway']));
     },
+    watch: function (e) { if (!this.busy) this.hanna.lookAt(e.x, e.y - (e.hy || 0)); },
     playMotif: function (motif, inst, x, y, color, soft) {
       var self = this;
       for (var k = 0; k < motif.length; k++) {
@@ -769,7 +775,6 @@
       h.lookAt(W * .6, this.top + this.span * .3);
       G.after(1.0, function () { if (self.concertTok === tok) h.play('amazed'); });
       for (i = 0; i < 3; i++) this.jellies[i].emote('o', 3);
-      if (!G.reduced()) this.zoom(1.05, W / 2, G.H * .48, 3.6);
       G.after(4.1, function () { if (self.concertTok === tok) self.perform(tok); });
     },
     perform: function (tok) {
@@ -820,7 +825,6 @@
         if (self.concertTok !== tok) return;
         self.busy = false; self.concert = null; self.notes = 0;
         H.A.quiet(1, 1.4);
-        self.unzoom(1.6);
         g.leaving = true; g.lt = 0; g.x0 = g.x; g.y0 = g.y;
       });
     },
@@ -909,8 +913,10 @@
       Art.putGlow(c, '#DFF6FF', 0, 0, 250, .35, false);
       c.drawImage(spr.c, -190, -226 + 36 * k, 380, 232);
       if (g.sing > 0) {              // a happy singing mouth
-        c.fillStyle = '#B0456A'; c.strokeStyle = C.ink; c.lineWidth = 3;
-        c.beginPath(); c.ellipse(-55 * k, 17.5 * k, 8.5 * k, 5.6 * k * Math.min(1, g.sing * 3), -.25, 0, TAU); c.fill(); c.stroke();
+        var mo = Math.min(1, g.sing * 3);
+        c.fillStyle = '#C8527A'; c.strokeStyle = '#5E4A7A'; c.lineWidth = 2.4;
+        c.beginPath(); c.ellipse(-55 * k, 17.5 * k, 8.5 * k, 5.6 * k * mo, -.25, 0, TAU); c.fill(); c.stroke();
+        c.fillStyle = '#FF9DB8'; c.beginPath(); c.ellipse(-54 * k, 19.6 * k, 5 * k, 2.4 * k * mo, -.25, 0, TAU); c.fill();
       }
       c.restore();
     },
@@ -944,12 +950,18 @@
         }
       }
       c.save(); c.lineCap = 'round';
-      var fw = [[-6, 104, 0], [10, 70, 1.6], [W + 6, 96, .7], [W - 10, 64, 2.4]];
+      var fw = [[-8, 96, 0], [4, 60, 1.6], [W + 8, 88, .7], [W - 3, 54, 2.4]];
       for (i = 0; i < fw.length; i++) { weed(c, fw[i][0], Hh + 8, fw[i][1], '#2E9488', t, fw[i][2], 9); weed(c, fw[i][0], Hh + 8, fw[i][1], '#5CC4AB', t, fw[i][2], 5.2); }
       c.restore();
     },
 
     // ---------- touch
+    // she is small inside her bubble, so make sure a touch on the diamond is never mistaken for her nose
+    tapHanna: function (part, x, y) {
+      var p = this.hanna.pt;
+      if (part === 'nose' && p.diamond && x !== undefined && U.dist(x, y, p.diamond[0], p.diamond[1]) < U.dist(x, y, p.nose[0], p.nose[1])) part = 'diamond';
+      H.World.prototype.tapHanna.call(this, part, x, y);
+    },
     tapEmpty: function (x, y) {
       var n = 0, i;
       this.flyTo(x, y);

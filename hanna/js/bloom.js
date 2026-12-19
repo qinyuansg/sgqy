@@ -73,7 +73,7 @@
       H.A.quiet(.12, .5);
       this.cueList();
     },
-    exit: function () { this.hanna.pose = null; H.A.quiet(1, .6); },
+    exit: function () { this.hanna.pose = null; this.back = null; this.vista = null; H.A.quiet(1, .6); },
     resize: function () {
       var h = this.hanna;
       this.back = null; this.layout();

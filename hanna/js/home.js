@@ -315,7 +315,7 @@
     this.w = w; this.i = i; this.x = x; this.y = y; this.k = L.k;
     this.kind = data ? data.k : null; this.color = data ? data.c : null; this.d = data && data.d ? H.Doodle.byId(data.d) : null;
     this.g = { v: data ? 1 : 0, vel: 0 }; this.grown = !!data;
-    this.hgt = (30 + (i % 2) * 9) * L.k; this.hs = 11.5 * L.k;
+    this.hgt = (25 + (i % 2) * 8) * L.k; this.hs = 10 * L.k;
     this.t = U.rand(9); this.sq = { v: 0, vel: 0 }; this.laughT = 0; this.wig = 0;
     this.r = 25; this.hy = this.hgt; this.z = -250; this.note = 5 + i * 2;
   }
@@ -343,7 +343,7 @@
     c.fillStyle = '#7FD49C'; c.beginPath(); c.ellipse(this.x + 7 * k, this.y - hh * .32, 7 * k * g, 3 * k * g, -.5, 0, TAU); c.fill();
     c.translate(hx, hy); c.rotate(sway * 1.4); c.scale(g, g);
     if (this.d) H.Doodle.draw(c, this.d, 0, 0, this.hs * 2.9, { fill: U.rgba(U.lighten(this.d.c, .55), .92), lw: 3.4 });
-    else { var hs = headSprite(this.kind, this.color, 11.5); c.drawImage(hs.c, -hs.w * k / 2, -hs.h * k / 2, hs.w * k, hs.h * k); }
+    else { var hs = headSprite(this.kind, this.color, 10); c.drawImage(hs.c, -hs.w * k / 2, -hs.h * k / 2, hs.w * k, hs.h * k); }
     Art.face(c, 0, (this.kind === 'bell' || this.kind === 'tulip') ? 1.2 : 0, this.hs / 14.5, { mood: w.asleep && w.night > .6 ? 'sleep' : this.laughT > 0 ? 'laugh' : 'smile', blink: (this.t % 3.7) < .12 ? 1 : 0 });
     c.restore();
   };
@@ -367,7 +367,7 @@
 
   // ---------------------------------------------------------------- star string-lights
   function makeLights(w, L) {
-    var S = H.Save.data, n = 5 + Math.min(S.stars || 0, 7), x0 = 64, x1 = 326, sag = 20 * L.k, i;
+    var S = H.Save.data, n = 5 + Math.min(S.stars || 0, 4), x0 = 64, x1 = 326, sag = 20 * L.k, i;
     var e = {
       x: (x0 + x1) / 2, y: L.lightY + sag, r: 1, z: -400, t: 0, n: n, mode: S.home.lights ? 1 : 0, glow: [], pos: [], wig: 0, sq: { v: 0, vel: 0 }, hy: 0,
       yAt: function (x) { var u = (x - x0) / (x1 - x0); return L.lightY + sag * 4 * u * (1 - u); },
@@ -469,7 +469,7 @@
   function Dream(w, fr, i) {
     var L = w.L;
     this.w = w; this.fr = fr; this.d = fr.d; this.x = fr.x; this.y = fr.y; this.t = 0; this.ph = i * 2.1 + 1;
-    this.r = 34; this.z = 9600; this.sq = { v: 0, vel: 5 }; this.back = false; this.size = fr.size * .62; this.spin = 0;
+    this.r = 34; this.z = 9600; this.sq = { v: 0, vel: 5 }; this.back = false; this.size = fr.size * .8; this.spin = 0;
     this.cx = 86 + i * 104; this.cy = L.H * (.345 + .07 * ((i * 2) % 3)) + (i === 1 ? L.H * .12 : 0);
   }
   Dream.prototype.update = function (dt) {
@@ -504,7 +504,7 @@
   // a brand-new picture flying to its frame
   function FlyArt(w, d, x, y, size, fr) {
     var self = this;
-    this.d = d; this.x = x; this.y = y; this.size = size; this.r = 0; this.z = 9700; this.t = 0;
+    this.d = d; this.fr = fr; this.x = x; this.y = y; this.size = size; this.r = 0; this.z = 9700; this.t = 0;
     G.tween(this, { x: fr.x, y: fr.y, size: fr.size * .54 }, .9, U.ease.io2, function () {
       self.dead = true; fr.setDoodle(d); H.A.sfx('place'); H.A.sfx('sparkle', { vol: .5 });
       P.burst('spark', fr.x, fr.y, 10, { s0: 30, s1: 100, colors: [d.c, '#FFE9A8', '#fff'], z0: 3, z1: 6 });
@@ -1004,7 +1004,7 @@
         tap: function (px, py, w) {
           var j = U.clamp(Math.floor((px - L.matX0) / kw), 0, nk - 1), cx = this.key(j, w), h = w.hanna;
           w.tried.mat = 1; G.wonder(.3);
-          if (w.up || w.moving) return;                 // upstairs she just listens
+          if (w.moving || w.asleep) return;             // fast asleep: the notes become a lullaby
           var ty = L.matY + L.matH * .62;
           if (U.dist(h.x, h.y, cx, ty) < 18) { if (!h.act) h.play('hop'); return; }
           w.walkTo(cx, ty, function () { h.play('hop'); }, 190);
@@ -1023,6 +1023,7 @@
           P.burst('heart', this.x, this.top(), 3, { a0: -2.4, a1: -.7, s0: 20, s1: 60, g: -25, colors: ['#F04BAE', '#FFB6D9'], z0: 4, z1: 6 });
         };
         e.onGlow = function () { this.jump(20); this.emote('laugh', 2); };
+        e.hy = e.K.h * e.s * .42; e.r = Math.max(e.r, 34);
         this.visitors.push(this.add(e));
       }
 
@@ -1043,6 +1044,28 @@
     },
 
     exit: function () { H.A.quiet(1, .4); WP.exit.call(this); },
+    enter: function (opts) {
+      WP.enter.call(this, opts);
+      if (opts && opts.resume && this.L) this.settle();
+    },
+    // coming back from the Heart Bloom: anything that was half-way through simply finishes
+    settle: function () {
+      var h = this.hanna, L = this.L, i, e;
+      this.moving = false; this.hannaZ = undefined;
+      this.night = this.asleep ? 1 : 0;
+      if (this.inBed) { h.x = L.bedX + 6 * L.k; h.y = L.loftY - 38 * L.k; h.setMode('sit'); h.pose = this.asleep ? sleepPose : null; this.up = true; }
+      else { h.pose = null; h.fidget = true; this.up = false; this.asleep = false; this.night = 0; if (h.y < L.floor0) { h.x = L.ladX; h.y = L.floor0 + 2; } if (!this.tent.inside) h.setMode('ground'); }
+      this.ward.busy = false; this.ward.open = 0; this.easel.busy = false; this.easel.d = null; this.easel.prog = 0;
+      this.mb.playing = 0; this.mb.open = 0; this.tent.open = this.tent.open > .5 ? 1 : 0;
+      for (i = 0; i < this.ents.length; i++) {
+        e = this.ents[i];
+        if (e instanceof FlyArt && !e.dead) { e.dead = true; e.fr.d = e.d; }
+        if (e instanceof Sticker && e.fly && !e.dead) { e.fly = false; e.drag = true; e.z = 9800 + e.slot; e.x = L.slots[e.slot]; e.y = L.trayY - 2; }
+        if (e instanceof Dream && !this.asleep) e.back = true;
+      }
+      for (i = 0; i < 4; i++) if (!this.stickers[i] || this.stickers[i].dead) this.fillSlot(i, true);
+      H.A.quiet(this.asleep ? .5 : 1, .6);
+    },
 
     // ---------- the basket: a rotating choice of the child's own creations
     makePool: function () {
@@ -1224,9 +1247,9 @@
       H.A.sfx('whoosh', { vol: .3 }); H.A.sfx('twinkle', { vol: .5 });
       P.burst('spark', tn.x, tn.y - 50 * L.k, 8, { s0: 30, s1: 90, colors: ['#FFE08A', '#fff', '#FFB6D9'], z0: 2.5, z1: 5 });
       if (tn.reader) { tn.peek = 1.4; G.after(.4, function () { var K = H.Friend.KINDS[tn.reader]; if (K && K.sound) H.A.sfx(K.sound, { vol: .6 }); }); }
-      this.walkTo(L.tentX - 4, L.floor0 + 3, function () {
+      this.walkTo(L.tentX - 46, L.floor0 + 12, function () {
         if (tn.open < .5) return;
-        h.setMode('sit'); tn.inside = true; h.lookPlayer();
+        h.setMode('sit'); tn.inside = true; h.lookAt(tn.x + 40, tn.y - 30);
         if (tn.reader && U.chance(.6)) H.Voice.say('hi', h);
       });
       G.wonder(.6);

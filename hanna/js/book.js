@@ -98,6 +98,10 @@
         if (e.id === 'leafButterfly') { c.scale(1.5 * k, 1.5 * k); var bf = new H.Butterfly(0, 0, '#F4CF5E'); bf.t = live ? t : .4; bf.draw(c); }
         else if (e.id === 'puddleWorld') { H.Friend.stamp(c, 'fish', 0, s * .12, s * .0075, 'smile'); c.translate(s * .1, -s * .12); H.shape(c, 'bubble', 4 * k, '#BFE9FF'); }
         else if (e.id === 'fireflies') { for (i = 0; i < 4; i++) Art.putGlow(c, '#FFF0A0', cos(i * 1.7 + (live ? t : 0)) * s * .13, sin(i * 2.3 + (live ? t * 1.3 : 0)) * s * .12, 9 * k, .95, false); }
+        else if (e.id === 'moonbow') Art.rainbow(c, 0, s * .1, s * .2, s * .09, Math.PI, TAU, .95, ['#FFD3E8', '#FFE6C7', '#FFF9D2', '#D8F5E0', '#D2EAFF', '#E2D9FF']);
+        else if (e.id === 'starFish') { H.Friend.stamp(c, 'fish', -s * .02, s * .13, s * .007, 'smile', '#FFD766'); c.translate(s * .11, -s * .13); Art.star(c, 0, 0, s * .06, '#FFF3B8', { rot: live ? t : .3 }); }
+        else if (e.id === 'cloudAnimal') { Art.cloud(c, 0, s * .02 + (live ? bob : 0), s * .36, s * .2, { rnd: r }); Art.face(c, 0, s * .03 + (live ? bob : 0), s * .0085, { mood: live ? 'laugh' : 'smile' }); }
+        else if (e.id === 'shyStar') { Art.star(c, 0, 0, s * .16, '#FFE08A', { outline: '#E6A33A', lw: 1.6 * k, rot: live ? sin(t * 2) * .25 : .1 }); Art.face(c, 0, s * .012, s * .0072, { mood: live ? 'laugh' : 'smile', ink: '#B5621F' }); }
         else Art.star(c, 0, 0, s * .15, '#FFC967', { outline: '#E6A33A', lw: 1.6 * k, rot: live ? t : .2 });
         c.restore();
         for (i = 0; i < 4; i++) { c.save(); c.translate(cos(i * 1.6 + 1) * s * .36, sin(i * 1.6 + 1) * s * .36); H.shape(c, 'spark', (3 + (i % 2) * 2) * k, '#FFFFFF', i + (live ? t : 0)); c.restore(); }
@@ -195,7 +199,7 @@
       G.after(.9, function () { h.play('wave'); });
       G.after(1.5, function () { if (self.list.length > 1) H.Voice.say('together', h); });
     },
-    exit: function () { this.cards = {}; },
+    exit: function () { this.cards = {}; this.bg = null; },
     resize: function () { this.cards = {}; this.layout(); this.page = Math.min(this.page, this.pages - 1); this.hanna.x = G.W / 2; this.hanna.y = G.H - Math.max(14, G.safe.b + 6); },
     back: function () { G.goto(this.from === 'book' ? 'map' : this.from, {}); },
 

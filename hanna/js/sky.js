@@ -3,7 +3,7 @@
    turn clouds into animals, chase bubbles and ride a smiling sky whale. */
 (function () {
   'use strict';
-  var H = window.H, U = H.U, G = H.G, Art = H.Art, P = H.P, TAU = U.TAU, C = U.C;
+  var H = window.H, U = H.U, G = H.G, Art = H.Art, P = H.P, TAU = U.TAU;
   var sin = Math.sin, cos = Math.cos, abs = Math.abs;
 
   var BAND = 20;                       // width of the rainbow ribbon
@@ -172,7 +172,7 @@
     this.x = x; this.y = y; this.note = note;
     this.R = U.rand(19, 25); this.r = Math.max(38, this.R + 14);
     this.t = U.rand(9); this.vx = U.rand(-10, 10); this.vy = -U.rand(16, 24); this.pop = 0; this.z = 6000;
-    this.sq = { v: 0, vel: 0 }; this.wig = 0; this.gold = 0; this.isBubble = true;
+    this.sq = { v: 0, vel: 0 }; this.wig = 0; this.gold = 0; this.flee = 0; this.isBubble = true;
     this.hue = U.pick(['#FFB6D9', '#9EDFFF', '#A9EACB', '#D9CCFF', '#FFE08A']);
   }
   var BP = Bubble.prototype;
@@ -182,8 +182,10 @@
     if (this.gold > 0) this.gold -= dt;
     var b = w.flyBounds, h = w.hanna;
     this.vy = U.approach(this.vy, this.vy < 0 ? -9 : 7, 1.2, dt);
-    // a friendly little dodge, so there is something to chase (she always catches them)
-    var dx = this.x - h.x, dy = this.y - (h.y - 62 * h.s), d = Math.sqrt(dx * dx + dy * dy) || 1, push = d < 96 ? (1 - d / 96) * 34 : 0;
+    // a friendly little scoot, so there is something to chase — it tires quickly, so she always catches them
+    var dx = this.x - h.x, dy = this.y - (h.y - 62 * h.s), d = Math.sqrt(dx * dx + dy * dy) || 1;
+    if (d < 90) this.flee = Math.min(1.2, this.flee + dt); else if (d > 130) this.flee = Math.max(0, this.flee - dt * .5);
+    var push = d < 90 ? (1 - d / 90) * 30 * Math.max(0, 1 - this.flee / 1.1) : 0;
     this.x += (this.vx + sin(this.t * 1.3) * 12 + dx / d * push) * dt;
     this.y += (this.vy + cos(this.t * 1.7) * 8 + dy / d * push) * dt;
     if (this.x < b[0]) { this.x = b[0]; this.vx = abs(this.vx); } else if (this.x > b[2]) { this.x = b[2]; this.vx = -abs(this.vx); }
@@ -342,7 +344,7 @@
     flyK: 9, flyD: 5,
 
     build: function (opts) {
-      var W = G.W, Hh = G.H, self = this, rnd = this.rnd, i;
+      var W = G.W, Hh = G.H, self = this, i;
       var MX = this.MX = 80, MY = this.MY = Math.ceil(Hh * .2), EW = this.EW = W + MX * 2, EH = Hh + MY * 2;
       var sc = U.clamp(Hh / 844, .8, 1), tall = Hh >= 730;
       var top = 104 + G.safe.t;
@@ -353,7 +355,7 @@
       this.hannaZ = 8000;
       this.path = []; this.pathLen = 0; this.loopFrom = 0; this.loopCd = 0; this.loops = 0;
       this.artNeed = Math.round(4400 * sc); this.arts = 0; this.art = null;
-      this.ride = null; this.wantRide = 0; this.rideCd = 0; this.bounceCd = 0; this.bounces = 0;
+      this.ride = null; this.wantRide = 0; this.rideCd = 0; this.bounceCd = 0; this.bounces = 0; this.hop = null;
       this.popped = 0; this.bubT = 0; this.bubNote = 5; this.animals = 0; this.kinds = {}; this.archT = 0; this.glint = 0;
       this.trail = mkLayer(W, Hh); this.ghost = mkLayer(W, Hh); this.ghostA = 0; this.ghostStars = [];
 
@@ -406,14 +408,20 @@
       // the nearest cloud tops: she can dip her paws into them
       var FW = this.FW = EW + 80;
       this.front = Art.get('sky-front-' + Math.round(Hh), FW, 112 + MY, function (c) {
-        var r = U.rng(41);
-        for (var k = 0; k < 9; k++) {
+        var r = U.rng(41), k;
+        for (k = 0; k < 9; k++) {
           Art.cloud(c, (k + .5) / 9 * FW + (r() - .5) * 20, 52 + r() * 14, 120 + r() * 50, 56 + r() * 16, { rnd: r, outline: '#EDCBD9', lw: 2.4, tint: '#FFCFC0', tintA: .4, warm: '#FFF0C0' });
         }
         var g = c.createLinearGradient(0, 62, 0, 112);
         g.addColorStop(0, 'rgba(255,250,244,0)'); g.addColorStop(1, '#FFF6EC');
         c.fillStyle = g; c.fillRect(0, 62, FW, 50);
         c.fillStyle = '#FFF6EC'; c.fillRect(0, 111, FW, MY + 2);
+        // more cotton below, only ever seen when the camera pulls back
+        for (var row = 0; row * 44 < MY + 30; row++) {
+          for (k = 0; k < 8; k++) {
+            Art.cloud(c, (k + (row % 2 ? .1 : .6)) / 8 * FW + (r() - .5) * 24, 128 + row * 44 + r() * 10, 130 + r() * 50, 58 + r() * 14, { rnd: r, outline: '#EDCBD9', lw: 2.2, tint: '#FFCFC0', tintA: .32, warm: '#FFF0C0' });
+          }
+        }
       });
 
       // ---- the sun (tap it: sunglasses!)
@@ -481,8 +489,8 @@
         this.add(new CloudAnimal(W * .3, Math.max(Hh * .2, top + 44), 104 * sc, 11 + (this.visit % 5))),
         this.add(new CloudAnimal(W * .7, Hh * .355, 94 * sc, 31 + (this.visit % 5)))
       ];
-      var bc = this.add(new H.Cloud(W * .44, Hh * .73, 112 * sc, { seed: 61, tint: '#C9D8FA', warm: '#FFE3B0', drift: 5, z: 300 }));
-      bc.onTapped = function (w) { w.flyTo(bc.x, bc.y - 8); };
+      var bc = this.add(new H.Cloud(W * .3, Hh * .76, 112 * sc, { seed: 61, tint: '#C9D8FA', warm: '#FFE3B0', drift: 5, z: 300 }));
+      bc.onTapped = function (w) { w.wantRide = 0; w.hop = { c: bc, t: 4 }; };       // tap alternative: she flies over and bounces on it
       if (tall) {
         var sl = this.add(new H.Cloud(W * .2, Hh * .59, 86, { seed: 64, mood: 'sleep', tint: '#C9D8FA', warm: '#FFE3B0', drift: 3, z: 300 }));
         sl.baseMood = 'sleep';
@@ -536,7 +544,7 @@
       wh.tap = function (x, y, w) {
         this.bounce(1); this.spout = .8;
         if (w.ride) { this.voice(.6); P.burst('heart', this.x, this.y - 70 * this.s, 4, { a0: -2.4, a1: -.7, s0: 20, s1: 70, g: -30, colors: ['#F04BAE', '#FFB6D9'], z0: 4, z1: 7 }); return; }
-        this.voice(.7); this.slow = 5; w.wantRide = 5;
+        this.voice(.7); this.slow = 5; w.hop = null; w.wantRide = 5;
       };
       wh.onGlow = function () { this.spout = 1.6; this.bounce(1); };
 
@@ -551,7 +559,7 @@
       var h = this.hanna;
       h.s = U.clamp(.5 * sc + .02, .44, .52);
       h.setMode('fly'); h.x = W * .5; h.y = Hh * .9;
-      this.flyTarget = [W * .5, Hh * .7]; this.rideCd = 3;
+      this.flyTarget = [W * .56, Hh * .66]; this.rideCd = 3;
       if (keep) {
         var ky = Hh / keep.h;
         for (i = 0; i < keep.path.length; i++) this.path.push([keep.path[i][0], keep.path[i][1] * ky]);
@@ -600,16 +608,16 @@
     },
 
     // ---------- flying: every new command from the finger wins over everything else
-    flyTo: function (x, y) { this.wantRide = 0; this.flyTarget = [x, y]; },
+    flyTo: function (x, y) { this.wantRide = 0; this.hop = null; this.flyTarget = [x, y]; },
     onDragStart: function (sx, sy) {
       H.World.prototype.onDragStart.call(this, sx, sy);
-      if (this.steer) this.wantRide = 0;
+      if (this.steer) { this.wantRide = 0; this.hop = null; }
     },
 
     // ---------- riding the sky whale
     mount: function () {
       var h = this.hanna, w = this.whale, S = H.Save.data;
-      this.wantRide = 0; this.flyTarget = null; this.steer = false;
+      this.wantRide = 0; this.hop = null; this.flyTarget = null; this.steer = false;
       this.ride = { t: 0, cheer: false, fx: h.x, fy: h.y };
       h.setMode('sit'); h.shadow = false; h.flyVX = 0; h.flyVY = 0;
       w.riding = true; w.rideU = 0; w.slow = 0; w.spoutT = .2; w.bounce(1.2); w.voice(.8);
@@ -707,11 +715,12 @@
     // ---------- signature moment: the whole flight is a painting
     reveal: function () {
       var self = this, h = this.hanna, W = G.W, Hh = G.H, p = this.path, S = H.Save.data, i;
-      this.busy = true; this.steer = false; this.wantRide = 0;
+      this.busy = true; this.steer = false; this.wantRide = 0; this.hop = null;
       this.arts++;
       seg(this.trail.x, p, p.length - 2);
       var art = this.art = { t: 0, stars: [], glow: 0 };
       this.trailEnt.z = 7500;
+      if (this.ghostA > 0) G.tween(this, { ghostA: 0 }, 1.2, U.ease.io2);      // the earlier painting makes room
       var n = U.clamp(Math.floor(p.length / 28), 7, 14);
       for (i = 0; i < n; i++) {
         var q = p[Math.floor((i + .5) / n * p.length)];
@@ -733,7 +742,13 @@
         [1.6, function () { h.lookAt(W / 2, Hh * .4); }],
         [3.3, function () {
           self.flyTarget = null; h.lookPlayer(); h.play('cheer'); H.A.sfx('fanfare');
-          H.Voice.say('yours', h, { force: true });
+          // (the speech bubble is laid out in screen space, so hand it a stand-in that knows about the pulled-back camera)
+          var cam = self.cam, stand = {
+            x: (h.x - W / 2 - cam.x) * cam.z + W / 2,
+            talk: function (sec) { h.talk(sec); },
+            topY: function () { this.x = (h.x - W / 2 - cam.x) * cam.z + W / 2; return (h.topY() - Hh / 2 - cam.y) * cam.z + Hh / 2; }
+          };
+          H.Voice.say('yours', stand, { force: true });
           P.burst(['heart', 'spark'], h.x, h.y - 80 * h.s, 12, { s0: 50, s1: 160, g: -14, colors: ['#FFB6D9', '#FFE9A8', '#fff', '#F04BAE'], z0: 3.5, z1: 7 });
         }],
         [5.2, function () { h.play('clap'); H.A.sfx('clap', { vol: .6 }); }],
@@ -773,6 +788,15 @@
         this.flyTarget = [s2[0], s2[1] - 72 * h.s];
         if (this.wantRide <= 0 || wh.away > 0) { this.wantRide = 0; this.flyTarget = null; }
       }
+      // tapped a cloud: rise above it first if needed, then drop onto it for a bounce
+      if (this.hop && !this.ride) {
+        var hp = this.hop, hc = hp.c; hp.t -= dt;
+        if (hp.t <= 0 || hc.hidden || hc.held || this.busy) this.hop = null;
+        else {
+          if (!hp.drop && h.y < hc.y - hc.h * .5 - 34 && abs(h.x - hc.x) < hc.w * .4) hp.drop = true;
+          this.flyTarget = hp.drop ? [hc.x, hc.y + 22] : [hc.x, hc.y - hc.h * .5 - 70 - 72 * h.s];
+        }
+      }
       var bx = h.x, by = h.y - 62 * h.s;       // the middle of her pink outfit
 
       if (!this.art) this.record(bx, by);
@@ -789,15 +813,15 @@
         for (i = 0; i < this.ents.length; i++) {
           e = this.ents[i];
           if (e.dead || e.hidden || e.held) continue;
-          if (e.isBubble) { if (e.pop > .7 && U.dist(bx, by, e.x, e.y) < e.R + 30 * h.s + 8) this.popBubble(e); }
+          if (e.isBubble) { if (e.pop > .7 && U.dist(bx, by, e.x, e.y) < e.R + 34 * h.s + 10) this.popBubble(e); }
           else if (e.isFlower || e.isKite) { if (e.cd <= 0 && U.dist(bx, by, e.x, e.y) < 36) e.react(); }
           else if (e.isCloud || e.isCloudAnimal) {
             // landing on a cloud from above: a soft, springy bounce — but only on the cloud she is heading for,
             // so a cloud is never in the way of where the finger wants to go
             var ft = this.flyTarget;
-            if (this.bounceCd <= 0 && h.flyVY > 50 && abs(h.x - e.x) < e.w * .44 && h.y > e.y - e.h * .55 && h.y < e.y + e.h * .12 &&
+            if (this.bounceCd <= 0 && h.flyVY > 24 && abs(h.x - e.x) < e.w * .44 && h.y > e.y - e.h * .55 && h.y < e.y + e.h * .12 &&
                 (!ft || U.dist(ft[0], ft[1], e.x, e.y) < e.w * .7)) {
-              this.bounceCd = .45; this.bounces++;
+              this.bounceCd = .45; this.bounces++; this.hop = null;
               h.flyVY = -U.clamp(abs(h.flyVY) * .8 + 170, 230, 380);
               e.sq.vel += 6; if (e.emote && e.mood !== 'sleep') e.emote('laugh', 1);
               H.A.sfx('boing', { pitch: this.bounces % 4, vol: .8 });

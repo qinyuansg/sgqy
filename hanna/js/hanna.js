@@ -293,8 +293,10 @@
     var P = this.pt, s = this.s, d = U.dist;
     if (!P.head) return null;
     var m = Math.max;
-    if (d(x, y, P.nose[0], P.nose[1]) < m(17, 15 * s)) return 'nose';
-    if (d(x, y, P.diamond[0], P.diamond[1]) < m(20, 19 * s)) return 'diamond';
+    // nose and diamond sit close together when she is small: whichever the finger is nearer to wins,
+    // and the diamond is extra generous while it glows for the Heart Bloom
+    var dn = d(x, y, P.nose[0], P.nose[1]) / m(17, 15 * s), dd = d(x, y, P.diamond[0], P.diamond[1]) / (G.bloomReady ? m(26, 24 * s) : m(20, 19 * s));
+    if (dn < 1 || dd < 1) return dn <= dd ? 'nose' : 'diamond';
     if (d(x, y, P.bow[0], P.bow[1]) < m(18, 19 * s)) return 'bow';
     if (d(x, y, P.pawL[0], P.pawL[1]) < m(17, 15 * s)) return 'pawL';
     if (d(x, y, P.pawR[0], P.pawR[1]) < m(17, 15 * s)) return 'pawR';

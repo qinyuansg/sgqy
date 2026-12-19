@@ -28,6 +28,9 @@ Only three gestures exist, and each has a simpler alternative:
 * **Draw** anywhere with a finger — every mark becomes something: a flower, a sun, a dancing
   scribble, a rainbow bridge, a flock of butterflies.
 
+The very first time, Hanna is still a drawing on paper: touch the diamond on her chest (or
+touch the paper a few times) and she wakes up.
+
 If nothing is touched for a while, Hanna looks at something interesting, then it wiggles,
 then she points to it.
 

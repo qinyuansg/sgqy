@@ -218,7 +218,7 @@
       }
     }
   };
-  KINDS.duck = { w: 70, h: 76, r: 36, sound: 'quack', scale: 1.5, base: 'duckling', color: '#FFFDF2', face: { x: 0, y: -33, s: .95, gap: 5.6, noMouth: true } };
+  KINDS.duck = { w: 70, h: 76, r: 36, sound: 'quack', scale: 1.5, base: 'duckling', color: '#FFFDF2', face: { x: 0, y: -49.5, s: 1.42, gap: 5.6, noMouth: true } };
   KINDS.hedgehogCurl = { w: 60, h: 46, r: 28, base: 'hedgehog', curl: true, face: null };
 
   function sprite(kind, col) {
@@ -238,6 +238,7 @@
     this.s = o.s || 1; this.col = o.col;
     this.K = KINDS[kind];
     this.r = (o.r || this.K.r) * this.s;
+    this.hy = o.hy !== undefined ? o.hy : this.K.h * this.s * .45;   // touch circle sits on the body, not the feet
     this.mood = o.mood || 'smile'; this.moodT = 0; this.baseMood = this.mood;
     this.sq = { v: 0, vel: 0 }; this.jy = 0; this.flip = o.flip || 1;
     this.blinkT = U.rand(1, 4); this.blink = 0;

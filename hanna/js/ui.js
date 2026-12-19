@@ -128,6 +128,10 @@
       var al = Math.min(1, bb.t * 5) * Math.min(1, (bb.d - bb.t) * 3);
       if (al <= 0) return;
       var ax = h ? h.x : G.W / 2, ay = h ? h.topY() : G.H * .3;
+      // the bubble lives on the screen, Hanna in the scene: follow the scene's camera when it zooms
+      var cam = h && G.scene && G.scene.cam;
+      if (cam && (cam.z !== 1 || cam.x || cam.y)) { ax = (ax - G.W / 2 - (cam.x || 0)) * cam.z + G.W / 2; ay = (ay - G.H / 2 - (cam.y || 0)) * cam.z + G.H / 2; }
+      ax = U.clamp(ax, 30, G.W - 30); ay = Math.min(ay, G.H - 80);
       c.save();
       c.font = '600 15.5px ui-rounded, "SF Pro Rounded", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "WenQuanYi Zen Hei", system-ui, sans-serif';
       c.textAlign = 'center'; c.textBaseline = 'middle';

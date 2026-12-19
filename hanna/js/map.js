@@ -97,6 +97,7 @@
   function Island(id, x, y, sc) {
     this.id = id; this.x = x; this.y = y; this.sc = sc; this.r = 74 * sc; this.hy = 22 * sc;
     this.t = U.rand(9); this.sq = { v: 0, vel: 0 }; this.wig = 0; this.z = y;
+    this.pri = 'soft';            // an island under her wide flying ears is still chosen by a tap
     this.spr = islandSprite(id);
   }
   // the six island paintings are reused by the Wonder Book and the Rainbow Heart Bloom
@@ -175,7 +176,7 @@
         this.add(cd);
       }
       // a friend she has met waits on one of the islands
-      var found = Object.keys(S.found), spots = { kitten: 'garden', bird: 'garden', frog: 'garden', turtle: 'garden', bunny: 'forest', duckling: 'forest', bear: 'forest', hedgehog: 'forest' };
+      var found = Object.keys(S.found), spots = { kitten: 'garden', bird: 'garden', frog: 'garden', turtle: 'garden', bunny: 'forest', duckling: 'forest', duck: 'forest', bear: 'forest', hedgehog: 'forest', fish: 'ocean', jelly: 'ocean', whale: 'ocean' };
       if (found.length) {
         var fk = found[(this.visit * 3) % found.length], isl = this.islands[spots[fk] || 'home'];
         if (H.Friend.KINDS[fk] && isl) {

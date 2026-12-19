@@ -231,7 +231,7 @@
   function Firefly(w, x, y, i) {
     this.w = w; this.x = x; this.y = y; this.ax = x; this.ay = y; this.i = i; this.t = U.rand(9); this.r = 34; this.z = 9100;
     this.drag = true; this.free = true; this.holdDy = 0; this.state = 'sleep'; this.sq = { v: 0, vel: 0 }; this.wig = 0;
-    this.mood = 'sleep'; this.moodT = 0; this.zT = U.rand(1, 3); this.slot = 0;
+    this.mood = 'sleep'; this.moodT = 0; this.zT = U.rand(1, 3); this.slot = 0; this.pri = true;
   }
   Firefly.prototype.update = function (dt, w) {
     this.t += dt; U.spring(this.sq, 0, 160, 7, Math.min(dt, 1 / 30));
@@ -284,7 +284,7 @@
   Firefly.prototype.onGlow = function () { this.sq.vel += 3; if (this.state === 'sleep') { this.mood = 'smile'; this.moodT = 2; } };
 
   function Jar(w, px, py) {
-    this.w = w; this.px = px; this.py = py; this.x = px + 36; this.y = py; this.hy = 52; this.r = 42; this.z = py; this.t = 0; this.sq = { v: 0, vel: 0 }; this.wig = 0; this.hum = 0;
+    this.w = w; this.px = px; this.py = py; this.x = px + 36; this.y = py; this.hy = 52; this.r = 42; this.z = py; this.t = 0; this.sq = { v: 0, vel: 0 }; this.wig = 0; this.hum = 0; this.pri = true;
     this.spr = Art.get('mn-jar', 96, 124, function (c) {
       c.lineCap = 'round'; c.lineJoin = 'round';
       var post = new Path2D(); post.moveTo(20, 120); post.quadraticCurveTo(15, 44, 30, 24); post.quadraticCurveTo(44, 8, 56, 22);
@@ -296,8 +296,8 @@
       Art.panel(c, 45, 35, 22, 7, 3, '#D9B36E', '#B98A45', 1.6);
       var jar = new Path2D();
       jar.moveTo(46, 42); jar.bezierCurveTo(34, 48, 34, 60, 35, 76); jar.quadraticCurveTo(36, 90, 48, 90); jar.lineTo(64, 90); jar.quadraticCurveTo(76, 90, 77, 76); jar.bezierCurveTo(78, 60, 78, 48, 66, 42); jar.closePath();
-      c.fillStyle = 'rgba(226,238,255,.34)'; c.fill(jar);
-      c.strokeStyle = '#D4E0FA'; c.lineWidth = 2.2; c.stroke(jar);
+      c.fillStyle = 'rgba(232,242,255,.46)'; c.fill(jar);
+      c.strokeStyle = '#E4ECFF'; c.lineWidth = 2.4; c.stroke(jar);
       c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(41, 54); c.quadraticCurveTo(38, 64, 40, 78); c.stroke();
     }, 2);
   }
@@ -344,7 +344,7 @@
   // ---------------------------------------------------------------- a little star that fell onto the grass
   function FallenStar(w, slot, fall) {
     this.w = w; this.slot = slot; this.x = slot.x; this.y = slot.y; this.r = 36; this.t = U.rand(9); this.sq = { v: 0, vel: 0 }; this.wig = 0;
-    this.isStar = true; this.drag = true; this.holdDy = 0; this.taps = 0; this.jy = 0; this.bowT = 0; this.fall = fall ? 0 : 1; this.fx = slot.x + U.rand(60, 120); this.pond = 0;
+    this.isStar = true; this.drag = !fall; this.pri = true; this.holdDy = 0; this.taps = 0; this.jy = 0; this.bowT = 0; this.fall = fall ? 0 : 1; this.fx = slot.x + U.rand(60, 120); this.pond = 0;
     slot.star = this;
   }
   FallenStar.prototype.update = function (dt, w) {
@@ -353,7 +353,7 @@
     if (this.fall < 1) {
       this.fall = Math.min(1, this.fall + dt * 1.1);
       if (Math.random() < dt * 40) P.spawn({ type: 'spark', x: this.cx(), y: this.cy(), size: U.rand(2, 4.5), color: U.pick(STARDUST), life: .7, g: 20, drag: 1 });
-      if (this.fall >= 1) { this.sq.vel += 6; H.A.sfx('twinkle', { vol: .5 }); H.A.sfx('boing', { vol: .3 }); P.burst('spark', this.x, this.y, 8, { s0: 30, s1: 90, colors: STARDUST, z0: 2.5, z1: 5 }); }
+      if (this.fall >= 1) { this.drag = true; this.sq.vel += 6; H.A.sfx('twinkle', { vol: .5 }); H.A.sfx('boing', { vol: .3 }); P.burst('spark', this.x, this.y, 8, { s0: 30, s1: 90, colors: STARDUST, z0: 2.5, z1: 5 }); }
     }
     if (this.bowT > 0) {
       var b = w.hanna.pt.bow; this.x = b[0]; this.y = b[1] - 9 * w.hanna.s; this.bowT -= dt; this.noTouch = true;
@@ -506,23 +506,30 @@
       c.globalAlpha = la * .3; c.strokeStyle = '#FFE9A8'; c.lineWidth = 7; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(bx, by); c.stroke();
       c.globalAlpha = la; c.strokeStyle = '#FFFFFF'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(bx, by); c.stroke();
     }
+    if (this.active) {                              // a faint dotted promise of the picture to come
+      c.globalAlpha = .34 * this.a; c.strokeStyle = '#FFFFFF'; c.lineWidth = 2; c.setLineDash([1, 8]);
+      c.beginPath();
+      for (i = this.n > 0 ? this.n - 1 : 0; i <= 10; i++) { p = this.pt(i % 10); if (i === (this.n > 0 ? this.n - 1 : 0)) c.moveTo(p[0], p[1]); else c.lineTo(p[0], p[1]); }
+      c.stroke(); c.setLineDash([]);
+    }
     c.restore();
     if (this.k > 0) hannaFace(c, this.x, this.y, this.S, this.k, this.t, this.a * (.92 + .08 * sin(this.t * 1.4) + this.shine * .1));
     for (i = 0; i < 10; i++) {
       p = this.pt(i);
       var lit = i < this.n, next = this.active && i === this.n, tw = .5 + .5 * sin(this.t * 2.6 + i * 1.3);
       if (lit) {
-        var s = (this.done ? .5 : .66) * (1 + .08 * tw + this.fl[i] * .6 + this.shine * .2);
-        Art.putGlow(c, '#FFE9A8', p[0], p[1], 18 + 4 * tw + this.fl[i] * 16, (.55 + this.fl[i] * .3) * this.a, true);
+        var s = (this.k > 0 ? .44 : .66) * (this.S / 52) * (1 + .08 * tw + this.fl[i] * (this.k > 0 ? .3 : .6) + this.shine * .15);
+        Art.putGlow(c, '#FFE9A8', p[0], p[1], (18 + 4 * tw + this.fl[i] * 14) * (this.k > 0 ? .75 : 1), (.55 + this.fl[i] * .3) * this.a, true);
         Art.putT(c, spr, p[0], p[1], sin(this.t + i) * .15, s, s, .5, .5, this.a);
       } else {
-        c.save(); c.translate(p[0], p[1]); c.globalAlpha = this.a * (next ? 1 : .55 + .25 * tw);
+        c.save(); c.translate(p[0], p[1]); c.globalAlpha = this.a * (next ? 1 : .75 + .25 * tw);
+        if (!next) Art.putGlow(c, '#FFE9A8', 0, 0, 14 + 3 * tw, .5, true);
         if (next) {
           var pu = (this.t * 1.1) % 1;
           Art.putGlow(c, '#FFE9A8', 0, 0, 26 + 6 * tw, .8, true);
           c.strokeStyle = 'rgba(255,243,196,' + (1 - pu) + ')'; c.lineWidth = 2.4; c.beginPath(); c.arc(0, 0, 10 + pu * 20, 0, TAU); c.stroke();
         }
-        H.shape(c, 'spark', next ? 10 + 2.5 * tw : 6.5, next ? '#FFE9A8' : '#FFF0C4', this.t * .4 + i);
+        H.shape(c, 'spark', next ? 10 + 2.5 * tw : 7.5 + tw, '#FFE08A', this.t * .4 + i);
         c.restore();
       }
     }
@@ -547,8 +554,8 @@
       this.homeCount = 0; this.bowT = -99; this.bows = 0; this.shoot = null; this.shootT = U.rand(4, 8); this.faceIdle = 0; this.moonTaps = 0; this.chirpT = U.rand(3, 6);
 
       var mx = W * .84, my = top + 46, mr = 34;
-      var fS = U.clamp((gy - top - 20) / 7.2, 36, 52), fx = W * .45, fy = top + (gy - 46 - top) * .46;
-      var PP = this.path = [[.19, .885], [.35, .9], [.52, .865], [.67, .8], [.79, .735]];
+      var fS = U.clamp((gy - top - 20) / 6.2, 40, 52), fx = W * .45, fy = top + (gy - 46 - top) * .46;
+      var PP = this.path = [[.3, .91], [.46, .888], [.6, .842], [.72, .786], [.8, .735]];
       for (i = 0; i < PP.length; i++) PP[i] = [PP[i][0] * W, PP[i][1] * Hh];
       this.pathPts = []; for (i = 0; i <= 24; i++) this.pathPts.push(curve(PP, i / 24));
       var pondX = W * .66, pondY = Hh * .632, pondRX = 74, pondRY = Math.max(17, Math.min(21, Hh * .028));
@@ -591,8 +598,8 @@
         c.fillStyle = vg; c.fillRect(0, gy + 30, W, Hh - gy - 30);
         Art.putGlow(c, '#FFF6D8', W * .64, Hh * .68, 210, .42, false);
         // stepping stones winding to the pond
-        for (k = 0; k <= 13; k++) {
-          var pt = curve(PP, k / 13), sw = 15 - k * .32;
+        for (k = 0; k <= 9; k++) {
+          var pt = curve(PP, k / 9), sw = 15 - k * .45;
           c.save(); c.translate(pt[0] + (r() - .5) * 5, pt[1] + (r() - .5) * 3); c.rotate((r() - .5) * .5);
           c.fillStyle = 'rgba(70,60,140,.16)'; c.beginPath(); c.ellipse(1, 2.4, sw, sw * .42, 0, 0, TAU); c.fill();
           c.fillStyle = '#EDE6FA'; c.strokeStyle = '#B5A7E0'; c.lineWidth = 1.5;
@@ -631,7 +638,7 @@
       var tries = 0, want = Hh > 760 ? 14 : 12;
       while (this.stars.length < want && tries++ < 700) {
         var sx = 26 + rnd() * (W - 52), sy = top + 4 + rnd() * (gy - 66 - top - 4), ok = true;
-        if (abs(sx - fx) < 2.1 * fS && sy > fy - 1.5 * fS && sy < fy + 1.85 * fS) ok = false;
+        if (abs(sx - fx) < 2.3 * fS && sy > fy - 1.55 * fS && sy < fy + 1.9 * fS) ok = false;
         if (U.dist(sx, sy, mx, my) < mr + 34) ok = false;
         if (U.dist(sx, sy, slotX, slotY) < 46) ok = false;
         for (i = 0; ok && i < this.stars.length; i++) if (U.dist(sx, sy, this.stars[i].x, this.stars[i].y) < 54) ok = false;
@@ -640,7 +647,7 @@
 
       // ---------- the shy star behind its cloud
       var cx = W * .86, cy = gy - 14;
-      this.shy = this.add(new ShyStar(this, cx - 6, cy - 12, slotX, slotY));
+      this.shy = this.add(new ShyStar(this, cx - 4, cy - 30, slotX, slotY));
       var sc = this.shyCloud = this.add(new H.Cloud(cx, cy, 78, { seed: 31, tint: '#C9B4EC', warm: '#FFD9C0', drift: 0, drag: false, noHat: true, face: false, z: -80 }));
       sc.tap = function (x, y, w) { this.sq.vel += 4; if (w.shy.state === 'hide') w.tapShy(w.shy); else { H.A.sfx('cloudGiggle'); P.burst('dot', this.x, this.y, 5, { s0: 20, s1: 70, g: -10, colors: ['#FFFFFF', '#EDE6FA'], z0: 3, z1: 6, alpha: .8 }); } };
 
@@ -652,18 +659,18 @@
       this.jar = this.add(new Jar(this, px, py));
       this.jarPos = [px + 36, py - 56];
       this.lanterns = [];
-      for (i = 0; i < PP.length; i++) this.lanterns.push(this.add(new Lantern(this, PP[i][0] + (i % 2 ? 22 : -20), PP[i][1] - 20, i)));
+      for (i = 0; i < PP.length; i++) this.lanterns.push(this.add(new Lantern(this, PP[i][0] - 16, PP[i][1] - 24, i)));
       this.flies = [];
-      var fp = [[W * .4, gy + 40], [W * .93, Hh * .86], [W * .5, gy - 36]];
+      var fp = [[W * .58, gy + 30], [W * .56, Hh * .93], [W * .5, gy - 36]];
       for (i = 0; i < 3; i++) this.flies.push(this.add(new Firefly(this, fp[i][0], fp[i][1], i)));
-      this.slots = [{ x: W * .56, y: Hh * .752 }, { x: W * .27, y: Hh * .8 }, { x: W * .43, y: Hh * .73 }];
+      this.slots = [{ x: W * .74, y: Hh * .87 }, { x: W * .19, y: Hh * .765 }, { x: W * .9, y: Hh * .79 }];
       this.add(new FallenStar(this, this.slots[0])); this.add(new FallenStar(this, this.slots[1]));
       // two glowing mushrooms to bounce a note on
       var caps = ['#C6B0FF', '#FFB6D9'];
       for (i = 0; i < 2; i++) {
         (function (k) {
           var ms = Art.get('mn-mush-' + k, 50, 54, function (c) { Art.mushroom(c, 25, 52, 1, caps[k], { rnd: U.rng(60 + k) }); });
-          var m = self.add(new H.Prop(ms, W * (.07 + k * .075), Hh * (.83 - k * .022), { r: 30, hy: 22, s: k ? .72 : .9 }));
+          var m = self.add(new H.Prop(ms, W * (.06 + k * .075), Hh * (.86 - k * .016), { r: 30, hy: 22, s: k ? .72 : .9 }));
           var base = H.Prop.prototype.draw;
           m.draw = function (c) { Art.putGlow(c, caps[k], this.x, this.y - 26 * this.s, 30 + this.sq.v * 30, .4 + abs(this.sq.v) * .5, true); base.call(this, c); };
           m.tap = function () { this.sq.vel += 6; H.A.tone('mar', 4 + k * 3, .5); P.burst('spark', this.x, this.y - 30, 5, { a0: -2.4, a1: -.7, s0: 30, s1: 80, g: 30, colors: [caps[k], '#fff'], z0: 2.5, z1: 5 }); G.wonder(.2); };
@@ -671,7 +678,7 @@
       }
 
       var h = this.hanna;
-      h.x = W * .42; h.y = Hh * .8;
+      h.x = W * .42; h.y = Hh * .775;
       if (S.hannaStars) G.after(3.4, function () { if (!h.busy() && !self.busy) { h.lookAt(fx, fy); self.face.shine = 1; } });
     },
 
@@ -698,10 +705,15 @@
       h.lookAt(star.x, star.y);
       if (fresh && !h.busy()) { if (this.litCount === 1) h.play('amazed'); else if (this.litCount === 4) { h.play('clap'); H.Voice.say('wow', h); } }
     },
+    mkLink: function (a, b, k) {
+      var f = this.face, x = false, i, px, py;
+      for (i = 1; i < 8 && !x; i++) { px = a.x + (b.x - a.x) * i / 8; py = a.y + (b.y - a.y) * i / 8; if (abs(px - f.x) < 1.85 * f.S && py > f.y - 1.3 * f.S && py < f.y + 1.6 * f.S) x = true; }
+      return { a: a, b: b, ax: a.x, ay: a.y, bx: b.x, by: b.y, k: k || 0, x: x };
+    },
     addLink: function (a, b) {
       var con = this.cur || (this.cur = { links: [], last: this.t, shine: 0 }), i, L;
       for (i = 0; i < con.links.length; i++) { L = con.links[i]; if ((L.a === a && L.b === b) || (L.a === b && L.b === a)) return; }
-      con.links.push({ a: a, b: b, ax: a.x, ay: a.y, bx: b.x, by: b.y, k: 0 });
+      con.links.push(this.mkLink(a, b, 0));
       con.last = this.t;
       H.A.sfx('twinkle', { vol: .3, pitch: 2 });
       if (con.links.length >= 9) this.finalize(con);
@@ -728,7 +740,7 @@
       if (!h.busy() && !this.busy) { h.lookAt(b.cx, b.cy); h.play(this.savedConst === 1 ? 'amazed' : 'clap'); if (this.savedConst === 1) H.Voice.say('yours', h); }
     },
     drawLinks: function (c) {
-      var i, j, con, L, n = this.consts.length;
+      var i, j, con, L, n = this.consts.length, fa = this.face.a;
       c.save(); c.lineCap = 'round';
       for (i = 0; i <= n; i++) {
         con = i < n ? this.consts[i] : this.cur;
@@ -738,9 +750,10 @@
           L = con.links[j];
           var k = U.clamp(L.k, 0, 1), bx = L.ax + (L.bx - L.ax) * k, by = L.ay + (L.by - L.ay) * k;
           if (k <= 0) continue;
-          c.globalAlpha = a * (.24 + sh * .3); c.strokeStyle = '#FFF2C2'; c.lineWidth = 7 + sh * 4;
+          var la = a * (L.x ? U.lerp(1, .2, fa) : 1);                 // lines step back so Hanna's picture reads clearly
+          c.globalAlpha = la * (.24 + sh * .3); c.strokeStyle = '#FFF2C2'; c.lineWidth = 7 + sh * 4;
           c.beginPath(); c.moveTo(L.ax, L.ay); c.lineTo(bx, by); c.stroke();
-          c.globalAlpha = a * .85; c.strokeStyle = '#FFFFFF'; c.lineWidth = 2;
+          c.globalAlpha = la * .85; c.strokeStyle = '#FFFFFF'; c.lineWidth = 2;
           c.beginPath(); c.moveTo(L.ax, L.ay); c.lineTo(bx, by); c.stroke();
         }
       }
@@ -766,8 +779,8 @@
         used.push(st);
         (function (k, star) { G.after(k * .09, function () { H.A.tone('cel', star.note, .45); P.burst('spark', star.x, star.y, 4, { s0: 20, s1: 70, colors: STARDUST, z0: 2, z1: 4.5 }); }); })(i, st);
       }
-      for (i = 1; i < used.length; i++) con.links.push({ a: used[i - 1], b: used[i], ax: used[i - 1].x, ay: used[i - 1].y, bx: used[i].x, by: used[i].y, k: -(i - 1) * .32 });
-      if (info.closed && used.length > 2) con.links.push({ a: used[used.length - 1], b: used[0], ax: used[used.length - 1].x, ay: used[used.length - 1].y, bx: used[0].x, by: used[0].y, k: -(used.length - 1) * .32 });
+      for (i = 1; i < used.length; i++) con.links.push(this.mkLink(used[i - 1], used[i], -(i - 1) * .32));
+      if (info.closed && used.length > 2) con.links.push(this.mkLink(used[used.length - 1], used[0], -(used.length - 1) * .32));
       this.add(new H.Creations.Trace(info.pts, s.color, 1.5));
       H.Save.save();
       if (this.cur) this.finalize(this.cur);
@@ -987,7 +1000,7 @@
     onStep: function (x, y, left) {
       H.World.prototype.onStep.call(this, x, y, left);
       if (this.braveWalk) {
-        P.spawn({ type: 'glow', x: x, y: y, size: 16, color: '#FFE9A8', life: 1.4, g: 0, drag: 9, vr: 0, rot: 0, add: true });
+        P.spawn({ type: 'glow', x: x, y: y, size: 12, color: '#FFD98A', life: 1.2, g: 0, drag: 9, vr: 0, rot: 0, add: true, alpha: .7 });
         P.spawn({ type: 'spark', x: x, y: y - 4, vy: -30, size: 3.5, color: '#FFF3C4', life: .8, g: -10 });
       }
     },
@@ -1159,6 +1172,7 @@
       c.restore();
     },
     drawFg: function (c) { Art.put(c, this.fg, 0, G.H - 98, 0, 0); },
+    exit: function () { H.A.quiet(1, .4); H.World.prototype.exit.call(this); },
     drawHanna: function (c) {
       var h = this.hanna;
       h.draw(c);

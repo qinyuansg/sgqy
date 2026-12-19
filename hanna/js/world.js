@@ -459,7 +459,9 @@
     if (this.resting) this.standUp();
     var part = this.hideHanna ? null : h.hit(x, y);
     var e = this.pick(x, y);
-    if (part && !(e && e.pri)) { this.tapHanna(part, x, y); return; }
+    // things marked `pri` win over Hanna; `pri: 'soft'` wins only over her wide ears and paws
+    var soft = part === 'earL' || part === 'earR' || part === 'pawL' || part === 'pawR';
+    if (part && !(e && (e.pri === true || (e.pri === 'soft' && soft)))) { this.tapHanna(part, x, y); return; }
     if (e) {
       if (G.t - (e.lastTap || -9) < .16) return;     // forgiving with excited double taps
       e.lastTap = G.t;
