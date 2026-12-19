@@ -13,7 +13,10 @@
 
   // ---- recorded sound packs: H.A.pack(name, { clips: { key: base64 mp3 }, info }) -----------------
   var CL = {}, QUEUE = [], busy = 0, dirty = false, SMP = {}, SFXS = {}, PINFO = {}, PSTATE = {};
-  var vox = null, vduck = 1, hum = null;
+  var vox = null, vduck = 1, hum = null, humState = 'none', gestures = 0, firstG = 0, lastErr = '';
+  var UA = navigator.userAgent || '';
+  // iPhone / iPad (an iPad calls itself a Mac, but a Mac has no touch screen); ?hum=1 forces it for testing
+  var IOS = /iP(hone|ad|od)/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || /[?&]hum=1/.test(location.search);
   // how loud a sampled note is for the same game velocity (keeps the mix of the synthesised version)
   var IGAIN = { box: 1.7, cel: 1.33, toy: .95, mar: 1.36, pizz: .72, uke: .56, flute: 1.3, chime: 1.16, bass: 1.43 };
   // recorded effects: level, semitones per unit of `pitch`, and a little random detune for sounds that repeat
@@ -83,23 +86,40 @@
   function beat(t, vol) { var a = A.perc('drum', t, vol), b = A.perc('kick', t, vol * .8); return a || b; }
   function musicGain() { return .5 * A.duck * vduck; }
   function setDuck(k) { vduck = k; if (ctx && musicBus) musicBus.gain.setTargetAtTime(musicGain(), ctx.currentTime, k < 1 ? .07 : .35); }
-  // iPhones mute Web Audio when the ring switch is off; a game for a small child should still sing
+  // iPhones play Web Audio as "ambient" sound, which the ring/silent switch mutes; a game for a small child
+  // should still sing. Two ways out, and we take both: ask for the "playback" audio session (newer iOS, and
+  // not always granted inside a frame), and keep one silent <audio> element looping, which moves the whole
+  // page onto the media channel that the switch leaves alone.
+  function silence(rate) {
+    var n = Math.round(rate / 2), b = new Uint8Array(44 + n), dv = new DataView(b.buffer), i, bin = '';
+    function str(o, t) { for (var q = 0; q < t.length; q++) b[o + q] = t.charCodeAt(q); }
+    str(0, 'RIFF'); dv.setUint32(4, 36 + n, true); str(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, rate, true); dv.setUint32(28, rate, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); str(36, 'data'); dv.setUint32(40, n, true);
+    for (i = 0; i < n; i++) b[44 + i] = 128;
+    for (i = 0; i < b.length; i += 8192) bin += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+    return 'data:audio/wav;base64,' + window.btoa(bin);
+  }
   function session() {
-    try { if (navigator.audioSession) { navigator.audioSession.type = 'playback'; return; } } catch (e) { /* older */ }
-    var ua = navigator.userAgent || '';
-    if (!(/iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) return;
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { /* older */ }
+    if (!IOS) return;
     try {
       if (!hum) {
-        var n = 4000, b = new Uint8Array(44 + n), dv = new DataView(b.buffer), str = function (o, t) { for (var i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
-        str(0, 'RIFF'); dv.setUint32(4, 36 + n, true); str(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
-        dv.setUint32(24, 8000, true); dv.setUint32(28, 8000, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); str(36, 'data'); dv.setUint32(40, n, true);
-        for (var i = 0; i < n; i++) b[44 + i] = 128;
-        var bin = ''; for (i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
-        hum = new window.Audio('data:audio/wav;base64,' + window.btoa(bin));
-        hum.loop = true; hum.setAttribute('playsinline', ''); hum.volume = .01;
+        // same sample rate as the game's sound, so the phone does not switch rates under it
+        hum = new window.Audio(silence(ctx ? ctx.sampleRate : 44100));
+        hum.loop = true; hum.preload = 'auto';
+        hum.setAttribute('playsinline', ''); hum.setAttribute('x-webkit-airplay', 'deny');
+        try { hum.disableRemotePlayback = true; } catch (e1) { /* fine */ }
       }
-      if (hum.paused) { var pp = hum.play(); if (pp && pp.catch) pp.catch(function () { /* fine */ }); }
-    } catch (e2) { /* fine */ }
+      if (hum.paused) {
+        var pp = hum.play();
+        if (pp && pp.then) pp.then(function () { humState = 'playing'; }, function (er) { humState = 'refused'; lastErr = 'keep-alive: ' + (er && er.name || er); });
+        else humState = 'playing';
+      }
+    } catch (e2) { humState = 'error'; lastErr = 'keep-alive: ' + (e2 && e2.name || e2); }
+  }
+  // the oldest trick too: one silent sample started inside the gesture
+  function kick() {
+    try { var k = ctx.createBufferSource(); k.buffer = ctx.createBuffer(1, 1, 22050); k.connect(ctx.destination); k.start(0); } catch (e) { /* fine */ }
   }
   var PENTA = [0, 2, 4, 7, 9];
 
@@ -126,11 +146,12 @@
     ready: false, song: null, songId: '', step: 0, nextT: 0, bar: 0,
     musicVol: 1, duck: 1, played: [],
 
-    unlock: function () {
+    unlock: function (gesture) {
+      if (gesture) { gestures++; if (!firstG) firstG = Date.now(); }
       if (!AC) return;
       if (!ctx) {
         try { ctx = A.ctx = new AC(); } catch (e) { return; }
-        master = ctx.createGain(); master.gain.value = 0.0001;
+        master = ctx.createGain(); master.gain.value = H.Save.data.settings.sound ? .9 : 0.0001;
         comp = ctx.createDynamicsCompressor();
         comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 5; comp.attack.value = .005; comp.release.value = .25;
         master.connect(comp); comp.connect(ctx.destination);
@@ -160,9 +181,43 @@
         A.nextT = ctx.currentTime + .15;
         dirty = true; pump();
       }
-      if (!G.paused) session();
-      if (ctx.state === 'suspended' && !G.paused) { try { ctx.resume(); } catch (e3) { /* later */ } }
+      if (G.paused) return;
+      session();
+      // 'suspended' before the first touch, 'interrupted' on an iPhone after a call or a visit to another app
+      if (ctx.state !== 'running' && ctx.state !== 'closed') {
+        try {
+          var rp = ctx.resume();
+          if (rp && rp.catch) rp.catch(function (er) { lastErr = 'resume: ' + (er && er.name || er); });
+        } catch (e3) { lastErr = 'resume: ' + (e3 && e3.name || e3); }
+        kick();
+      }
       if (H.Voice) H.Voice.prime();
+    },
+    // touched a while ago and the browser still has not let the sound start
+    blocked: function () { return !!AC && firstG > 0 && Date.now() - firstG > 1500 && (!ctx || ctx.state !== 'running') && !G.paused; },
+    // for the grown-ups' sound check
+    diag: function () {
+      var st = A.stats(), ses = 'n/a';
+      try { if (navigator.audioSession) ses = navigator.audioSession.type; } catch (e) { ses = 'err'; }
+      return {
+        ctx: !AC ? 'unsupported' : ctx ? ctx.state : 'none', rate: ctx ? ctx.sampleRate : 0,
+        on: !A.muted(), music: !!H.Save.data.settings.music, voice: H.Save.data.settings.voice,
+        session: ses, hum: IOS ? (hum && !hum.paused ? 'playing' : humState) : 'n/a',
+        gestures: gestures, clips: st.ready + '/' + st.clips, failed: st.failed, err: lastErr
+      };
+    },
+    // one audible hello on every layer: an effect, a few notes and (if on) her voice
+    test: function () {
+      A.unlock(true);
+      if (!A.ready) return;
+      var tries = 0;
+      (function go() {                               // the browser needs a moment to start the sound after the tap
+        if (ctx.state !== 'running') { if (tries++ < 30) setTimeout(go, 50); return; }
+        var t = ctx.currentTime + .06, seq = [0, 4, 7, 12], i;
+        for (i = 0; i < seq.length; i++) A.note('cel', 72 + seq[i], t + i * .16, .5, .5, sfxBus);
+        A.sfx('sparkle');
+        if (H.Voice) setTimeout(function () { H.Voice.last = -10; H.Voice.fails = 0; H.Voice.say('hello', null, { force: true }); }, 750);
+      })();
     },
 
     // ------------------------------------------------------------ recorded packs
@@ -238,7 +293,12 @@
     apply: function () {
       if (!A.ready) return;
       var s = H.Save.data.settings;
-      master.gain.setTargetAtTime(s.sound ? .9 : 0.0001, ctx.currentTime, .05);
+      var g = s.sound ? .9 : 0.0001;
+      // a soft fade while the sound is running; a plain value while it is not (nothing scheduled can then get stuck)
+      try {
+        master.gain.cancelScheduledValues(0);
+        if (ctx.state === 'running') master.gain.setTargetAtTime(g, ctx.currentTime, .05); else master.gain.value = g;
+      } catch (e) { master.gain.value = g; }
       A.musicVol = s.music ? 1 : 0;
     },
     muted: function () { return !H.Save.data.settings.sound; },

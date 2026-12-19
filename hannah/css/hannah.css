@@ -69,3 +69,5 @@ body {
 .pp-btn.pp-warn { background: #FFE1E1; color: #B8433F; }
 .pp-foot { display: flex; justify-content: center; margin-top: 16px; }
 .pp-note { font-size: 12px; line-height: 1.5; opacity: .72; margin: 12px 0 0; }
+.pp-snd { margin: 0 0 10px; }
+.pp-tech { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; opacity: .8; word-break: break-word; }

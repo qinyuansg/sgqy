@@ -16,7 +16,7 @@
       var ui = sc.ui || {};
       if (ui.home) b.home = { x: 36, y: top, r: 25, icon: 'island' };
       if (ui.gear) b.gear = { x: 30, y: top - 4, r: 17, icon: 'gear', hold: 1.3, quiet: true };
-      if (ui.mute !== false) b.mute = { x: W - 36, y: top, r: 23, icon: H.A.muted() ? 'noteOff' : 'note' };
+      if (ui.mute !== false) b.mute = { x: W - 36, y: top, r: 23, icon: (H.A.muted() || H.A.blocked()) ? 'noteOff' : 'note' };
       if (ui.book) b.book = { x: W - 44, y: Hh - G.safe.b - 46, r: 31, icon: 'book', pulse: true };
       if (ui.skip) b.skip = { x: W - 40, y: Hh - G.safe.b - 42, r: 24, icon: 'skip', quiet: true };
       if (ui.back) b.back = { x: 36, y: top, r: 25, icon: 'back' };
@@ -36,6 +36,7 @@
     },
     move: function () { },
     up: function (x, y) {
+      if (UI.panelOpen) UI.panelT = Date.now();          // the finger that opened the panel has just lifted
       var k = UI.pressed;
       UI.pressed = null;
       if (!k || G.locked) return;
@@ -51,6 +52,7 @@
         case 'home': H.A.sfx('pick'); G.goto('map', { from: G.sceneName }); break;
         case 'back': H.A.sfx('page'); if (sc && sc.back) sc.back(); else G.goto('map'); break;
         case 'mute':
+          if (H.A.blocked()) { H.A.unlock(true); break; }     // not muted, just not started yet: try again, keep the setting
           var m = H.A.toggleMute();
           if (!m) H.A.sfx('sparkle');
           break;
@@ -169,6 +171,7 @@
       var el = document.getElementById('parent');
       if (!el) return;
       UI.panelOpen = true;
+      UI.panelT = Date.now();
       UI.renderPanel();
       el.hidden = false;
     },
@@ -194,6 +197,8 @@
         '<div class="pp-row"><div>对话气泡<small>Speech bubbles</small></div>' + seg('subtitles', onoff, s.subtitles ? 1 : 0) + '</div>' +
         '<div class="pp-row"><div>音乐<small>Music</small></div>' + seg('music', onoff, s.music ? 1 : 0) + '</div>' +
         '<div class="pp-row"><div>全部声音<small>All sound</small></div>' + seg('sound', onoff, s.sound ? 1 : 0) + '</div>' +
+        '<div class="pp-row"><div>试听声音<small>Sound check</small></div><button type="button" class="pp-btn" data-a="test">试听 Test</button></div>' +
+        '<p class="pp-note pp-snd" id="pp-snd">' + UI.soundNote() + '</p>' +
         '<div class="pp-row"><div>减少动态效果<small>Reduced motion</small></div>' + seg('reduced', onoff, s.reduced ? 1 : 0) + '</div>' +
         '<div class="pp-row"><div>重看开场故事<small>Replay the opening story</small></div><button type="button" class="pp-btn" data-a="replay">播放 Play</button></div>' +
         '<div class="pp-row"><div>清除这台设备上的存档<small>Erase creations saved on this device</small></div><button type="button" class="pp-btn pp-warn" data-a="reset">清除 Erase</button></div>' +
@@ -201,12 +206,23 @@
         '<div class="pp-foot"><button type="button" class="pp-btn pp-main" data-a="done">好了 Done</button></div>' +
         '</div>';
     },
+    // what the sound is doing right now, in words for a parent and (small) in detail for whoever helps them
+    soundNote: function () {
+      var d = H.A.diag(), msg;
+      if (d.ctx === 'unsupported') msg = '这个浏览器不支持游戏的声音。<br>This browser cannot play the game\'s sound.';
+      else if (!d.on) msg = '声音现在是关着的：把上面的「全部声音」打开，或点右上角的音符。<br>Sound is switched off: turn “All sound” on above, or tap the note at the top right.';
+      else if (d.ctx !== 'running') msg = '浏览器还没有放行声音：请点一下「试听」。<br>The browser has not let the sound start yet: tap Test.';
+      else msg = '声音正在播放。如果听不到：请调大媒体音量；iPhone 请把侧边的静音键拨到响铃，并确认没有连着蓝牙耳机。<br>Sound is playing. If you hear nothing: turn the media volume up; on an iPhone flip the side switch to ring, and check that no Bluetooth headphones are connected.';
+      return msg + '<br><span class="pp-tech">audio ' + d.ctx + (d.rate ? ' ' + d.rate + ' Hz' : '') + ' · session ' + d.session + ' · keep-alive ' + d.hum +
+        ' · taps ' + d.gestures + ' · clips ' + d.clips + (d.failed ? ' (' + d.failed + ' failed)' : '') + (d.err ? ' · ' + d.err : '') + '</span>';
+    },
     bindPanel: function () {
       var el = document.getElementById('parent');
       if (!el) return;
       var armed = false;
       el.addEventListener('click', function (e) {
         var t = e.target;
+        if (Date.now() - (UI.panelT || 0) < 500) return;      // the click that belongs to the finger that opened the panel
         if (t === el) { UI.closePanel(); return; }
         if (!t.closest) return;
         var btn = t.closest('button');
@@ -221,6 +237,13 @@
           return;
         }
         var a = btn.getAttribute('data-a');
+        if (a === 'test') {
+          if (!s.sound) { s.sound = true; H.Save.save(); H.A.apply(); UI.renderPanel(); }
+          H.A.test();
+          var shown = function () { var n = document.getElementById('pp-snd'); if (n) n.innerHTML = UI.soundNote(); };
+          setTimeout(shown, 400); setTimeout(shown, 2000);
+          return;
+        }
         if (a === 'done') UI.closePanel();
         else if (a === 'replay') { UI.closePanel(); G.goto('opening', { full: true }); }
         else if (a === 'reset') {

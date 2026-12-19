@@ -71,8 +71,10 @@ everything found, grown and drawn. It only ever shows what exists.
   glockenspiel, acoustic bass and a little hand percussion.
 * **The sound effects** — giggles, ducks, birds, frogs, water, bubbles, pages, footsteps — are real
   recordings from the public domain (CC0). See [CREDITS.md](CREDITS.md).
-* On an iPhone the game keeps playing when the ring switch is set to silent; the note button in the
-  top-right corner is the game's own mute.
+* Browsers only let sound start after a real touch, so the game is silent until the first tap.
+* On an iPhone, web games are normally muted by the ring/silent switch. The game works around that
+  (it asks for the "playback" audio session and keeps one silent audio element looping), but this has
+  not been tried on a real phone here. The note button in the top-right corner is the game's own mute.
 * If a sound pack cannot load, the game falls back to a synthesised version of the same sound, so
   it is never silent. `index.html?snd=0` forces that fallback.
 
@@ -88,10 +90,21 @@ Press and hold the small gear in the top-left corner of the map for about a seco
 * Voice: 中文 / English / off
 * Speech bubbles, music, sound effects
 * Calmer motion (also softens transitions and particle effects)
+* Sound check: a Test button that plays a few notes and Hannah's hello, with a line underneath
+  saying what the sound is doing on this device
 * Replay the opening
 * Erase everything and start fresh
 
 The note button in the top-right corner mutes and un-mutes all sound at any time.
+
+### No sound?
+
+1. Tap Hannah once: nothing can play before the first touch.
+2. Look at the note button (top right). Crossed out means sound is off: tap it.
+3. Turn the phone's **media** volume up. On an iPhone, also try flipping the side switch to ring and
+   disconnecting Bluetooth headphones.
+4. Hold the gear on the map, press **Test**, and read the line under it. "audio running" means the game
+   is producing sound and the device is not letting it out; anything else is the browser holding it back.
 
 ## Privacy and safety
 

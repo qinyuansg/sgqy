@@ -1,7 +1,7 @@
 /* Hannah — The Little Wonder · offline support.
    Everything the game needs is a handful of small files; they are cached on first visit so the
    game keeps working with no connection. Nothing is ever sent anywhere. */
-var VERSION = 'hannah-v2';
+var VERSION = 'hannah-v3';
 var FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/hannah.css',
   'js/snd/voice-zh.js', 'js/snd/voice-en.js', 'js/snd/sfx.js', 'js/snd/inst.js',

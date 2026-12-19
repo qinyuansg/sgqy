@@ -23,7 +23,8 @@
       book: [],               // chronological wonder-book entries {k, id, t, ...}
       secrets: {},            // discovered playful secrets
       blooms: 0,
-      nextId: 1
+      nextId: 1,
+      sfix: 1                 // made after the sound was fixed (see Save.load)
     };
   }
   var Save = H.Save = {
@@ -40,6 +41,9 @@
       if (!d && hot && hot.v) d = hot;
       if (d && d.v === 1) {
         var f = freshSave();
+        // a save from before the sound was fixed may carry a "mute" that was only somebody hunting for the sound:
+        // start audible once (the note button still turns it off)
+        if (!d.sfix && d.settings) { d.settings.sound = true; d.settings.music = true; }
         for (var k in f) if (d[k] === undefined) d[k] = f[k];
         for (var s in f.settings) if (d.settings[s] === undefined) d.settings[s] = f.settings[s];
         for (var hk in f.home) if (d.home[hk] === undefined) d.home[hk] = f.home[hk];
@@ -357,7 +361,9 @@
   function bindInput() {
     var opts = { passive: false };
     canvas.addEventListener('pointerdown', function (e) {
-      e.preventDefault();
+      // (only for a mouse: on a touch screen the stylesheet already stops scrolling and selecting, and a
+      //  cancelled touch must never cost us the click that lets the sound start)
+      if (e.pointerType === 'mouse') e.preventDefault();
       if (H.A) H.A.unlock();
       if (ptr) return;                     // one finger is all the game ever needs
       var p = toV(e);
@@ -396,12 +402,17 @@
     }
     canvas.addEventListener('pointerup', up, opts);
     canvas.addEventListener('pointercancel', up, opts);
-    // audio unlock also on click/touchend (iOS wants a "real" gesture end)
-    ['click', 'touchend'].forEach(function (n) {
-      window.addEventListener(n, function () { if (H.A) H.A.unlock(); }, { passive: true });
+    // Sound may only start inside a "real" gesture, and which event counts differs by browser: a click everywhere,
+    // touchend on iPhones, pointerup/mouseup/keydown elsewhere. So every one of them tries, until it is running.
+    function wake() { if (H.A) H.A.unlock(true); }
+    canvas.addEventListener('click', wake);          // (a listener on the element itself: iOS only sends clicks to those)
+    ['click', 'touchend', 'pointerup', 'mouseup', 'keydown'].forEach(function (n) {
+      window.addEventListener(n, wake, { passive: true, capture: true });
     });
     // no scrolling, zooming, selecting or context menus inside the play area
-    ['touchstart', 'touchmove', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'selectstart', 'dragstart'].forEach(function (n) {
+    // (touchstart is left alone on purpose: cancelling it would also cancel the click that sound needs;
+    //  touch-action: none in the stylesheet already keeps the page still)
+    ['touchmove', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'selectstart', 'dragstart'].forEach(function (n) {
       document.addEventListener(n, function (e) {
         if (e.target && e.target.closest && e.target.closest('#parent')) return;
         e.preventDefault();
