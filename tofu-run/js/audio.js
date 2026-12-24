@@ -10,12 +10,14 @@ export class AudioSys {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.held = false;
     this.comboIdx = 0;
   }
 
   ensure() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      // 'interrupted' is what iOS reports after a call or app switch
+      if (this.ctx.state !== 'running' && !this.held) this.ctx.resume();
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -84,6 +86,15 @@ export class AudioSys {
     const c = chords[this.padChord];
     this.padOsc.forEach((o, i) =>
       o.frequency.setTargetAtTime(c[i], this.ctx.currentTime, 2.5));
+  }
+
+  // Silence everything while the game is paused or in the background,
+  // without touching the player's mute setting.
+  hold(on) {
+    this.held = on;
+    if (!this.ctx) return;
+    if (on) this.ctx.suspend();
+    else this.ctx.resume();
   }
 
   setMuted(m) {

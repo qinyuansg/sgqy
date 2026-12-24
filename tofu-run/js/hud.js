@@ -19,6 +19,7 @@ export class HUD {
       menuBest: $('menuBest'),
     };
     this._lastSpeed = -1;
+    this.touch = false; // set by main.js: touch devices get touch wording
   }
 
   show(name) {
@@ -61,7 +62,7 @@ export class HUD {
     this.el.boostWrap.classList.toggle('ready', state.meter >= 25 && !state.boosting);
     this.el.boostWrap.classList.toggle('boosting', state.boosting);
     this.el.boostHint.textContent = state.boosting ? 'BOOSTING'
-      : state.meter >= 25 ? 'DOUBLE-TAP  SPACE' : 'COLLECT  ORBS';
+      : state.meter >= 25 ? (this.touch ? 'DOUBLE-TAP' : 'DOUBLE-TAP  SPACE') : 'COLLECT  ORBS';
 
     const gap = Math.round(state.rivalGap);
     this.el.rivalGap.textContent = `${gap} m`;

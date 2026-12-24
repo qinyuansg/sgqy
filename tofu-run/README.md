@@ -32,7 +32,9 @@ No install, no dependencies to fetch — three.js is vendored in `js/vendor/`.
 | `R` | Restart |
 | `P` / `Esc` | Pause |
 | `M` | Mute |
-| Touch | Hold left/right half of the screen to carve, double-tap to boost |
+| Touch | Hold left/right half of the screen to carve, double-tap to boost, pause button top-right, tap to resume |
+
+On touch devices the menu and HUD show touch instructions instead of the keyboard legend. The run pauses and goes silent when the tab or app moves to the background.
 
 ## How to play
 

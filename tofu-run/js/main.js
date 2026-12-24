@@ -74,6 +74,32 @@ hud.setMenuBest(G.best);
 const input = { lean: 0, left: false, right: false };
 let lastSpaceTap = -10;
 
+// Touch-first devices get touch wording, an on-screen pause button and no
+// keyboard legends. index.html sets the class before first paint; the first
+// real touch switches a hybrid device over as well.
+const root = document.documentElement;
+function setTouchMode(on) {
+  root.classList.toggle('touch', on);
+  hud.touch = on;
+}
+setTouchMode(root.classList.contains('touch'));
+
+// ---------- privacy policy overlay ----------
+const privacyEl = document.getElementById('privacy');
+let privacyOpen = false;
+function setPrivacy(open) {
+  privacyOpen = open;
+  privacyEl.classList.toggle('hidden', !open);
+}
+document.getElementById('privacyBtn').addEventListener('click', e => {
+  e.currentTarget.blur();
+  setPrivacy(true);
+});
+document.getElementById('privacyClose').addEventListener('click', e => {
+  e.currentTarget.blur();
+  setPrivacy(false);
+});
+
 function tryBoost() {
   if (G.state !== 'run' || player.crashed) return;
   if (G.boostT > 0) { G.boostT = Math.min(G.boostT + 1.2, CFG.boostTime); return; }
@@ -99,6 +125,10 @@ function onSpace() {
 
 window.addEventListener('keydown', e => {
   audio.ensure();
+  if (privacyOpen) {
+    if (['Escape', 'Space', 'Enter'].includes(e.code)) { setPrivacy(false); e.preventDefault(); }
+    return;
+  }
   if (e.repeat) {
     if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Space'].includes(e.code)) e.preventDefault();
     return;
@@ -126,13 +156,18 @@ window.addEventListener('keyup', e => {
   if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
 });
 
-// touch: hold left/right half to carve, double-tap to boost/start
+// touch: hold left/right half to carve, double-tap to boost/start.
+// Touches on buttons belong to the button (its click does the work).
+const isUiTouch = e => e.target instanceof Element && !!e.target.closest('button, a');
 let lastTouchTap = -10;
 window.addEventListener('touchstart', e => {
+  setTouchMode(true);
   audio.ensure();
+  if (privacyOpen || isUiTouch(e)) return;
   const now = performance.now() / 1000;
   if (G.state === 'menu') { startCountdown(); return; }
   if (G.state === 'gameover') { restart(); return; }
+  if (G.state === 'paused') return; // the paused screen's click resumes
   if (now - lastTouchTap < 0.32) tryBoost();
   lastTouchTap = now;
   for (const t of e.changedTouches) {
@@ -141,15 +176,34 @@ window.addEventListener('touchstart', e => {
   }
 }, { passive: true });
 window.addEventListener('touchend', e => {
+  if (isUiTouch(e)) return;
   for (const t of e.changedTouches) {
     if (t.clientX < window.innerWidth / 2) input.left = false;
     else input.right = false;
   }
 }, { passive: true });
+// the system took the touches away (call, notification, app switch)
+window.addEventListener('touchcancel', () => { input.left = input.right = false; }, { passive: true });
 
 document.getElementById('startBtn').addEventListener('click', () => {
   audio.ensure();
   startCountdown();
+});
+document.getElementById('pauseBtn').addEventListener('click', e => {
+  e.currentTarget.blur();
+  pause();
+});
+document.getElementById('paused').addEventListener('click', () => unpause());
+
+// app switched away / screen locked: stop the run and the sound
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    input.left = input.right = false;
+    if (G.state === 'run') pause();
+    else audio.hold(true);
+  } else if (G.state !== 'paused') {
+    audio.hold(false);
+  }
 });
 
 // ---------- state transitions ----------
@@ -178,11 +232,16 @@ function resetRun() {
 function restart() { startCountdown(); }
 
 function pause() {
+  if (G.state !== 'run') return;
   G.state = 'paused';
+  input.left = input.right = false;
+  audio.hold(true);
   hud.show('paused');
 }
 function unpause() {
+  if (G.state !== 'paused') return;
   G.state = 'run';
+  audio.hold(false);
   hud.show('none');
 }
 
@@ -481,4 +540,4 @@ hud.show('menu');
 requestAnimationFrame(frame);
 
 // dev/debug handle (also used by the automated smoke test)
-window.__tofu = { player, rival, G, world, entities, heightAt };
+window.__tofu = { player, rival, G, world, entities, heightAt, audio };
