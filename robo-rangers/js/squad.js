@@ -102,6 +102,14 @@ class Mate {
       const back = Math.hypot(gx - pl.pos.x, gz - pl.pos.z), leash = order === 'attack' ? 45 : 24;
       if (back > leash) { gx = pl.pos.x + (gx - pl.pos.x) * leash / back; gz = pl.pos.z + (gz - pl.pos.z) * leash / back; }
     }
+    // stay out of the hero's line of fire: nobody likes a teammate's back filling the screen
+    if (order !== 'hold') {
+      const fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw), rx = gx - pl.pos.x, rz = gz - pl.pos.z, along = rx * fx + rz * fz;
+      if (along > 1 && along < 70) {
+        const lat = rx * -fz + rz * fx, lane = 3.2 + along * 0.07;
+        if (Math.abs(lat) < lane) { const push = lane * (Math.abs(lat) > 0.8 ? Math.sign(lat) : this.slot % 2 ? 1 : -1) - lat; gx += -fz * push; gz += fx * push; }
+      }
+    }
     // step out of danger circles
     const hz = G.hazards.danger(this.pos.x, this.pos.z);
     if (hz) { _v.set(this.pos.x - hz.x, 0, this.pos.z - hz.z); const d = _v.length() || 1; gx = this.pos.x + (_v.x / d) * 8; gz = this.pos.z + (_v.z / d) * 8; }

@@ -96,7 +96,8 @@ class Enemy {
     if (this.stagger > 0) mul *= 1.6;
     dmg *= mul;
     this.hp -= dmg; this.aggro = true; if (o.by) this.lastBy = o.by;
-    this.flashT = 0.09; this._flash(true);
+    // a blink per hit, rate-limited so stream weapons do not paint the monster solid white
+    if (G.time >= (this.flashNext || 0)) { this.flashT = this.boss ? 0.06 : 0.085; this.flashNext = G.time + (this.boss ? 0.45 : 0.22); this._flash(true); }
     if (push && !this.boss && this.def.move !== 'root') this.knock.addScaledVector(dir, push * (st.crack > 0 ? 1.6 : 1) / (0.6 + this.rad));
     const passive = source === 'dot' || source === 'zone';
     if (el && !passive) this.applyStatus(el, dmg, o.potent);
@@ -120,7 +121,7 @@ class Enemy {
 
   _flash(on) {
     for (const m of this.parts.flashParts) {
-      if (on) { if (!m.userData.mat) m.userData.mat = m.material; m.material = MAT.flash; }
+      if (on) { if (!m.userData.mat) m.userData.mat = m.material; m.material = this.boss || this.rad > 2.4 ? MAT.flashBig : MAT.flash; }
       else if (m.userData.mat) m.material = m.userData.mat;
     }
   }

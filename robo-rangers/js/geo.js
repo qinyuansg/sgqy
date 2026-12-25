@@ -101,6 +101,7 @@ export const MAT = {
   glow: glowMat(),
   glowFogless: glowMat({ fog: false }),
   flash: glowMat({ vertexColors: false, gain: 1.6 }),
+  flashBig: glowMat({ vertexColors: false, gain: 0.62 }),   // giants: a white blink that does not bloom out the whole screen
   glass: new THREE.MeshStandardMaterial({ color: 0x9fe6ff, transparent: true, opacity: 0.42, roughness: 0.04, metalness: 0.35 }),
   additive: (hex, opacity = 1) => {
     const m = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
