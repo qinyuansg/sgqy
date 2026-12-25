@@ -1,0 +1,202 @@
+'use strict';
+/**
+ * Platform layer — the only file that talks to the WeChat mini game `wx` API.
+ * Everything else in the game goes through this object, so the same code runs in
+ * WeChat (phone + PC client) and in the browser preview (which provides a tiny wx shim).
+ */
+
+var P = {
+  canvas: null,
+  gl: null,
+  W: 667, H: 375,          // logical window size in px
+  dpr: 2,                  // device pixel ratio
+  scale: 1,                // backing pixels per logical px (set by setResolution)
+  safe: { l: 0, r: 0, t: 0, b: 0 },   // safe-area insets, logical px
+  capsule: null,           // WeChat menu capsule rect {left,top,right,bottom}
+  events: [],              // queued touch events {t:'s'|'m'|'e', id, x, y}
+  keys: {},                // keyboard state by KeyboardEvent.code
+  keyPresses: [],          // key codes pressed since last frame
+  mouse: { dx: 0, dy: 0, left: false, right: false, locked: false },
+  hasKeyboard: false,
+  isShim: false,
+  language: 'en',
+  onResize: null,
+  _showCbs: [], _hideCbs: []
+};
+
+function tryCall(fn, fallback) {
+  try { return fn(); } catch (e) { return fallback; }
+}
+
+function readWindow() {
+  var info = null;
+  if (wx.getWindowInfo) info = tryCall(function () { return wx.getWindowInfo(); }, null);
+  if (!info) info = tryCall(function () { return wx.getSystemInfoSync(); }, null) || {};
+  var w = info.windowWidth || info.screenWidth || 667;
+  var h = info.windowHeight || info.screenHeight || 375;
+  var sa = info.safeArea;
+  var landscapeSwap = false;
+  // The game is landscape-only. Some Android clients briefly report portrait numbers at boot.
+  if (!P.isShim && w < h) { var tmp = w; w = h; h = tmp; landscapeSwap = true; }
+  P.W = w; P.H = h;
+  P.dpr = info.pixelRatio || 2;
+  var s = { l: 0, r: 0, t: 0, b: 0 };
+  if (sa && !landscapeSwap && sa.right > sa.left && sa.bottom > sa.top) {
+    s.l = Math.max(0, sa.left || 0);
+    s.t = Math.max(0, sa.top || 0);
+    s.r = Math.max(0, w - sa.right);
+    s.b = Math.max(0, h - sa.bottom);
+    // sanity: ignore nonsense values
+    if (s.l > w * 0.2) s.l = 0;
+    if (s.r > w * 0.2) s.r = 0;
+    if (s.t > h * 0.2) s.t = 0;
+    if (s.b > h * 0.2) s.b = 0;
+  }
+  // Notches can be on either side in landscape; keep both sides symmetric for comfy thumbs.
+  var side = Math.max(s.l, s.r);
+  s.l = side; s.r = side;
+  P.safe = s;
+  P.capsule = null;
+  if (wx.getMenuButtonBoundingClientRect) {
+    var r = tryCall(function () { return wx.getMenuButtonBoundingClientRect(); }, null);
+    if (r && r.width > 0 && r.left > 0 && r.left < w) P.capsule = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  }
+}
+
+function pushTouches(list, t) {
+  if (!list) return;
+  for (var i = 0; i < list.length; i++) {
+    var c = list[i];
+    P.events.push({ t: t, id: c.identifier, x: c.clientX, y: c.clientY });
+  }
+}
+
+P.init = function () {
+  P.isShim = !!wx.__isShim;
+  var info = tryCall(function () { return wx.getSystemInfoSync(); }, null) || {};
+  P.language = (info.language || 'en').toLowerCase();
+  readWindow();
+
+  P.canvas = wx.createCanvas();
+  var opts = { antialias: true, alpha: false, depth: true, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false };
+  P.gl = P.canvas.getContext('webgl', opts) || P.canvas.getContext('experimental-webgl', opts);
+
+  wx.onTouchStart(function (e) { pushTouches(e.changedTouches, 's'); });
+  wx.onTouchMove(function (e) { pushTouches(e.changedTouches, 'm'); });
+  wx.onTouchEnd(function (e) { pushTouches(e.changedTouches, 'e'); });
+  wx.onTouchCancel(function (e) { pushTouches(e.changedTouches, 'e'); });
+
+  // Keyboard + mouse exist on the WeChat PC client (and in the browser preview).
+  if (wx.onKeyDown) {
+    tryCall(function () {
+      wx.onKeyDown(function (e) {
+        var code = e.code || e.key;
+        if (!P.keys[code]) P.keyPresses.push(code);
+        P.keys[code] = true;
+        P.hasKeyboard = true;
+      });
+      wx.onKeyUp(function (e) { P.keys[e.code || e.key] = false; });
+    });
+  }
+  if (wx.onMouseMove) {
+    tryCall(function () {
+      wx.onMouseMove(function (e) {
+        if (P.mouse.locked) { P.mouse.dx += e.movementX || 0; P.mouse.dy += e.movementY || 0; }
+      });
+      if (wx.onMouseDown) wx.onMouseDown(function (e) { if (e.button === 2) P.mouse.right = true; else if (!e.button) P.mouse.left = true; });
+      if (wx.onMouseUp) wx.onMouseUp(function (e) { if (e.button === 2) P.mouse.right = false; else if (!e.button) P.mouse.left = false; });
+    });
+  }
+  if (wx.onPointerLockChange) {
+    tryCall(function () { wx.onPointerLockChange(function (e) { P.mouse.locked = !!(e && e.locked); if (!P.mouse.locked) { P.mouse.left = false; P.mouse.right = false; } }); });
+  }
+
+  if (wx.onShow) wx.onShow(function () { for (var i = 0; i < P._showCbs.length; i++) P._showCbs[i](); });
+  if (wx.onHide) wx.onHide(function () { for (var i = 0; i < P._hideCbs.length; i++) P._hideCbs[i](); });
+  if (wx.onWindowResize) {
+    tryCall(function () {
+      wx.onWindowResize(function () { readWindow(); P.setResolution(P._resScale || 1); if (P.onResize) P.onResize(); });
+    });
+  }
+  if (wx.setKeepScreenOn) tryCall(function () { wx.setKeepScreenOn({ keepScreenOn: true }); });
+  if (wx.showShareMenu) tryCall(function () { wx.showShareMenu({ withShareTicket: false }); });
+  if (wx.onShareAppMessage) {
+    tryCall(function () {
+      wx.onShareAppMessage(function () { return { title: 'SHARDFALL — sky arena duels. Can you beat my rank?' }; });
+    });
+  }
+  return !!P.gl;
+};
+
+/** Set the backing-store resolution: `maxScale` = max backing pixels per logical pixel. */
+P.setResolution = function (maxScale) {
+  P._resScale = maxScale;
+  var s = Math.min(P.dpr, maxScale);
+  // never exceed ~1080p-class backing height, keeps fill-rate sane on tablets
+  if (P.H * s > 1080) s = 1080 / P.H;
+  P.scale = s;
+  var w = Math.max(2, Math.round(P.W * s)), h = Math.max(2, Math.round(P.H * s));
+  if (P.canvas.width !== w) P.canvas.width = w;
+  if (P.canvas.height !== h) P.canvas.height = h;
+};
+
+P.createOffscreenCanvas = function (w, h) {
+  var c = wx.createCanvas();
+  c.width = w; c.height = h;
+  return c;
+};
+
+P.now = function () { return Date.now(); };
+
+P.storageGet = function (key) {
+  return tryCall(function () { var v = wx.getStorageSync(key); return (typeof v === 'string' && v.length) ? v : null; }, null);
+};
+P.storageSet = function (key, str) {
+  tryCall(function () { wx.setStorageSync(key, str); });
+};
+
+P.vibrate = function (kind) {
+  if (!wx.vibrateShort) return;
+  tryCall(function () { wx.vibrateShort({ type: kind || 'light', fail: function () {} }); });
+};
+
+P.onShow = function (cb) { P._showCbs.push(cb); };
+P.onHide = function (cb) { P._hideCbs.push(cb); };
+
+P.requestPointerLock = function () {
+  if (wx.requestPointerLock) tryCall(function () { wx.requestPointerLock(); });
+};
+P.exitPointerLock = function () {
+  if (wx.exitPointerLock) tryCall(function () { wx.exitPointerLock(); });
+};
+
+/** Some clients expose pointer lock state only as a getter. */
+P.pollPointerLock = function () {
+  if (wx.isPointerLocked) {
+    var v = tryCall(function () { return wx.isPointerLocked(); }, null);
+    if (v !== null && v !== undefined) {
+      P.mouse.locked = !!v;
+      if (!P.mouse.locked) { P.mouse.left = false; P.mouse.right = false; }
+    }
+  }
+};
+
+/** Audio back-ends (see audio.js). Both may be missing; the game stays silent then. */
+P.createWebAudio = function () {
+  if (!wx.createWebAudioContext) return null;
+  return tryCall(function () { return wx.createWebAudioContext(); }, null);
+};
+P.createInnerAudio = function () {
+  if (!wx.createInnerAudioContext) return null;
+  return tryCall(function () { return wx.createInnerAudioContext(); }, null);
+};
+P.writeUserFile = function (name, arrayBuffer) {
+  return tryCall(function () {
+    var fs = wx.getFileSystemManager();
+    var path = wx.env.USER_DATA_PATH + '/' + name;
+    fs.writeFileSync(path, arrayBuffer);
+    return path;
+  }, null);
+};
+
+module.exports = P;
