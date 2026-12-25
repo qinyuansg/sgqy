@@ -1,13 +1,15 @@
 // ─────────────────────────────────────────────────────────────
 // input — touch first (floating stick + drag-to-look + big buttons),
-// with keyboard / mouse for desktop
+// with keyboard / mouse and gamepads for desktop
 // ─────────────────────────────────────────────────────────────
 import { clamp } from './util.js';
 
 const KEYMAP = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'dn', ArrowDown: 'dn', KeyA: 'lf', ArrowLeft: 'lf', KeyD: 'rt', ArrowRight: 'rt',
 };
-const ACTIONS = { KeyE: 'use', KeyQ: 'nuke', KeyR: 'swap', Tab: 'swap', KeyV: 'call', Escape: 'menu', KeyM: 'menu', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4' };
+const ACTIONS = { KeyE: 'use', KeyQ: 'nuke', KeyR: 'swap', Tab: 'swap', KeyV: 'call', Escape: 'menu', KeyM: 'menu', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', ShiftLeft: 'dash', ShiftRight: 'dash', KeyX: 'dash', KeyG: 'order', KeyT: 'squad', KeyB: 'view', KeyN: 'map' };
+// standard gamepad buttons → actions (pressed once)
+const PAD = { 1: 'dash', 2: 'use', 3: 'swap', 4: 'order', 5: 'squad', 8: 'map', 9: 'menu', 12: 'nuke', 13: 'call', 11: 'view' };
 
 export class Input {
   constructor(root, canvas) {
@@ -24,7 +26,7 @@ export class Input {
     this.stickId = null; this.lookId = null; this.fireIds = new Set();
     this.stickEl = document.getElementById('stick'); this.knobEl = document.getElementById('stickKnob');
     this.sx = 0; this.sy = 0; this.lx = 0; this.ly = 0;
-    this.mouseFire = false; this.keyFire = false; this.btnFire = false;
+    this.mouseFire = false; this.keyFire = false; this.btnFire = false; this.padFire = false; this.padJump = false; this.padDown = false; this.padPrev = []; this.pad = false;
     this._bind();
   }
 
@@ -73,6 +75,7 @@ export class Input {
     };
     window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     root.addEventListener('contextmenu', (e) => e.preventDefault());
+    root.addEventListener('wheel', (e) => { if (this.enabled && Math.abs(e.deltaY) > 4) this.pressed.add(e.deltaY > 0 ? 'swap' : 'swapPrev'); }, { passive: true });
 
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === this.canvas; if (this.locked) this.lookId = null; });
 
@@ -120,10 +123,28 @@ export class Input {
       this.move.y = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
       const l = Math.hypot(this.move.x, this.move.y); if (l > 1) { this.move.x /= l; this.move.y /= l; }
     }
-    this.fire = this.btnFire || this.mouseFire || this.keyFire;
-    this.jump = !!(this.jumpBtn || k.Space);
-    this.down = !!(this.downBtn || k.ShiftLeft || k.KeyC);
+    this._pad();
+    this.fire = this.btnFire || this.mouseFire || this.keyFire || this.padFire;
+    this.jump = !!(this.jumpBtn || k.Space || this.padJump);
+    this.down = !!(this.downBtn || k.ShiftLeft || k.KeyC || this.padDown);
     this.lookY = clamp(this.lookY, -0.5, 0.5);
+  }
+  /** gamepad: left stick moves, right stick looks, RT fires, A jumps */
+  _pad() {
+    this.padFire = this.padJump = this.padDown = false;
+    let gp = null;
+    try { const list = navigator.getGamepads ? navigator.getGamepads() : []; for (const g of list) if (g && g.connected && g.mapping === 'standard') { gp = g; break; } } catch { return; }
+    if (!gp) return;
+    const dz = (v) => (Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82), b = gp.buttons, on = (i) => !!(b[i] && (b[i].pressed || b[i].value > 0.4));
+    const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
+    if (lx || ly || rx || ry || b.some((x) => x.pressed)) this.pad = true;
+    if (!this.enabled) { this.padPrev = b.map((x) => x.pressed); return; }
+    if (this.stickId === null && (lx || ly)) { this.move.x = lx; this.move.y = -ly; }
+    this.lookX += rx * Math.abs(rx) * 0.045 * this.sens; this.lookY += ry * Math.abs(ry) * 0.032 * this.sens;
+    this.padFire = on(7); this.padJump = on(0); this.padDown = on(6);
+    for (const i in PAD) if (on(i) && !this.padPrev[i]) this.pressed.add(PAD[i]);
+    if (on(0) && !this.padPrev[0]) this.pressed.add('jump');
+    this.padPrev = b.map((x, i) => on(i));
   }
   take(a) { return this.pressed.delete(a); }
   endFrame() { this.pressed.clear(); this.lookX = 0; this.lookY = 0; }

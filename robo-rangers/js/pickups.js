@@ -3,9 +3,11 @@
 // tech cards, sky rings
 // ─────────────────────────────────────────────────────────────
 import * as THREE from './vendor/three.module.js';
-import { CARDS, CARD_SPOTS, NESTS, POI } from './config.js';
+import { CARDS, CARD_SPOTS, NESTS, POI, ISLES } from './config.js';
+import { Geo } from './geo.js';
+import { HOT } from './models2.js';
 import { rand, pick, dist2, mulberry32, TAU, clamp } from './util.js';
-import { heightAt, normalAt, zoneAt } from './world.js';
+import { heightAt, normalAt, zoneAt, waterLevel } from './world.js';
 import { MAT } from './geo.js';
 import * as Models from './models.js';
 
@@ -23,6 +25,8 @@ export class Pickups {
     this.kinds = {
       coin: mk(Models.coinGeo(), 240), gear: mk(Models.gearPartGeo(), 50), chip: mk(Models.chipGeo(), 50),
       cell: mk(Models.cellGeo(), 50), heart: mk(Models.heartGeo(), 16),
+      scrap: mk(new Geo().box(0.3, 0.08, 0.22, 0xc8d2e0, { r: [0.3, 0.4, 0.1] }).box(0.2, 0.06, 0.26, 0x8792a8, { p: [0.05, 0.06, 0], r: [0.1, -0.6, 0.3] }).build(), 50),
+      orb: mk(new Geo().orb(0.22, 0x6aff9a, {}).orb(0.12, 0xffffff, {}).build(), 40, HOT),
     };
     this.items = [];
     this.streak = 0; this.streakT = 0;
@@ -44,6 +48,8 @@ export class Pickups {
     let c = Math.round(o.coins || 0);
     if (c > 0) { const n = Math.min(c, c > 60 ? 22 : 12), each = Math.floor(c / n); for (let i = 0; i < n; i++) fling('coin', i === 0 ? c - each * (n - 1) : each); }
     for (let i = 0; i < (o.parts || 0); i++) fling(pick(['gear', 'chip', 'cell']), 1);
+    for (let i = 0; i < (o.scrap || 0); i++) fling('scrap', 1);
+    for (let i = 0; i < (o.orbs || 0); i++) fling('orb', 1);
     if (o.heart) fling('heart', 1);
   }
 
@@ -54,6 +60,7 @@ export class Pickups {
       G.addCoins(it.value);
       G.audio.sfx('coin', { pitch: 1 + this.streak * 0.06 });
     } else if (it.type === 'heart') { G.player.heal(30); G.audio.sfx('heal'); G.fx.text(_v.copy(G.targetPos), '+♥', 'good'); }
+    else if (it.type === 'orb') { G.player.heal(G.player.maxHp * 0.08 + 4); G.audio.sfx('heal', { pitch: 1.5, vol: 0.5 }); }
     else { G.addPart(it.type, 1); G.audio.sfx('part'); }
   }
 
@@ -62,22 +69,28 @@ export class Pickups {
     const G = this.G, rng = mulberry32(4242);
     this.chests = [];
     let guard = 0;
-    while (this.chests.length < 26 && guard++ < 4000) {
-      const a = rng() * TAU, r = 110 + rng() * 300;
-      const x = Math.cos(a) * r, z = Math.sin(a) * r, h = heightAt(x, z);
-      if (h < 3 || dist2(x, z, POI.base[0], POI.base[1]) < 105) continue;
-      if (zoneAt(x, z) === 'crater' || normalAt(x, z, _n).y < 0.9) continue;
-      if (NESTS.some((n) => dist2(x, z, n.pos[0], n.pos[1]) < 30)) continue;
-      if (this.chests.some((c) => dist2(x, z, c.pos.x, c.pos.z) < 55)) continue;
-      if (G.world.blocked(x, h + 0.5, z)) continue;
-      const mesh = Models.chest(); mesh.position.set(x, h, z); mesh.rotation.y = rng() * TAU;
-      const beam = Models.beam(0xffd23f, 0.9, 26); beam.position.set(x, h, z);
-      G.scene.add(mesh, beam);
-      const id = 'c' + this.chests.length;
-      const open = Date.now() - (G.save.chests[id] || 0) < CHEST_RESET;
-      mesh.userData.lid.rotation.x = open ? -1.9 : 0; beam.visible = !open;
-      this.chests.push({ id, pos: new THREE.Vector3(x, h, z), mesh, beam, open, k: open ? 1 : 0 });
-    }
+    const place = (cx, cz, rMin, rMax, want, home) => {
+      let made = 0;
+      while (made < want && guard++ < 9000) {
+        const a = rng() * TAU, r = rMin + rng() * (rMax - rMin);
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, h = heightAt(x, z);
+        if (h < 3 || (home && dist2(x, z, POI.base[0], POI.base[1]) < 105)) continue;
+        if (zoneAt(x, z) === 'crater' || normalAt(x, z, _n).y < 0.9) continue;
+        if (NESTS.some((n) => dist2(x, z, n.pos[0], n.pos[1]) < 30)) continue;
+        if (this.chests.some((c) => dist2(x, z, c.pos.x, c.pos.z) < 55)) continue;
+        if (G.world.blocked(x, h + 0.5, z)) continue;
+        const mesh = Models.chest(); mesh.position.set(x, h, z); mesh.rotation.y = rng() * TAU;
+        const beam = Models.beam(0xffd23f, 0.9, 26); beam.position.set(x, h, z);
+        G.scene.add(mesh, beam);
+        const id = 'c' + this.chests.length;
+        const open = Date.now() - (G.save.chests[id] || 0) < CHEST_RESET;
+        mesh.userData.lid.rotation.x = open ? -1.9 : 0; beam.visible = !open;
+        this.chests.push({ id, pos: new THREE.Vector3(x, h, z), mesh, beam, open, k: open ? 1 : 0, rich: !home });
+        made++;
+      }
+    };
+    place(0, 0, 110, 410, 26, true);
+    for (const id of ['storm', 'dune', 'ember', 'frost', 'moon']) { guard = 0; place(ISLES[id].c[0], ISLES[id].c[1], 40, ISLES[id].r - 60, 9, false); }
     this.chestCheck = 5;
   }
 
@@ -139,7 +152,7 @@ export class Pickups {
         if (d < grab) { this._collect(it); this.items.splice(i, 1); continue; }
       } else if (!it.rest) {
         it.v.y -= 22 * dt; it.p.addScaledVector(it.v, dt);
-        const g = Math.max(heightAt(it.p.x, it.p.z), 0) + 0.55;
+        const g = Math.max(heightAt(it.p.x, it.p.z), waterLevel(it.p.x)) + 0.55;
         if (it.p.y < g) { it.p.y = g; if (Math.abs(it.v.y) < 3) { it.rest = true; it.v.set(0, 0, 0); } else { it.v.y *= -0.38; it.v.x *= 0.6; it.v.z *= 0.6; } }
       }
       if (it.t > 45) { this.items.splice(i, 1); continue; }
@@ -156,11 +169,12 @@ export class Pickups {
     // chests pop open when you walk up
     for (const c of this.chests) {
       const d = dist2(c.pos.x, c.pos.z, tp.x, tp.z);
-      if (d > 220) continue;
+      c.mesh.visible = c.beam.visible || d < 200; if (d > 600) continue;
       if (!c.open && d < (inVeh ? 5 : 2.8) && Math.abs(tp.y - c.pos.y) < 6) {
         c.open = true; c.beam.visible = false;
         G.save.chests[c.id] = Date.now();
-        this.loot(c.pos, { coins: rand(35, 70), parts: Math.round(rand(2, 4)), heart: Math.random() < 0.4, spread: 1.2 });
+        this.loot(c.pos, { coins: rand(35, 70) * (c.rich ? 2.2 : 1), parts: Math.round(rand(2, 4)), scrap: c.rich ? 3 : 1, heart: Math.random() < 0.4, spread: 1.2 });
+        if (Math.random() < (c.rich ? 0.6 : 0.22)) G.loot.capsule(c.pos, { minRar: c.rich ? 1 : 0 });
         G.fx.confetti(_v.copy(c.pos).setY(c.pos.y + 1), 26); G.fx.flash(_v, 0xffe9a0, 2.5, 0.3);
         G.audio.sfx('chest');
         G.bus.emit('chest', c);

@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Robo Rangers Monster Island</title>
-<meta name="claude:search" content="Robo Rangers Monster Island is a kid-friendly 3D first-person shooter that runs in a phone browser. You explore an open-world island with a robot buddy, pop goo monsters, drive a buggy, tank, helicopter and plane, upgrade agility, strength and intelligence, collect tech cards and build robot modules. Bright low-poly cartoon look with big touch buttons. Also called an open world robot FPS game for kids.">
+<meta name="claude:search" content="Robo Rangers Monster Islands is a kid-friendly 3D first-person shooter that runs in a browser on PC and phones. You explore an open-world archipelago of six islands (meadows, forest, desert, snow peaks, a thunder marsh, a canyon, a volcano, a glacier and the Moon) with a robot buddy and an NPC ranger squad, fight elemental monsters and multi-phase bosses in storms, blizzards and tornadoes, collect randomly rolled weapons with rarities and perks, drive a buggy, tank, helicopter, plane and boat, customise your ranger, and climb daily quests, a star reward track and leaderboards. Also called the Robo Rangers game, the monster island shooter, or the kids FPS game.">
 <meta name="theme-color" content="#14224a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23f4f7ff' stroke='%2314224a' stroke-width='5'/%3E%3Cellipse cx='32' cy='36' rx='17' ry='12' fill='%2314224a'/%3E%3Crect x='22' y='30' width='6' height='11' rx='2' fill='%2335e4ff'/%3E%3Crect x='36' y='30' width='6' height='11' rx='2' fill='%2335e4ff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Titan+One&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Nunito:wght@700;800;900&family=Titan+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -25,42 +25,71 @@
   <button id="skip" class="hidden">Skip</button>
 
   <!-- ═════════ in-game HUD ═════════ -->
+  <div id="frost"></div>
   <div id="hud" class="hidden">
     <div id="topLeft">
-      <button id="btnMenu" class="sticker round" aria-label="Menu"><span id="menuIcon"></span><b id="menuDot" class="hidden"></b></button>
-      <div id="plate" class="sticker">
-        <div id="lvl">1</div>
+      <button id="btnMenu" class="glass round" aria-label="Menu"><span id="menuIcon"></span><b id="menuDot" class="hidden"></b></button>
+      <div id="plate" class="glass">
+        <div id="faceWrap"><canvas id="face" width="96" height="96"></canvas><div id="lvl">1</div></div>
         <div class="meters">
-          <div class="meter hp"><i id="hpFill"></i><span id="hpIcon"></span></div>
+          <div class="meter hp"><i id="hpGhost"></i><i id="hpFill"></i><b id="hpTxt"></b></div>
           <div class="meter sh hidden" id="shMeter"><i id="shFill"></i></div>
           <div class="meter xp"><i id="xpFill"></i></div>
         </div>
       </div>
-      <div id="coins" class="sticker"><span id="coinIcon"></span><span id="coinTxt">0</span></div>
+      <div id="coins" class="glass"><span id="coinIcon"></span><span id="coinTxt">0</span></div>
+      <div id="power" class="glass" title="Ranger power"><span id="powerIcon"></span><span id="powerTxt">0</span></div>
     </div>
+    <div id="status"></div>
+    <div id="squad"></div>
+    <div id="squadSay" class="glass"><img id="squadSayFace" alt=""><div><b id="squadSayName"></b><span id="squadSayText"></span></div></div>
 
-    <button id="mission" class="sticker"><span id="missionIcon"></span><span id="missionTxt"></span><span id="missionProg"></span></button>
+    <button id="mission" class="glass"><span id="missionIcon"></span><span id="missionTxt"></span><span id="missionProg"></span></button>
+    <div id="modeBar" class="glass hidden"><b id="modeTitle"></b><span id="modeSub"></span></div>
+    <div id="boss" class="hidden">
+      <div class="bossHead"><span id="bossEl"></span><b id="bossName"></b><span id="bossWeak"></span></div>
+      <div class="bossHp"><i id="bossGhost"></i><i id="bossFill"></i><u style="left:33.4%"></u><u style="left:66.7%"></u></div>
+      <div class="bossBreak"><i id="breakFill"></i><span id="breakTxt">BREAK</span></div>
+    </div>
     <div id="target" class="hidden"><span id="targetName"></span><div class="tbar"><i id="targetFill"></i></div></div>
 
-    <div id="mapWrap"><canvas id="minimap" width="200" height="200"></canvas><div id="zoneName"></div></div>
+    <div id="mapWrap"><canvas id="minimap" width="200" height="200"></canvas><div id="zoneName"></div><div id="weather" class="glass"><span id="weatherIcon"></span><span id="weatherTxt"></span></div></div>
 
     <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="hitMark"><i></i><i></i><i></i><i></i></div>
+    <div id="dashPip"><i id="dashFill"></i></div>
     <div id="combo"></div>
     <div id="announce"><div id="annBig"></div><div id="annSmall"></div></div>
     <div id="hint"></div>
+    <div id="wcard" class="glass"><span id="wEl"></span><div class="wmid"><b id="wName"></b><span id="wSub"></span></div><div id="wSlots"></div></div>
     <div id="marker"><span id="markerIcon"></span><span id="markerDist"></span></div>
     <div id="boltSay"><span id="boltSayText"></span></div>
     <div id="toasts"></div>
+    <div id="revive" class="glass hidden"><b id="reviveTxt"></b><div class="rbar"><i id="reviveFill"></i></div></div>
+    <div id="wind" class="hidden"><b>SECOND WIND!</b><span id="windTxt">Pop a monster to get back up!</span><div class="rbar"><i id="windFill"></i></div></div>
+    <div id="cold" class="glass hidden"><span id="coldIcon"></span><div class="rbar"><i id="coldFill"></i></div></div>
 
     <div id="stick"><div id="stickKnob"></div></div>
     <div id="pad">
       <button id="btnFire" class="pbtn fire" aria-label="Fire"></button>
       <button id="btnJump" class="pbtn jump" aria-label="Jump"></button>
+      <button id="btnDash" data-key="Shift" class="pbtn dash" aria-label="Dash"></button>
       <button id="btnDown" class="pbtn dn hidden" aria-label="Down"></button>
-      <button id="btnUse" class="pbtn use hidden"><span id="useIcon"></span><span id="useTxt">RIDE</span></button>
-      <button id="btnSwap" class="pbtn swap" aria-label="Swap weapon"><span id="swapIcon"></span><span id="swapTxt"></span></button>
-      <button id="btnNuke" class="pbtn nuke hidden" aria-label="Nuke"><svg class="ringSvg" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17.500" class="rt"/><circle cx="20" cy="20" r="17.500" class="rf" id="nukeRing"/></svg><span id="nukeIcon"></span></button>
-      <button id="btnCall" class="pbtn call hidden" aria-label="Call vehicle"></button>
+      <button id="btnUse" data-key="E" class="pbtn use hidden"><span id="useIcon"></span><span id="useTxt">RIDE</span></button>
+      <button id="btnSwap" data-key="R" class="pbtn swap" aria-label="Swap weapon"><span id="swapIcon"></span><span id="swapTxt"></span></button>
+      <button id="btnNuke" data-key="Q" class="pbtn nuke hidden" aria-label="Nuke"><svg class="ringSvg" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17.500" class="rt"/><circle cx="20" cy="20" r="17.500" class="rf" id="nukeRing"/></svg><span id="nukeIcon"></span></button>
+      <button id="btnSquad" data-key="T" class="pbtn squadBtn hidden" aria-label="Team Strike"><svg class="ringSvg" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17.500" class="rt"/><circle cx="20" cy="20" r="17.500" class="rf" id="squadRing"/></svg><span id="squadIcon"></span></button>
+      <button id="btnOrder" data-key="G" class="pbtn order hidden" aria-label="Squad order"><span id="orderIcon"></span><span id="orderTxt"></span></button>
+      <button id="btnCall" data-key="V" class="pbtn call hidden" aria-label="Call vehicle"></button>
+    </div>
+  </div>
+
+  <!-- ═════════ story dialogue ═════════ -->
+  <div id="dialog" class="hidden">
+    <button id="dlgSkip" class="linkbtn">Skip</button>
+    <div id="dlgBox" class="glass">
+      <div id="dlgFace"><canvas id="dlgCanvas" width="192" height="192"></canvas></div>
+      <div id="dlgBody"><b id="dlgName"></b><p id="dlgText"></p><div id="dlgChoices"></div><span id="dlgNext">Tap to continue ▸</span></div>
     </div>
   </div>
 
@@ -69,15 +98,15 @@
     <div class="logo">
       <div class="logoTop">ROBO</div>
       <div class="logoMain">RANGERS</div>
-      <div class="logoSub">Monster Island</div>
+      <div class="logoSub">Monster Islands</div>
     </div>
     <div id="titleBody">
       <div id="loading"><span id="loadMsg">Loading the world…</span><div class="loadTrack"><div id="loadBar"></div></div></div>
       <div id="diffPick" class="hidden"></div>
       <button id="btnPlay" class="cta hidden">PLAY</button>
-      <button id="btnNew" class="linkbtn hidden">Start a new game</button>
+      <div id="titleLinks" class="hidden"><button id="btnSlots" class="linkbtn">Save slots</button><button id="btnNew" class="linkbtn hidden">Start a new game</button></div>
     </div>
-    <div class="titleFoot">Drag to look · Left thumb to move · Works best sideways</div>
+    <div class="titleFoot" id="titleFoot">Drag to look · Left thumb to move · Works best sideways · Gamepads welcome</div>
   </div>
 
   <!-- ═════════ hub menu ═════════ -->

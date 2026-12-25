@@ -108,7 +108,8 @@ export class Bolt {
       _v.copy(this.pos); _v.y += 0.75; _v.project(cam);
       const w = G.ui.w, h = G.ui.h;
       const on = _v.z < 1;
-      const x = clamp(((_v.x + 1) / 2) * w, 140, w - 140), y = clamp(((1 - _v.y) / 2) * h, h > w ? 215 : 150, h - 150);
+      const x = clamp(((_v.x + 1) / 2) * w, 140, w - 140), left = x < 400 && G.squad.active.length > 0;      // keep clear of the squad plates
+      const y = clamp(((1 - _v.y) / 2) * h, h > w ? (left ? 340 : 215) : (left ? Math.min(250, h * 0.62) : 150), h - 150);
       this.bubble.style.transform = `translate(${on ? x : w / 2}px, ${on ? y : h * 0.3}px) translate(-50%, -100%)`;
       if (this.sayT <= 0) { this.bubble.classList.remove('on'); this.current = null; }
     } else if (this.queue.length) { const q = this.queue.shift(); this.say(q.text, q.dur); }

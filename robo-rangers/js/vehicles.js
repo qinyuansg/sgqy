@@ -1,13 +1,14 @@
 // ─────────────────────────────────────────────────────────────
-// vehicles — buggy, tank, helicopter, plane. Arcade handling:
+// vehicles — buggy, tank, helicopter, plane, boat. Arcade handling:
 // nothing stalls, nothing crashes, everything is fun to hold.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from './vendor/three.module.js';
 import { POI, VEHICLES, WORLD } from './config.js';
 import { clamp, damp, dampAngle, lerp, rand, dist2, angleDelta } from './util.js';
-import { heightAt } from './world.js';
+import { heightAt, waterLevel, DOCKS } from './world.js';
 import { Geo, MAT } from './geo.js';
 import * as Models from './models.js';
+import * as Models2 from './models2.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _f = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _a = new THREE.Vector3();
 const SPEC = {
@@ -15,6 +16,7 @@ const SPEC = {
   tank:  { radius: 2.7, cam: [11.5, 4.4, -0.22], armor: 0.35, yaw: Math.PI, eyeY: 2 },
   heli:  { radius: 2.4, cam: [13, 5.4, -0.3], armor: 0.6, yaw: Math.PI, eyeY: 1.8 },
   plane: { radius: 2.6, cam: [13.5, 3.4, -0.14], armor: 0.5, yaw: Math.PI / 2, eyeY: 1.6 },
+  boat:  { radius: 2.6, cam: [12.5, 4.2, -0.2], armor: 0.5, yaw: 0, eyeY: 1.8 },
 };
 
 function padlock() {
@@ -26,20 +28,21 @@ class Vehicle {
   constructor(sys, type) {
     this.sys = sys; this.G = sys.G; this.type = type; this.def = VEHICLES[type];
     Object.assign(this, SPEC[type]);
-    this.mesh = Models[type]();
+    this.mesh = type === 'boat' ? Models2.boat() : Models[type]();
     this.mesh.rotation.order = 'YXZ';
     this.mesh.traverse((o) => { if (o.isMesh && !o.material.transparent && o.material !== MAT.glow) o.castShadow = true; });
     this.parts = this.mesh.userData;
     if (this.parts.wheels) for (const w of this.parts.wheels) w.rotation.order = 'YXZ';
     this.G.scene.add(this.mesh);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
-    this.home = { x: POI.pads[type][0], z: POI.pads[type][1], yaw: SPEC[type].yaw };
+    if (type === 'boat') { const d = DOCKS.home; this.home = { x: d.boat[0], z: d.boat[1], yaw: Math.atan2(d.ca, d.sa) }; this.parts.muzzles = [new THREE.Vector3(0.6, 1.25, 1.9), new THREE.Vector3(-0.6, 1.25, 1.9)]; }
+    else this.home = { x: POI.pads[type][0], z: POI.pads[type][1], yaw: SPEC[type].yaw };
     this.lock = padlock(); this.G.scene.add(this.lock);
     this.reset();
   }
 
   reset() {
-    this.pos.set(this.home.x, heightAt(this.home.x, this.home.z) + 0.3, this.home.z);
+    this.pos.set(this.home.x, this.type === 'boat' ? 0 : heightAt(this.home.x, this.home.z) + 0.3, this.home.z);
     this.yaw = this.home.yaw; this.pitch = 0; this.roll = 0; this.speed = 0; this.vy = 0; this.air = false; this.prevGv = 0;
     this.vel.set(0, 0, 0); this.cool = 0; this.bombCool = 0; this.side = 0; this.rotorV = 0; this.flying = false; this.awayT = 0; this.steer = 0;
     this.camYaw = this.yaw + Math.PI; this.camPitch = this.cam[2]; this.camOff = 0; this.lookIdle = 9; this.recoil = 0;
@@ -183,7 +186,7 @@ class Vehicle {
         } else { this.vel.x = damp(this.vel.x, 0, 2, dt); this.vel.z = damp(this.vel.z, 0, 2, dt); this.vel.y = damp(this.vel.y, this.flying ? -7 : 0, 2, dt); }
         this.pos.addScaledVector(this.vel, dt);
         G.world.collide(this.pos, 2.2, this.pos.y);
-        this._bounds(560);
+        this._bounds();
         const g2 = Math.max(heightAt(this.pos.x, this.pos.z), 0);
         if (this.pos.y <= g2 + 0.02) { this.pos.y = g2; if (this.vel.y < 0) this.vel.y = 0; if (this.flying && Math.hypot(this.vel.x, this.vel.z) < 3) { this.flying = false; } }
         else if (this.pos.y > g2 + 0.4) this.flying = true;
@@ -197,6 +200,41 @@ class Vehicle {
           G.camera.getWorldDirection(_f);
           this._aimFire({ dt, fire: input.fire, from: G.camera.position, dir: _f, cone: 0.16, range: 150, rate: 9, speed: 150, dmg: 12, color: 0xff7ad9 });
           if (this.flying && this.pos.y - g2 < 9 && Math.random() < 0.4) { const a = rand(6.28), r = rand(2, 5); G.fx.puff(_v.set(this.pos.x + Math.cos(a) * r, g2 + 0.3, this.pos.z + Math.sin(a) * r), _v2.set(Math.cos(a) * 5, 1, Math.sin(a) * 5), 0.5, 0.6, 0xf0e8d0, 0xd0c8b0, 1.2, 0, 1.5); }
+        }
+        break;
+      }
+      case 'boat': {
+        const max = this.def.speed * turbo;
+        if (my !== 0) this.speed += my * 20 * dt;
+        this.speed -= this.speed * (my === 0 ? 0.9 : 0.3) * dt;
+        this.speed = clamp(this.speed, -8, max);
+        this.steer = damp(this.steer, mx, 5, dt);
+        this.yaw -= this.steer * 1.5 * clamp(this.speed / 6, -1, 1) * dt;
+        const px = this.pos.x, pz = this.pos.z;
+        this.pos.x += Math.sin(this.yaw) * this.speed * dt; this.pos.z += Math.cos(this.yaw) * this.speed * dt;
+        // boats need water under the keel; the bow rides up a little on beaches
+        if (heightAt(this.pos.x + Math.sin(this.yaw) * 2.5, this.pos.z + Math.cos(this.yaw) * 2.5) > -0.75 || heightAt(this.pos.x, this.pos.z) > -0.9) { this.pos.x = px; this.pos.z = pz; if (Math.abs(this.speed) > 6) { G.audio.sfx('thump', { vol: 0.4 }); G.fx.shake(0.15); } this.speed *= -0.25; }
+        this._bounds();
+        const sw = G.world.sea ? G.world.sea.wave : 0.3;
+        const wy = G.world.waveHeight(this.pos.x, this.pos.z);
+        const s2 = Math.sin(this.yaw), c2 = Math.cos(this.yaw);
+        const wf = G.world.waveHeight(this.pos.x + s2 * 3, this.pos.z + c2 * 3), wb = G.world.waveHeight(this.pos.x - s2 * 3, this.pos.z - c2 * 3);
+        const wl = G.world.waveHeight(this.pos.x + c2 * 1.5, this.pos.z - s2 * 1.5), wr = G.world.waveHeight(this.pos.x - c2 * 1.5, this.pos.z + s2 * 1.5);
+        this.pos.y = damp(this.pos.y, wy - 0.25 + Math.abs(this.speed) * 0.006, 6, dt);
+        this.pitch = damp(this.pitch, Math.atan2(wf - wb, 6) + this.speed * 0.004, 5, dt);
+        this.roll = damp(this.roll, Math.atan2(wl - wr, 3) + this.steer * clamp(this.speed / max, 0, 1) * 0.28, 5, dt);
+        this._bump(8, 30, 2.6);
+        if (on) {
+          this.forward(_f); _o.copy(this.pos); _o.y += 1.8;
+          this._aimFire({ dt, fire: input.fire, from: _o, dir: _f, cone: 0.3, range: 90, rate: 6, speed: 130, dmg: 16, color: 0x35e4ff });
+          if (this.lookIdle > 1.2 && Math.abs(this.speed) > 3) this.camOff = damp(this.camOff, 0, 3, dt); else this.camOff -= input.lookX;
+          this.camYaw = dampAngle(this.camYaw, this.yaw + Math.PI + this.camOff, 5, dt);
+        }
+        // wake and spray
+        if (Math.abs(this.speed) > 5 && Math.random() < 0.7) {
+          this.forward(_f);
+          for (const side of [-1, 1]) G.fx.puff(_v.set(this.pos.x - _f.x * 2.6 + c2 * side * 1.1, 0.15, this.pos.z - _f.z * 2.6 - s2 * side * 1.1), _v2.set(c2 * side * 2.5 - _f.x * 2, rand(1.5, 3.5) + sw, -s2 * side * 2.5 - _f.z * 2), 0.35, 0.7, 0xffffff, 0xcfeaff, 1.6, 6, 1);
+          if (Math.abs(this.speed) > 18 && Math.random() < 0.35) G.fx.burst(_v.set(this.pos.x + _f.x * 3.2, 0.3, this.pos.z + _f.z * 3.2), 0xe8f8ff, 4, 5, { size: 0.5, life: 0.45, up: 4, gravity: 12 });
         }
         break;
       }
@@ -226,7 +264,7 @@ class Vehicle {
             if (this.pos.y > 215) wantPitch = Math.min(wantPitch, -0.15);
             this.pitch = damp(this.pitch, wantPitch, 2.6, dt);
             const d = Math.hypot(this.pos.x, this.pos.z);
-            if (d > 640) this.yaw = dampAngle(this.yaw, Math.atan2(-this.pos.x, -this.pos.z), 1.2, dt);
+            if (d > WORLD.BOUND - 130) this.yaw = dampAngle(this.yaw, Math.atan2(-this.pos.x, -this.pos.z), 1.2, dt);
             this.forward(_f);
             this.pos.addScaledVector(_f, this.speed * dt);
             if (this.pos.y < gy + 2) { this.pos.y = gy + 2; this.pitch = Math.max(this.pitch, 0.15); }
@@ -249,7 +287,7 @@ class Vehicle {
     this._sync();
 
     // left far behind? fly itself home (autopilot)
-    if (!on) {
+    if (!on && this.type !== 'boat') {
       const far = dist2(this.pos.x, this.pos.z, G.targetPos.x, G.targetPos.z) > 230;
       const offHome = dist2(this.pos.x, this.pos.z, this.home.x, this.home.z) > 4 || this.flying;
       this.awayT = offHome && (far || (this.type === 'plane' && this.flying)) ? this.awayT + dt : 0;
@@ -273,7 +311,7 @@ class Vehicle {
     const G = this.G;
     G.fx.burst(_v.copy(this.pos).setY(this.pos.y + 1.5), 0x6fe8ff, 26, 8, { size: 1, life: 0.6 });
     if (!p) this.reset();
-    else { this.reset(); this.pos.set(p.x, heightAt(p.x, p.z) + 0.3, p.z); this.yaw = p.yaw ?? this.yaw; this.camYaw = this.yaw + Math.PI; this._sync(); }
+    else { this.reset(); this.pos.set(p.x, this.type === 'boat' ? 0 : heightAt(p.x, p.z) + 0.3, p.z); this.yaw = p.yaw ?? this.yaw; this.camYaw = this.yaw + Math.PI; this._sync(); }
     G.fx.burst(_v.copy(this.pos).setY(this.pos.y + 1.5), 0x6fe8ff, 26, 8, { size: 1, life: 0.6 });
     G.fx.ring(_v.copy(this.pos).setY(this.pos.y + 0.3), 0x6fe8ff, 0.5, 5, 0.5);
   }
@@ -285,7 +323,7 @@ class Vehicle {
     const extra = this.type === 'plane' ? this.speed * 0.06 : this.type === 'buggy' ? Math.abs(this.speed) * 0.05 : 0;
     _v.copy(this.pos); _v.y += up;
     _o.copy(_v).addScaledVector(_f, -(dist + extra));
-    const floor = Math.max(heightAt(_o.x, _o.z), 0) + 1.2;
+    const floor = Math.max(heightAt(_o.x, _o.z), waterLevel(_o.x)) + 1.2;
     if (_o.y < floor) _o.y = floor;
     if (!this.camInit) { cam.position.copy(_o); this.camInit = true; }
     cam.position.x = damp(cam.position.x, _o.x, 14, dt); cam.position.y = damp(cam.position.y, _o.y, 10, dt); cam.position.z = damp(cam.position.z, _o.z, 14, dt);
@@ -299,7 +337,7 @@ class Vehicle {
 export class Vehicles {
   constructor(G) {
     this.G = G; this.current = null; this.last = null;
-    this.list = ['buggy', 'tank', 'heli', 'plane'].map((t) => new Vehicle(this, t));
+    this.list = ['buggy', 'tank', 'heli', 'plane', 'boat'].map((t) => new Vehicle(this, t));
     this.by = {}; for (const v of this.list) this.by[v.type] = v;
   }
   unlocked(type) { return this.G.save.nests.length >= VEHICLES[type].need; }
@@ -307,7 +345,7 @@ export class Vehicles {
   /** vehicle close enough to board (or null) */
   near(pos) {
     let best = null, bd = 1e9;
-    for (const v of this.list) { const d = Math.hypot(v.pos.x - pos.x, v.pos.z - pos.z) - v.radius; if (d < 3.6 && Math.abs(v.pos.y - pos.y) < 5 && d < bd) { bd = d; best = v; } }
+    for (const v of this.list) { const d = Math.hypot(v.pos.x - pos.x, v.pos.z - pos.z) - v.radius; if (d < (v.type === 'boat' ? 13 : 3.6) && Math.abs(v.pos.y - pos.y) < 6 && d < bd) { bd = d; best = v; } }
     return best;
   }
   enter(v) {
@@ -324,13 +362,16 @@ export class Vehicles {
     this.current = null;
     const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
     const air = v.flying && v.pos.y - Math.max(heightAt(v.pos.x, v.pos.z), 0) > 3;
-    if (air) { p.pos.copy(v.pos); p.pos.y -= 0.5; p.vel.set(v.vel.x * 0.4, 2, v.vel.z * 0.4); p.onGround = false; p.jumps = 1; p.glide = true; }
+    let dock = null;
+    if (v.type === 'boat') for (const id in DOCKS) { const d = DOCKS[id]; if (Math.hypot(v.pos.x - d.tip[0], v.pos.z - d.tip[1]) < 34) dock = d; }
+    if (dock) { p.pos.set(dock.tip[0] - dock.ca * 7, 0, dock.tip[1] - dock.sa * 7); p.pos.y = heightAt(p.pos.x, p.pos.z); p.vel.set(0, 0, 0); v.speed = 0; }
+    else if (air) { p.pos.copy(v.pos); p.pos.y -= 0.5; p.vel.set(v.vel.x * 0.4, 2, v.vel.z * 0.4); p.onGround = false; p.jumps = 1; p.glide = true; }
     else {
       // step out on the left side, or wherever is free
       for (const side of [1, -1, 0]) { const ox = side ? c * (v.radius + 1.3) * side : -s * (v.radius + 1.6), oz = side ? -s * (v.radius + 1.3) * side : -c * (v.radius + 1.6); p.pos.set(v.pos.x + ox, 0, v.pos.z + oz); if (!G.world.blocked(p.pos.x, v.pos.y + 1, p.pos.z) && heightAt(p.pos.x, p.pos.z) > -1) break; }
       p.pos.y = Math.max(heightAt(p.pos.x, p.pos.z), v.pos.y - 1); p.vel.set(0, 0, 0);
     }
-    p.yaw = v.type === 'tank' || v.type === 'heli' ? v.camYaw : v.yaw + Math.PI; p.pitch = 0;
+    p.yaw = dock ? Math.atan2(dock.ca, dock.sa) : v.type === 'tank' || v.type === 'heli' ? v.camYaw : v.yaw + Math.PI; p.pitch = 0;
     if (v.type === 'buggy' || v.type === 'tank') v.speed *= 0.2;
     G.audio.sfx('exit');
     G.audio.engine(null);
@@ -338,7 +379,7 @@ export class Vehicles {
   /** bring the last vehicle to the hero (Vehicle Beamer module) */
   call() {
     const G = this.G, p = G.player, v = this.last || this.by.buggy;
-    if (this.current || !this.unlocked(v.type)) return false;
+    if (this.current || !this.unlocked(v.type) || v.type === 'boat') return false;
     p.forward(_f); _f.y = 0; _f.normalize();
     let x = p.pos.x + _f.x * 7, z = p.pos.z + _f.z * 7;
     if (heightAt(x, z) < 0.2) { x = p.pos.x; z = p.pos.z; }
@@ -347,6 +388,13 @@ export class Vehicles {
     return true;
   }
   update(dt, input) {
+    const boat = this.by.boat, pp = this.G.player.pos;
+    if (!this.current && this.unlocked('boat')) {
+      for (const id in DOCKS) {
+        const d = DOCKS[id];
+        if (Math.hypot(pp.x - d.tip[0], pp.z - d.tip[1]) < 26 && Math.hypot(boat.pos.x - d.boat[0], boat.pos.z - d.boat[1]) > 40) { boat.beamTo({ x: d.boat[0], z: d.boat[1], yaw: Math.atan2(d.ca, d.sa) }); this.G.audio.sfx('beam', { vol: 0.5 }); }
+      }
+    }
     for (const v of this.list) v.update(dt, input);
     const v = this.current;
     if (v) this.G.audio.engine(v.type, clamp(Math.abs(v.speed) / v.def.speed, 0, 1), v.type === 'heli' ? v.rotorV : 1);

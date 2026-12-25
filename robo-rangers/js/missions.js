@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from './vendor/three.module.js';
 import { STORY, BOUNTIES, BADGES, DAILY, NESTS, POI, PARTS } from './config.js';
-import { heightAt } from './world.js';
+import { heightAt, isleAt, onMoon, DOCKS } from './world.js';
 import { dist2, pick } from './util.js';
 
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -14,6 +14,7 @@ export function rewardText(r) {
   if (r.coins) out.push(`+${r.coins} coins`);
   if (r.xp) out.push(`+${r.xp} XP`);
   for (const k in PARTS) if (r[k]) out.push(`+${r[k]} ${PARTS[k].name.toLowerCase()}`);
+  if (r.crate) out.push(`+${r.crate} weapon capsule${r.crate > 1 ? 's' : ''}`);
   return out.join(' · ');
 }
 
@@ -61,6 +62,8 @@ export class Missions {
       case 'nukeShield': return s.shieldDown;
       case 'boss': return s.kingDown;
       case 'allNests': return s.nests.length >= NESTS.length;
+      case 'visit': return s.isles.includes(g.isle);
+      case 'bossIsle': return s.bosses.includes(g.id);
     }
     return false;
   }
@@ -70,6 +73,7 @@ export class Missions {
     if (r.coins) G.addCoins(r.coins, null, true);
     if (r.xp) G.addXp(r.xp, true);
     for (const k in PARTS) if (r[k]) G.addPart(k, r[k]);
+    if (r.crate) { G.save.crates += r.crate; G.ui.toast(`+${r.crate} weapon capsule${r.crate > 1 ? 's' : ''}! Open it in the Arsenal`, 'gift', { cls: 'badge' }); G.ui.dot?.(); }
   }
 
   _complete(m) {
@@ -81,14 +85,17 @@ export class Missions {
     G.ui.missionPing();
     G.bolt.cheer();
     this.wait = 3.4;
+    G.meta.addStars(15);
+    G.squad.sync();
     G.saveSoon();
   }
 
   /** Bolt explains the mission that is now active */
   brief(urgent = true) {
     const G = this.G, m = this.current;
-    if (m) G.bolt.say(m.bolt, 6, urgent);
-    else G.bolt.say('You saved the whole island! Let\'s explore and have fun.', 6, urgent);
+    const say = () => { if (m) G.bolt.say(m.bolt, 6, urgent); else G.bolt.say('Every island is safe! Try Arena Rush or Boss Rush from the menu.', 6, urgent); };
+    // a new chapter may open with a scene between the rangers
+    if (m && m.scene && !G.story.seen(m.scene)) G.story.play(m.scene, say); else say();
   }
 
   update(dt) {
@@ -113,7 +120,23 @@ export class Missions {
       for (const n of nests) { if (!n.alive || (zone && n.def.zone !== zone)) continue; const d = dist2(n.pos.x, n.pos.z, tp.x, tp.z); if (d < bd) { bd = d; best = n; } }
       return best ? nestMark(best) : null;
     };
+    // objectives on another island: point at the boat, the dock or the rocket first
+    const route = (x, y, z) => {
+      const veh = G.vehicle, moonT = onMoon(x), moonP = onMoon(tp.x);
+      if (moonT !== moonP) { const r = moonP ? POI.moonLanding : POI.rocket; return v.set(r[0], heightAt(r[0], r[1]) + 16, r[1]); }
+      if (moonT || (veh && (veh.type === 'boat' || veh.flying))) return v.set(x, y, z);
+      const here = isleAt(tp.x, tp.z), there = isleAt(x, z);
+      if (!here || !there || here === there) return v.set(x, y, z);
+      const boat = G.vehicles.by.boat, d = DOCKS[here];
+      if (d && Math.hypot(boat.pos.x - d.boat[0], boat.pos.z - d.boat[1]) > 45) return v.set(d.tip[0], 5, d.tip[1]);
+      return v.set(boat.pos.x, 5, boat.pos.z);
+    };
     switch (g.t) {
+      case 'visit': {
+        if (g.isle === 'moon') return route(POI.moonLanding[0], 20, POI.moonLanding[1]);
+        const d = DOCKS[g.isle]; return route(d.tip[0], 6, d.tip[1]);
+      }
+      case 'bossIsle': { const a = POI.arenas[g.id]; return route(a[0], a[3] + 14, a[1]); }
       case 'kill': {
         let best = null, bd = 160;
         for (const e of G.enemies.list) { if (!e.alive || e.immune) continue; const d = e.pos.distanceTo(tp); if (d < bd) { bd = d; best = e; } }
@@ -133,7 +156,7 @@ export class Missions {
       case 'nest': {
         if (g.zone) return nearestNest(g.zone);
         const n = nests.find((k) => k.id === g.id);
-        return n && n.alive ? nestMark(n) : null;
+        return n && n.alive ? route(n.pos.x, n.core.y + 2, n.pos.z) : null;
       }
       case 'rings': {
         if (G.airborne) { const r = G.pickups.nextRing(); return r ? v.copy(r.pos) : null; }
@@ -149,7 +172,7 @@ export class Missions {
         const k = G.enemies.king;
         return k ? v.set(k.pos.x, k.pos.y + 11, k.pos.z) : v.set(POI.crater[0], heightAt(POI.crater[0], POI.crater[1]) + 8, POI.crater[1]);
       }
-      case 'allNests': return nearestNest(null);
+      case 'allNests': { const m = nearestNest(null); return m ? route(m.x, m.y, m.z) : null; }
     }
     return null;
   }
@@ -203,6 +226,8 @@ export class Missions {
       case 'nests': return s.nests.length;
       case 'rides': return s.rides.length;
       case 'level': return s.level;
+      case 'isles': return s.isles.length;
+      case 'bosses': return s.bosses.length + (s.kingDown ? 1 : 0);
       default: return s.stats[name] || 0;
     }
   }

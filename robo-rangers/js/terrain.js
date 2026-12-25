@@ -216,10 +216,10 @@ function buildStamps() {
     let r = isle.r * 0.45;
     while (r < isle.r + 120 && natural(isle.c[0] + ca * (r + 5), isle.c[1] + sa * (r + 5)) > 0.4) r += 2.5;
     const sx = isle.c[0] + ca * r, sz = isle.c[1] + sa * r, tip = [sx + ca * 34, sz + sa * 34];
-    DOCKS[id] = { id, x: sx, z: sz, ca, sa, land: [sx - ca * 20, sz - sa * 20], tip, boat: [tip[0] - ca * 8 - sa * 15, tip[1] - sa * 8 + ca * 15] };
+    DOCKS[id] = { id, x: sx, z: sz, ca, sa, land: [sx - ca * 20, sz - sa * 20], tip, boat: [tip[0] - ca * 9 - sa * 11, tip[1] - sa * 9 + ca * 11] };
     flat(sx - ca * 20, sz - sa * 20, 12, 16, 2.6);
     STAMPS.push({ kind: 'r', a: [sx - ca * 10, sz - sa * 10], b: tip, ha: 2.5, hb: 1.7, r: 3.6, f: 6 });
-    STAMPS.push({ kind: 'c', x: DOCKS[id].boat[0], z: DOCKS[id].boat[1], r: 6, f: 5.5, h: -3.6 });
+    STAMPS.push({ kind: 'c', x: DOCKS[id].boat[0], z: DOCKS[id].boat[1], r: 4.5, f: 3, h: -3.6 });
   }
 }
 
