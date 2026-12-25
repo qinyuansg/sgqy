@@ -260,9 +260,8 @@ class Vehicle {
     if (locked) { this.lock.position.set(this.pos.x, this.pos.y + 5 + Math.sin(G.time * 2) * 0.2, this.pos.z); this.lock.rotation.y = G.time * 1.5; this.lock.scale.setScalar(1.6); }
   }
 
-  _bounds(limit = WORLD.BOUND) {
-    const d = Math.hypot(this.pos.x, this.pos.z);
-    if (d > limit) { this.pos.x *= limit / d; this.pos.z *= limit / d; if (this.type !== 'heli') this.speed *= 0.5; this.G.nudge('edge'); }
+  _bounds(limit) {
+    if (this.G.world.clampBounds(this.pos, limit)) { if (this.type !== 'heli') this.speed *= 0.5; this.G.nudge('edge'); }
     if (this.G.world.shieldUp) {
       const cd = Math.hypot(this.pos.x - POI.crater[0], this.pos.y, this.pos.z - POI.crater[1]);
       if (cd < 99 + this.radius) { const k = (99 + this.radius) / Math.max(cd, 1); this.pos.x = POI.crater[0] + (this.pos.x - POI.crater[0]) * k; this.pos.z = POI.crater[1] + (this.pos.z - POI.crater[1]) * k; this.speed *= 0.5; this.G.world.shieldMat.uniforms.uHit.value = 0.6; this.G.nudge('shield'); }

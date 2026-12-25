@@ -7,6 +7,8 @@ import { DIFF, POI, PLAYER, MONSTERS, NUKE, VEHICLES, WEAPONS, WEAPON_ORDER, MOD
 import { Save } from './save.js';
 import { Bus, clamp, damp, lerp, rand, dist2, easeInOut } from './util.js';
 import { World, heightAt } from './world.js';
+import { GFX, TIERS, initGfx, loadTextures } from './gfx.js';
+import { Post } from './post.js';
 import { FX } from './fx.js';
 import { Input } from './input.js';
 import { Player } from './player.js';
@@ -27,12 +29,6 @@ const tmp = V(), tmp2 = V(), dir = V(), look = V();
 const shake = { x: 0, y: 0, z: 0 };
 const NULL_INPUT = { move: { x: 0, y: 0 }, lookX: 0, lookY: 0, fire: false, jump: false, down: false, take: () => false };
 
-const QUALITY = {
-  low: { pr: 1, shadows: false, detail: 0.5, aa: false, fog: [80, 380] },
-  med: { pr: 1.5, shadows: true, detail: 0.75, aa: false, fog: [100, 470] },
-  high: { pr: 2, shadows: true, detail: 1, aa: true, fog: [110, 560] },
-};
-
 const save = Save.load();
 const bus = new Bus();
 const canvas = $('scene'), gameEl = $('game');
@@ -50,8 +46,8 @@ const G = {
 };
 window.__game = G;
 
-let renderer, scene, camera, world, fx, audio, input, ui, player, combat, enemies, pickups, vehicles, bolt, baseBots, missions;
-let Q = QUALITY.high, basePR = 1, prScale = 1, baseFov = 66, fovNow = 66;
+let renderer, scene, camera, world, post, fx, audio, input, ui, player, combat, enemies, pickups, vehicles, bolt, baseBots, missions;
+let Q = TIERS.high, basePR = 1, prScale = 1, baseFov = 66, fovNow = 66;
 let last = performance.now(), ema = 1 / 60, perfT = 0, perfHold = 0;
 let timeScale = 1, slowT = 0, downT = 0, graceT = 0, nudgeT = 0, saveT = 6, saveFlag = false;
 let shieldFade = 0, gooFade = 0, gooTick = 0, heat = 0, titleA = 2.2, lastCtx = '';
@@ -60,30 +56,38 @@ const timers = [];
 
 function pickQuality() {
   let q = params.get('q') || save.settings.quality;
-  if (!QUALITY[q]) q = isTouch ? ((navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 3 ? 'low' : 'med') : 'high';
+  if (!TIERS[q]) q = isTouch ? ((navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 3 ? 'low' : 'med') : 'high';
   return q;
 }
 
 // ═════════════════════════ boot ═════════════════════════
-function boot() {
+async function boot() {
   const qn = pickQuality();
-  Q = QUALITY[qn]; G.lowPower = qn === 'low';
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance', stencil: false });
-  renderer.toneMapping = THREE.NoToneMapping;
+  Q = TIERS[qn]; G.lowPower = qn === 'low'; G.quality = qn;
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = Q.shadows;
+  renderer.shadowMap.enabled = Q.shadow > 0;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   basePR = Math.min(window.devicePixelRatio || 1, Q.pr);
   renderer.setPixelRatio(basePR);
+  renderer.info.autoReset = false;
+  initGfx(qn, renderer);
+  post = G.post = new Post(renderer);
+
+  const bar = $('loadBar'), msg = $('loadMsg');
+  GFX.onProgress = (k) => { if (bar) bar.style.width = Math.round(k * 70) + '%'; };
+  await loadTextures();
+  if (msg) msg.textContent = 'Raising the islands…';
+  if (bar) bar.style.width = '78%';
+  await new Promise((r) => setTimeout(r, 30));
 
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(baseFov, 1, 0.3, 1400);
+  camera = new THREE.PerspectiveCamera(baseFov, 1, 0.3, 2600);
   camera.rotation.order = 'YXZ';
   G.renderer = renderer; G.scene = scene; G.camera = camera;
 
-  world = G.world = new World(scene, { detail: Q.detail });
-  if (!Q.shadows) world.sun.castShadow = false;
-  scene.fog.near = Q.fog[0]; scene.fog.far = Q.fog[1];
+  world = G.world = new World(scene, renderer);
+  if (bar) bar.style.width = '92%';
   if (save.shieldDown) world.setShield(false);
   if (save.kingDown) world.craterGoo = 0;
   fx = G.fx = new FX(scene, camera, $('fxText'));
@@ -126,6 +130,7 @@ function resize() {
   const w = gameEl.clientWidth || innerWidth, h = gameEl.clientHeight || innerHeight;
   if (!w || !h) return;
   renderer.setSize(w, h, false);
+  post.setSize(Math.round(w * renderer.getPixelRatio()), Math.round(h * renderer.getPixelRatio()));
   const aspect = w / h;
   camera.aspect = aspect;
   // keep a sensible horizontal view on tall phones
@@ -150,6 +155,7 @@ function perf(raw) {
   else if (ema < 1 / 57 && prScale < 1 && perfHold <= 0) { prScale = Math.min(1, prScale + 0.06); perfHold = 6; applyPR(); }
 }
 function applyPR() {
+  if (post.on) { post.setScale(Q.scale * prScale); return; }
   renderer.setPixelRatio(basePR * prScale);
   fx.setViewport(ui.h * renderer.getPixelRatio(), baseFov);
 }
@@ -540,17 +546,19 @@ function misc(dt, raw) {
   if (saveT <= 0 || (saveFlag && saveT < 6)) { saveT = 8; saveFlag = false; Save.write(); }
 }
 
+const vmPass = { scene: null, camera: null };
 function render() {
-  renderer.render(scene, camera);
-  G.draws = renderer.info.render.calls; G.tris = renderer.info.render.triangles;
-  if (!vehicles.current && !G.cine && G.state === 'play') {
-    player.vmSun.color.copy(world.sun.color); player.vmSun.intensity = world.sun.intensity * 0.75;
-    player.vmHemi.intensity = world.hemi.intensity * 1.15;
-    renderer.autoClear = false;
-    renderer.clearDepth();
-    renderer.render(player.vmScene, player.vmCam);
-    renderer.autoClear = true;
+  let vm = null;
+  if (!vehicles.current && !G.cine && G.state === 'play' && !player.hideVm) {
+    player.vmSun.color.copy(world.sun.color); player.vmSun.intensity = world.sun.intensity * 0.8;
+    player.vmHemi.color.copy(world.hemi.color); player.vmHemi.intensity = world.hemi.intensity * 1.15 + 0.35;
+    player.vmScene.environment = scene.environment;
+    vmPass.scene = player.vmScene; vmPass.camera = player.vmCam; vm = vmPass;
   }
+  renderer.info.reset();
+  post.p.fogCol.copy(world.sky.fogCol);
+  post.render(scene, camera, vm);
+  G.draws = renderer.info.render.calls; G.tris = renderer.info.render.triangles;
 }
 
 // ═════════════════════════ frame ═════════════════════════
@@ -564,7 +572,9 @@ function titleFrame(raw) {
   bolt.mesh.position.y = bolt.pos.y + Math.sin(G.time * 2) * 0.15; bolt.mesh.rotation.y += raw * 0.8;
   fx.update(raw, raw);
   world.update(raw, camera, tmp.set(bx, 8, bz));
-  renderer.render(scene, camera);
+  renderer.info.reset();
+  post.p.fogCol.copy(world.sky.fogCol);
+  post.render(scene, camera, null);
   input.endFrame();
 }
 
@@ -608,6 +618,7 @@ function frame(now) {
   const boost = veh && !G.cine ? clamp(Math.abs(veh.speed) / veh.def.speed, 0, 1) * (veh.type === 'plane' || veh.type === 'buggy' ? 9 : 3) : 0;
   const wantFov = baseFov + boost;
   if (Math.abs(wantFov - fovNow) > 0.05) { fovNow = damp(fovNow, wantFov, 4, dt); camera.fov = fovNow; camera.updateProjectionMatrix(); }
+  if (G.debugCam) { camera.position.fromArray(G.debugCam.p); camera.up.set(0, 1, 0); camera.lookAt(G.debugCam.l[0], G.debugCam.l[1], G.debugCam.l[2]); }
   camera.updateMatrixWorld();
   camera.getWorldDirection(dir);
   G.camYaw = Math.atan2(-dir.x, -dir.z);
@@ -621,11 +632,10 @@ function frame(now) {
 
 // build after the first paint so "Building the island…" is visible
 setTimeout(() => {
-  try { boot(); }
-  catch (err) {
+  boot().catch((err) => {
     console.error(err);
     const l = $('loading');
     l.classList.remove('hidden');
-    l.textContent = renderer ? 'Oops, the island did not load. Please refresh the page.' : 'This device cannot show 3D graphics.';
-  }
+    l.textContent = renderer ? 'Oops, the islands did not load. Please refresh the page.' : 'This device cannot show 3D graphics.';
+  });
 }, 40);

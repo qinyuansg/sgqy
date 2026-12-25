@@ -100,8 +100,7 @@ export class Player {
     world.collide(this.pos, PLAYER.radius, this.pos.y);
 
     // island bounds + goo shield
-    const d = Math.hypot(this.pos.x, this.pos.z);
-    if (d > WORLD.BOUND) { this.pos.x *= WORLD.BOUND / d; this.pos.z *= WORLD.BOUND / d; G.nudge('edge'); }
+    if (world.clampBounds(this.pos)) G.nudge('edge');
     if (world.shieldUp) {
       const cd = dist2(this.pos.x, this.pos.z, POI.crater[0], POI.crater[1]);
       if (cd < 97.5 && cd > 1) { const k = 97.5 / cd; this.pos.x = POI.crater[0] + (this.pos.x - POI.crater[0]) * k; this.pos.z = POI.crater[1] + (this.pos.z - POI.crater[1]) * k; G.nudge('shield'); world.shieldMat.uniforms.uHit.value = 0.5; }

@@ -237,14 +237,14 @@ export class UI {
 
   // ---------- minimap (heading-up) ----------
   _minimap() {
-    const G = this.G, ctx = this.mapCtx, src = G.world.mapCanvas, tp = G.targetPos, s = G.save;
+    const G = this.G, ctx = this.mapCtx, tp = G.targetPos, s = G.save, mf = G.world.mapFrame(tp.x), src = mf.canvas;
     const R = G.airborne ? 230 : 125, k = 100 / R, yaw = G.camYaw;
-    const pxm = (src.width - 1) / 1000;           // map pixels per metre
+    const pxm = (src.width - 1) / mf.size;        // map pixels per metre
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#2a8ce0'; ctx.fillRect(0, 0, 200, 200);
+    ctx.fillStyle = mf.moon ? '#0a0c14' : '#12549a'; ctx.fillRect(0, 0, 200, 200);
     ctx.save();
     ctx.translate(100, 100); ctx.rotate(yaw); ctx.scale(k / pxm, k / pxm);
-    ctx.translate(-(tp.x + 500) * pxm, -(tp.z + 500) * pxm);
+    ctx.translate(-(tp.x - mf.ox) * pxm, -(tp.z - mf.oz) * pxm);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(src, -0.5, -0.5);
     ctx.restore();
@@ -281,10 +281,10 @@ export class UI {
 
   _bigMap() {
     const cv = document.getElementById('bigMap'); if (!cv) return;
-    const G = this.G, ctx = cv.getContext('2d'), W = cv.width, s = G.save, f = W / 1000;
+    const G = this.G, ctx = cv.getContext('2d'), W = cv.width, s = G.save, mf = G.world.mapFrame(G.targetPos.x), f = W / mf.size;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(G.world.mapCanvas, 0, 0, W, W);
-    const at = (x, z) => [(x + 500) * f, (z + 500) * f];
+    ctx.drawImage(mf.canvas, 0, 0, W, W);
+    const at = (x, z) => [(x - mf.ox) * f, (z - mf.oz) * f];
     const dot = (x, z, col, r, sq) => { const [a, b] = at(x, z); ctx.fillStyle = col; ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); if (sq) ctx.rect(a - r, b - r, r * 2, r * 2); else ctx.arc(a, b, r, 0, 6.283); ctx.fill(); ctx.stroke(); };
     const label = (x, z, text) => { const [a, b] = at(x, z); ctx.font = '900 17px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.fillStyle = '#fff'; ctx.strokeText(text, a, b); ctx.fillText(text, a, b); };
     for (const n of G.enemies.nests) dot(n.pos.x, n.pos.z, n.alive ? '#c04dff' : '#58d16a', 11);

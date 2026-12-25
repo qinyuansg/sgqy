@@ -1,176 +1,84 @@
 // ─────────────────────────────────────────────────────────────
-// world — the island: height field, biomes, goo corruption,
-// water, sky + day cycle, instanced scenery, colliders, minimap
+// world — the archipelago façade: terrain, ocean, sky, flora,
+// landmarks, colliders and maps behind one object the rest of
+// the game talks to.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from './vendor/three.module.js';
-import { WORLD, POI, NESTS, CARD_SPOTS } from './config.js';
-import { clamp, lerp, smooth, fbm, noise2, mulberry32, dist2, TAU } from './util.js';
+import { WORLD, POI, NESTS, CARD_SPOTS, ISLES } from './config.js';
+import { clamp, smooth, fbm, mulberry32, dist2, TAU } from './util.js';
 import { Geo, MAT } from './geo.js';
+import { GFX, pbr, glowMat } from './gfx.js';
 import * as Models from './models.js';
+import { Terrain, EARTH, MOON, DOCKS, heightAt, normalAt, zoneAt, isleAt, regionAt, waterLevel, onMoon, pathDist, LAKES } from './terrain.js';
+import { Water } from './water.js';
+import { Sky } from './sky.js';
+import { Grass, floraDefs, LEAF } from './flora.js';
 
-const { SIZE, N } = WORLD;
-const CELL = SIZE / N, HALF = SIZE / 2, NV = N + 1;
-const H = new Float32Array(NV * NV);
+export { heightAt, normalAt, zoneAt, isleAt, regionAt, waterLevel, onMoon, LAKES, DOCKS };
 
-export const LAKES = [
-  { x: -94, z: -14, r: 27, level: 0 },
-  { x: -248, z: 64, r: 23, level: 0 },
-];
+const SECT = 12, SW = WORLD.SIZE / SECT, HALF = WORLD.SIZE / 2;
+const ckey = (cx, cz) => (cx + 512) * 4096 + (cz + 512);
 
-// ---------- height field ----------
 function segDist(x, z, a, b) {
   const dx = b[0] - a[0], dz = b[1] - a[1];
   const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1);
   return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
 }
 
-function naturalHeight(x, z) {
-  const d = Math.hypot(x, z);
-  const cd = dist2(x, z, POI.crater[0], POI.crater[1]);
-  const md = dist2(x, z, POI.mountain[0], POI.mountain[1]);
-
-  // island mask (1 inland → 0 open sea), with a wobbly coast
-  const wob = (fbm(x * 0.006 + 11.3, z * 0.006 - 4.2, 3) - 0.5) * 90;
-  let m = 1 - smooth(WORLD.RADIUS - 85, WORLD.RADIUS, d + wob);
-  m = Math.max(m, 1 - smooth(108, 132, cd), 1 - smooth(130, 172, md));
-
-  // rolling base
-  let h = 5 + fbm(x * 0.007 + 3.1, z * 0.007 + 8.7, 4) * 15;
-
-  // woods: lumpy
-  const fw = 1 - smooth(110, 230, dist2(x, z, -240, 10));
-  h += fw * (fbm(x * 0.021, z * 0.021, 3) - 0.42) * 15;
-
-  // dunes + mesas
-  const dw = 1 - smooth(110, 215, dist2(x, z, 270, -40));
-  const dune = Math.sin(x * 0.05 + fbm(x * 0.011, z * 0.011, 2) * 7) * 2.2;
-  const mn = fbm(x * 0.013 + 40, z * 0.013 + 17, 3);
-  const mesa = smooth(0.55, 0.585, mn) * 15 + smooth(0.66, 0.69, mn) * 9;
-  h += dw * (dune + mesa);
-
-  // the mountain
-  const ridge = 1 - Math.abs(fbm(x * 0.013 + 7, z * 0.013 + 3, 4) * 2 - 1);
-  h += 84 * Math.exp(-(md * md) / (2 * 92 * 92)) * (0.74 + 0.38 * ridge);
-
-  // goo crater: ring wall with a gate on the north side
-  const rim = Math.exp(-Math.pow((cd - 80) / 15, 2)) * 27;
-  const ang = Math.atan2(x - POI.crater[0], -(z - POI.crater[1]));
-  const gate = 1 - smooth(0.2, 0.42, Math.abs(ang));
-  h += rim * (1 - gate);
-  h = lerp(h, 5.5, 1 - smooth(52, 76, cd));
-  h = lerp(h, 6, gate * (1 - smooth(70, 120, cd)) * 0.9);
-
-  return lerp(-10, h, m);
-}
-
-const STAMPS = [];
-function buildStamps() {
-  STAMPS.push({ kind: 'c', x: POI.base[0], z: POI.base[1], r: 52, f: 36, h: 8 });
-  STAMPS.push({ kind: 's', a: POI.runway[0], b: POI.runway[1], r: 12, f: 18, h: 8 });
-  for (const n of NESTS) {
-    const peak = n.id === 's2';
-    STAMPS.push({ kind: 'c', x: n.pos[0], z: n.pos[1], r: peak ? 20 : 15, f: peak ? 26 : 20, h: peak ? 76 : Math.max(4, naturalHeight(n.pos[0], n.pos[1])) });
-  }
-  for (const c of CARD_SPOTS) if (c.pos && c.tower) STAMPS.push({ kind: 'c', x: c.pos[0], z: c.pos[1], r: 6, f: 9, h: Math.max(4, naturalHeight(c.pos[0], c.pos[1])) });
-}
-
-function finalHeight(x, z) {
-  let h = naturalHeight(x, z);
-  for (const s of STAMPS) {
-    const d = s.kind === 'c' ? dist2(x, z, s.x, s.z) : segDist(x, z, s.a, s.b);
-    if (d < s.r + s.f) h = lerp(h, s.h, 1 - smooth(s.r, s.r + s.f, d));
-  }
-  for (const l of LAKES) {
-    const d = dist2(x, z, l.x, l.z);
-    if (d < l.r + 26) {
-      h = lerp(h, l.level + 1.1, 1 - smooth(l.r + 4, l.r + 26, d));
-      h = lerp(h, l.level - 3.2, 1 - smooth(l.r * 0.35, l.r + 2, d));
-    }
-  }
-  return h;
-}
-
-export function heightAt(x, z) {
-  const gx = clamp((x + HALF) / CELL, 0, N - 0.0001), gz = clamp((z + HALF) / CELL, 0, N - 0.0001);
-  const ix = Math.floor(gx), iz = Math.floor(gz);
-  const fx = gx - ix, fz = gz - iz;
-  const i = iz * NV + ix;
-  const h00 = H[i], h10 = H[i + 1], h01 = H[i + NV], h11 = H[i + NV + 1];
-  if (fx + fz <= 1) return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
-  return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
-}
-export function normalAt(x, z, out) {
-  const e = 1.6;
-  const hx = heightAt(x + e, z) - heightAt(x - e, z), hz = heightAt(x, z + e) - heightAt(x, z - e);
-  return out.set(-hx, 2 * e, -hz).normalize();
-}
-/** water surface height at a spot (sea and lakes share level 0) */
-export const waterLevel = () => 0;
-
-// ---------- zones ----------
-const SEEDS = [['forest', -240, 10], ['desert', 270, -40], ['snow', 0, -270], ['meadow', 0, 60], ['meadow', -150, 230], ['meadow', 170, 220], ['meadow', 40, -90]];
-export function zoneAt(x, z) {
-  if (dist2(x, z, POI.crater[0], POI.crater[1]) < 104) return 'crater';
-  if (dist2(x, z, POI.base[0], POI.base[1]) < 88) return 'home';
-  const jx = x + (noise2(x * 0.02, z * 0.02) - 0.5) * 50, jz = z + (noise2(x * 0.02 + 50, z * 0.02 + 50) - 0.5) * 50;
-  let best = 'meadow', bd = 1e9;
-  for (const s of SEEDS) { const d = dist2(jx, jz, s[1], s[2]); if (d < bd) { bd = d; best = s[0]; } }
-  return best;
-}
-
-// ---------- palette ----------
-const C = (hex) => new THREE.Color(hex);
-const PAL = {
-  meadow: [C(0x6fd14c), C(0x93e15e)], home: [C(0x7ad856), C(0x9be866)],
-  forest: [C(0x2f9457), C(0x49b565)], desert: [C(0xf2c877), C(0xe6ad5c)],
-  snow: [C(0xeef5ff), C(0xd4e6fa)], crater: [C(0x66597d), C(0x7d6d96)],
-  sand: C(0xf7e4ad), wet: C(0xd9cf96), sea: C(0x86b9a8),
-  rock: C(0x8d93a0), rockDesert: C(0xcb7445), rockSnow: C(0x9eabc4), mesaTop: C(0xdd8a4f),
-  tundra: C(0x9cc9a8), path: C(0xe6c48c), asphalt: C(0x4b5468),
-  goo: [C(0x7a35d6), C(0x5a22b0)], cleanCrater: [C(0x7ad856), C(0x93e15e)],
-};
-const PATHS = [
-  [[0, 58], [0, 74], [-10, 100]],
-  [[4, 20], [30, -40], [62, -78]],
-  [[-40, 40], [-110, 50], [-150, 56], [-192, -20]],
-  [[50, 60], [110, 30], [190, 4], [222, -96]],
-  [[0, 90], [-6, 150], [0, 214]],
-  [[-20, 0], [-40, -90], [-70, -160], [-96, -200]],
-];
-
-// ─────────────────────────────────────────────────────────────
 export class World {
-  constructor(scene, opts = {}) {
+  constructor(scene, renderer) {
     this.scene = scene;
-    this.detail = opts.detail ?? 1;           // scenery density multiplier
-    this.time = 0.06;                          // day cycle 0..1
-    this.dayLength = 540;
+    this.detail = GFX.tier.detail;
     this.colliders = new Map();
-    this.props = [];                           // instanced sector meshes for distance culling
-    this.nestFade = {};                        // nest id → 0..1 corruption strength
-    this.craterGoo = 1;
-    for (const n of NESTS) this.nestFade[n.id] = 1;
+    this.props = [];
+    this.elapsed = 0;
     this.poi = { cards: {}, towers: [] };
 
-    buildStamps();
-    for (let iz = 0; iz < NV; iz++) for (let ix = 0; ix < NV; ix++) H[iz * NV + ix] = finalHeight(ix * CELL - HALF, iz * CELL - HALF);
+    this.terrain = new Terrain(scene);
+    this.nestFade = this.terrain.nestFade;
+    this.sky = new Sky(scene, renderer);
+    this.sun = this.sky.sun; this.hemi = this.sky.hemi; this.sunDir = this.sky.sunDir;
+    this.water = new Water(scene);
+    this.grass = new Grass(scene);
+    this.sea = { wave: 1, rain: 0, murk: 0 };
 
     this._resolvePoi();
-    this._buildTerrain();
-    this._buildWater();
-    this._buildSky();
-    this._buildLights();
     this._buildScenery();
     this._buildStructures();
-    this._buildMap();
+    this.mapCanvas = document.createElement('canvas');
+    this.moonCanvas = document.createElement('canvas');
+    this.redrawMap();
+    this.terrain.drawMap(this.moonCanvas, MOON);
   }
+
+  get craterGoo() { return this.terrain.craterGoo; }
+  set craterGoo(v) { this.terrain.craterGoo = v; }
+  get night() { return this.sky.night; }
+  get time() { return this.sky.time; }
+  set time(v) { this.sky.time = v; }
+  recolor(x, z, r) { this.terrain.recolor(x, z, r); }
+  redrawMap() { this.terrain.drawMap(this.mapCanvas, EARTH); }
+  /** keep a position inside the playable sea (or the Moon's crater ring). Returns true when it had to push. */
+  clampBounds(p, limit) {
+    const moon = p.x > 3000, cx = moon ? WORLD.MOON.c[0] : 0, cz = moon ? WORLD.MOON.c[1] : 0, b = limit ?? (moon ? WORLD.MOON.BOUND : WORLD.BOUND);
+    const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+    if (d <= b) return false;
+    p.x = cx + (dx * b) / d; p.z = cz + (dz * b) / d;
+    return true;
+  }
+  /** which map image (and its world rectangle) covers a point */
+  mapFrame(x) {
+    return x > 3000 ? { canvas: this.moonCanvas, ox: MOON.ox, oz: MOON.oz, size: MOON.size, moon: true } : { canvas: this.mapCanvas, ox: EARTH.ox, oz: EARTH.oz, size: EARTH.size, moon: false };
+  }
+  fxAt(x, z, out) { return this.terrain.fxAt(x, z, out); }
+  /** water surface height including swell (Earth only) */
+  waveHeight(x, z) { return this.water.heightAt(x, z); }
 
   // ---------- POIs that depend on the height field ----------
   _resolvePoi() {
     for (const c of CARD_SPOTS) {
       let x, z;
       if (c.pos) { [x, z] = c.pos; } else {
-        // walk outward along an angle until we reach the beach
         const ca = Math.cos(c.beach), sa = Math.sin(c.beach);
         let r = 250; x = ca * r; z = sa * r;
         while (r < 480 && heightAt(ca * (r + 6), sa * (r + 6)) > 2.2) { r += 3; x = ca * r; z = sa * r; }
@@ -179,270 +87,8 @@ export class World {
       this.poi.cards[c.card] = new THREE.Vector3(x, heightAt(x, z), z);
       if (c.tower) this.poi.towers.push({ x, z, card: c.card });
     }
-  }
-
-  // ---------- terrain ----------
-  _vertexBase(ix, iz, out) {
-    const x = ix * CELL - HALF, z = iz * CELL - HALF, h = H[iz * NV + ix];
-    const zone = this._zoneGrid[iz * NV + ix];
-    const n = fbm(x * 0.05, z * 0.05, 2);
-    const pal = PAL[zone];
-    out.copy(pal[0]).lerp(pal[1], n);
-    return { x, z, h, zone, n };
-  }
-
-  _buildTerrain() {
-    const pos = new Float32Array(NV * NV * 3);
-    const col = new Float32Array(NV * NV * 3);
-    this.baseCol = new Float32Array(NV * NV * 3);
-    this._zoneGrid = new Array(NV * NV);
-    const tmp = new THREE.Color(), nrm = new THREE.Vector3();
-
-    for (let iz = 0; iz < NV; iz++) for (let ix = 0; ix < NV; ix++) {
-      const i = iz * NV + ix, x = ix * CELL - HALF, z = iz * CELL - HALF;
-      pos[i * 3] = x; pos[i * 3 + 1] = H[i]; pos[i * 3 + 2] = z;
-      this._zoneGrid[i] = zoneAt(x, z);
-    }
-    // zone colour, then blur so biomes melt into each other
-    let zc = new Float32Array(NV * NV * 3);
-    for (let iz = 0; iz < NV; iz++) for (let ix = 0; ix < NV; ix++) {
-      this._vertexBase(ix, iz, tmp);
-      const i = (iz * NV + ix) * 3; zc[i] = tmp.r; zc[i + 1] = tmp.g; zc[i + 2] = tmp.b;
-    }
-    for (let pass = 0; pass < 2; pass++) {
-      const o = new Float32Array(zc.length);
-      for (let iz = 0; iz < NV; iz++) for (let ix = 0; ix < NV; ix++) {
-        let r = 0, g = 0, b = 0, c = 0;
-        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-          const jx = ix + dx, jz = iz + dz; if (jx < 0 || jz < 0 || jx > N || jz > N) continue;
-          const j = (jz * NV + jx) * 3; r += zc[j]; g += zc[j + 1]; b += zc[j + 2]; c++;
-        }
-        const i = (iz * NV + ix) * 3; o[i] = r / c; o[i + 1] = g / c; o[i + 2] = b / c;
-      }
-      zc = o;
-    }
-    // overrides: beach, rock, snow line, mesa tops, paths, runway
-    for (let iz = 0; iz < NV; iz++) for (let ix = 0; ix < NV; ix++) {
-      const i = iz * NV + ix, x = ix * CELL - HALF, z = iz * CELL - HALF, h = H[i];
-      const zone = this._zoneGrid[i];
-      tmp.setRGB(zc[i * 3], zc[i * 3 + 1], zc[i * 3 + 2]);
-      normalAt(x, z, nrm);
-      if (zone === 'snow') tmp.lerp(PAL.tundra, 1 - smooth(14, 30, h));
-      else if (h > 44) tmp.lerp(PAL.snow[0], smooth(44, 54, h));
-      if (zone === 'desert' && h > 24) tmp.lerp(PAL.mesaTop, smooth(24, 30, h) * 0.8);
-      const steep = 1 - smooth(0.74, 0.88, nrm.y);
-      if (steep > 0) tmp.lerp(zone === 'desert' ? PAL.rockDesert : zone === 'snow' ? PAL.rockSnow : PAL.rock, steep);
-      if (zone !== 'crater') tmp.lerp(PAL.sand, 1 - smooth(1.6, 3.4, h));
-      if (h < 0.6) tmp.lerp(PAL.wet, 1 - smooth(-0.6, 0.6, h));
-      if (h < -1) tmp.lerp(PAL.sea, smooth(-1, -7, h));
-      let pd = 99;
-      for (const p of PATHS) for (let k = 0; k < p.length - 1; k++) pd = Math.min(pd, segDist(x, z, p[k], p[k + 1]));
-      if (h > 1.5) tmp.lerp(PAL.path, (1 - smooth(1.5, 5, pd)) * 0.85);
-      const rd = segDist(x, z, POI.runway[0], POI.runway[1]);
-      tmp.lerp(PAL.asphalt, 1 - smooth(6.5, 9, rd));
-      const j = 1 + (noise2(x * 0.9, z * 0.9) - 0.5) * 0.09;
-      this.baseCol[i * 3] = tmp.r * j; this.baseCol[i * 3 + 1] = tmp.g * j; this.baseCol[i * 3 + 2] = tmp.b * j;
-    }
-    this.gridCol = col;
-    col.set(this.baseCol);
-
-    // Faceted look without derivative tricks: each chunk owns un-indexed triangles
-    // with true face normals, and every triangle gets one flat colour.
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.terrain = new THREE.Group();
-    this.chunks = [];
-    const CH = World.CH, per = N / CH;
-    const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), fn = new THREE.Vector3();
-    for (let cz = 0; cz < CH; cz++) for (let cx = 0; cx < CH; cx++) {
-      const P = new Float32Array(per * per * 18), Nn = new Float32Array(per * per * 18), Cc = new Float32Array(per * per * 18);
-      let k = 0, lo = 1e9, hi = -1e9;
-      for (let iz = cz * per; iz < (cz + 1) * per; iz++) for (let ix = cx * per; ix < (cx + 1) * per; ix++) {
-        const a = iz * NV + ix, b = a + 1, c = a + NV, d = c + 1;
-        for (const tri of [[a, c, b], [b, c, d]]) {
-          va.fromArray(pos, tri[0] * 3); vb.fromArray(pos, tri[1] * 3); vc.fromArray(pos, tri[2] * 3);
-          fn.subVectors(vb, va).cross(vc.sub(va)).normalize();
-          for (const vi of tri) {
-            P[k] = pos[vi * 3]; P[k + 1] = pos[vi * 3 + 1]; P[k + 2] = pos[vi * 3 + 2];
-            Nn[k] = fn.x; Nn[k + 1] = fn.y; Nn[k + 2] = fn.z; k += 3;
-          }
-        }
-        lo = Math.min(lo, H[a], H[d]); hi = Math.max(hi, H[a], H[d]);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
-      const ca = new THREE.BufferAttribute(Cc, 3);
-      g.setAttribute('color', ca);
-      const w = per * CELL;
-      g.boundingSphere = new THREE.Sphere(new THREE.Vector3((cx + 0.5) * w - HALF, (lo + hi) / 2, (cz + 0.5) * w - HALF), Math.hypot(w * 0.71, (hi - lo) / 2 + 4));
-      const m = new THREE.Mesh(g, mat);
-      m.receiveShadow = true;
-      this.terrain.add(m);
-      this.chunks.push(ca);
-    }
-    this.scene.add(this.terrain);
-    this.recolor();
-  }
-
-  /** copy grid colours onto the flat-shaded faces of the cells in a grid rectangle */
-  _paintFaces(x0, x1, z0, z1) {
-    const col = this.gridCol, CH = World.CH, per = N / CH;
-    x0 = clamp(x0, 0, N - 1); x1 = clamp(x1, 0, N - 1); z0 = clamp(z0, 0, N - 1); z1 = clamp(z1, 0, N - 1);
-    for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) {
-      const ci = Math.floor(iz / per) * CH + Math.floor(ix / per);
-      const attr = this.chunks[ci], arr = attr.array;
-      let o = ((iz % per) * per + (ix % per)) * 18;
-      const a = (iz * NV + ix) * 3, b = a + 3, c = a + NV * 3, d = c + 3;
-      const r1 = (col[a] + col[c] + col[b]) / 3, g1 = (col[a + 1] + col[c + 1] + col[b + 1]) / 3, b1 = (col[a + 2] + col[c + 2] + col[b + 2]) / 3;
-      const r2 = (col[b] + col[c] + col[d]) / 3, g2 = (col[b + 1] + col[c + 1] + col[d + 1]) / 3, b2 = (col[b + 2] + col[c + 2] + col[d + 2]) / 3;
-      for (let v = 0; v < 3; v++) { arr[o++] = r1; arr[o++] = g1; arr[o++] = b1; }
-      for (let v = 0; v < 3; v++) { arr[o++] = r2; arr[o++] = g2; arr[o++] = b2; }
-      attr.needsUpdate = true;
-    }
-  }
-
-  /** recompute corrupted colours. With (x,z,r) only touches that disc. */
-  recolor(x, z, r) {
-    const col = this.gridCol, base = this.baseCol;
-    let x0 = 0, x1 = N, z0 = 0, z1 = N;
-    if (x !== undefined) {
-      x0 = clamp(Math.floor((x - r + HALF) / CELL), 0, N); x1 = clamp(Math.ceil((x + r + HALF) / CELL), 0, N);
-      z0 = clamp(Math.floor((z - r + HALF) / CELL), 0, N); z1 = clamp(Math.ceil((z + r + HALF) / CELL), 0, N);
-    }
-    const goo = new THREE.Color(), cc = new THREE.Color();
-    for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) {
-      const i = iz * NV + ix, vx = ix * CELL - HALF, vz = iz * CELL - HALF;
-      let g = 0;
-      for (const n of NESTS) {
-        const f = this.nestFade[n.id]; if (f <= 0) continue;
-        const d = dist2(vx, vz, n.pos[0], n.pos[1]);
-        if (d < 50) g = Math.max(g, (1 - smooth(16, 50, d + (noise2(vx * 0.1, vz * 0.1) - 0.5) * 16)) * f);
-      }
-      let r0 = base[i * 3], g0 = base[i * 3 + 1], b0 = base[i * 3 + 2];
-      if (this._zoneGrid[i] === 'crater' && H[i] > 0.5) {
-        // the crater heals to bright grass once the king is gone
-        const n = noise2(vx * 0.07, vz * 0.07);
-        cc.copy(PAL.cleanCrater[0]).lerp(PAL.cleanCrater[1], n);
-        const k = (1 - this.craterGoo) * (1 - smooth(60, 78, dist2(vx, vz, POI.crater[0], POI.crater[1])));
-        r0 = lerp(r0, cc.r, k); g0 = lerp(g0, cc.g, k); b0 = lerp(b0, cc.b, k);
-        g = Math.max(g, this.craterGoo * (1 - smooth(30, 62, dist2(vx, vz, POI.crater[0], POI.crater[1]))) * 0.8);
-      }
-      if (g > 0 && H[i] > -0.5) {
-        goo.copy(PAL.goo[0]).lerp(PAL.goo[1], noise2(vx * 0.13 + 9, vz * 0.13));
-        const k = g * 0.9;
-        col[i * 3] = lerp(r0, goo.r, k); col[i * 3 + 1] = lerp(g0, goo.g, k); col[i * 3 + 2] = lerp(b0, goo.b, k);
-      } else { col[i * 3] = r0; col[i * 3 + 1] = g0; col[i * 3 + 2] = b0; }
-    }
-    this._paintFaces(x0 - 1, x1, z0 - 1, z1);
-  }
-
-  // ---------- water ----------
-  _buildWater() {
-    const data = new Uint8Array(NV * NV * 4);
-    for (let i = 0; i < NV * NV; i++) { data[i * 4] = clamp((H[i] + 20) / 40, 0, 1) * 255; data[i * 4 + 3] = 255; }
-    const tex = new THREE.DataTexture(data, NV, NV, THREE.RGBAFormat);
-    tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
-    this.heightTex = tex;
-    this.waterMat = new THREE.ShaderMaterial({
-      transparent: true,
-      uniforms: {
-        uH: { value: tex }, uT: { value: 0 }, uCam: { value: new THREE.Vector3() },
-        uDeep: { value: new THREE.Color(0x1273c4) }, uShallow: { value: new THREE.Color(0x4fe3d8) },
-        uSky: { value: new THREE.Color(0xa9dcff) }, uFog: { value: new THREE.Color(0xbfe4ff) },
-        uFogNear: { value: 120 }, uFogFar: { value: 560 }, uSun: { value: new THREE.Vector3(0, 1, 0) },
-      },
-      vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `
-        precision highp float;
-        varying vec3 vW; uniform sampler2D uH; uniform float uT, uFogNear, uFogFar;
-        uniform vec3 uCam, uDeep, uShallow, uSky, uFog, uSun;
-        void main(){
-          vec2 uv = (vW.xz + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)};
-          float h = -10.0;
-          if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) h = texture2D(uH, uv).r * 40.0 - 20.0;
-          float depth = clamp(-h / 6.0, 0.0, 1.0);
-          vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 1.0, depth));
-          float w1 = sin(vW.x*0.33 + uT*1.3 + sin(vW.z*0.21 + uT*0.7)*2.0) * sin(vW.z*0.29 - uT*1.1 + sin(vW.x*0.17)*2.0);
-          float w2 = sin(vW.x*1.1 - uT*2.1) * sin(vW.z*1.3 + uT*1.7);
-          float dcam = distance(uCam, vW); float nearK = 1.0 - smoothstep(40.0, 160.0, dcam);
-          w2 *= nearK; col += w1*0.04*(0.35 + 0.65*nearK) + w2*0.015;
-          vec3 V = normalize(uCam - vW);
-          vec3 Nw = normalize(vec3(w1*0.12 + w2*0.08, 1.0, w2*0.12 - w1*0.06));
-          float fr = pow(1.0 - max(dot(V, Nw), 0.0), 3.0);
-          col = mix(col, uSky, fr*0.6);
-          float spec = pow(max(dot(reflect(-uSun, Nw), V), 0.0), 90.0);
-          col += spec * 0.7 * (0.3 + 0.7*nearK);
-          float edge = -h + sin(uT*1.6 + vW.x*0.35 + vW.z*0.28)*0.22;
-          float foam = (1.0 - smoothstep(0.15, 0.75, edge)) * step(-0.25, edge);
-          foam += (1.0 - smoothstep(0.0, 0.12, abs(edge - 1.25 - sin(uT*0.9)*0.25))) * 0.45;
-          col = mix(col, vec3(1.0), clamp(foam, 0.0, 1.0)*0.85);
-          float a = mix(0.62, 0.93, depth) + foam*0.3;
-          col = mix(col, uFog, smoothstep(uFogNear, uFogFar, dcam));
-          gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
-          #include <colorspace_fragment>
-        }`,
-    });
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000, 1, 1).rotateX(-Math.PI / 2), this.waterMat);
-    water.position.y = 0; water.renderOrder = 2;
-    this.scene.add(water);
-  }
-
-  // ---------- sky ----------
-  _buildSky() {
-    this.skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: {
-        uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() },
-        uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uStars: { value: 0 },
-      },
-      vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position = p.xyww; }`,
-      fragmentShader: `
-        precision highp float;
-        varying vec3 vDir; uniform vec3 uTop, uHor, uSunDir, uSunCol; uniform float uStars;
-        float hash(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }
-        void main(){
-          vec3 d = normalize(vDir);
-          vec3 c = mix(uHor, uTop, pow(clamp(d.y, 0.0, 1.0), 0.5));
-          c = mix(c, uHor, 1.0 - smoothstep(-0.3, 0.0, d.y));
-          float s = max(dot(d, uSunDir), 0.0);
-          c += uSunCol * (smoothstep(0.9988, 0.9993, s) * 1.2 + pow(s, 28.0)*0.28 + pow(s, 6.0)*0.08);
-          if (uStars > 0.01) {
-            vec3 g = floor(d*140.0);
-            float st = step(0.9965, hash(g)) * smoothstep(0.05, 0.3, d.y);
-            c += st * uStars * (0.6 + 0.4*hash(g + 1.0));
-          }
-          gl_FragColor = vec4(c, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    });
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14), this.skyMat);
-    this.sky.frustumCulled = false; this.sky.renderOrder = -10;
-    this.scene.add(this.sky);
-
-    // clouds
-    const g = new Geo();
-    g.ball(9, 0xffffff, { p: [0, 0, 0], s: [1.6, 0.7, 1.1] }).ball(7, 0xffffff, { p: [10, 1, 2], s: [1.3, 0.7, 1] })
-      .ball(6, 0xf2f6ff, { p: [-10, -1, -1], s: [1.4, 0.6, 1] }).ball(5, 0xffffff, { p: [3, 3, -3], s: [1.2, 0.8, 1] });
-    const count = 34, rng = mulberry32(77);
-    this.cloudMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x8898b8, emissiveIntensity: 0.5 });
-    this.clouds = new THREE.InstancedMesh(g.build(), this.cloudMat, count);
-    this.cloudData = [];
-    for (let i = 0; i < count; i++) this.cloudData.push({ x: (rng() - 0.5) * 1500, y: 120 + rng() * 70, z: (rng() - 0.5) * 1500, s: 1 + rng() * 1.8, v: 1.5 + rng() * 2 });
-    this.clouds.frustumCulled = false;
-    this.scene.add(this.clouds);
-  }
-
-  _buildLights() {
-    this.hemi = new THREE.HemisphereLight(0xcfe9ff, 0x7d9a5a, 1.5);
-    this.sun = new THREE.DirectionalLight(0xfff1d0, 2.6);
-    this.sun.castShadow = true;
-    const sc = this.sun.shadow.camera;
-    sc.left = -58; sc.right = 58; sc.top = 58; sc.bottom = -58; sc.near = 1; sc.far = 400;
-    this.sun.shadow.mapSize.set(1024, 1024);
-    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.5;
-    this.scene.add(this.hemi, this.sun, this.sun.target);
-    this.scene.fog = new THREE.Fog(0xbfe4ff, 110, 560);
-    this.sunDir = new THREE.Vector3(0.4, 0.8, 0.3).normalize();
+    this.docks = DOCKS;
+    for (const id in DOCKS) { const d = DOCKS[id]; d.y = heightAt(d.land[0], d.land[1]); }
   }
 
   // ---------- colliders ----------
@@ -450,21 +96,22 @@ export class World {
     const c = { x, z, r, top };
     const x0 = Math.floor((x - r) / 16), x1 = Math.floor((x + r) / 16), z0 = Math.floor((z - r) / 16), z1 = Math.floor((z + r) / 16);
     for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
-      const k = (cx + 64) * 256 + (cz + 64);
+      const k = ckey(cx, cz);
       if (!this.colliders.has(k)) this.colliders.set(k, []);
       this.colliders.get(k).push(c);
     }
     return c;
   }
   removeCollider(c) {
-    for (const list of this.colliders.values()) { const i = list.indexOf(c); if (i >= 0) list.splice(i, 1); }
+    const x0 = Math.floor((c.x - c.r) / 16), x1 = Math.floor((c.x + c.r) / 16), z0 = Math.floor((c.z - c.r) / 16), z1 = Math.floor((c.z + c.r) / 16);
+    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) { const list = this.colliders.get(ckey(cx, cz)); if (!list) continue; const i = list.indexOf(c); if (i >= 0) list.splice(i, 1); }
   }
   /** push a circle out of static obstacles. Mutates p (x,z). Returns true on contact. */
   collide(p, r, y = -1e9) {
     let hit = false;
     const x0 = Math.floor((p.x - r) / 16), x1 = Math.floor((p.x + r) / 16), z0 = Math.floor((p.z - r) / 16), z1 = Math.floor((p.z + r) / 16);
     for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
-      const list = this.colliders.get((cx + 64) * 256 + (cz + 64));
+      const list = this.colliders.get(ckey(cx, cz));
       if (!list) continue;
       for (const c of list) {
         if (y > c.top) continue;
@@ -474,24 +121,22 @@ export class World {
     }
     return hit;
   }
-  /** is a point inside any static obstacle? */
   blocked(x, y, z) {
-    const list = this.colliders.get((Math.floor(x / 16) + 64) * 256 + (Math.floor(z / 16) + 64));
+    const list = this.colliders.get(ckey(Math.floor(x / 16), Math.floor(z / 16)));
     if (!list) return false;
     for (const c of list) { if (y > c.top) continue; const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz < c.r * c.r) return true; }
     return false;
   }
-
-  /** march a ray against the terrain. Returns distance or -1. */
+  /** march a ray against the terrain and sea. Returns distance or -1. */
   rayGround(o, d, max = 300) {
     let t = 0, prev = 0;
-    const step = 2.5;
+    const step = 2.5, wl = waterLevel(o.x);
     while (t < max) {
       t += step;
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-      if (y < Math.max(heightAt(x, z), 0)) {
+      if (y < Math.max(heightAt(x, z), wl)) {
         let a = prev, b = t;
-        for (let i = 0; i < 6; i++) { const m = (a + b) / 2; const mx = o.x + d.x * m, mz = o.z + d.z * m; if (o.y + d.y * m < Math.max(heightAt(mx, mz), 0)) b = m; else a = m; }
+        for (let i = 0; i < 6; i++) { const m = (a + b) / 2; const mx = o.x + d.x * m, mz = o.z + d.z * m; if (o.y + d.y * m < Math.max(heightAt(mx, mz), wl)) b = m; else a = m; }
         return b;
       }
       prev = t;
@@ -502,264 +147,344 @@ export class World {
   // ---------- scenery ----------
   _buildScenery() {
     const rng = mulberry32(20261225);
-    const SECT = 4, sw = SIZE / SECT;
-    const defs = {
-      tree: { geo: Models.treeRound(), shadow: true },
-      pine: { geo: Models.pine(false), shadow: true },
-      snowpine: { geo: Models.pine(true), shadow: true },
-      palm: { geo: Models.palm(), shadow: true },
-      cactus: { geo: Models.cactus(), shadow: true },
-      rock: { geo: Models.rock(), shadow: true },
-      dead: { geo: Models.deadTree(), shadow: true },
-      grass: { geo: Models.grassTuft(), shadow: false },
-      flower: { geo: Models.flower(), shadow: false },
-      shroom: { geo: Models.mushroom(), shadow: false },
-      crystal: { geo: Models.crystal(), shadow: false, mat: MAT.glow },
+    const defs = floraDefs();
+    defs.cactus = { parts: [{ geo: Models.cactus(), mat: MAT.lambert, shadow: true }], r: 0.45, top: 3 };
+    defs.crystal = { parts: [{ geo: Models.crystal(), mat: MAT.glow, shadow: false }], small: true };
+    defs.flower = { parts: [{ geo: Models.flower(), mat: MAT.lambert, shadow: false }], small: true };
+    const sectors = new Map();
+    const sect = (x, z) => {
+      const k = x > 3000 ? 9999 : clamp(Math.floor((z + HALF) / SW), 0, SECT - 1) * SECT + clamp(Math.floor((x + HALF) / SW), 0, SECT - 1);
+      let s = sectors.get(k);
+      if (!s) { s = { lists: {}, far: [], cx: 0, cz: 0, n: 0 }; sectors.set(k, s); }
+      return s;
     };
-    const lists = {};
-    for (const k in defs) lists[k] = Array.from({ length: SECT * SECT }, () => []);
-    const put = (type, x, z, s, tint = 0xffffff, sink = 0) => {
-      const sx = clamp(Math.floor((x + HALF) / sw), 0, SECT - 1), sz = clamp(Math.floor((z + HALF) / sw), 0, SECT - 1);
-      lists[type][sz * SECT + sx].push({ x, y: heightAt(x, z) - sink, z, s, ry: rng() * TAU, tint });
+    const put = (type, x, z, s, tint = 0xffffff, sink = 0, lod = null) => {
+      const sc = sect(x, z), y = heightAt(x, z) - sink;
+      (sc.lists[type] || (sc.lists[type] = [])).push({ x, y, z, s, ry: rng() * TAU, tint });
+      sc.cx += x; sc.cz += z; sc.n++;
+      if (lod) sc.far.push({ x, y, z, s, lod, tint });
+      const d = defs[type];
+      if (d.r) this.addCollider(x, z, d.r * s, y + d.top * s);
     };
-    const clearOf = (x, z) => {
-      if (dist2(x, z, POI.base[0], POI.base[1]) < 60) return false;
-      if (segDist(x, z, POI.runway[0], [POI.runway[1][0] + 40, POI.runway[1][1]]) < 20) return false;
-      for (const n of NESTS) if (dist2(x, z, n.pos[0], n.pos[1]) < 19) return false;
-      for (const t of this.poi.towers) if (dist2(x, z, t.x, t.z) < 8) return false;
-      for (const p of PATHS) for (let k = 0; k < p.length - 1; k++) if (segDist(x, z, p[k], p[k + 1]) < 4.5) return false;
-      return true;
+    const nearPoi = (x, z) => {
+      if (dist2(x, z, POI.base[0], POI.base[1]) < 60) return true;
+      if (dist2(x, z, POI.rocket[0], POI.rocket[1]) < 18) return true;
+      if (segDist(x, z, POI.runway[0], [POI.runway[1][0] + 40, POI.runway[1][1]]) < 20) return true;
+      for (const n of NESTS) if (dist2(x, z, n.pos[0], n.pos[1]) < 20) return true;
+      for (const t of this.poi.towers) if (dist2(x, z, t.x, t.z) < 8) return true;
+      for (const k in POI.arenas) { const a = POI.arenas[k]; if (dist2(x, z, a[0], a[1]) < a[2] + 4) return true; }
+      for (const id in DOCKS) { const d = DOCKS[id]; if (dist2(x, z, d.land[0], d.land[1]) < 15 || segDist(x, z, d.land, d.tip) < 8) return true; }
+      if (dist2(x, z, POI.moonLanding[0], POI.moonLanding[1]) < 26) return true;
+      return pathDist(x, z) < 4.5;
     };
     const nrm = new THREE.Vector3();
-    const greens = [0xffffff, 0xe8ffd8, 0xd6f5c0, 0xfff6c8];
+    const greens = [0xffffff, 0xe6f2d8, 0xd9ecc6, 0xf4eecb];
+    const T = (i) => 'tree' + i;
 
-    // big stuff: trees, rocks
-    const step = 8.5;
-    for (let gz = -HALF + 20; gz < HALF - 20; gz += step) for (let gx = -HALF + 20; gx < HALF - 20; gx += step) {
-      const x = gx + (rng() - 0.5) * step, z = gz + (rng() - 0.5) * step;
+    const place = (x, z) => {
       const h = heightAt(x, z), roll = rng();
-      if (h < 1.3) continue;
+      if (h < 1.25) return;
       const zone = zoneAt(x, z);
+      if (zone === 'sea') return;
       normalAt(x, z, nrm);
-      if (!clearOf(x, z)) continue;
-      const clump = fbm(x * 0.02 + 5, z * 0.02 + 9, 2);
-      const s = 0.8 + rng() * 0.7;
-      if (nrm.y < 0.72) { if (roll < 0.12) put('rock', x, z, 1 + rng() * 2.2, 0xffffff, 0.4); continue; }
-      if (h < 3.2 && zone !== 'crater') { if (roll < 0.09 * this.detail) { put('palm', x, z, s * 1.1); this.addCollider(x, z, 0.4, h + 6); } continue; }
+      if (nearPoi(x, z)) return;
+      const clump = fbm(x * 0.02 + 5, z * 0.02 + 9, 2), s = 0.8 + rng() * 0.7;
+      const rockOf = { desert: 'mesarock', dunes: 'mesarock', canyon: 'mesarock', ash: 'basaltrock', volcano: 'basaltrock', crater: 'basaltrock', moon: 'moonrock' }[zone] || 'rock';
+      if (nrm.y < 0.72) { if (roll < 0.16) put(rng() < 0.3 ? 'boulder' : rockOf, x, z, 1.2 + rng() * 2.6, 0xffffff, 0.5); return; }
+      const warm = zone !== 'crater' && zone !== 'taiga' && zone !== 'glacier' && zone !== 'ash' && zone !== 'volcano' && zone !== 'snow' && zone !== 'moon' && zone !== 'marsh' && zone !== 'spire';
+      if (h < 3.3 && warm) { if (roll < 0.1 * this.detail) put('palm', x, z, s * 1.1, 0xffffff, 0, 'palm'); else if (roll < 0.14) put(rockOf, x, z, 0.5 + rng(), 0xffffff, 0.3); return; }
       switch (zone) {
         case 'meadow': case 'home':
-          if (roll < (clump > 0.55 ? 0.3 : 0.035)) { put('tree', x, z, s * 1.15, greens[Math.floor(rng() * greens.length)]); this.addCollider(x, z, 0.5 * s, h + 5); }
-          else if (roll < 0.36 + 0.03) { if (rng() < 0.08) { put('rock', x, z, 0.6 + rng(), 0xffffff, 0.3); } }
+          if (roll < (clump > 0.55 ? 0.3 : 0.03)) put(rng() < 0.12 ? 'oak' : T(Math.floor(rng() * 3)), x, z, s * 1.15, greens[Math.floor(rng() * 4)], 0, 'broad');
+          else if (roll < 0.34 && clump > 0.5) put('bush', x, z, 0.8 + rng() * 0.8);
+          else if (roll < 0.36) put('rock', x, z, 0.5 + rng() * 1.2, 0xffffff, 0.3);
+          else if (roll < 0.4) put('flower', x, z, 0.9 + rng() * 0.8, [0xff6ec7, 0xffe14a, 0xffffff, 0xff8a3c, 0xb58cff][Math.floor(rng() * 5)]);
           break;
         case 'forest':
-          if (roll < 0.36) { const t = rng() < 0.55 ? 'pine' : 'tree'; put(t, x, z, s * 1.35, t === 'tree' ? 0xbfe6c0 : 0xffffff); this.addCollider(x, z, 0.5 * s, h + 6); }
-          else if (roll < 0.4) { put('rock', x, z, 0.8 + rng() * 1.6, 0xd8f0dc, 0.35); }
-          else if (roll < 0.47) put('shroom', x, z, 0.8 + rng() * 1.4);
+          if (roll < 0.34) { const pineT = rng() < 0.55; put(pineT ? 'pine' + Math.floor(rng() * 2) : rng() < 0.25 ? 'oak' : T(Math.floor(rng() * 3)), x, z, s * 1.3, pineT ? 0xffffff : 0xcfe6c8, 0, pineT ? 'pine' : 'broad'); }
+          else if (roll < 0.44) put('fern', x, z, 1 + rng() * 1.2);
+          else if (roll < 0.47) put('boulder', x, z, 0.9 + rng() * 1.8, 0xd8ead8, 0.4);
+          else if (roll < 0.5) put('glowshroom', x, z, 0.8 + rng() * 1.2);
+          else if (roll < 0.54) put('bush', x, z, 0.9 + rng() * 0.9, 0xcfe6c8);
           break;
-        case 'desert':
-          if (roll < 0.05) { put('cactus', x, z, s * 1.2); this.addCollider(x, z, 0.45, h + 3); }
-          else if (roll < 0.1) { const rs = 1 + rng() * 2.4; put('rock', x, z, rs, 0xffb98a, 0.4); if (rs > 1.8) this.addCollider(x, z, rs * 0.75, h + rs); }
+        case 'desert': case 'dunes':
+          if (roll < 0.035) put('cactus', x, z, s * 1.2);
+          else if (roll < 0.075) put('mesarock', x, z, 1 + rng() * 2.6, 0xffffff, 0.4);
+          else if (roll < 0.085) put('dead', x, z, s);
           break;
-        case 'snow':
-          if (h < 58 && roll < (clump > 0.5 ? 0.22 : 0.05)) { put('snowpine', x, z, s * 1.3); this.addCollider(x, z, 0.5 * s, h + 6); }
-          else if (roll < 0.26 && rng() < 0.3) { const rs = 1 + rng() * 2; put('rock', x, z, rs, 0xdfeaff, 0.4); if (rs > 1.8) this.addCollider(x, z, rs * 0.75, h + rs); }
+        case 'canyon':
+          if (roll < 0.05) put('mesarock', x, z, 1.2 + rng() * 3.2, 0xffffff, 0.5);
+          else if (roll < 0.075) put('cactus', x, z, s * 1.3);
+          else if (roll < 0.09) put('dead', x, z, s * 1.1);
+          else if (h < 11 && roll < 0.13) put('bush', x, z, 0.8 + rng() * 0.6, 0xd8d0a0);
+          break;
+        case 'snow': case 'taiga':
+          if (h < 62 && roll < (clump > 0.48 ? 0.24 : 0.05)) put('snowpine' + Math.floor(rng() * 2), x, z, s * 1.3, 0xffffff, 0, 'snowpine');
+          else if (roll < 0.28 && rng() < 0.3) put('rock', x, z, 1 + rng() * 2.2, 0xe8f0ff, 0.4);
+          else if (zone === 'taiga' && roll < 0.3) put('ice', x, z, 0.8 + rng() * 1.6);
+          break;
+        case 'glacier':
+          if (roll < 0.05) put('ice', x, z, 1 + rng() * 2.6);
+          else if (roll < 0.08) put('rock', x, z, 1 + rng() * 2.5, 0xe8f0ff, 0.5);
           break;
         case 'crater':
-          if (roll < 0.1) { put('dead', x, z, s * 1.2); this.addCollider(x, z, 0.4, h + 4); }
+          if (roll < 0.1) put(rng() < 0.5 ? 'dead' : 'charred', x, z, s * 1.2);
           else if (roll < 0.2) put('crystal', x, z, 0.8 + rng() * 1.6);
           break;
+        case 'marsh':
+          if (roll < (clump > 0.45 ? 0.2 : 0.06)) put('mangrove' + Math.floor(rng() * 2), x, z, s * 1.05, 0xd8e8d0, 0.3, 'broad');
+          else if (roll < 0.3) put('reed', x, z, 1 + rng() * 1.3);
+          else if (roll < 0.36) put('fern', x, z, 1 + rng() * 1.4);
+          else if (roll < 0.4) put('glowshroom', x, z, 1 + rng() * 1.6);
+          else if (roll < 0.43) put('dead', x, z, s * 1.2);
+          break;
+        case 'spire':
+          if (roll < 0.06) put('boulder', x, z, 1 + rng() * 2.5, 0xd0d8e8, 0.5);
+          else if (roll < 0.09) put('dead', x, z, s * 1.2);
+          break;
+        case 'ash':
+          if (roll < 0.07) put('charred', x, z, s * 1.2);
+          else if (roll < 0.13) put('basaltrock', x, z, 1 + rng() * 2.4, 0xffffff, 0.4);
+          else if (roll < 0.16) put('obsidian', x, z, 0.8 + rng() * 1.4);
+          break;
+        case 'volcano':
+          if (roll < 0.06) put('obsidian', x, z, 1 + rng() * 2);
+          else if (roll < 0.12) put('basaltrock', x, z, 1 + rng() * 3, 0xffffff, 0.5);
+          break;
+        case 'moon':
+          if (roll < 0.06) put('moonrock', x, z, 0.6 + rng() * rng() * 4.5, 0xffffff, 0.4);
+          break;
+        case 'islet':
+          if (roll < 0.25) put('palm', x, z, s, 0xffffff, 0, 'palm');
+          else if (roll < 0.4) put('bush', x, z, 0.8 + rng() * 0.6);
+          break;
       }
-    }
+    };
+    const step = 8.5 / Math.sqrt(clamp(this.detail, 0.5, 1));
+    const fill = (cx, cz, R) => { for (let gz = cz - R; gz < cz + R; gz += step) for (let gx = cx - R; gx < cx + R; gx += step) place(gx + (rng() - 0.5) * step, gz + (rng() - 0.5) * step); };
+    for (const id of ['home', 'storm', 'dune', 'ember', 'frost']) fill(ISLES[id].c[0], ISLES[id].c[1], id === 'home' ? 500 : ISLES[id].r + 50);
+    fill(ISLES.moon.c[0], ISLES.moon.c[1], 390);
+    for (const [x, z, r] of [[-560, -420, 40], [520, 560, 40], [640, -620, 40], [-640, 600, 40], [-1300, -520, 50], [1250, 700, 50], [-900, 1050, 50], [900, -1000, 50]]) fill(x, z, r);
     // crystals ring the nests
     for (const n of NESTS) for (let i = 0; i < 9; i++) {
-      const a = rng() * TAU, r = 19 + rng() * 16;
-      const x = n.pos[0] + Math.cos(a) * r, z = n.pos[1] + Math.sin(a) * r;
+      const a = rng() * TAU, r = 20 + rng() * 16, x = n.pos[0] + Math.cos(a) * r, z = n.pos[1] + Math.sin(a) * r;
       if (heightAt(x, z) > 1.5) put('crystal', x, z, 0.7 + rng() * 1.3);
     }
-    // small stuff: grass and flowers
-    const sstep = 5.2 / Math.sqrt(this.detail);
-    const petals = [0xff6ec7, 0xffe14a, 0xffffff, 0xff8a3c, 0xb58cff, 0x6ee4ff];
-    for (let gz = -HALF + 30; gz < HALF - 30; gz += sstep) for (let gx = -HALF + 30; gx < HALF - 30; gx += sstep) {
-      const x = gx + (rng() - 0.5) * sstep, z = gz + (rng() - 0.5) * sstep;
-      const h = heightAt(x, z), roll = rng();
-      if (h < 3.4) continue;
-      const zone = zoneAt(x, z);
-      if (zone !== 'meadow' && zone !== 'home' && zone !== 'forest') continue;
-      if (segDist(x, z, POI.runway[0], POI.runway[1]) < 10) continue;
-      if (roll < 0.34) put('grass', x, z, 0.5 + rng() * 0.6, zone === 'forest' ? 0x9fd8a8 : 0xffffff);
-      else if (roll < 0.4 && zone !== 'forest') put('flower', x, z, 0.8 + rng() * 0.7, petals[Math.floor(rng() * petals.length)]);
-    }
 
+    // build instanced near meshes and one merged far mesh per sector
     const dummy = new THREE.Object3D(), tint = new THREE.Color();
-    for (const type in defs) {
-      const d = defs[type];
-      lists[type].forEach((list, si) => {
-        if (!list.length) return;
-        const im = new THREE.InstancedMesh(d.geo, d.mat || MAT.lambert, list.length);
-        list.forEach((o, i) => {
-          dummy.position.set(o.x, o.y, o.z); dummy.rotation.set(0, o.ry, 0); dummy.scale.setScalar(o.s); dummy.updateMatrix();
-          im.setMatrixAt(i, dummy.matrix); im.setColorAt(i, tint.set(o.tint));
-        });
-        im.castShadow = d.shadow; im.receiveShadow = false;
-        im.computeBoundingSphere();
-        im.userData.small = !d.shadow;
-        this.scene.add(im);
-        this.props.push(im);
-      });
+    const leafMat = defs.tree0.parts[1].mat;
+    const LOD = { broad: [LEAF.broad, 3.0, 3.4, 3.0], pine: [LEAF.pine, 2.2, 4.4, 0.4], snowpine: [LEAF.snowpine, 2.2, 4.4, 0.4], palm: [LEAF.broad, 2.0, 1.6, 5.2] };
+    for (const sc of sectors.values()) {
+      const near = [], cx = sc.cx / sc.n, cz = sc.cz / sc.n;
+      for (const type in sc.lists) {
+        const d = defs[type], list = sc.lists[type];
+        for (const part of d.parts) {
+          const im = new THREE.InstancedMesh(part.geo, part.mat, list.length);
+          list.forEach((o, i) => {
+            dummy.position.set(o.x, o.y, o.z); dummy.rotation.set(0, o.ry, 0); dummy.scale.setScalar(o.s); dummy.updateMatrix();
+            im.setMatrixAt(i, dummy.matrix); im.setColorAt(i, tint.set(o.tint));
+          });
+          im.castShadow = part.shadow; im.receiveShadow = !d.small && part.mat !== leafMat;
+          im.computeBoundingSphere();
+          im.userData.small = !!d.small; im.matrixAutoUpdate = false;
+          this.scene.add(im); near.push(im);
+        }
+      }
+      let far = null;
+      if (sc.far.length) {
+        const pos = [], nor = [], uv = [], col = [];
+        for (const o of sc.far) {
+          const [tile, w, hh, base] = LOD[o.lod], u0 = (tile % 4) / 4, v0 = Math.floor(tile / 4) / 2;
+          tint.set(o.tint);
+          for (let q = 0; q < 2; q++) {
+            const ca = Math.cos(q * 1.571 + o.x), sa = Math.sin(q * 1.571 + o.x), W = w * o.s, y0 = o.y + base * o.s, y1 = y0 + hh * 2 * o.s;
+            const P = [[-W, y0], [W, y0], [W, y1], [-W, y1]], U = [[u0, v0 + 0.5], [u0 + 0.25, v0 + 0.5], [u0 + 0.25, v0], [u0, v0]];
+            for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(o.x + P[i][0] * ca, P[i][1], o.z + P[i][0] * sa); nor.push(0, 1, 0); uv.push(U[i][0], U[i][1]); col.push(tint.r * 0.8, tint.g * 0.8, tint.b * 0.8); }
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.computeBoundingSphere();
+        far = new THREE.Mesh(g, leafMat); far.matrixAutoUpdate = false; far.visible = false;
+        this.scene.add(far);
+      }
+      let rad = 0;
+      for (const type in sc.lists) for (const o of sc.lists[type]) rad = Math.max(rad, Math.hypot(o.x - cx, o.z - cz));
+      this.props.push({ near, far, cx, cz, rad });
     }
   }
 
   // ---------- buildings & landmarks ----------
   _buildStructures() {
     const put = (mesh, x, z, ry = 0, y) => { mesh.position.set(x, y ?? heightAt(x, z), z); mesh.rotation.y = ry; this.scene.add(mesh); return mesh; };
-    // workshop dome
-    this.workshop = put(Models.workshop(), POI.workshop[0], POI.workshop[1], 0.6);
+    const shadowed = (m) => { m.traverse((o) => { if (o.isMesh && o.castShadow) o.receiveShadow = false; }); return m; };
+    this.workshop = put(shadowed(Models.workshop()), POI.workshop[0], POI.workshop[1], 0.6);
     this.addCollider(POI.workshop[0], POI.workshop[1], 8.6, 20);
-    // launch pads
     this.pads = {};
     const padCol = { buggy: 0xff9a2e, tank: 0x3f8cff, heli: 0xff4d5e, plane: 0xffd23f };
     for (const k in POI.pads) this.pads[k] = put(Models.pad(padCol[k]), POI.pads[k][0], POI.pads[k][1], 0, 8.02);
-    // runway paint + hangar arch
     put(Models.runwayMarks(POI.runway[1][0] - POI.runway[0][0]), POI.runway[0][0], POI.runway[0][1], 0, 8.06);
-    // flag
-    put(Models.flagPole(0x35e4ff), 6, 52);
-    this.addCollider(6, 52, 0.4, 20);
-    // radio towers hold tech cards
+    put(Models.flagPole(0x35e4ff), 6, 52); this.addCollider(6, 52, 0.4, 20);
     this.towerLights = [];
     for (const t of this.poi.towers) { const m = put(Models.radioTower(), t.x + 3.5, t.z - 3.5); this.addCollider(t.x + 3.5, t.z - 3.5, 1.6, 40); this.towerLights.push(m.userData.light); }
-    // lighthouse on the beach
     const lh = this.poi.cards.magnets;
-    const lm = put(Models.lighthouse(), lh.x - 5, lh.z - 4); this.addCollider(lh.x - 5, lh.z - 4, 2.6, 40);
-    this.towerLights.push(lm.userData.light);
-    // fences + crates dress the base
+    if (lh) { const lm = put(Models.lighthouse(), lh.x - 5, lh.z - 4); this.addCollider(lh.x - 5, lh.z - 4, 2.6, 40); this.towerLights.push(lm.userData.light); }
     const crate = Models.crates();
-    for (const [x, z, r] of [[-12, 12, 0.3], [24, 14, 1.2], [-44, 44, 2.1], [38, 58, 0.8]]) { put(new THREE.Mesh(crate, MAT.lambert), x, z, r).castShadow = true; this.addCollider(x, z, 1.5, 12); }
+    for (const [x, z, r] of [[-12, 12, 0.3], [24, 14, 1.2], [-44, 44, 2.1], [38, 58, 0.8]]) { const m = put(new THREE.Mesh(crate, MAT.lambert), x, z, r); m.castShadow = true; this.addCollider(x, z, 1.5, 12); }
+
+    // concrete apron for the base and runway
+    const conc = new THREE.MeshStandardMaterial({ map: GFX.tex.concreteA, normalMap: GFX.tex.concreteN, roughness: 0.85 });
+    conc.color.setRGB(2.6, 2.6, 2.7);
+    const apron = (w, d, x, z, rep) => {
+      const g = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rep[0], uv.getY(i) * rep[1]);
+      const m = new THREE.Mesh(g, conc); m.position.set(x, 8.03, z); m.receiveShadow = true; this.scene.add(m);
+    };
+    apron(POI.runway[1][0] - POI.runway[0][0] + 16, 16, (POI.runway[0][0] + POI.runway[1][0]) / 2, POI.runway[0][1], [18, 2]);
+    for (const k in POI.pads) apron(13, 13, POI.pads[k][0], POI.pads[k][1], [2, 2]);
+
+    // docks: a timber deck along each stone jetty, with a lamp at the tip, and a travel beacon ashore
+    const wood = new THREE.MeshStandardMaterial({ map: GFX.tex.barkA, normalMap: GFX.tex.barkN, roughness: 0.9, color: 0xc8a888, vertexColors: true });
+    this.beacons = [];
+    this.lamps = [];
+    for (const id in DOCKS) {
+      const d = DOCKS[id], yaw = Math.atan2(d.ca, d.sa);
+      const g = new Geo();
+      for (let t = -8; t <= 34; t += 1.05) g.box(4.6, 0.16, 0.95, 0xffffff, { p: [0, 0.32, t], jit: 0.25 });
+      for (let t = -8; t <= 34; t += 6) for (const sx of [-2.3, 2.3]) g.cyl(0.2, 0.22, 3.4, 0xd8d0c0, { p: [sx, -0.9, t], seg: 8 });
+      for (const sx of [-2.3, 2.3]) g.cyl(0.16, 0.16, 1.5, 0xd8d0c0, { p: [sx, 1.0, 34], seg: 8 });
+      const deck = new THREE.Mesh(this._uvBox(g.build()), wood);
+      deck.castShadow = true; deck.receiveShadow = true;
+      put(deck, d.x, d.z, yaw, 1.75);
+      const lamp = new Geo().cyl(0.09, 0.12, 3.4, 0x3a4660, { p: [0, 1.7, 0] }).box(0.5, 0.5, 0.5, 0x2a3350, { p: [0, 3.5, 0] }).mesh(MAT.shiny);
+      const bulb = new Geo().orb(0.3, 0xffd9a0, { p: [0, 3.5, 0] }).mesh(MAT.glow, false);
+      lamp.add(bulb); put(lamp, d.tip[0] - d.sa * 2, d.tip[1] + d.ca * 2, 0, 1.9);
+      this.lamps.push(bulb);
+      // beacon pylon
+      const b = new Geo();
+      b.cyl(1.5, 1.9, 0.5, 0x3a4660, { p: [0, 0.25, 0], seg: 12 }).cyl(0.35, 0.5, 5, 0x8792a8, { p: [0, 3, 0], seg: 10 }).tor(1.2, 0.09, 0x8792a8, { p: [0, 4.6, 0], r: [Math.PI / 2, 0, 0] });
+      const pyl = b.mesh(MAT.shiny);
+      const core = new Geo().ball(0.55, 0x35e4ff, { p: [0, 6.1, 0], d: 0, s: [0.8, 1.4, 0.8] }).tor(1.0, 0.05, 0x9ff4ff, { p: [0, 6.1, 0], r: [Math.PI / 2, 0, 0] }).mesh(MAT.glow, false);
+      pyl.add(core);
+      const bx = d.land[0] - d.sa * 8, bz = d.land[1] + d.ca * 8;
+      put(pyl, bx, bz); this.addCollider(bx, bz, 1.4, 20);
+      this.beacons.push({ id, x: bx, z: bz, y: heightAt(bx, bz), core, name: ISLES[id].name });
+    }
+
+    // rocket on its pad at Robo Base, and the lander on the Moon
+    this.rocket = put(this._rocket(), POI.rocket[0], POI.rocket[1], 0, 8);
+    this.addCollider(POI.rocket[0], POI.rocket[1], 3.2, 40);
+    this.lander = put(this._rocket(true), POI.moonLanding[0], POI.moonLanding[1], 0.4);
+    this.addCollider(POI.moonLanding[0], POI.moonLanding[1], 3.2, 40);
+
+    // boss arenas: a ring of pylons in each island's style
+    this.arenaFx = [];
+    const ring = (key, n, make, inset = 0) => {
+      const a = POI.arenas[key];
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * TAU + 0.2, x = a[0] + Math.cos(ang) * (a[2] - inset), z = a[1] + Math.sin(ang) * (a[2] - inset);
+        const m = make(i); put(m, x, z, -ang, Math.min(heightAt(x, z), a[3] + 1.5) - 0.4); this.addCollider(x, z, 1.3, 60);
+      }
+    };
+    ring('storm', 8, () => {
+      const m = new Geo().cyl(0.5, 0.9, 9, 0x4a5670, { p: [0, 4.5, 0], seg: 8 }).cyl(0.12, 0.2, 5, 0xc8d4e8, { p: [0, 11.5, 0], seg: 6 }).tor(0.9, 0.12, 0xc8a040, { p: [0, 7, 0], r: [Math.PI / 2, 0, 0] }).tor(0.75, 0.12, 0xc8a040, { p: [0, 8.2, 0], r: [Math.PI / 2, 0, 0] }).mesh(MAT.shiny);
+      const tip = new Geo().ball(0.34, 0x9fd8ff, { p: [0, 14.2, 0] }).mesh(MAT.glow, false); m.add(tip); this.arenaFx.push({ mesh: tip, kind: 'storm' });
+      return m;
+    }, 2);
+    ring('dune', 10, (i) => new Geo().box(2.4, 7 + (i % 3) * 2.5, 2.4, 0xc89868, { p: [0, 3.5 + (i % 3) * 1.25, 0], jit: 0.2, r: [0, 0.3 * i, 0.04 * ((i % 3) - 1)] }).box(3.2, 0.8, 3.2, 0xd8a878, { p: [0, 7.4 + (i % 3) * 2.5, 0], r: [0, 0.3 * i, 0] }).mesh(pbr({ roughness: 0.95 }, { bump: 1.2, scale: 0.4 })), 1);
+    ring('ember', 9, () => {
+      const m = new Geo().cone(1.6, 9, 0x1a1618, { p: [0, 4.5, 0], seg: 5, jit: 0.3 }).cone(0.9, 5, 0x241c1c, { p: [1.1, 2.5, 0.4], seg: 5, r: [0, 0, -0.3] }).mesh(pbr({ roughness: 0.18, metalness: 0.4 }));
+      const v = new Geo().box(0.16, 5, 0.16, 0xff7a20, { p: [0.4, 3.4, 0.75], r: [0.16, 0, 0.1] }).box(0.12, 3, 0.12, 0xffb040, { p: [-0.5, 2.4, 0.6], r: [0.2, 0, -0.2] }).mesh(MAT.glow, false); m.add(v);
+      return m;
+    }, 1);
+    ring('frost', 9, (i) => new Geo().cone(1.3, 7 + (i % 2) * 3, 0xa8dcff, { p: [0, 3.5 + (i % 2) * 1.5, 0], seg: 5, top: 0xf4fcff }).cone(0.8, 4, 0xbfe6ff, { p: [0.9, 2, 0.5], seg: 5, r: [0, 0, -0.35], top: 0xffffff }).mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.86 })), 0);
+    ring('moon', 8, () => {
+      const m = new Geo().box(2.2, 12, 0.9, 0x1c1e2a, { p: [0, 6, 0] }).mesh(pbr({ roughness: 0.2, metalness: 0.8 }));
+      const v = new Geo().box(1.4, 0.14, 0.95, 0xfff2a8, { p: [0, 9.5, 0] }).box(0.14, 5, 0.95, 0xfff2a8, { p: [0, 6.6, 0] }).mesh(MAT.glow, false); m.add(v); this.arenaFx.push({ mesh: v, kind: 'moon' });
+      return m;
+    }, 2);
 
     // goo shield over the crater
     this.shieldMat = new THREE.ShaderMaterial({
       transparent: true, side: THREE.DoubleSide, depthWrite: false,
-      uniforms: { uT: { value: 0 }, uHit: { value: 0 }, uFade: { value: 1 } },
+      uniforms: { uT: { value: 0 }, uHit: { value: 0 }, uFade: { value: 1 }, uGain: { value: GFX.hdr ? 1.15 : 1 }, uNoise: GFX.u.noise },
       vertexShader: `varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ vP = position; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
       fragmentShader: `
-        precision highp float; varying vec3 vP; varying vec3 vN; varying vec3 vV; uniform float uT, uHit, uFade;
+        precision highp float; varying vec3 vP; varying vec3 vN; varying vec3 vV; uniform float uT, uHit, uFade, uGain; uniform sampler2D uNoise;
         void main(){
-          float fr = pow(1.0 - abs(dot(vN, vV)), 2.0);
-          vec2 g = vec2(atan(vP.x, vP.z)*9.0, vP.y*0.11);
-          float hex = abs(sin(g.x + uT*0.4)) * abs(sin(g.y*3.14159 - uT*0.6));
+          float fr = pow(1.0 - abs(dot(vN, vV)), 2.2);
+          vec2 g = vec2(atan(vP.x, vP.z) * 9.0, vP.y * 0.11);
+          float hex = abs(sin(g.x + uT * 0.4)) * abs(sin(g.y * 3.14159 - uT * 0.6));
           float lines = smoothstep(0.06, 0.0, abs(hex - 0.5)) * 0.5;
-          float band = 0.5 + 0.5*sin(vP.y*0.25 - uT*2.0);
-          vec3 c = mix(vec3(0.55,0.2,1.0), vec3(1.0,0.45,0.95), band) * (0.9 + uHit*1.5);
-          float a = (0.2 + fr*0.5 + lines + uHit*0.3) * uFade;
-          gl_FragColor = vec4(c, a);
+          float flow = texture2D(uNoise, vec2(atan(vP.x, vP.z) * 0.6, vP.y * 0.012 - uT * 0.03)).a;
+          float band = 0.5 + 0.5 * sin(vP.y * 0.25 - uT * 2.0);
+          vec3 c = mix(vec3(0.5, 0.16, 1.0), vec3(1.0, 0.4, 0.95), band) * (0.7 + uHit * 1.6 + smoothstep(0.7, 0.95, flow) * 1.2) * uGain;
+          float a = (0.1 + fr * 0.5 + lines * 0.7 + uHit * 0.3 + smoothstep(0.75, 0.95, flow) * 0.2) * uFade;
+          gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
+          #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     });
-    this.shield = new THREE.Mesh(new THREE.SphereGeometry(96, 40, 20, 0, TAU, 0, Math.PI * 0.55), this.shieldMat);
+    this.shield = new THREE.Mesh(new THREE.SphereGeometry(96, 48, 24, 0, TAU, 0, Math.PI * 0.55), this.shieldMat);
     this.shield.position.set(POI.crater[0], 0, POI.crater[1]);
     this.shield.renderOrder = 3;
     this.scene.add(this.shield);
     this.shieldUp = true;
   }
 
-  setShield(up) { this.shieldUp = up; this.shield.visible = up; }
-
-  // ---------- minimap ----------
-  _buildMap() {
-    this.mapCanvas = document.createElement('canvas');
-    this.mapCanvas.width = this.mapCanvas.height = NV;
-    this.redrawMap();
-  }
-  redrawMap() {
-    const ctx = this.mapCanvas.getContext('2d');
-    const img = ctx.createImageData(NV, NV), d = img.data, col = this.gridCol;
-    const lin = (v) => Math.pow(clamp(v, 0, 1), 1 / 2.2) * 255;
-    for (let i = 0; i < NV * NV; i++) {
-      const h = H[i];
-      if (h < 0) { const k = smooth(0, -6, h); d[i * 4] = lerp(110, 38, k); d[i * 4 + 1] = lerp(220, 140, k); d[i * 4 + 2] = lerp(225, 220, k); }
-      else {
-        const sh = clamp(1 + (H[Math.min(i + 1, NV * NV - 1)] - h) * 0.05, 0.75, 1.25);
-        d[i * 4] = lin(col[i * 3]) * sh; d[i * 4 + 1] = lin(col[i * 3 + 1]) * sh; d[i * 4 + 2] = lin(col[i * 3 + 2]) * sh;
-      }
-      d[i * 4 + 3] = 255;
+  /** give a merged Geo box-uv coordinates so tiling textures work on it */
+  _uvBox(g) {
+    const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+      if (ay >= ax && ay >= az) { uv[i * 2] = p.getX(i) * 0.22; uv[i * 2 + 1] = p.getZ(i) * 0.9; }
+      else if (ax >= az) { uv[i * 2] = p.getZ(i) * 0.5; uv[i * 2 + 1] = p.getY(i) * 0.5; }
+      else { uv[i * 2] = p.getX(i) * 0.5; uv[i * 2 + 1] = p.getY(i) * 0.5; }
     }
-    ctx.putImageData(img, 0, 0);
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return g;
   }
+
+  _rocket(lander) {
+    const g = new Geo();
+    g.cyl(4.2, 4.6, 0.6, 0x4a5266, { p: [0, 0.3, 0], seg: 16 });
+    g.cyl(1.25, 1.45, 9, 0xf4f7ff, { p: [0, 7, 0], seg: 18 }).cone(1.25, 3.4, 0xff4d5e, { p: [0, 13.2, 0], seg: 18 });
+    g.cyl(1.47, 1.47, 0.5, 0x35a0ff, { p: [0, 9.6, 0], seg: 18 }).cyl(1.0, 1.5, 1.4, 0x2a3350, { p: [0, 1.9, 0], seg: 14 });
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.78; g.box(0.16, 3.6, 2.0, 0xff4d5e, { p: [Math.cos(a) * 1.9, 3.3, Math.sin(a) * 1.9], r: [0, -a + Math.PI / 2, 0] }); g.cyl(0.1, 0.1, 3.4, 0x8792a8, { p: [Math.cos(a) * 2.5, 1.5, Math.sin(a) * 2.5], r: [Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5], seg: 6 }); }
+    const m = g.mesh(MAT.shiny);
+    const win = new Geo().orb(0.5, 0x7fe8ff, { p: [0, 10.6, 1.12], s: [1, 1, 0.4] }).orb(0.22, lander ? 0xffd23f : 0x6dff7a, { p: [0, 14.9, 0] }).mesh(MAT.glow, false);
+    m.add(win); m.userData.light = win;
+    return m;
+  }
+
+  setShield(up) { this.shieldUp = up; this.shield.visible = up; }
 
   // ---------- per frame ----------
   update(dt, cam, focus) {
-    this.time = (this.time + dt / this.dayLength) % 1;
-    this._sky(this.time);
-    this.elapsed = (this.elapsed || 0) + dt;
-    this.waterMat.uniforms.uT.value = this.elapsed;
-    this.waterMat.uniforms.uCam.value.copy(cam.position);
+    this.elapsed += dt;
+    GFX.u.time.value = this.elapsed;
+    GFX.u.camPos.value.copy(cam.position);
+    this.sky.update(dt, cam, focus);
+    const far = this.scene.fog ? this.scene.fog.far : GFX.tier.far;
+    this.water.update(cam, { wave: this.sea.wave, rain: this.sea.rain, murk: this.sea.murk, fog: this.scene.fog ? [this.scene.fog.near, this.scene.fog.far] : null });
+    this.grass.update(cam);
     this.shieldMat.uniforms.uT.value = this.elapsed;
     this.shieldMat.uniforms.uHit.value = Math.max(0, this.shieldMat.uniforms.uHit.value - dt * 2.5);
-    this.sky.position.copy(cam.position);
-    this.sky.scale.setScalar(cam.far * 0.9);
 
-    // sun shadow follows the action, snapped to texels so it does not swim
-    const texel = 116 / this.sun.shadow.mapSize.x * 2;
-    const fx = Math.round(focus.x / texel) * texel, fz = Math.round(focus.z / texel) * texel;
-    this.sun.target.position.set(fx, focus.y, fz);
-    this.sun.position.set(fx, focus.y, fz).addScaledVector(this.sunDir, 160);
-
-    // clouds drift
-    const dummy = World._d;
-    for (let i = 0; i < this.cloudData.length; i++) {
-      const c = this.cloudData[i];
-      c.x += c.v * dt; if (c.x > 800) c.x = -800;
-      dummy.position.set(c.x, c.y, c.z); dummy.scale.setScalar(c.s); dummy.updateMatrix();
-      this.clouds.setMatrixAt(i, dummy.matrix);
-    }
-    this.clouds.instanceMatrix.needsUpdate = true;
-
-    // blink tower lights
     const blink = Math.sin(this.elapsed * 4) > 0.2 ? 1 : 0.15;
     for (const l of this.towerLights) l.scale.setScalar(0.6 + blink * 0.6);
     if (this.workshop.userData.gear) this.workshop.userData.gear.rotation.y += dt * 0.6;
+    for (const b of this.beacons) { b.core.rotation.y += dt * 1.4; b.core.position.y = Math.sin(this.elapsed * 2 + b.x) * 0.15; }
+    for (const a of this.arenaFx) a.mesh.scale.setScalar(a.kind === 'storm' ? 0.8 + Math.random() * 0.5 : 1);
 
-    // hide far scenery
-    const far = this.scene.fog.far;
+    // level of detail for scenery sectors
+    const nearD = 240 + 200 * clamp(this.detail, 0.5, 1.25), cx = cam.position.x, cz = cam.position.z;
     for (const p of this.props) {
-      const s = p.boundingSphere;
-      const d = Math.hypot(s.center.x - cam.position.x, s.center.z - cam.position.z) - s.radius;
-      p.visible = d < (p.userData.small ? 150 : far + 20);
+      const d = Math.hypot(p.cx - cx, p.cz - cz) - p.rad;
+      const near = d < nearD, vis = d < far + 40;
+      for (const m of p.near) m.visible = near && (!m.userData.small || d < 130);
+      if (p.far) p.far.visible = vis && !near;
     }
   }
-
-  _sky(t) {
-    const K = World.SKY;
-    let i = 0; while (i < K.length - 2 && t > K[i + 1].t) i++;
-    const a = K[i], b = K[i + 1], k = smooth(a.t, b.t, t);
-    const u = this.skyMat.uniforms;
-    u.uTop.value.set(a.top).lerp(World._c.set(b.top), k);
-    u.uHor.value.set(a.hor).lerp(World._c.set(b.hor), k);
-    this.sun.color.set(a.sun).lerp(World._c.set(b.sun), k);
-    this.sun.intensity = lerp(a.sunI, b.sunI, k);
-    this.hemi.intensity = lerp(a.hemi, b.hemi, k);
-    this.hemi.color.copy(u.uHor.value).lerp(World._c.set(0xffffff), 0.45);
-    const el = lerp(a.el, b.el, k) * Math.PI / 180, az = 0.9 + t * 2.2;
-    this.sunDir.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
-    u.uSunDir.value.copy(this.sunDir);
-    u.uSunCol.value.copy(this.sun.color);
-    u.uStars.value = lerp(a.stars || 0, b.stars || 0, k);
-    this.scene.fog.color.copy(u.uHor.value);
-    const w = this.waterMat.uniforms;
-    w.uFog.value.copy(u.uHor.value); w.uSky.value.copy(u.uHor.value).lerp(u.uTop.value, 0.3);
-    w.uSun.value.copy(this.sunDir);
-    w.uFogNear.value = this.scene.fog.near; w.uFogFar.value = this.scene.fog.far;
-    this.night = u.uStars.value;
-  }
 }
-World.CH = 4;
-World._d = new THREE.Object3D();
-World._c = new THREE.Color();
-World.SKY = [
-  { t: 0.00, top: 0x2f8fff, hor: 0xb4e0ff, sun: 0xfff3d6, sunI: 2.5, hemi: 1.55, el: 40 },
-  { t: 0.32, top: 0x1f7dff, hor: 0xa6daff, sun: 0xffffff, sunI: 2.8, hemi: 1.6, el: 64 },
-  { t: 0.56, top: 0x3f7fe8, hor: 0xffd9ae, sun: 0xffdcaa, sunI: 2.5, hemi: 1.45, el: 30 },
-  { t: 0.68, top: 0x5b5fd0, hor: 0xffa878, sun: 0xff9d60, sunI: 2.1, hemi: 1.25, el: 11 },
-  { t: 0.78, top: 0x1a2668, hor: 0x5468c8, sun: 0xa9bfff, sunI: 1.35, hemi: 1.2, el: 48, stars: 1 },
-  { t: 0.92, top: 0x1d2c74, hor: 0x7f86dc, sun: 0xb4c6ff, sunI: 1.35, hemi: 1.2, el: 42, stars: 0.8 },
-  { t: 1.00, top: 0x2f8fff, hor: 0xb4e0ff, sun: 0xfff3d6, sunI: 2.5, hemi: 1.55, el: 40 },
-];

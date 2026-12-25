@@ -159,7 +159,9 @@ body:not(.touch) .pbtn { opacity: .82; }
 .logoMain { font-size: clamp(52px, 19vmin, 168px); color: var(--sun); -webkit-text-stroke: clamp(5px, 1.3vmin, 11px) var(--ink); paint-order: stroke fill; text-shadow: 0 clamp(6px, 1.6vmin, 14px) 0 var(--ink); }
 .logoSub { display: inline-block; margin-top: 1.6vmin; padding: .25em .9em .3em; background: var(--hot); color: #fff; border: 3px solid var(--ink); border-radius: 10px; box-shadow: 0 4px 0 var(--ink); font-size: clamp(15px, 4.4vmin, 34px); line-height: 1; transform: rotate(2deg); }
 #titleBody { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
-#loading { color: #fff; font-size: 18px; text-shadow: 0 2px 0 var(--ink); }
+#loading { color: #fff; font-size: 18px; text-shadow: 0 2px 0 var(--ink); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.loadTrack { width: min(60vw, 280px); height: 8px; border-radius: 6px; background: rgba(255,255,255,.18); overflow: hidden; }
+#loadBar { width: 4%; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #35e4ff, #7dffb0); transition: width .25s ease; }
 .cta { font-family: var(--display); font-size: clamp(30px, 9vmin, 60px); padding: .22em 1.3em .3em; border-radius: 22px; background: var(--sun); border: 5px solid var(--ink); box-shadow: 0 9px 0 var(--ink); color: var(--ink); animation: pulse 1.2s infinite; }
 .cta:active { transform: translateY(6px); box-shadow: 0 3px 0 var(--ink); animation: none; }
 .linkbtn { color: #fff; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; padding: 8px 12px; text-shadow: 0 2px 0 var(--ink); }

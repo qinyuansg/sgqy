@@ -2,7 +2,19 @@
 // config — every tuning number and content table in one place
 // ─────────────────────────────────────────────────────────────
 
-export const WORLD = { SIZE: 1000, N: 200, RADIUS: 430, BOUND: 478 };
+export const WORLD = { SIZE: 3200, N: 512, RADIUS: 430, BOUND: 1570, MOON: { c: [6000, 6000], SIZE: 800, N: 128, BOUND: 372 } };
+
+// the archipelago. c = centre (x, z), r = rough radius. North is −z.
+export const ISLES = {
+  home:  { name: 'Monster Island',  c: [0, 0],        r: 430, tier: 1, element: 'goo',      blurb: 'Home of Robo Base.' },
+  storm: { name: 'Thunder Marsh',   c: [-1060, 120],  r: 340, tier: 2, element: 'electric', blurb: 'A drowned jungle where the storm never ends.' },
+  dune:  { name: 'Scorpion Canyon', c: [340, 1060],   r: 350, tier: 3, element: 'earth',    blurb: 'Red canyons, sandstorms and giant bugs.' },
+  ember: { name: 'Ember Isle',      c: [1050, -180],  r: 330, tier: 4, element: 'fire',     blurb: 'A live volcano with rivers of lava.' },
+  frost: { name: 'Frostfang',       c: [-260, -1070], r: 350, tier: 5, element: 'ice',      blurb: 'Jagged peaks lost in a blizzard.' },
+  moon:  { name: 'The Moon',        c: [6000, 6000],  r: 372, tier: 6, element: 'light',    blurb: 'Where the goo first fell from the sky.', space: true },
+};
+export const ISLE_ORDER = ['home', 'storm', 'dune', 'ember', 'frost', 'moon'];
+export const ISLETS = [[520, 560, 46], [-560, 600, 54], [-640, -430, 44], [620, -640, 50], [-80, 720, 40], [760, 360, 42], [-700, -820, 48], [130, -640, 38]];
 
 export const PLAYER = {
   eye: 1.55, radius: 0.5, speed: 6.4, accel: 14, gravity: 26, jump: 9.2,
@@ -17,12 +29,23 @@ export const DIFF = {
 };
 
 export const ZONES = {
-  home:   { name: 'Robo Base',     tier: 0 },
-  meadow: { name: 'Green Meadows', tier: 1 },
-  forest: { name: 'Whisper Woods', tier: 2 },
-  desert: { name: 'Dusty Dunes',   tier: 3 },
-  snow:   { name: 'Frosty Peaks',  tier: 4 },
-  crater: { name: 'Goo Crater',    tier: 5 },
+  home:    { name: 'Robo Base',         tier: 0, isle: 'home' },
+  meadow:  { name: 'Green Meadows',     tier: 1, isle: 'home' },
+  forest:  { name: 'Whisper Woods',     tier: 2, isle: 'home' },
+  desert:  { name: 'Dusty Dunes',       tier: 3, isle: 'home' },
+  snow:    { name: 'Frosty Peaks',      tier: 4, isle: 'home' },
+  crater:  { name: 'Goo Crater',        tier: 9, isle: 'home' },
+  marsh:   { name: 'Thunder Marsh',     tier: 5, isle: 'storm' },
+  spire:   { name: 'Storm Spire',       tier: 6, isle: 'storm' },
+  dunes:   { name: 'Scorpion Dunes',    tier: 6, isle: 'dune' },
+  canyon:  { name: 'Red Canyon',        tier: 7, isle: 'dune' },
+  ash:     { name: 'Ash Fields',        tier: 7, isle: 'ember' },
+  volcano: { name: 'Mount Cinder',      tier: 8, isle: 'ember' },
+  taiga:   { name: 'Frozen Pines',      tier: 8, isle: 'frost' },
+  glacier: { name: 'Frostfang Glacier', tier: 9, isle: 'frost' },
+  moon:    { name: 'Sea of Silence',    tier: 10, isle: 'moon' },
+  islet:   { name: 'Sandbar',           tier: 2, isle: null },
+  sea:     { name: 'Open Sea',          tier: 1, isle: null },
 };
 
 // points of interest (x, z). North is −z.
@@ -34,7 +57,18 @@ export const POI = {
   runway: [[50, 88], [185, 88]],
   crater: [0, 292],
   mountain: [0, -272],
+  rocket: [-74, 104],
+  // docks are resolved onto the shoreline at build time: isle → compass angle (rad, 0 = +x, π/2 = +z)
+  docks: { home: 0.3, storm: -0.12, dune: -1.78, ember: 3.05, frost: 1.45 },
+  // boss arenas (world x, z, radius, floor height)
+  arenas: { storm: [-1120, 50, 40, 44], dune: [340, 1080, 46, 8], ember: [900, -90, 46, 22], frost: [-200, -920, 44, 1.3], moon: [6000, 6000, 60, 2] },
+  moonLanding: [6000, 6190],
 };
+
+export const RIVERS = [
+  // home island: mountain spring → Mirror Lake → Deep Woods lake → west coast
+  { w: 7, pts: [[-36, -150], [-66, -96], [-70, -52], [-94, -14], [-150, 24], [-204, 30], [-248, 64], [-316, 78], [-372, 112], [-440, 132]] },
+];
 
 export const NESTS = [
   { id: 'm1', zone: 'meadow', pos: [62, -92],    hp: 520,  card: 'motors',    name: 'Meadow Nest' },
@@ -44,7 +78,16 @@ export const NESTS = [
   { id: 'd2', zone: 'desert', pos: [312, 42],    hp: 1600, card: 'code',      name: 'Mesa Nest' },
   { id: 's1', zone: 'snow',   pos: [-96, -214],  hp: 1900, card: 'rockets',   name: 'Ice Nest' },
   { id: 's2', zone: 'snow',   pos: [0, -272],    hp: 2300, card: 'atoms',     name: 'Peak Nest' },
+  { id: 't1', zone: 'marsh',  pos: [-970, 180],  hp: 2800, card: 'weather',   name: 'Bog Nest' },
+  { id: 't2', zone: 'marsh',  pos: [-1210, 230], hp: 3100, card: 'lightning', name: 'Mangrove Nest' },
+  { id: 'c1', zone: 'dunes',  pos: [220, 920],   hp: 3400, card: 'swarm',     name: 'Dune Hive' },
+  { id: 'c2', zone: 'canyon', pos: [410, 1210],  hp: 3700, card: 'hydraulics', name: 'Canyon Hive' },
+  { id: 'e1', zone: 'ash',    pos: [850, -240],  hp: 4000, card: 'geothermal', name: 'Cinder Nest' },
+  { id: 'e2', zone: 'ash',    pos: [1170, 10],   hp: 4300, card: 'alloys',    name: 'Magma Nest' },
+  { id: 'g1', zone: 'taiga',  pos: [-410, -910], hp: 4600, card: 'insulation', name: 'Rime Nest' },
+  { id: 'g2', zone: 'taiga',  pos: [-70, -950],  hp: 4900, card: 'satellites', name: 'Glacier Nest' },
 ];
+export const HOME_NESTS = 7;
 
 // landmark tech cards (the rest drop from nests)
 export const CARD_SPOTS = [
