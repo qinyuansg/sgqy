@@ -8,6 +8,7 @@ import { CLIMATE, WEATHER } from './config.js';
 import { clamp, damp, lerp, rand, TAU, noise2 } from './util.js';
 import { heightAt, regionAt, waterLevel } from './world.js';
 import { GFX } from './gfx.js';
+const _far = new THREE.Vector3();
 
 const KEYS = ['cover', 'storm', 'wind', 'fog', 'wave', 'rain', 'wet', 'lightning', 'dust', 'ash', 'meteors', 'snow', 'cold', 'space', 'tornado'];
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _c = new THREE.Color();
@@ -108,7 +109,8 @@ export class Weather {
     if (this.announced === this.state || G.state !== 'play') return;
     this.announced = this.state;
     if (d.danger) { G.ui.hint(d.danger, 5); G.audio.sfx('alert'); G.bus.emit('weather', this.state); }
-    G.ui.weatherChip?.(this.state, d.name, !!d.danger);
+    const kmh = Math.round((d.wind || 0) * 12 * 3.6 / 5) * 5;        // wind 1.0 = 12 m/s: rain is a fresh breeze, a thunderstorm a gale
+    G.ui.weatherChip?.(this.state, kmh >= 25 ? `${d.name} · ${kmh} km/h` : d.name, !!d.danger);
   }
 
   update(dt) {
@@ -152,14 +154,15 @@ export class Weather {
     show(this.rain, rainK > 0.02);
     if (this.rain.visible) {
       const u = this.rain.material.uniforms;
-      u.uVel.value.set(wx * 9, -30, wz * 9); u.uLen.value = 1.1; u.uWidth.value = 0.014; u.uAmount.value = rainK; u.uAlpha.value = 0.34; u.uTurb.value = 0; u.uSoft.value = 0;
+      u.uVel.value.set(wx * 9, -9.2, wz * 9); u.uLen.value = 0.46;      // large drops fall at about 9 m/s; the streak is what a 1/20 s exposure sees
+      u.uWidth.value = 0.014; u.uAmount.value = rainK; u.uAlpha.value = 0.34; u.uTurb.value = 0; u.uSoft.value = 0;
       u.uCol.value.copy(GFX.u.skyCol.value).multiplyScalar(1.5).addScalar(0.12);
     }
     const softK = Math.max(snowK, dustK, ashK);
     show(this.soft, softK > 0.02);
     if (this.soft.visible) {
       const u = this.soft.material.uniforms;
-      if (snowK >= dustK && snowK >= ashK) { u.uVel.value.set(wx * 11, -2.4 - k.wind * 1.5, wz * 11); u.uLen.value = 0.09 + k.wind * 0.12; u.uWidth.value = 0.05; u.uAlpha.value = 0.85; u.uTurb.value = 0.6; u.uCol.value.copy(GFX.u.skyCol.value).multiplyScalar(1.2).addScalar(0.35); }
+      if (snowK >= dustK && snowK >= ashK) { u.uVel.value.set(wx * 11, -1.5 - k.wind * 0.8, wz * 11); u.uLen.value = 0.09 + k.wind * 0.12; u.uWidth.value = 0.05; u.uAlpha.value = 0.85; u.uTurb.value = 0.6; u.uCol.value.copy(GFX.u.skyCol.value).multiplyScalar(1.2).addScalar(0.35); }
       else if (dustK >= ashK) { u.uVel.value.set(wx * 16, -0.6, wz * 16); u.uLen.value = 0.7; u.uWidth.value = 0.11; u.uAlpha.value = 0.3; u.uTurb.value = 0.5; u.uCol.value.setRGB(0.85, 0.6, 0.36).multiplyScalar(GFX.u.skyCol.value.g + 0.25); }
       else { u.uVel.value.set(wx * 3, -1.3, wz * 3); u.uLen.value = 0.08; u.uWidth.value = 0.045; u.uAlpha.value = 0.7; u.uTurb.value = 0.9; u.uCol.value.setRGB(0.09, 0.08, 0.08); }
       u.uAmount.value = softK; u.uSoft.value = 1;
@@ -171,6 +174,16 @@ export class Weather {
     if (G.state !== 'play' || G.cine) return;
 
     // lightning
+    if (k.lightning > 0.15) {
+      // strikes far out over the sea: the sky flickers, and the thunder rolls in seconds later (343 m/s)
+      this.farT = (this.farT ?? 5) - dt * k.lightning;
+      if (this.farT <= 0) {
+        this.farT = rand(5, 13);
+        const a = rand(TAU), r = rand(350, 1700);
+        GFX.u.flash.value = Math.max(GFX.u.flash.value, 0.38 * clamp(1.3 - r / 1700, 0.2, 1));
+        G.audio.sfx('thunder', { at: _far.set(tp.x + Math.cos(a) * r, 400, tp.z + Math.sin(a) * r), vol: 1.6 });
+      }
+    }
     if (k.lightning > 0.3) {
       this.boltT -= dt * k.lightning;
       if (this.boltT <= 0) {
@@ -181,7 +194,7 @@ export class Weather {
           let best = null, bd = 45; for (const e of G.enemies.list) { if (!e.alive || e.immune) continue; const dd = e.pos.distanceTo(tp); if (dd < bd) { bd = dd; best = e; } }
           if (best) { G.hazards.strike({ x: best.pos.x, z: best.pos.z, r: 4.5, delay: 0.5, dmg: 60, el: 'volt', kind: 'bolt', owner: 'player' }); return; }
         }
-        G.hazards.strike({ x, z, r: 4.5, delay: aimed ? 1.5 : 0.7, dmg: 16 * G.diff.enemyDmg * (G.has('barometer') ? 0.4 : 1), el: 'volt', kind: 'bolt', owner: 'weather', quiet: r > 55 });
+        G.hazards.strike({ x, z, r: 4.5, delay: aimed ? 1.5 : 0.7, dmg: 16 * G.diff.enemyDmg * (G.has('barometer') ? 0.4 : 1), el: 'volt', kind: 'bolt', owner: 'weather' });
       }
     }
     // cinder rain

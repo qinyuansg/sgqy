@@ -6,7 +6,7 @@ import * as THREE from './vendor/three.module.js';
 import { DIFF, POI, PLAYER, MONSTERS, NUKE, VEHICLES, MODULES, NESTS, PARTS, ZONES, ISLES, BOSSES, ELEMENTS, xpNeed, rankFor } from './config.js';
 import { Save } from './save.js';
 import { Bus, clamp, damp, lerp, rand, dist2, easeInOut } from './util.js';
-import { World, heightAt, isleAt, waterLevel } from './world.js';
+import { World, heightAt, groundAt, zoneAt, isleAt, waterLevel } from './world.js';
 import { GFX, TIERS, initGfx, loadTextures } from './gfx.js';
 import { Post } from './post.js';
 import { FX } from './fx.js';
@@ -28,6 +28,8 @@ import { Squad } from './squad.js';
 import { Net } from './net.js';
 import { Story } from './story.js';
 import { Meta } from './meta.js';
+import { ASSETS, loadAssets } from './assets.js';
+import { Sunwake } from './sunwake.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -87,8 +89,11 @@ async function boot() {
   post = G.post = new Post(renderer);
 
   const bar = $('loadBar'), msg = $('loadMsg');
-  GFX.onProgress = (k) => { if (bar) bar.style.width = Math.round(k * 70) + '%'; };
+  GFX.onProgress = (k) => { if (bar) bar.style.width = Math.round(k * 55) + '%'; };
   await loadTextures();
+  if (msg) msg.textContent = 'Unpacking the Sunwake kit…';
+  await loadAssets('./assets/sunwake/', (k) => { if (bar) bar.style.width = Math.round(55 + k * 20) + '%'; });
+  G.assets = ASSETS;
   if (msg) msg.textContent = 'Raising the islands…';
   if (bar) bar.style.width = '78%';
   await new Promise((r) => setTimeout(r, 30));
@@ -122,6 +127,7 @@ async function boot() {
   squad = G.squad = new Squad(G);
   story = G.story = new Story(G);
   meta = G.meta = new Meta(G);
+  G.sun = new Sunwake(G);
   missions = G.missions = new Missions(G);
   ui.squadPlates();
 
@@ -224,7 +230,7 @@ G.switchSlot = (i) => { Save.use(i); G.reload(); };
 
 // ---------- progression ----------
 G.addXp = (n, raw) => {
-  const gain = Math.max(1, Math.round(raw ? n : n * (1 + save.skills.int * 0.06)));
+  const gain = Math.max(1, Math.round(raw ? n : n * (1 + save.skills.int * 0.06) * (save.lit.includes(G.isle) ? 1.1 : 1)));      // a lit island pays 10% more
   save.xp += gain;
   let up = false;
   while (save.xp >= xpNeed(save.level)) { save.xp -= xpNeed(save.level); save.level++; save.sp++; up = true; }
@@ -383,7 +389,7 @@ function rocketTrip(toMoon) {
     player.place(to[0], to[1], 0); player.pitch = 0;
     G.targetPos.set(player.pos.x, player.pos.y + 0.9, player.pos.z);
     squad.regroup(); isleT = 0;
-    if (toMoon) ui.announce('THE MOON', 'Low gravity: you jump three times higher', 3);
+    if (toMoon) ui.announce('THE MOON', 'Real lunar gravity, 1.62 m/s²: you jump six times higher', 3.5);
     else ui.announce('HOME AGAIN', 'Monster Island', 2.2);
   });
 }
@@ -638,7 +644,7 @@ function introCine(done) {
     { dur: 3.8, cut: true, caption: 'It woke up storms, fire and ice on every island.', from: above(em[0] - 330, 150, em[1] + 300), to: above(em[0] - 250, 120, em[1] + 230), lookFrom: V().set(em[0], 80, em[1]), lookTo: V().set(em[0], 60, em[1]) },
     { dur: 3.6, cut: true, caption: 'Captain Orla went to stop it. She never came back.', from: above(st[0] + 300, 110, st[1] + 260), to: above(st[0] + 240, 90, st[1] + 200), lookFrom: V().set(st[0], 50, st[1]), lookTo: V().set(st[0], 36, st[1]) },
     { dur: 3.6, cut: true, caption: 'Goo nests keep making monsters.', from: above(m1[0] + 42, nh + 22, m1[1] + 30), to: above(m1[0] + 26, nh + 13, m1[1] + 16), lookFrom: V().set(m1[0], nh + 5, m1[1]), lookTo: V().set(m1[0], nh + 6.5, m1[1]) },
-    { dur: 4.2, caption: 'Now it is up to you, Ranger, and a little robot called Bolt.', from: above(34, 44, 132), to: V().copy(eye), lookFrom: V().set(POI.base[0], 14, POI.base[1]), lookTo: V().set(eye.x, eye.y, eye.z - 30) },
+    { dur: 4.2, caption: 'Now it is up to you, Ranger, and a little robot called Pip.', from: above(34, 44, 132), to: V().copy(eye), lookFrom: V().set(POI.base[0], 14, POI.base[1]), lookTo: V().set(eye.x, eye.y, eye.z - 30) },
   ], done);
 }
 
@@ -653,7 +659,7 @@ function fireNuke() {
     const k = Math.min(1, 58 / toC);                       // just inside the dome, on the hero's side
     target.set(cx + (tp.x - cx) * k, 0, cz + (tp.z - cz) * k);
   } else {
-    const t = enemies.pickTarget(camera.position, dir, 0.3, 260);
+    const t = enemies.pickTarget(camera.position, dir, 0.3, 260, false);
     if (t) target.copy(t.point);
     else { let d = world.rayGround(camera.position, dir, 260); if (d < 0) d = 80; target.copy(camera.position).addScaledVector(dir, clamp(d, 30, 260)); }
   }
@@ -760,6 +766,7 @@ function whereAmI() {
       G.addXp(120 * I.tier, true); meta.addStars(20);
       if (isle === 'moon' && !save.beacons.includes('moon')) save.beacons.push('moon');
       if (isle !== 'moon' && isle !== 'home') G.after(4.5, () => bolt.say('Look for the travel beacon near the dock. Switch it on so we can beam back here!', 6));
+      if (isle === 'moon') G.after(5, () => bolt.say('Listen. No air up here, so sound cannot travel. You only hear what shakes your suit and your boots.', 7));
       Save.write();
     }
   }
@@ -912,6 +919,7 @@ function frame(now) {
   pickups.update(dt);
   loot.update(dt);
   bolt.update(dt);
+  G.sun.update(dt);
   baseBots.update(dt);
   avatar.update(dt);
   weather.update(dt);
@@ -938,9 +946,27 @@ function frame(now) {
 
   fx.update(dt, raw);
   world.update(dt, camera, G.targetPos);
+  soundscape(raw, veh);
   ui.update(dt, raw);
   render();
   input.endFrame();
+}
+
+// what the ears need to know about where the hero is standing
+const SURF = { dunes: 'sand', canyon: 'sand', ash: 'ash', volcano: 'rock', glacier: 'snow', taiga: 'snow', spire: 'rock', crater: 'rock', islet: 'sand', sea: 'water' };
+const earEnv = { moon: false, night: 0, shore: 0, zone: 'meadow', surface: 'grass', riding: false };
+let earT = 0;
+function soundscape(raw, veh) {
+  if ((earT -= raw) <= 0) {
+    earT = 0.2;
+    const p = player.pos, cx = camera.position.x, cz = camera.position.z, moon = cx > 3000;
+    const zone = zoneAt(p.x, p.z), g = groundAt(p.x, p.z), wl = waterLevel(p.x);
+    earEnv.moon = moon; earEnv.night = world.sky.night; earEnv.zone = zone; earEnv.riding = !!veh;
+    // the sea is loudest on the beach and from a boat, and fades as the land climbs away from it
+    earEnv.shore = moon ? 0 : clamp(1 - (groundAt(cx, cz) - 1) / 14, 0, 1) * clamp(1 - (camera.position.y - 30) / 120, 0, 1);
+    earEnv.surface = moon ? 'moon' : p.y < wl + 0.15 ? 'water' : heightAt(p.x, p.z) > g + 0.05 ? 'wood' : dist2(p.x, p.z, POI.base[0], POI.base[1]) < 30 ? 'rock' : g < 2.2 ? 'sand' : SURF[zone] || 'grass';
+  }
+  audio.update(raw, camera, earEnv);
 }
 
 // build after the first paint so "Building the island…" is visible

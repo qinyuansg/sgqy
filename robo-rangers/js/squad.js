@@ -6,6 +6,7 @@
 import * as THREE from './vendor/three.module.js';
 import { SQUAD, SQUAD_ORDER, BOND, BOND_PERK, WEAPONS, ELEMENTS } from './config.js';
 import { clamp, damp, dampAngle, rand, pick, TAU } from './util.js';
+import { gravityAt, lobDir } from './physics.js';
 import { heightAt, waterLevel } from './world.js';
 import { ranger, poseRanger, sideArm } from './models2.js';
 
@@ -27,6 +28,7 @@ class Mate {
     this.target = null; this.thinkT = 0; this.slot = 0; this.sinceHit = 9; this.barkT = rand(15, 40); this.hold = new THREE.Vector3(); this.active = false;
     this.intent = { mx: 0, mz: 0, fire: false, ability: false };
     this.mesh = ranger({ suit: this.def.suit, helm: this.def.helm, pack: id === 'blaze' ? 'jet' : id === 'patch' ? 'tank' : id === 'anvil' ? 'none' : 'antenna' });
+    this.mesh.scale.setScalar(id === 'anvil' ? 0.96 : id === 'patch' ? 0.84 : 0.9);       // 1.57–1.80 m: a squad of different builds
     this.parts = this.mesh.userData;
     this.gun = sideArm(this.def.color, this.def.weapon === 'cannon' || this.def.weapon === 'rail');
     this.parts.hand.add(this.gun);
@@ -184,7 +186,7 @@ class Mate {
       this.cool = 1 / (w.rate * 0.55) + rand(0, 0.15);
       _v.set(this.pos.x + Math.sin(this.yaw) * 0.6, this.pos.y + 1.25, this.pos.z + Math.cos(this.yaw) * 0.6);
       t.center(_v2); if (t.vel && w.speed) _v2.addScaledVector(t.vel, _v2.distanceTo(_v) / w.speed);
-      _d.copy(_v2).sub(_v); const dist = _d.length(); if (w.shell) _d.y += Math.min(6, 0.5 * 9 * (dist / w.speed) ** 2); _d.normalize();
+      if (w.shell) lobDir(_d, _v, _v2, w.speed, gravityAt(_v.x)); else _d.copy(_v2).sub(_v).normalize();
       _d.x += rand(-0.03, 0.03); _d.y += rand(-0.02, 0.02);
       const dmg = w.dmg * 0.34 * this.dmgMul, shot = { dmg, color: def.color, owner: 'player', by: this.id, el: def.el, crit: 0.05, perks: [], range: w.range || 100, push: 2 };
       if (w.kind === 'rail') G.combat.rail(_v, _d, shot);

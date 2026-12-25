@@ -119,7 +119,7 @@ export class FX {
   debris(pos, color, n = 8, speed = 7, o = {}) {
     for (let i = 0; i < n; i++) {
       _v.set(rand(-1, 1), rand(0.2, 1.4), rand(-1, 1)).normalize().multiplyScalar(speed * rand(0.4, 1));
-      this._emit(this.cubes, pos, _v, (o.size || 0.2) * rand(0.6, 1.4), (o.life || 0.9) * rand(0.7, 1.2), color, color, 0, o.gravity ?? 22, 0);
+      this._emit(this.cubes, pos, _v, (o.size || 0.2) * rand(0.6, 1.4), (o.life || 0.9) * rand(0.7, 1.2), color, color, 0, o.gravity ?? 9.81, 0);
     }
   }
   confetti(pos, n = 30) {

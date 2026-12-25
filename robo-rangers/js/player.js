@@ -5,15 +5,17 @@
 import * as THREE from './vendor/three.module.js';
 import { PLAYER, POI, WEAPONS, WEAPON_ORDER, ELEMENTS, RARITY, weaponStats } from './config.js';
 import { clamp, damp, lerp, angleDelta, dist2, rand, T } from './util.js';
+import { gravityAt, lobDir } from './physics.js';
 import { heightAt, waterLevel, onMoon } from './world.js';
 import * as Models from './models.js';
 import * as Models2 from './models2.js';
 import { MAT } from './geo.js';
 import { glowMat } from './gfx.js';
+import { ToolRig } from './viewmodel.js';
 
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _d = new THREE.Vector3(), _fx = { goo: 0, lava: 0, ice: 0 };
 const CLASSIC = { blaster: 1, zapper: 1, scatter: 1, cannon: 1 };
-const SFX = { blaster: 'pew', zapper: 'zap', scatter: 'scatter', cannon: 'cannon', rail: 'rail', beam: 'hum', seeker: 'rocket', arc: 'arc', flame: 'flame', disc: 'disc' };
+const SFX = { bubble: 'bubble', blaster: 'pew', zapper: 'zap', scatter: 'scatter', cannon: 'cannon', rail: 'rail', beam: 'hum', seeker: 'rocket', arc: 'arc', flame: 'flame', disc: 'disc' };
 
 export class Player {
   constructor(G) {
@@ -46,14 +48,23 @@ export class Player {
     this.vm = {};
     this.accent = glowMat({ vertexColors: false, gain: 1.25 });       // recoloured per weapon (element / rarity)
     this.accentCol = new THREE.Color(0x35e4ff);
-    for (const id of WEAPON_ORDER) {
-      let m;
-      if (CLASSIC[id]) { m = Models.weaponModel(id); m.children[1].material = this.accent; }
-      else { const p = Models2.weaponParts(id); m = new THREE.Group(); m.add(p.g.mesh(MAT.shiny, false), new THREE.Mesh(p.a.build(), this.accent)); m.userData.muzzle = p.muzzle; }
-      m.visible = false; this.vmHolder.add(m); this.vm[id] = m;
-    }
+    // the Sunwake tool body dresses up as every weapon family; the old box models are the fallback
+    this.rig = new ToolRig(this.accent);
     this.muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.vmHolder.add(this.muzzleFlash);
+    this.muzzleFlash.frustumCulled = false;
+    if (this.rig.ok) {
+      this.rig.root.position.set(0.05, -0.135, -0.12); this.rig.root.rotation.set(0, 0.1, -0.03);     // grip 0.72 m ahead of the eye, 0.30 m right, 0.37 m down: a one-handed hold at arm's length
+      this.vmRoot.add(this.rig.root); this.rig.root.add(this.muzzleFlash);
+    } else {
+      this.rig = null;
+      for (const id of WEAPON_ORDER) {
+        let m;
+        if (CLASSIC[id] || id === 'bubble') { m = Models.weaponModel(id === 'bubble' ? 'blaster' : id); m.children[1].material = this.accent; }
+        else { const p = Models2.weaponParts(id); m = new THREE.Group(); m.add(p.g.mesh(MAT.shiny, false), new THREE.Mesh(p.a.build(), this.accent)); m.userData.muzzle = p.muzzle; }
+        m.visible = false; this.vmHolder.add(m); this.vm[id] = m;
+      }
+      this.vmHolder.add(this.muzzleFlash);
+    }
     this.refreshWeapon(true);
   }
 
@@ -71,11 +82,12 @@ export class Player {
     const id = it.type;
     this.accentCol.set(it.el && it.el !== 'goo' ? ELEMENTS[it.el].color : it.rar >= 1 ? RARITY[it.rar].color : WEAPONS[id].color);
     this.nextWeapon = id;
-    if (instant || this.shown === undefined) { for (const k in this.vm) this.vm[k].visible = k === id; this.swapT = 1; this.shown = id; this._accent(); }
+    if (instant || this.shown === undefined) { this._dress(id); this.swapT = 1; this.shown = id; this._accent(); }
     else if (this.shown !== id || this.shownUid !== it.uid) { this.swapT = 0; }
     this.shownUid = it.uid;
   }
-  _accent() { const g = this.accent.userData.gain || 1; this.accent.color.copy(this.accentCol).multiplyScalar(this.G.post && this.G.post.on ? 1.5 * g : 1); }
+  _dress(id) { if (this.rig) this.rig.show(id, this.accentCol); else for (const k in this.vm) this.vm[k].visible = k === id; }
+  _accent() { if (this.rig) this.rig.tint(this.accentCol); const g = this.accent.userData.gain || 1; this.accent.color.copy(this.accentCol).multiplyScalar(this.G.post && this.G.post.on ? 1.5 * g : 1); }
   setSlot(i) {
     const s = this.G.save;
     if (!s.loadout[i] || s.slot === i) return false;
@@ -137,12 +149,13 @@ export class Player {
     }
     this.jetting = false;
     if (G.has('jet') && !this.onGround && input.jump && this.vel.y < 7 && this.fuel > 0 && this.jumps >= 1) {
-      this.vel.y = Math.min(7, this.vel.y + 46 * dt); this.fuel -= dt / 3.2; this.jetting = true;
+      this.vel.y = Math.min(7, this.vel.y + (gravityAt(this.pos.x) + 12) * dt); this.fuel -= dt / 3.2; this.jetting = true;      // thrust: weight plus 12 m/s²
       if (Math.random() < 0.6) G.fx.spark(this.pos.x + rand(-0.2, 0.2), this.pos.y, this.pos.z + rand(-0.2, 0.2), 0x6fe8ff, 0.5, 0.3);
     }
     if (this.onGround) this.fuel = Math.min(1, this.fuel + dt * 0.8);
 
-    this.vel.y -= PLAYER.gravity * (moon ? 0.34 : 1) * dt;
+    this.vel.y -= gravityAt(this.pos.x) * dt;                       // 9.81 m/s² on Earth, 1.62 on the Moon
+    if (!moon && this.vel.y < -54) this.vel.y = -54;                 // terminal velocity of a falling person in air; the Moon has none
     if (this.glide && this.vel.y < -5.5) this.vel.y = -5.5;          // parachute after bailing out of an aircraft
     this.pos.addScaledVector(this.vel, dt);
     world.collide(this.pos, PLAYER.radius, this.pos.y);
@@ -159,8 +172,8 @@ export class Player {
     if (this.pos.y <= g2) {
       if (!this.onGround) {
         const fall = -this.vel.y;
-        if (fall > 6) { this.landDip = Math.min(0.35, fall * 0.018); G.audio.sfx('land'); }
-        if (fall > (moon ? 8 : 13) && G.save.skills.str >= 6) { G.combat.shock(this.pos, G.has('hydro') ? 8.5 : 6, (G.has('hydro') ? 70 : 40) * this.dmgMul, 'player'); }
+        if (fall > 3) { this.landDip = Math.min(0.35, fall * 0.04); G.audio.sfx('land', { vol: clamp(fall / 9, 0.35, 1) }); }
+        if (fall > (moon ? 4.2 : 7) && G.save.skills.str >= 6) { G.combat.shock(this.pos, G.has('hydro') ? 8.5 : 6, (G.has('hydro') ? 70 : 40) * this.dmgMul, 'player'); }
       }
       this.pos.y = g2; this.vel.y = 0; this.onGround = true; this.jumps = 0; this.glide = false;
     } else if (this.pos.y > g2 + 0.25) this.onGround = false;
@@ -176,7 +189,7 @@ export class Player {
     const hs = this.speedNow = Math.hypot(this.vel.x, this.vel.z);
     this.bobAmt = damp(this.bobAmt, this.onGround ? clamp(hs / sp, 0, 1) : 0, 8, dt);
     this.bob += dt * hs * 1.55;
-    if (this.onGround && hs > 2) { this.stepT -= dt * hs; if (this.stepT <= 0) { this.stepT = 3.4; G.audio.sfx('step', { vol: swimming ? 0.5 : 0.25 }); if (swimming) G.fx.burst(_o.set(this.pos.x, wl + 0.05, this.pos.z), 0xdff6ff, 4, 2.5, { size: 0.4, life: 0.4, up: 2, gravity: 9 }); } }
+    if (this.onGround && hs > 2) { this.stepT -= dt * hs; if (this.stepT <= 0) { this.stepT = 3.4; G.audio.sfx('step', { vol: swimming ? 0.7 : 0.55 }); if (swimming) G.fx.burst(_o.set(this.pos.x, wl + 0.05, this.pos.z), 0xdff6ff, 4, 2.5, { size: 0.4, life: 0.4, up: 2, gravity: 9 }); } }
     this.landDip = damp(this.landDip, 0, 9, dt);
     this.tilt = damp(this.tilt, -input.move.x * 0.022 * this.bobAmt + (this.dashT > 0 ? -input.move.x * 0.05 : 0), 6, dt);
 
@@ -226,7 +239,7 @@ export class Player {
     const st = weaponStats(it);
     if (w.kind === 'beam') {
       // a held ray: damage every frame the trigger is down
-      if (want) { this._origin(); this._aimPoint(w, t); _d.copy(_a).sub(_o).normalize(); G.combat.beamTick(_o, _d, this._shot(it, w, st, st.dmg), dt); this.recoil = Math.max(this.recoil, 0.12); this.shootT = 0; this._flash(w, 0.9 + Math.random() * 0.5); if (this.cool <= 0) { this.cool = 0.16; G.audio.sfx('hum', { vol: 0.5 }); G.haptic(4); } }
+      if (want) { this._origin(); this._aimPoint(w, t); _d.copy(_a).sub(_o).normalize(); G.combat.beamTick(_o, _d, this._shot(it, w, st, st.dmg), dt); this.recoil = Math.max(this.recoil, 0.12); this.shootT = 0; this._flash(w, 0.9 + Math.random() * 0.5); if (this.cool <= 0) { this.cool = 0.16; if (this.rig) this.rig.fire(true); G.audio.sfx('hum', { vol: 0.5 }); G.haptic(4); } }
       return;
     }
     if (want && this.cool <= 0) {
@@ -247,7 +260,7 @@ export class Player {
     if (t) {
       const lead = w.speed ? t.dist / w.speed : 0;
       _a.copy(t.point); if (t.vel && lead) _a.addScaledVector(t.vel, lead * 0.9);
-      if (w.shell) _a.y += Math.min(6, 0.5 * 9 * lead * lead);
+      if (w.shell) { lobDir(_d, _o, _a, w.speed, gravityAt(_o.x)); _a.copy(_o).addScaledVector(_d, 40); }      // solve the arc exactly
     } else {
       let dist = G.world.rayGround(this.aimFrom, _f, 90); if (dist < 0) dist = 90;
       _a.copy(this.aimFrom).addScaledVector(_f, Math.max(dist, 6));
@@ -273,15 +286,17 @@ export class Player {
       T.v1.copy(_d);
       if (w.spread) { T.v1.x += rand(-1, 1) * w.spread; T.v1.y += rand(-1, 1) * w.spread * 0.6; T.v1.z += rand(-1, 1) * w.spread; T.v1.normalize(); }
       G.combat.fire({ ...shot, origin: _o, dir: T.v1, speed: w.speed, shell: w.shell, splash: w.splash ? w.splash * (G.save.skills.str >= 10 ? 1.4 : 1) : 0,
-        size: kind === 'shell' ? 1.8 : kind === 'disc' ? 1.6 : kind === 'homing' ? 1.3 : w.pellets > 1 ? 0.8 : 1, round: kind === 'disc' || kind === 'homing',
+        size: kind === 'shell' ? 1.8 : kind === 'bubble' ? 1.5 : kind === 'disc' ? 1.6 : kind === 'homing' ? 1.3 : w.pellets > 1 ? 0.8 : 1, round: kind === 'disc' || kind === 'homing' || kind === 'bubble',
         pierce: it.perks.includes('pierce') ? 1 : 0, homing: kind === 'homing' ? 3.2 : 0, target: kind === 'homing' && t && t.ref && t.ref.center ? t.ref : null,
-        bounce: kind === 'disc' ? w.bounce : 0, flame: kind === 'flame', gravity: kind === 'flame' ? -1.5 : undefined });
+        bounce: kind === 'disc' ? w.bounce : 0, flame: kind === 'flame', gravity: kind === 'flame' ? -1.5 : kind === 'bubble' ? 0.5 : undefined,
+        bubble: kind === 'bubble', drag: kind === 'bubble' ? 1.05 : 0 });
     }
     const kick = w.kick ?? 0.4;
     this.recoil = Math.max(this.recoil, kick);
     this.kick += kick * (kind === 'flame' ? 0.004 : 0.03) * (G.save.settings.shake ?? 1);
     this.shootT = 0;
     this._flash(w, 1.1 + kick * 1.4 + Math.random() * 0.5);
+    if (this.rig && (kind !== 'flame' || Math.random() < 0.3)) this.rig.fire(w.rate > 6);
     if (kind !== 'flame' || Math.random() < 0.25) G.audio.sfx(SFX[it.type] || 'pew', kind === 'flame' ? { vol: 0.5 } : undefined);
     if (kick >= 0.8) G.fx.shake(0.14 + kick * 0.16);
     G.haptic(kick >= 0.8 ? 25 : 6);
@@ -291,7 +306,7 @@ export class Player {
     // weapon swap: drop → switch → raise
     if (this.swapT < 1) {
       const before = this.swapT; this.swapT = Math.min(1, this.swapT + dt * 3.4);
-      if (before < 0.5 && this.swapT >= 0.5) { for (const k in this.vm) this.vm[k].visible = k === this.nextWeapon; this.shown = this.nextWeapon; this._accent(); }
+      if (before < 0.5 && this.swapT >= 0.5) { this._dress(this.nextWeapon); this.shown = this.nextWeapon; this._accent(); }
     }
     const sw = Math.sin(this.swapT * Math.PI);
     this.recoil = damp(this.recoil, 0, 16, dt);
@@ -306,7 +321,8 @@ export class Player {
     );
     r.rotation.set(this.recoil * 0.24 + this.swayY * 0.05 - sw * 0.7 - (this.G.downed ? 0.3 : 0), -0.07 - this.swayX * 0.07, this.tilt * 2 - this.swayX * 0.05 + (this.G.downed ? 0.5 : 0));
     const m = this.vm[this.shown];
-    if (m) { this.muzzleFlash.position.copy(m.userData.muzzle); }
+    if (this.rig) { this.rig.update(dt); this.muzzleFlash.position.copy(this.rig.muzzle); }
+    else if (m) { this.muzzleFlash.position.copy(m.userData.muzzle); }
     this.muzzleFlash.material.opacity = Math.max(0, this.muzzleFlash.material.opacity - dt * 14);
   }
 

@@ -6,10 +6,11 @@ import { NUKE, POI, ELEMENTS } from './config.js';
 import { rand, segPointDistSq, dist2, TAU, clamp } from './util.js';
 import { heightAt, waterLevel } from './world.js';
 import { GFX } from './gfx.js';
+import { gravityAt } from './physics.js';
 import { Geo, MAT } from './geo.js';
 
 const _c = new THREE.Color(), _d = new THREE.Object3D(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion(), _w = new THREE.Color(0xffffff);
-const MAXP = 150, NO_PERKS = [], _p0 = new THREE.Vector3(), _nd = new THREE.Vector3();
+const MAXP = 150, MAXB = 28, NO_PERKS = [], _p0 = new THREE.Vector3(), _nd = new THREE.Vector3();
 
 export class Combat {
   constructor(G) {
@@ -25,6 +26,24 @@ export class Combat {
     this.balls.frustumCulled = false;
     for (let i = 0; i < MAXP; i++) { this.balls.setMatrixAt(i, _d.matrix); this.balls.setColorAt(i, _c.set(0xffffff)); }
     G.scene.add(this.balls);
+    // soap-film bubbles for the Bubble Caster: thin-film colours on the rim, see-through in the middle
+    this.bub = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false,
+      uniforms: { uT: GFX.u.time, uSun: GFX.u.sunDir, uK: { value: GFX.hdr ? 1.5 : 1 } },
+      vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vW; varying vec3 vC; uniform float uT;
+        void main(){ vC = instanceColor; vec3 p = position; float w = sin(uT * 9.0 + position.y * 5.0 + float(gl_InstanceID)) * 0.035; p *= 1.0 + w;
+          vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0); vW = normalize(mat3(modelMatrix * instanceMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); vN = vW; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      fragmentShader: `varying vec3 vN; varying vec3 vV; varying vec3 vC; uniform float uT; uniform vec3 uSun; uniform float uK;
+        void main(){ vec3 n = normalize(vN); float f = 1.0 - abs(dot(n, normalize(vV))); float rim = pow(f, 2.2);
+          float ph = f * 6.0 + n.y * 2.0 + uT * 0.7; vec3 film = 0.5 + 0.5 * cos(6.2831 * (ph + vec3(0.0, 0.33, 0.67)));
+          vec3 h = normalize(normalize(vV) + normalize(uSun)); float spec = pow(max(dot(n, h), 0.0), 90.0);
+          vec3 col = mix(vC, film, 0.55) * (0.35 + rim * 1.6) + vec3(spec) * 3.0;
+          gl_FragColor = vec4(col * uK, clamp(0.16 + rim * 0.75 + spec, 0.0, 1.0)); }`,
+    }), MAXB);
+    this.bub.frustumCulled = false; this.bub.renderOrder = 6;
+    for (let i = 0; i < MAXB; i++) { this.bub.setMatrixAt(i, _d.matrix); this.bub.setColorAt(i, _c.set(0xffffff)); }
+    G.scene.add(this.bub);
+    this.bubN = 0;
     this.items = [];
     for (let i = 0; i < MAXP; i++) this.items.push({ alive: false, p: new THREE.Vector3(), v: new THREE.Vector3(), prev: new THREE.Vector3() });
     this.head = 0;
@@ -49,7 +68,8 @@ export class Combat {
   fire(o) {
     const it = this.items[this.head]; this.head = (this.head + 1) % MAXP;
     it.alive = true; it.p.copy(o.origin); it.prev.copy(o.origin); it.v.copy(o.dir).multiplyScalar(o.speed);
-    it.dmg = o.dmg; it.owner = o.owner; it.splash = o.splash || 0; it.grav = o.gravity ?? (o.shell ? 9 : 0);
+    it.dmg = o.dmg; it.owner = o.owner; it.splash = o.splash || 0; it.grav = o.gravity ?? (o.shell ? gravityAt(o.origin.x) : 0);
+    it.bubble = !!o.bubble; it.drag = o.drag || 0; it.wob = Math.random() * 6.28;
     it.life = (o.range || 120) / o.speed; it.color = o.color; it.size = o.size || 1; it.push = o.push || 0;
     it.round = !!(o.shell || o.round); it.t = 0; it.src = o.src || null;
     it.el = o.el || null; it.crit = o.crit || 0; it.weakMul = o.weakMul || 2; it.pierce = o.pierce || 0; it.homing = o.homing || 0; it.bounce = o.bounce || 0;
@@ -100,6 +120,21 @@ export class Combat {
     G.fx.shake(clamp(1 - G.camera.position.distanceTo(pos) / 40, 0, 1) * 0.6);
   }
 
+  /** a bubble bursts: a crown of water, a soaking for everything close by */
+  soak(pos, radius, dmg, s, direct) {
+    const G = this.G;
+    if (G.sun) G.sun.splash(pos, 0.9 + radius * 0.16); else G.fx.ring(pos, 0x7ff4f0, 0.2, radius, 0.35);
+    G.audio.sfx('impact', { at: pos, vol: 0.8, pitch: 0.92 + Math.random() * 0.2 });
+    for (const e of G.enemies.list) {
+      if (!e.alive || e.immune) continue;
+      const d = e.center(_v).distanceTo(pos) - e.rad;
+      if (d > radius) continue;
+      e.soak(5);
+      if (e !== direct && dmg > 0) e.hit(dmg * 0.45 * (1 - 0.5 * clamp(d / radius, 0, 1)), _v2.copy(e.pos).sub(pos).setY(0.3).normalize(), s.owner, 2, { el: s.el, by: s.by, item: s.item, potent: s.potent });
+    }
+    for (const n of G.enemies.nests) if (n.alive && n.core.distanceTo(pos) < radius + 4) n.hit(dmg * 0.6, s.owner);
+  }
+
   explode(pos, radius, dmg, owner, s = {}) {
     const G = this.G, el = s.el;
     G.fx.boom(pos, radius * 0.55, el && el !== 'goo' ? ELEMENTS[el].color : owner === 'enemy' ? 0xc070ff : 0xffb04a);
@@ -144,6 +179,7 @@ export class Combat {
   rail(origin, dir, s) {
     const G = this.G, range = s.range || 160;
     let end = G.world.rayGround(origin, dir, range); if (end < 0) end = range;
+    if (s.by === 'player' && G.sun) G.sun.rayHit(origin, dir, end, s);
     let n = 0;
     for (const e of G.enemies.list) {
       if (!e.alive || e.immune) continue;
@@ -164,6 +200,7 @@ export class Combat {
   arc(origin, dir, s, first) {
     const G = this.G, hits = [];
     let e = first || this.trace(origin, dir, s.range || 42).e, from = origin.clone(), dmg = s.dmg;
+    if (!e && s.by === 'player' && G.sun) { const ld = G.sun.rayHit(origin, dir, s.range || 42, s); if (ld >= 0) { G.hazards.bolt(from, _p0.copy(origin).addScaledVector(dir, ld).clone(), s.color, 0.12, 0.16, 0.12); return 0; } }
     if (!e) { _p0.copy(origin).addScaledVector(dir, 14).add(_v.set(rand(-2, 2), rand(-1, 2), rand(-2, 2))); G.hazards.bolt(from, _p0.clone(), s.color, 0.1, 0.14, 0.16); return 0; }
     for (let hop = 0; e && hop <= (s.chain || 4); hop++) {
       hits.push(e);
@@ -190,6 +227,7 @@ export class Combat {
     this.beamAcc += dt;
     if (this.beamAcc >= 0.125) {
       const k = this.beamAcc; this.beamAcc = 0;
+      if (!r.e && !r.nest && s.by === 'player' && G.sun) G.sun.rayHit(origin, dir, r.dist + 0.7, s);
       if (r.e) this.strike(r.e, { ...s, dmg: s.dmg * k }, dir, origin, dir);
       else if (r.nest) r.nest.hit(s.dmg * k * 1.5, s.owner);
       else G.fx.burst(_p0, s.color, 3, 4, { size: 0.4, life: 0.3 });
@@ -272,12 +310,19 @@ export class Combat {
   update(dt) {
     const G = this.G, world = G.world, enemies = G.enemies.list;
     let any = false;
+    const hadBub = this.bubN; this.bubN = 0;
     for (let i = 0; i < MAXP; i++) {
       const it = this.items[i];
       if (!it.alive) continue;
       any = true;
       it.prev.copy(it.p);
       it.v.y -= it.grav * dt;
+      if (it.drag) {
+        // a soap bubble is almost all air: drag eats its speed within a second, then the wind carries it
+        const sp = it.v.length(), w = GFX.u.wind.value, floor = 9;
+        if (sp > floor) it.v.multiplyScalar(Math.max(floor / sp, 1 - it.drag * dt));
+        it.v.x += w.x * w.z * 5 * dt; it.v.z += w.y * w.z * 5 * dt;
+      }
       it.p.addScaledVector(it.v, dt);
       it.life -= dt; it.t += dt;
       let dead = it.life <= 0, hitEnemy = null;
@@ -298,6 +343,7 @@ export class Combat {
           const rr = e.rad + 0.3 + it.size * (it.flame ? 0.5 : 0.12);
           if (segPointDistSq(q.x, q.y, q.z, p.x, p.y, p.z, _v.x, _v.y, _v.z) < rr * rr) { hitEnemy = e; break; }
         }
+        if (!hitEnemy && G.sun && it.owner !== 'bolt' && G.sun.hitSegment(q, p, it)) { dead = true; it.splash = 0; it.popped = true; }
         if (hitEnemy) {
           _nd.copy(it.v).normalize();
           this.strike(hitEnemy, it, _nd, q, _nd);
@@ -339,12 +385,23 @@ export class Combat {
         else if (world.blocked(p.x, p.y, p.z)) { dead = true; if (!it.splash) G.fx.burst(p, it.color, 5, 4, { size: 0.4, life: 0.3 }); }
       }
       if (dead) {
-        if (it.splash && it.life > 0) this.explode(p, it.splash * (it.perks.includes('giant') ? 1.35 : 1), it.dmg, it.owner, it);
-        it.alive = false;
+        if (it.bubble) { if (!it.popped) this.soak(p, it.splash * (it.perks.includes('giant') ? 1.35 : 1), it.dmg, it, hitEnemy); }
+        else if (it.splash && it.life > 0) this.explode(p, it.splash * (it.perks.includes('giant') ? 1.35 : 1), it.dmg, it.owner, it);
+        it.alive = false; it.popped = false;
         _d.scale.setScalar(0); _d.updateMatrix(); this.im.setMatrixAt(i, _d.matrix); this.balls.setMatrixAt(i, _d.matrix);
         continue;
       }
       // draw
+      if (it.bubble) {
+        if (this.bubN < MAXB) {
+          const grow = Math.min(1, it.t * 9), wob = 1 + Math.sin(it.t * 26 + it.wob) * 0.07 * Math.max(0, 1 - it.t * 1.6);
+          _d.position.copy(p); _d.quaternion.identity(); _d.scale.set(0.2 * it.size * grow * wob, 0.2 * it.size * grow / wob, 0.2 * it.size * grow * wob); _d.updateMatrix();
+          this.bub.setMatrixAt(this.bubN, _d.matrix); this.bub.setColorAt(this.bubN, _c.set(it.color)); this.bubN++;
+        }
+        if (it.t < 0.5 && Math.random() < 0.5) G.fx.spark(p.x + rand(-0.1, 0.1), p.y + rand(-0.1, 0.1), p.z + rand(-0.1, 0.1), 0xbffbff, 0.35, 0.35);
+        _d.scale.setScalar(0); _d.updateMatrix(); this.im.setMatrixAt(i, _d.matrix); this.balls.setMatrixAt(i, _d.matrix);
+        continue;
+      }
       if (it.flame) {
         const k = it.t * 1.6;
         if (Math.random() < 0.8) G.fx.puff(p, _v.copy(it.v).multiplyScalar(0.25), 0.5 + k * 2.4, 0.28, it.t < 0.2 ? 0xfff2c0 : it.color, 0x552010, 1.6, -4, 1);
@@ -364,6 +421,7 @@ export class Combat {
     }
     if (any || this._dirty) { this.im.instanceMatrix.needsUpdate = true; this.im.instanceColor.needsUpdate = true; this.balls.instanceMatrix.needsUpdate = true; this.balls.instanceColor.needsUpdate = true; }
     this._dirty = any;
+    if (this.bubN || hadBub) { for (let i = this.bubN; i < hadBub; i++) { _d.scale.setScalar(0); _d.updateMatrix(); this.bub.setMatrixAt(i, _d.matrix); } this.bub.count = Math.max(this.bubN, 1); this.bub.instanceMatrix.needsUpdate = true; this.bub.instanceColor.needsUpdate = true; if (!this.bubN) { _d.scale.setScalar(0); _d.updateMatrix(); this.bub.setMatrixAt(0, _d.matrix); } }
     if (this.nuke) this._nuke(dt);
     if (this.rayT > 0) { this.rayT -= dt; if (this.rayT <= 0) { this.ray.visible = false; this.beamAcc = 0; } }
   }

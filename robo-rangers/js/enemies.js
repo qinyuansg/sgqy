@@ -5,6 +5,7 @@
 import * as THREE from './vendor/three.module.js';
 import { MONSTERS, SPAWN_TABLE, NESTS, POI, ZONES, MONSTER_COLOR, ELITE_COLOR, ELEMENTS, ZONE_EL, elMul, counterOf } from './config.js';
 import { clamp, damp, dampAngle, lerp, rand, pick, dist2, TAU, angleDelta } from './util.js';
+import { gravityAt, lobDir } from './physics.js';
 import { heightAt, zoneAt, waterLevel } from './world.js';
 import { MAT } from './geo.js';
 import * as Models from './models.js';
@@ -20,7 +21,7 @@ const AIRBORNE = { fly: 1, hover: 1 };
 class Enemy {
   constructor(sys) {
     this.sys = sys; this.G = sys.G; this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.knock = new THREE.Vector3(); this.home = new THREE.Vector3(); this.goal = new THREE.Vector3();
-    this.st = { burn: 0, chill: 0, frozen: 0, shock: 0, crack: 0, poison: 0, dazzle: 0 };
+    this.st = { burn: 0, chill: 0, frozen: 0, shock: 0, crack: 0, poison: 0, dazzle: 0, wet: 0 };
   }
 
   init(type, x, z, o = {}) {
@@ -73,7 +74,8 @@ class Enemy {
   applyStatus(el, dmg, potent) {
     const st = this.st, k = potent ? 2 : 1, b = this.boss;
     switch (el) {
-      case 'fire': st.burn = 3 * k; this.burnDps = Math.max(this.burnDps, Math.min(dmg * 0.4, this.maxHp * (b ? 0.003 : 0.07)) + 2); break;
+      case 'fire': if (st.wet > 0) { st.wet = 0; this.center(_v); this.G.fx.puff(_v, _v2.set(0, 2.5, 0), 1.2, 0.8, 0xffffff, 0xd8e4ee, 1.6, -1.5, 1); break; }   // water boils off first: no flames on a soaked monster
+        st.burn = 3 * k; this.burnDps = Math.max(this.burnDps, Math.min(dmg * 0.4, this.maxHp * (b ? 0.003 : 0.07)) + 2); break;
       case 'ice':
         st.chill = 2.8 * k;
         if (!b) { this.cold += Math.min(0.6, dmg / this.maxHp * 1.6 + 0.16); if (this.cold >= 1 && st.frozen <= 0) { st.frozen = 1.8 * k; this.cold = 0; this.center(_v); this.G.fx.burst(_v, 0xbfeaff, 14, 5, { size: 0.6, life: 0.6 }); this.G.audio.sfx('ice', { at: this.pos }); } }
@@ -85,6 +87,15 @@ class Enemy {
     }
   }
 
+  /** drenched by a bubble: fires go out, Volt and Ice bite harder for a few seconds */
+  soak(sec = 5) {
+    const st = this.st, G = this.G;
+    if (st.burn > 0) { st.burn = 0; this.burnDps = 0; this.center(_v); G.fx.puff(_v, _v2.set(0, 2.5, 0), 1.3, 0.9, 0xffffff, 0xd8e4ee, 1.6, -1.5, 1); G.audio.sfx('steam', { at: this.pos, vol: 0.5 }); }
+    if (st.wet <= 0 && !this.boss) { this.center(_v); _v.y += this.height * 0.6; G.fx.text(_v, 'SOAKED', 'dmg el-ice', 1.2, 0.8); }
+    st.wet = Math.max(st.wet, sec);
+    if (this.el === 'fire' && !this.boss) st.chill = Math.max(st.chill, 1.6);           // embers splutter and slow
+  }
+
   /** o: { el, crit, weak, by, item, quiet, chained, potent } → damage dealt */
   hit(dmg, dir, source, push = 0, o = {}) {
     if (!this.alive) return 0;
@@ -93,6 +104,7 @@ class Enemy {
     if (el) mul *= elMul(el, this);
     if (st.crack > 0) mul *= 1.25;
     if (st.frozen > 0) mul *= 1.3;
+    if (st.wet > 0 && el) mul *= el === 'volt' || el === 'ice' ? 1.35 : el === 'fire' ? 0.7 : 1;      // water conducts, freezes — and does not burn
     if (this.stagger > 0) mul *= 1.6;
     dmg *= mul;
     this.hp -= dmg; this.aggro = true; if (o.by) this.lastBy = o.by;
@@ -174,6 +186,7 @@ class Enemy {
     if (st.poison > 0) { this.hit(this.poisonDps * 0.5, UP, 'dot', 0, { el: 'toxin' }); if (!this.alive) return; this.center(_v); G.fx.spark(_v.x + rand(-0.4, 0.4), _v.y + 0.5, _v.z, 0x8dff4a, 0.8, 0.5); } else this.poisonDps = 0;
     if (st.chill > 0 || st.frozen > 0) { this.center(_v); G.fx.spark(_v.x + rand(-0.5, 0.5), _v.y + rand(-0.3, 0.6), _v.z + rand(-0.5, 0.5), 0xbfeaff, 0.7, 0.5); }
     if (st.crack > 0) { this.center(_v); G.fx.spark(_v.x, _v.y + this.height * 0.3, _v.z, 0xd89a5a, 0.7, 0.4); }
+    if (st.wet > 0) { this.center(_v); G.fx.burst(_v.set(_v.x + rand(-this.rad, this.rad) * 0.6, _v.y - this.height * 0.2, _v.z + rand(-this.rad, this.rad) * 0.6), 0x9fe8f0, 2, 0.6, { size: 0.22, life: 0.5, up: 0, gravity: 9.81 }); }
     if (this.affix && Math.random() < 0.7) { this.center(_v); G.fx.spark(_v.x + rand(-this.rad, this.rad), _v.y + rand(-0.4, 0.8), _v.z + rand(-this.rad, this.rad), ELEMENTS[this.el].color, 0.8, 0.5); }
   }
 
@@ -269,9 +282,8 @@ class Enemy {
           head.scale.setScalar(1 + (this.atkCool < 0.5 ? wind * 0.3 : 0));
           if (this.atkCool <= 0) {
             this.atkCool = rand(2.0, 2.8);
-            this._muzzle(_o); _d.copy(tp).sub(_o); const d3 = _d.length(), tt = d3 / 15;
-            _d.y += 0.5 * 7 * tt * tt; _d.normalize();
-            G.combat.fire({ origin: _o, dir: _d, speed: 15, dmg: this.dmg, color: elCol, owner: 'enemy', round: true, gravity: 7, size: 1.5, range: 70, el: this.el });
+            this._muzzle(_o); lobDir(_d, _o, tp, 18, gravityAt(_o.x));
+            G.combat.fire({ origin: _o, dir: _d, speed: 18, dmg: this.dmg, color: elCol, owner: 'enemy', round: true, gravity: gravityAt(_o.x), size: 1.5, range: 70, el: this.el });
             G.audio.sfx('spit', { at: this.pos });
           }
         } else head.scale.setScalar(1);
@@ -363,7 +375,7 @@ class Enemy {
           if (k >= 1 && !this.count) {
             this.count = 1;
             if (this.state === 'stomp') { G.combat.shock(_v.copy(this.pos).addScaledVector(_v2.set(fx, 0, fz), 2.4), 9.5, this.dmg, 'enemy', this.el); if (this.el !== 'earth' && this.el !== 'goo') G.hazards.zone({ x: px + fx * 2.4, z: pz + fz * 2.4, r: 5, life: 3.5, el: this.el, dps: this.dmg * 0.3 }); }
-            else { this._muzzle(_o); _d.copy(tp).sub(_o); const tt = _d.length() / 24; _d.y += 0.5 * 9 * tt * tt; _d.normalize(); G.combat.fire({ origin: _o, dir: _d, speed: 24, dmg: this.dmg * 0.8, color: elCol, owner: 'enemy', round: true, gravity: 9, size: 2.6, range: 90, splash: 4.5, el: this.el }); G.audio.sfx('whoosh', { at: this.pos, pitch: 0.7 }); }
+            else { this._muzzle(_o); lobDir(_d, _o, tp, 25, gravityAt(_o.x)); G.combat.fire({ origin: _o, dir: _d, speed: 25, dmg: this.dmg * 0.8, color: elCol, owner: 'enemy', round: true, gravity: gravityAt(_o.x), size: 2.6, range: 90, splash: 4.5, el: this.el }); G.audio.sfx('whoosh', { at: this.pos, pitch: 0.7 }); }
           }
           if (k > 2.4) { this.state = 'chase'; this.atkCool = 2.6; this.count = 0; }
         } else {
@@ -513,8 +525,8 @@ class Enemy {
         if (this.t > 0.3) {
           this.t = 0; this.count--;
           _o.set(this.pos.x + Math.sin(this.yaw) * 4.6, this.pos.y + 3.2, this.pos.z + Math.cos(this.yaw) * 4.6);
-          _d.copy(tp).sub(_o); const tt = _d.length() / 21; _d.y += 0.5 * 6 * tt * tt; _d.x += rand(-3, 3); _d.z += rand(-3, 3); _d.normalize();
-          G.combat.fire({ origin: _o, dir: _d, speed: 21, dmg: this.dmg * 0.6, color: 0xb04dff, owner: 'enemy', round: true, gravity: 6, size: 2.2, range: 110, splash: 3.2, el: 'goo' });
+          lobDir(_d, _o, _v.set(tp.x + rand(-3, 3), tp.y, tp.z + rand(-3, 3)), 27, gravityAt(_o.x));
+          G.combat.fire({ origin: _o, dir: _d, speed: 27, dmg: this.dmg * 0.6, color: 0xb04dff, owner: 'enemy', round: true, gravity: gravityAt(_o.x), size: 2.2, range: 110, splash: 3.2, el: 'goo' });
           G.audio.sfx('spit', { at: this.pos, pitch: 0.7 });
           if (this.count <= 0) { this.state = 'rest'; this.t = 0; }
         }
@@ -729,20 +741,21 @@ export class Enemies {
   }
 
   /** best aim-assist target inside a cone */
-  pickTarget(origin, dir, cone, range) {
+  pickTarget(origin, dir, cone, range, props = true) {
     let best = null, bs = 1e9;
     const out = this._pick;
-    const test = (cx, cy, cz, rad, ref, vel) => {
+    const test = (cx, cy, cz, rad, ref, vel, bias = 0) => {
       const vx = cx - origin.x, vy = cy - origin.y, vz = cz - origin.z, d = Math.hypot(vx, vy, vz);
       if (d > range || d < 0.5) return;
       const ang = Math.acos(clamp((vx * dir.x + vy * dir.y + vz * dir.z) / d, -1, 1));
       const allow = cone + Math.atan(rad / d) * 0.8;
       if (ang > allow) return;
-      const s = ang / allow + (d / range) * 0.35;
+      const s = ang / allow + (d / range) * 0.35 + bias;
       if (s < bs) { bs = s; best = ref; out.point.set(cx, cy, cz); out.vel = vel; out.dist = d; out.ref = ref; }
     };
     for (const e of this.list) { if (!e.alive || e.immune || (e.ctrl && e.ctrl.state === 'sleep')) continue; e.center(_v); test(_v.x, _v.y, _v.z, e.rad, e, e.vel); }
     for (const n of this.nests) if (n.alive) test(n.core.x, n.core.y, n.core.z, 2.2, n, null);
+    if (props && this.G.sun) this.G.sun.eachTarget(test, origin);          // closed Sun Locks, when no monster is a better pick
     return best ? out : null;
   }
 

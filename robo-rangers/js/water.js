@@ -97,7 +97,7 @@ export class Water {
       uH: { value: EARTH.tex }, uDetail: GFX.u.detail, uNoise: GFX.u.noise,
       uField: { value: new THREE.Vector4(EARTH.ox, EARTH.oz, EARTH.size, 0) },
       uSunDir: GFX.u.sunDir, uSunCol: GFX.u.sunCol, uSky: GFX.u.skyCol, uZen: GFX.u.zenCol,
-      uShallow: { value: new THREE.Color(0.06, 0.5, 0.46) }, uDeep: { value: new THREE.Color(0.006, 0.07, 0.17) },
+      uShallow: { value: new THREE.Color(0.045, 0.58, 0.55) }, uDeep: { value: new THREE.Color(0.006, 0.07, 0.17) },
       uFogCol: GFX.u.skyCol, uFogNF: { value: new THREE.Vector2(100, 500) },
     };
     this.mat = new THREE.ShaderMaterial({

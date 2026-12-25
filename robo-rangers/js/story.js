@@ -7,7 +7,7 @@
 import { SQUAD, BOSSES } from './config.js';
 
 export const CAST = {
-  bolt:  { name: 'Bolt', css: '#35e4ff' },
+  bolt:  { name: 'Pip', css: '#ff9a4a' },
   blaze: { name: 'Kira "Blaze"', css: SQUAD.blaze.css },
   patch: { name: 'Tomo "Patch"', css: SQUAD.patch.css },
   anvil: { name: 'Bruno "Anvil"', css: SQUAD.anvil.css },
@@ -98,7 +98,7 @@ export const SCENES = {
     ['log', 'I was wrong. You were always the brave one.'],
     ['log', 'Whatever is making the goo is not evil. It is lost, and very, very lonely. Do not fight it angry. Fight it kind.'],
     ['bolt', '…', [
-      ['Are you crying, Bolt?', 'It is oil. Robots leak sometimes. Be quiet.', null, 0],
+      ['Are you crying, Pip?', 'It is oil. Robots leak sometimes. Be quiet.', null, 0],
       ['Let\'s finish this. For her.', 'For her. Aim the nuke at that shield!', null, 0]]],
   ] },
   orla: { title: 'To the Moon', lines: [
@@ -153,7 +153,7 @@ export const TALKS = {
     [['anvil', 'You run ahead a lot. Good. Someone must. I will always be the one behind you.', [['I know. That is why I can run.', '…Hm. Dust in my visor. Carry on.', 'anvil', 20]]]],
   ],
   orla: [
-    [['orla', 'One year alone up there. Do you know what I missed most? Noise. Blaze shouting. Bolt beeping.', [['It is very noisy now.', 'It is perfect.', 'orla', 14]]]],
+    [['orla', 'One year alone up there. Do you know what I missed most? Noise. Blaze shouting. Pip beeping.', [['It is very noisy now.', 'It is perfect.', 'orla', 14]]]],
     [['orla', 'I used to think a captain goes first and alone. You taught me a captain goes first and TOGETHER.', [['You taught me first.', 'Then we are even, littlest one.', 'orla', 20]]]],
   ],
 };

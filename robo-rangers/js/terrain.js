@@ -195,8 +195,11 @@ const natural = (x, z) => (x > 3000 ? moonHeight(x, z) : earthNatural(x, z));
 // ---------- stamps: flat pads, roads and basins pressed into the terrain ----------
 const STAMPS = [];
 export const DOCKS = {};
+/** pier decks (walkable surfaces above the sea): { x0, z0, ca, sa, len, y } */
+export const DECKS = [];
+export const DECK_Y = 1.1, PIER_SEG = 4, PIER_N = 9;
 function buildStamps() {
-  STAMPS.length = 0;
+  STAMPS.length = 0; DECKS.length = 0;
   const flat = (x, z, r, f, h) => STAMPS.push({ kind: 'c', x, z, r, f, h: h ?? Math.max(4, natural(x, z)) });
   flat(POI.base[0], POI.base[1], 52, 36, 8);
   STAMPS.push({ kind: 's', a: POI.runway[0], b: POI.runway[1], r: 12, f: 18, h: 8 });
@@ -217,8 +220,17 @@ function buildStamps() {
     while (r < isle.r + 120 && natural(isle.c[0] + ca * (r + 5), isle.c[1] + sa * (r + 5)) > 0.4) r += 2.5;
     const sx = isle.c[0] + ca * r, sz = isle.c[1] + sa * r, tip = [sx + ca * 34, sz + sa * 34];
     DOCKS[id] = { id, x: sx, z: sz, ca, sa, land: [sx - ca * 20, sz - sa * 20], tip, boat: [tip[0] - ca * 9 - sa * 11, tip[1] - sa * 9 + ca * 11] };
+    // a real pier: the beach slopes down to deck height, the deck then runs out over open water on piles
+    const deck = { x0: sx + ca, z0: sz + sa, ca, sa, len: PIER_SEG * PIER_N, y: DECK_Y };
+    DOCKS[id].deck = deck; DECKS.push(deck);
     flat(sx - ca * 20, sz - sa * 20, 12, 16, 2.6);
-    STAMPS.push({ kind: 'r', a: [sx - ca * 10, sz - sa * 10], b: tip, ha: 2.5, hb: 1.7, r: 3.6, f: 6 });
+    STAMPS.push({ kind: 'r', a: [sx - ca * 12, sz - sa * 12], b: [sx + ca * 3, sz + sa * 3], ha: 2.5, hb: DECK_Y - 0.12, r: 3.4, f: 6 });
+    STAMPS.push({ kind: 'r', a: [sx + ca * 4, sz + sa * 4], b: [sx + ca * 20, sz + sa * 20], ha: DECK_Y - 0.5, hb: -2.6, r: 1.2, f: 7 });
+    if (id === 'home') {
+      // Sunport: a terrace beside the harbour for the shell tower
+      const tx = sx - ca * 34 - sa * 30, tz = sz - sa * 34 + ca * 30;
+      DOCKS[id].tower = [tx, tz]; flat(tx, tz, 15, 16, clamp(natural(tx, tz), 3.4, 7.5));
+    }
     STAMPS.push({ kind: 'c', x: DOCKS[id].boat[0], z: DOCKS[id].boat[1], r: 4.5, f: 3, h: -3.6 });
   }
 }
@@ -247,7 +259,8 @@ function finalHeight(x, z) {
 }
 
 // ---------- sampling ----------
-export function heightAt(x, z) {
+/** bare terrain height (no piers) */
+export function groundAt(x, z) {
   const f = x > 3000 ? MOON : EARTH, N = f.N, NV = f.NV, H = f.H;
   const gx = clamp((x - f.ox) / f.cell, 0, N - 0.0001), gz = clamp((z - f.oz) / f.cell, 0, N - 0.0001);
   const ix = Math.floor(gx), iz = Math.floor(gz);
@@ -256,6 +269,35 @@ export function heightAt(x, z) {
   const h00 = H[i], h10 = H[i + 1], h01 = H[i + NV], h11 = H[i + NV + 1];
   if (fx + fz <= 1) return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
   return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
+}
+/** walkable surface: the terrain, or a pier deck where one stands above it */
+export function heightAt(x, z) {
+  const g = groundAt(x, z);
+  if (x > 3000) return g;
+  for (let i = 0; i < DECKS.length; i++) {
+    const d = DECKS[i], dx = x - d.x0, dz = z - d.z0;
+    if (dx > 44 || dx < -44 || dz > 44 || dz < -44) continue;
+    const along = dx * d.ca + dz * d.sa; if (along < -0.4 || along > d.len + 0.4) continue;
+    const lat = dz * d.ca - dx * d.sa; if (lat > 1.95 || lat < -1.95) continue;
+    return g > d.y ? g : d.y;
+  }
+  return g;
+}
+/** pier rails: keep a circle on the deck between the handrails. Mutates p; y = feet height. Returns true on contact */
+export function deckRails(p, r, y) {
+  for (let i = 0; i < DECKS.length; i++) {
+    const d = DECKS[i], dx = p.x - d.x0, dz = p.z - d.z0;
+    if (dx > 44 || dx < -44 || dz > 44 || dz < -44) continue;
+    const along = dx * d.ca + dz * d.sa; if (along < 0.6 || along > d.len + 0.3) continue;
+    const lat = dz * d.ca - dx * d.sa, al = Math.abs(lat);
+    if (al > 2.25 + r || y > d.y + 0.95 || y < d.y - 1.4) continue;          // clear of the rail, above it (a jump), or down in the water
+    const lim = 1.72 - r;
+    if (al <= lim) return false;
+    const want = al < 1.86 ? Math.sign(lat || 1) * lim : Math.sign(lat) * (2.02 + r), k = want - lat;
+    p.x += -d.sa * k; p.z += d.ca * k;
+    return true;
+  }
+  return false;
 }
 export function normalAt(x, z, out) {
   const e = 2.2;
@@ -288,21 +330,21 @@ export function zoneAt(x, z) {
   if (x * x + z * z < 540 * 540) {
     if (dist2(x, z, POI.crater[0], POI.crater[1]) < 104) return 'crater';
     if (dist2(x, z, POI.base[0], POI.base[1]) < 88) return 'home';
-    if (heightAt(x, z) < -2.5 && Math.hypot(x, z) > 380) return 'sea';
+    if (groundAt(x, z) < -2.5 && Math.hypot(x, z) > 380) return 'sea';
     const jx = x + (noise2(x * 0.02, z * 0.02) - 0.5) * 50, jz = z + (noise2(x * 0.02 + 50, z * 0.02 + 50) - 0.5) * 50;
     let best = 'meadow', bd = 1e9;
     for (const s of SEEDS) { const d = dist2(jx, jz, s[1], s[2]); if (d < bd) { bd = d; best = s[0]; } }
     return best;
   }
   let d = dist2(x, z, S[0], S[1]);
-  if (d < 400) return heightAt(x, z) < -3 && d > 300 ? 'sea' : dist2(x, z, S[0] - 60, S[1] - 70) < 100 ? 'spire' : 'marsh';
+  if (d < 400) return groundAt(x, z) < -3 && d > 300 ? 'sea' : dist2(x, z, S[0] - 60, S[1] - 70) < 100 ? 'spire' : 'marsh';
   d = dist2(x, z, D[0], D[1]);
-  if (d < 410) return heightAt(x, z) < -3 && d > 300 ? 'sea' : d + (noise2(x * 0.02, z * 0.02) - 0.5) * 40 < 200 ? 'canyon' : 'dunes';
+  if (d < 410) return groundAt(x, z) < -3 && d > 300 ? 'sea' : d + (noise2(x * 0.02, z * 0.02) - 0.5) * 40 < 200 ? 'canyon' : 'dunes';
   d = dist2(x, z, E[0], E[1]);
-  if (d < 390) return heightAt(x, z) < -3 && d > 290 ? 'sea' : dist2(x, z, E[0] + 30, E[1] - 20) < 170 ? 'volcano' : 'ash';
+  if (d < 390) return groundAt(x, z) < -3 && d > 290 ? 'sea' : dist2(x, z, E[0] + 30, E[1] - 20) < 170 ? 'volcano' : 'ash';
   d = dist2(x, z, F[0], F[1]);
-  if (d < 410) return heightAt(x, z) < -3 && d > 300 ? 'sea' : heightAt(x, z) > 34 ? 'glacier' : 'taiga';
-  if (heightAt(x, z) > 0.5) return 'islet';
+  if (d < 410) return groundAt(x, z) < -3 && d > 300 ? 'sea' : groundAt(x, z) > 34 ? 'glacier' : 'taiga';
+  if (groundAt(x, z) > 0.5) return 'islet';
   return 'sea';
 }
 

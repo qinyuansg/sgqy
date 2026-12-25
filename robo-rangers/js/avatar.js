@@ -31,6 +31,7 @@ export class Avatar {
   rebuild() {
     if (this.model) this.root.remove(this.model);
     this.model = ranger(this.G.save.look);
+    this.model.scale.setScalar(0.8);                // the hero stands about 1.50 m to the top of the helmet: eyes at 1.36 m
     this.parts = this.model.userData;
     this.root.add(this.model);
     this.gun = null; this.gunKey = '';

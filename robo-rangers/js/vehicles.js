@@ -5,6 +5,7 @@
 import * as THREE from './vendor/three.module.js';
 import { POI, VEHICLES, WORLD } from './config.js';
 import { clamp, damp, dampAngle, lerp, rand, dist2, angleDelta } from './util.js';
+import { gravityAt, lobDir } from './physics.js';
 import { heightAt, waterLevel, DOCKS } from './world.js';
 import { Geo, MAT } from './geo.js';
 import * as Models from './models.js';
@@ -43,7 +44,7 @@ class Vehicle {
 
   reset() {
     this.pos.set(this.home.x, this.type === 'boat' ? 0 : heightAt(this.home.x, this.home.z) + 0.3, this.home.z);
-    this.yaw = this.home.yaw; this.pitch = 0; this.roll = 0; this.speed = 0; this.vy = 0; this.air = false; this.prevGv = 0;
+    this.yaw = this.home.yaw; this.pitch = 0; this.roll = 0; this.speed = 0; this.vy = 0; this.air = false; this.prevGv = 0; this.squat = 0; this.lean = 0; this.heave = 0; this.heaveV = 0; this.slip = 0;
     this.vel.set(0, 0, 0); this.cool = 0; this.bombCool = 0; this.side = 0; this.rotorV = 0; this.flying = false; this.awayT = 0; this.steer = 0;
     this.camYaw = this.yaw + Math.PI; this.camPitch = this.cam[2]; this.camOff = 0; this.lookIdle = 9; this.recoil = 0;
     this._sync();
@@ -54,8 +55,8 @@ class Vehicle {
   get dmgMul() { return (this.G.has('gearbox') ? 1.6 : 1) * (1 + this.G.save.skills.str * 0.08); }
 
   _sync() {
-    this.mesh.position.copy(this.pos);
-    this.mesh.rotation.set(-this.pitch, this.yaw, this.roll);
+    this.mesh.position.copy(this.pos); this.mesh.position.y -= this.heave || 0;
+    this.mesh.rotation.set(-this.pitch - (this.squat || 0), this.yaw, this.roll + (this.lean || 0));
   }
   _terrainTilt(dt, len, wid) {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), x = this.pos.x, z = this.pos.z;
@@ -85,13 +86,13 @@ class Vehicle {
     this.cool -= o.dt;
     if (!(o.fire || (auto && t)) || this.cool > 0) return false;
     this.cool = 1 / o.rate;
-    if (t) { _a.copy(t.point); if (t.vel) _a.addScaledVector(t.vel, (t.dist / o.speed) * 0.9); if (o.shell) { const tt = t.dist / o.speed; _a.y += 0.5 * 9 * tt * tt; } }
+    if (t) { _a.copy(t.point); if (t.vel) _a.addScaledVector(t.vel, (t.dist / o.speed) * 0.9); }
     else { let d = G.world.rayGround(o.from, o.dir, o.range); if (d < 0) d = o.range; _a.copy(o.from).addScaledVector(o.dir, Math.max(d, 12)); if (o.shell) _a.y += Math.min(8, d * 0.06); }
     const mz = this.parts.muzzles; this.side = (this.side + 1) % mz.length;
     const holder = o.holder || this.mesh;
     holder.updateWorldMatrix(true, false);
     _o.copy(mz[this.side]).applyMatrix4(holder.matrixWorld);
-    _d.copy(_a).sub(_o).normalize();
+    if (o.shell && t) lobDir(_d, _o, _a, o.speed, gravityAt(_o.x)); else _d.copy(_a).sub(_o).normalize();
     G.combat.fire({ origin: _o, dir: _d, speed: o.speed, dmg: o.dmg * this.dmgMul, color: o.color, owner: 'veh', shell: o.shell, splash: o.splash, range: o.range + 30, push: 3, size: o.size || 1.2 });
     G.fx.flash(_o, o.color, o.shell ? 1.6 : 0.6, 0.08);
     G.audio.sfx(o.shell ? 'cannon' : 'pew', { vol: o.shell ? 1 : 0.6, pitch: o.shell ? 0.8 : 0.85 });
@@ -111,12 +112,25 @@ class Vehicle {
 
     switch (this.type) {
       case 'buggy': {
-        const max = this.def.speed * turbo;
-        if (my !== 0) this.speed += my * (Math.sign(my) !== Math.sign(this.speed) && Math.abs(this.speed) > 1 ? 46 : 24) * dt;
-        this.speed -= this.speed * (my === 0 ? 1.5 : 0.35) * dt;
-        this.speed = clamp(this.speed, -10, max);
+        // A 420 kg buggy in real units: 0–100 km/h in about five seconds, 1 g of braking,
+        // and tyres that let go at about 1.5 g sideways (more on Tiny Hero, so little drivers stay on the track).
+        const max = this.def.speed * turbo, v = this.speed, g = gravityAt(this.pos.x), av = Math.abs(v);
+        let a;
+        if (this.air) a = -Math.sign(v) * 0.0026 * v * v;                                              // wheels off the ground: only the air slows it
+        else if (my !== 0 && Math.sign(my) !== Math.sign(v) && av > 1) a = my * g * 1.0;               // brakes
+        else if (my !== 0) a = my * 8.6 * (1 - Math.pow(clamp(av / max, 0, 1), 2));                    // pull fades toward top speed
+        else a = -Math.sign(v) * Math.min(av / Math.max(dt, 1e-3), 0.9 + 0.0026 * v * v);              // rolling resistance and drag
+        this.speed = clamp(v + a * dt, -10, max);
         this.steer = damp(this.steer, mx, 9, dt);
-        if (!this.air) this.yaw -= this.steer * lerp(2.3, 1.25, Math.abs(this.speed) / max) * clamp(this.speed / 5, -1, 1) * dt;
+        const want = this.steer * lerp(2.3, 1.25, av / max) * clamp(v / 5, -1, 1);                     // what the front wheels ask for
+        const grip = ((G.save.diff === 'easy' ? 2.3 : 1.5) * g) / Math.max(av, 4);                     // what the tyres can give: ω = a ÷ v
+        const yawRate = clamp(want, -grip, grip);
+        this.slip = damp(this.slip, !this.air && Math.abs(want) > grip * 1.08 && av > 9 ? 1 : 0, 8, dt);
+        if (!this.air) this.yaw -= yawRate * dt;
+        // weight transfer: the nose dives under braking, the tail squats on the throttle, the body leans out of corners
+        this.squat = damp(this.squat, this.air ? 0 : clamp(a * 0.009, -0.09, 0.07), 7, dt);
+        this.lean = damp(this.lean, this.air ? 0 : clamp(-v * yawRate * 0.006, -0.11, 0.11), 7, dt);
+        this.heaveV += (-this.heave * 160 - this.heaveV * 14) * dt; this.heave = clamp(this.heave + this.heaveV * dt, -0.12, 0.2);   // springs and dampers
         const px = this.pos.x, pz = this.pos.z;
         this.pos.x += Math.sin(this.yaw) * this.speed * dt; this.pos.z += Math.cos(this.yaw) * this.speed * dt;
         if (G.world.collide(this.pos, 1.5, this.pos.y) && Math.abs(this.speed) > 8) { this.speed *= 0.55; G.audio.sfx('thump', { vol: 0.5 }); G.fx.shake(0.2); }
@@ -124,12 +138,12 @@ class Vehicle {
         this._bounds();
         const gy = heightAt(this.pos.x, this.pos.z);
         if (this.air) {
-          this.vy -= 27 * dt; this.pos.y += this.vy * dt;
+          this.vy -= gravityAt(this.pos.x) * dt; this.pos.y += this.vy * dt;
           this.pitch = damp(this.pitch, clamp(this.vy * 0.025, -0.4, 0.3), 3, dt); this.roll = damp(this.roll, 0, 3, dt);
-          if (this.pos.y <= gy) { this.pos.y = gy; this.air = false; if (this.vy < -8) { G.audio.sfx('land'); G.fx.shake(0.3); G.fx.burst(this.pos, 0xe8d8b0, 10, 5, { size: 0.7, life: 0.5, up: 2 }); } this.prevGv = 0; }
+          if (this.pos.y <= gy) { this.pos.y = gy; this.air = false; this.heaveV += Math.min(3.2, -this.vy * 0.4); if (this.vy < -4.5) { G.audio.sfx('thump', { vol: 0.6 }); G.audio.sfx('land', { vol: 0.8 }); G.fx.shake(0.3); G.fx.burst(this.pos, 0xe8d8b0, 10, 5, { size: 0.7, life: 0.5, up: 2 }); } this.prevGv = 0; }
         } else {
           const gv = (gy - this.pos.y) / dt;
-          if (gv < this.prevGv - 13 && Math.abs(this.speed) > 15 && this.prevGv > 2) { this.air = true; this.vy = Math.min(this.prevGv, 13); }
+          if (gv < this.prevGv - 7 && Math.abs(this.speed) > 13 && this.prevGv > 1.6) { this.air = true; this.vy = Math.min(this.prevGv, 9); }        // crest a rise fast enough and the ground falls away under the wheels
           else { this.pos.y = gy; this._terrainTilt(dt, 1.3, 1.0); }
           this.prevGv = damp(this.prevGv, gv, 12, dt);
         }
@@ -141,13 +155,15 @@ class Vehicle {
           this._aimFire({ dt, fire: input.fire, from: _o, dir: _f, cone: 0.3, range: 70, rate: 7, speed: 130, dmg: 13, color: 0x35e4ff });
           if (this.lookIdle > 1.2 && Math.abs(this.speed) > 3) this.camOff = damp(this.camOff, 0, 3, dt); else this.camOff -= input.lookX;
           this.camYaw = dampAngle(this.camYaw, this.yaw + Math.PI + this.camOff, 6, dt);
+          if (this.slip > 0.5 && Math.random() < 0.5) { G.fx.puff(_v.copy(this.pos).addScaledVector(_f, -1.4).add(_v2.set(rand(-0.9, 0.9), 0.1, rand(-0.9, 0.9))), _v2.set(rand(-2, 2), rand(0.5, 1.4), rand(-2, 2)), 0.3, 0.7, 0xe8dcc0, 0xc8bca0, 2.2, -0.4, 1); if (Math.random() < 0.12) G.audio.sfx('whoosh', { vol: 0.25, pitch: 1.6 }); }
           if (Math.abs(this.speed) > 10 && !this.air && Math.random() < 0.35) { G.fx.puff(_v.copy(this.pos).addScaledVector(_f, -1.9).add(_v2.set(rand(-0.7, 0.7), 0.15, rand(-0.7, 0.7))), _v2.set(rand(-1, 1), rand(0.6, 1.6), rand(-1, 1)), 0.16, 0.45, 0xe8dcc0, 0xc8bca0, 1.6, -0.5, 1); }
         }
         break;
       }
       case 'tank': {
         this.speed = damp(this.speed, my * this.def.speed * turbo, 2.6, dt);
-        this.yaw -= mx * 1.45 * dt * (my < -0.3 ? -1 : 1);
+        this.yaw -= mx * 0.9 * dt * (my < -0.3 ? -1 : 1);                                               // 52° a second: a 40-tonne hull does not spin like a toy
+        this.squat = damp(this.squat, -this.recoil * 0.06, 12, dt);                                     // the hull rocks back when the gun fires
         const px = this.pos.x, pz = this.pos.z;
         this.pos.x += Math.sin(this.yaw) * this.speed * dt; this.pos.z += Math.cos(this.yaw) * this.speed * dt;
         G.world.collide(this.pos, 2.4, this.pos.y);
@@ -204,10 +220,10 @@ class Vehicle {
         break;
       }
       case 'boat': {
-        const max = this.def.speed * turbo;
-        if (my !== 0) this.speed += my * 20 * dt;
-        this.speed -= this.speed * (my === 0 ? 0.9 : 0.3) * dt;
-        this.speed = clamp(this.speed, -8, max);
+        // a planing hull: thrust fades toward top speed, and water drag grows with the square of speed
+        const max = this.def.speed * turbo, v0 = this.speed;
+        const thrust = my !== 0 ? my * (my > 0 ? 6.5 : 4) * (1 - 0.8 * clamp(Math.abs(v0) / max, 0, 1)) : 0;
+        this.speed = clamp(v0 + (thrust - Math.sign(v0) * (0.25 * Math.abs(v0) + (my === 0 ? 0.03 : 0.004) * v0 * v0)) * dt, -8, max);
         this.steer = damp(this.steer, mx, 5, dt);
         this.yaw -= this.steer * 1.5 * clamp(this.speed / 6, -1, 1) * dt;
         const px = this.pos.x, pz = this.pos.z;
@@ -221,7 +237,9 @@ class Vehicle {
         const wf = G.world.waveHeight(this.pos.x + s2 * 3, this.pos.z + c2 * 3), wb = G.world.waveHeight(this.pos.x - s2 * 3, this.pos.z - c2 * 3);
         const wl = G.world.waveHeight(this.pos.x + c2 * 1.5, this.pos.z - s2 * 1.5), wr = G.world.waveHeight(this.pos.x - c2 * 1.5, this.pos.z + s2 * 1.5);
         this.pos.y = damp(this.pos.y, wy - 0.25 + Math.abs(this.speed) * 0.006, 6, dt);
-        this.pitch = damp(this.pitch, Math.atan2(wf - wb, 6) + this.speed * 0.004, 5, dt);
+        // the bow climbs as the hull gets "over the hump" onto the plane (about a third of top speed), then settles
+        const pk = clamp(Math.abs(this.speed) / max, 0, 1), bow = 0.13 * Math.sin(Math.PI * Math.min(1, pk / 0.7) * 0.5) * (1 - 0.55 * clamp((pk - 0.35) / 0.65, 0, 1));
+        this.pitch = damp(this.pitch, Math.atan2(wf - wb, 6) + bow, 5, dt);
         this.roll = damp(this.roll, Math.atan2(wl - wr, 3) + this.steer * clamp(this.speed / max, 0, 1) * 0.28, 5, dt);
         this._bump(8, 30, 2.6);
         if (on) {
@@ -243,7 +261,9 @@ class Vehicle {
         const top = this.def.speed * ace;
         const gy = Math.max(heightAt(this.pos.x, this.pos.z), 0);
         if (on) {
-          this.speed = Math.min(top, this.speed + (this.flying ? 12 : 15) * dt);
+          // thrust against drag, and height traded for speed: a climb costs g·sin(pitch), a dive pays it back
+          const gp = gravityAt(this.pos.x);
+          this.speed = clamp(this.speed + (4.6 * (1 - 0.62 * Math.pow(this.speed / top, 2)) - (this.flying ? gp * Math.sin(this.pitch) * 0.55 : 0)) * dt, 0, top * 1.18);
           if (!this.flying) {
             // take-off roll: steer on the ground, lift off by itself
             this.yaw -= mx * 0.9 * dt * clamp(this.speed / 12, 0, 1);
@@ -251,11 +271,12 @@ class Vehicle {
             G.world.collide(this.pos, 2.4, this.pos.y);
             this.pos.y = Math.max(heightAt(this.pos.x, this.pos.z), 0) + 0.02;
             this.pitch = damp(this.pitch, this.speed > 20 ? 0.16 : 0, 3, dt); this.roll = damp(this.roll, 0, 5, dt);
-            if (this.speed > 25) { this.flying = true; this.pitch = 0.2; G.audio.sfx('whoosh'); G.bolt.say('We are flying!', 2.5); }
+            if (this.speed > 24) { this.flying = true; this.pitch = 0.2; G.audio.sfx('whoosh'); G.bolt.say('We are flying!', 2.5); }
           } else {
-            this.roll = damp(this.roll, -mx * 0.85, 3.5, dt);
-            this.yaw += this.roll * 1.15 * dt;
+            this.roll = damp(this.roll, -mx * 1.08, 3.2, dt);                                           // up to 62° of bank: a 2.1 g turn
+            this.yaw += ((gp * Math.tan(this.roll)) / Math.max(this.speed, 18)) * (G.save.diff === 'easy' ? 1.5 : 1) * dt;      // a balanced turn: ω = g·tan(bank) ÷ v
             let wantPitch = my * 0.6;
+            if (this.speed < 22) wantPitch = Math.min(wantPitch, -0.12);                                  // too slow to hold the nose up: it drops and the speed comes back
             const alt = this.pos.y - gy;
             // look ahead so hills are climbed automatically
             const ahead = Math.max(heightAt(this.pos.x + Math.sin(this.yaw) * 45, this.pos.z + Math.cos(this.yaw) * 45), 0);
@@ -274,8 +295,9 @@ class Vehicle {
           this.bombCool -= dt;
           if (this.flying && input.take('jump') && this.bombCool <= 0) {
             this.bombCool = 0.8;
-            _d.copy(_f).multiplyScalar(0.55); _d.y = -0.35; _d.normalize();
-            G.combat.fire({ origin: _v.copy(this.pos).setY(this.pos.y - 0.5), dir: _d, speed: this.speed * 0.7, dmg: 150 * this.dmgMul, color: 0xff8a3c, owner: 'veh', shell: true, gravity: 24, splash: 10, range: 400, size: 2.4 });
+            // the bomb leaves with most of the aircraft's own velocity, pushed down at 5 m/s, then falls freely
+            _d.copy(_f).multiplyScalar(this.speed * 0.72); _d.y -= 5; const bs = _d.length(); _d.normalize();
+            G.combat.fire({ origin: _v.copy(this.pos).setY(this.pos.y - 0.5), dir: _d, speed: bs, dmg: 150 * this.dmgMul, color: 0xff8a3c, owner: 'veh', shell: true, gravity: gp, splash: 10, range: 400, size: 2.4 });
             G.audio.sfx('drop');
           }
           if (this.lookIdle > 1) this.camOff = damp(this.camOff, 0, 3, dt); else this.camOff -= input.lookX;

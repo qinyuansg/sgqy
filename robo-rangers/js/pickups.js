@@ -7,6 +7,7 @@ import { CARDS, CARD_SPOTS, NESTS, POI, ISLES } from './config.js';
 import { Geo } from './geo.js';
 import { HOT } from './models2.js';
 import { rand, pick, dist2, mulberry32, TAU, clamp } from './util.js';
+import { gravityAt } from './physics.js';
 import { heightAt, normalAt, zoneAt, waterLevel } from './world.js';
 import { MAT } from './geo.js';
 import * as Models from './models.js';
@@ -42,8 +43,8 @@ export class Pickups {
   loot(pos, o) {
     const sp = o.spread || 1, up = o.up || 0;
     const fling = (type, value) => {
-      const a = rand(TAU), s = rand(1.5, 4.5) * sp;
-      this.spawn(type, _v.set(pos.x, pos.y + 1, pos.z), _v2.set(Math.cos(a) * s, rand(6, 10) + up, Math.sin(a) * s), value);
+      const a = rand(TAU), s = rand(1.0, 3.0) * sp;
+      this.spawn(type, _v.set(pos.x, pos.y + 1, pos.z), _v2.set(Math.cos(a) * s, rand(4, 6.7) + up * 0.67, Math.sin(a) * s), value);     // tossed 0.8–2.3 m up
     };
     let c = Math.round(o.coins || 0);
     if (c > 0) { const n = Math.min(c, c > 60 ? 22 : 12), each = Math.floor(c / n); for (let i = 0; i < n; i++) fling('coin', i === 0 ? c - each * (n - 1) : each); }
@@ -151,9 +152,9 @@ export class Pickups {
         it.p.x += dx * s; it.p.y += dy * s; it.p.z += dz * s;
         if (d < grab) { this._collect(it); this.items.splice(i, 1); continue; }
       } else if (!it.rest) {
-        it.v.y -= 22 * dt; it.p.addScaledVector(it.v, dt);
+        it.v.y -= gravityAt(it.p.x) * dt; it.p.addScaledVector(it.v, dt);          // loot is thrown and falls like anything else
         const g = Math.max(heightAt(it.p.x, it.p.z), waterLevel(it.p.x)) + 0.55;
-        if (it.p.y < g) { it.p.y = g; if (Math.abs(it.v.y) < 3) { it.rest = true; it.v.set(0, 0, 0); } else { it.v.y *= -0.38; it.v.x *= 0.6; it.v.z *= 0.6; } }
+        if (it.p.y < g) { it.p.y = g; if (Math.abs(it.v.y) < 2) { it.rest = true; it.v.set(0, 0, 0); } else { it.v.y *= -0.38; it.v.x *= 0.6; it.v.z *= 0.6; } }
       }
       if (it.t > 45) { this.items.splice(i, 1); continue; }
       const kind = this.kinds[it.type];

@@ -6,7 +6,7 @@ const KEY = 'robo-rangers-save-v2', OLD_KEY = 'robo-rangers-save-v1', META = 'ro
 
 export function freshSave() {
   return {
-    v: 2,
+    v: 3,
     started: false, created: 0, played: 0,
     callsign: '',
     diff: 'easy',
@@ -14,11 +14,12 @@ export function freshSave() {
     skills: { agi: 0, str: 0, int: 0 },
     parts: { scrap: 0, gear: 0, chip: 0, cell: 0 },
     cards: [], quiz: [], modules: [],
-    inv: [{ uid: 1, type: 'blaster', rar: 0, el: 'goo', lvl: 1, perks: [], name: 'Spark Blaster' }],
-    loadout: [1, 0, 0], slot: 0, uid: 1, crates: 0,
+    inv: [{ uid: 1, type: 'blaster', rar: 0, el: 'goo', lvl: 1, perks: [], name: 'Spark Blaster' }, { uid: 2, type: 'bubble', rar: 0, el: 'goo', lvl: 1, perks: [], name: 'Bubble Caster' }],
+    loadout: [1, 2, 0], slot: 0, uid: 2, crates: 0,
     nuke: 0,
     nests: [], shieldDown: false, kingDown: false,
     bosses: [], cores: [], isles: ['home'], beacons: ['home'], novaSaved: false,
+    locks: [], lit: [],                         // Sunwake: opened sun locks, islands whose light path is restored
     chests: {},
     story: 0, storyProg: 0, scenes: [],
     bounties: [], bountySeed: 0,
@@ -26,14 +27,14 @@ export function freshSave() {
     track: { stars: 0, claimed: 0 },
     badges: [],
     daily: { last: '', streak: 0 },
-    cosmetics: { hats: ['none'], paints: ['cyan'], hat: 'none', paint: 'cyan' },
+    cosmetics: { hats: ['none'], paints: ['sun', 'cyan'], hat: 'none', paint: 'sun' },
     look: { suit: 'ranger', helm: 'classic', pack: 'none', trail: 'none', a: -1, b: -1, owned: { suits: ['ranger'], helms: ['classic'], packs: ['none'], trails: ['none'] } },
     squad: { active: [], bond: {}, order: 'follow' },
     codex: {},                                  // monster type → kills
     seen: [],
     rides: [],
     best: { arena: 0, trial: 0, rush: 0 },
-    stats: { kills: 0, coins: 0, chests: 0, rescued: 0, bestCombo: 0, rings: 0, nukeBest: 0, kings: 0, quiz: 0, streak: 0, bosses: 0, weak: 0, revives: 0, legendary: 0, isles: 1, bestWave: 0, tornado: 0, crates: 0, downs: 0 },
+    stats: { kills: 0, coins: 0, chests: 0, rescued: 0, bestCombo: 0, rings: 0, nukeBest: 0, kings: 0, quiz: 0, streak: 0, bosses: 0, weak: 0, revives: 0, legendary: 0, isles: 1, bestWave: 0, tornado: 0, crates: 0, downs: 0, locks: 0 },
     settings: { sfx: true, music: true, autofire: null, sens: 1, quality: 'auto', invert: false, view: 'fp', shake: 1, hints: true },
     pos: null,
   };
@@ -51,7 +52,7 @@ function deepMerge(base, extra) {
 /** bring a first-version save forward: weapons become items, everything else carries over */
 function migrate(old) {
   const s = deepMerge(freshSave(), old);
-  s.v = 2;
+  s.v = 2;                                    // repair() then brings it to v3
   if (old.weapons) {
     s.inv = []; s.uid = 0;
     const names = { blaster: 'Spark Blaster', zapper: 'Rapid Zapper', scatter: 'Star Scatter', cannon: 'Boom Cannon' };
@@ -96,6 +97,19 @@ export const Save = {
     if (!s.loadout.some(Boolean)) s.loadout[0] = s.inv[0].uid;
     if (!s.loadout[s.slot]) s.slot = s.loadout.findIndex(Boolean);
     if (s.parts.scrap === undefined) s.parts.scrap = 0;
+    // v2 → v3 (Sunwake): Pip's orange shell becomes the default paint and every ranger is handed a Bubble Caster
+    if ((s.v | 0) < 3) {
+      s.v = 3;
+      if (!s.cosmetics.paints.includes('sun')) s.cosmetics.paints.unshift('sun');
+      if (s.cosmetics.paint === 'cyan') s.cosmetics.paint = 'sun';
+      if (!s.inv.some((i) => i.type === 'bubble')) {
+        const it = { uid: ++s.uid, type: 'bubble', rar: 0, el: 'goo', lvl: Math.max(1, Math.min(8, Math.round((s.level || 1) / 2))), perks: [], name: 'Bubble Caster', fresh: true };
+        s.inv.push(it);
+        const free = s.loadout.indexOf(0); if (free >= 0) s.loadout[free] = it.uid;
+      }
+    }
+    if (!Array.isArray(s.locks)) s.locks = [];
+    if (!Array.isArray(s.lit)) s.lit = [];
   },
   write() {
     if (!put(this.key(), JSON.stringify(this.data))) this.ok = false;

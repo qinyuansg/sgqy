@@ -170,6 +170,14 @@ body.cine #bars i { height: 11.5vh; }
 .wmid { flex: 1; min-width: 0; } #wName { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--rc, #fff); } #wSub { display: block; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #wSlots { display: flex; gap: 4px; } #wSlots i { width: 9px; height: 9px; border-radius: 2px; background: rgba(255, 255, 255, .2); rotate: 45deg; } #wSlots i.on { background: var(--sun); box-shadow: 0 0 7px var(--sun); } #wSlots i.none { opacity: .3; }
 #wcard.ping { animation: bump .25s; }
+/* instruments while riding: speed, altitude, heading (real units) */
+#gauge { position: absolute; left: 50%; bottom: calc(var(--sb) + 6px); transform: translateX(-50%); display: flex; align-items: baseline; gap: 7px; padding: 6px 14px; border-bottom: 3px solid #ff7929; font-family: "Chakra Petch", Nunito, sans-serif; white-space: nowrap; }
+#gauge b { font-size: 26px; line-height: 1; min-width: 2.1ch; text-align: right; font-variant-numeric: tabular-nums; }
+#gauge small { font-size: 11px; opacity: .75; letter-spacing: .06em; text-transform: uppercase; }
+#gauge span { font-size: 13px; font-weight: 700; opacity: .92; font-variant-numeric: tabular-nums; }
+#gauge span:not(:empty)::before { content: "·"; margin-right: 7px; opacity: .5; }
+@media (max-aspect-ratio: 1/1) { #gauge { bottom: calc(var(--sb) + var(--u) * 3.65); padding: 4px 10px; } #gauge b { font-size: 20px; } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #gauge { padding: 4px 10px; } #gauge b { font-size: 20px; } body.touch #gauge { left: calc(var(--sl) + 180px); transform: none; } }
 #marker { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--sun); font-size: 12.5px; will-change: transform; filter: drop-shadow(0 2px 3px #000); }
 #markerIcon { width: 28px; height: 28px; display: block; animation: bob 1s ease-in-out infinite alternate; }
 #markerDist { color: #fff; text-shadow: var(--out); }

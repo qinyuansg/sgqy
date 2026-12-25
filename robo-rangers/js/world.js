@@ -9,12 +9,13 @@ import { clamp, smooth, fbm, mulberry32, dist2, TAU } from './util.js';
 import { Geo, MAT } from './geo.js';
 import { GFX, pbr, glowMat } from './gfx.js';
 import * as Models from './models.js';
-import { Terrain, EARTH, MOON, DOCKS, heightAt, normalAt, zoneAt, isleAt, regionAt, waterLevel, onMoon, pathDist, LAKES } from './terrain.js';
+import { Terrain, EARTH, MOON, DOCKS, DECKS, DECK_Y, PIER_SEG, PIER_N, heightAt, groundAt, deckRails, normalAt, zoneAt, isleAt, regionAt, waterLevel, onMoon, pathDist, LAKES } from './terrain.js';
 import { Water } from './water.js';
 import { Sky } from './sky.js';
 import { Grass, floraDefs, LEAF } from './flora.js';
+import { staticModel, spawn } from './assets.js';
 
-export { heightAt, normalAt, zoneAt, isleAt, regionAt, waterLevel, onMoon, LAKES, DOCKS };
+export { heightAt, groundAt, normalAt, zoneAt, isleAt, regionAt, waterLevel, onMoon, LAKES, DOCKS, DECKS, DECK_Y };
 
 const SECT = 12, SW = WORLD.SIZE / SECT, HALF = WORLD.SIZE / 2;
 const ckey = (cx, cz) => (cx + 512) * 4096 + (cz + 512);
@@ -108,7 +109,7 @@ export class World {
   }
   /** push a circle out of static obstacles. Mutates p (x,z). Returns true on contact. */
   collide(p, r, y = -1e9) {
-    let hit = false;
+    let hit = y > -1e8 && deckRails(p, r, y);
     const x0 = Math.floor((p.x - r) / 16), x1 = Math.floor((p.x + r) / 16), z0 = Math.floor((p.z - r) / 16), z1 = Math.floor((p.z + r) / 16);
     for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
       const list = this.colliders.get(ckey(cx, cz));
@@ -344,22 +345,47 @@ export class World {
     apron(POI.runway[1][0] - POI.runway[0][0] + 16, 16, (POI.runway[0][0] + POI.runway[1][0]) / 2, POI.runway[0][1], [18, 2]);
     for (const k in POI.pads) apron(13, 13, POI.pads[k][0], POI.pads[k][1], [2, 2]);
 
-    // docks: a timber deck along each stone jetty, with a lamp at the tip, and a travel beacon ashore
-    const wood = new THREE.MeshStandardMaterial({ map: GFX.tex.barkA, normalMap: GFX.tex.barkN, roughness: 0.9, color: 0xc8a888, vertexColors: true });
+    // docks: a pier on piles running out over the sea (Sunwake Pier.glb, 4 m segments), a lamp at the far end,
+    // and a travel beacon ashore with its heart-panel kiosk (Beacon.glb)
+    const wood = new THREE.MeshStandardMaterial({ map: GFX.tex.barkA, normalMap: GFX.tex.barkN, roughness: 0.9, color: 0x8a7460, vertexColors: true });
+    const pierTpl = GFX.name !== 'low' ? staticModel('Pier') : null;
     this.beacons = [];
     this.lamps = [];
+    this.piers = [];
+    const _m = new THREE.Object3D();
     for (const id in DOCKS) {
-      const d = DOCKS[id], yaw = Math.atan2(d.ca, d.sa);
+      const d = DOCKS[id], k = d.deck, yaw = Math.atan2(d.ca, d.sa), L = k.len, mid = [k.x0 + d.ca * L / 2, k.z0 + d.sa * L / 2];
+      // piles and cross-braces (always drawn), built along +z from the shore end
       const g = new Geo();
-      for (let t = -8; t <= 34; t += 1.05) g.box(4.6, 0.16, 0.95, 0xffffff, { p: [0, 0.32, t], jit: 0.25 });
-      for (let t = -8; t <= 34; t += 6) for (const sx of [-2.3, 2.3]) g.cyl(0.2, 0.22, 3.4, 0xd8d0c0, { p: [sx, -0.9, t], seg: 8 });
-      for (const sx of [-2.3, 2.3]) g.cyl(0.16, 0.16, 1.5, 0xd8d0c0, { p: [sx, 1.0, 34], seg: 8 });
-      const deck = new THREE.Mesh(this._uvBox(g.build()), wood);
-      deck.castShadow = true; deck.receiveShadow = true;
-      put(deck, d.x, d.z, yaw, 1.75);
-      const lamp = new Geo().cyl(0.09, 0.12, 3.4, 0x3a4660, { p: [0, 1.7, 0] }).box(0.5, 0.5, 0.5, 0x2a3350, { p: [0, 3.5, 0] }).mesh(MAT.shiny);
-      const bulb = new Geo().orb(0.3, 0xffd9a0, { p: [0, 3.5, 0] }).mesh(MAT.glow, false);
-      lamp.add(bulb); put(lamp, d.tip[0] - d.sa * 2, d.tip[1] + d.ca * 2, 0, 1.9);
+      for (let t = 0; t <= L + 0.01; t += PIER_SEG) for (const sx of [-1.7, 1.7]) g.cyl(0.15, 0.17, 4.6, 0xffffff, { p: [sx, -2.55, t], seg: 8, jit: 0.2 });
+      for (let t = PIER_SEG; t <= L + 0.01; t += PIER_SEG * 2) g.box(3.5, 0.14, 0.14, 0xffffff, { p: [0, -1.0, t], r: [0, 0, 0.32], jit: 0.2 }).box(3.5, 0.14, 0.14, 0xffffff, { p: [0, -1.0, t], r: [0, 0, -0.32], jit: 0.2 });
+      const piles = new THREE.Mesh(this._uvBox(g.build()), wood); piles.castShadow = true;
+      put(piles, k.x0, k.z0, yaw, DECK_Y);
+      // the plain timber deck: far-away stand-in, and the whole pier on low graphics or if the model is missing
+      const fg = new Geo();
+      for (let t = 0.5; t < L; t += 1.0) fg.box(4.0, 0.14, 0.94, 0xffffff, { p: [0, -0.07, t], jit: 0.22 });
+      for (let t = 0; t <= L + 0.01; t += PIER_SEG) for (const sx of [-1.86, 1.86]) fg.cyl(0.07, 0.08, 0.9, 0xf2ead8, { p: [sx, 0.45, t], seg: 6 });
+      for (const sx of [-1.86, 1.86]) fg.box(0.09, 0.07, L, 0xf2ead8, { p: [sx, 0.86, L / 2] });
+      const far = new THREE.Mesh(this._uvBox(fg.build()), wood); far.castShadow = true; far.receiveShadow = true;
+      put(far, k.x0, k.z0, yaw, DECK_Y);
+      let near = null;
+      if (pierTpl) {
+        near = new THREE.Group();
+        for (const src of pierTpl.children) {
+          const im = new THREE.InstancedMesh(src.geometry, src.material, PIER_N);
+          for (let i = 0; i < PIER_N; i++) { _m.position.set(0, 0, PIER_SEG * (i + 0.5)); _m.rotation.set(0, 0, 0); _m.scale.set(1, 1, 1); _m.updateMatrix(); im.setMatrixAt(i, _m.matrix); }
+          im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.computeBoundingBox();
+          im.castShadow = true; im.receiveShadow = true;
+          near.add(im);
+        }
+        put(near, k.x0, k.z0, yaw, DECK_Y);
+        near.visible = false;
+      }
+      this.piers.push({ id, near, far, x: mid[0], z: mid[1] });
+      const ex = k.x0 + d.ca * (L - 1.2), ez = k.z0 + d.sa * (L - 1.2);
+      const lamp = new Geo().cyl(0.06, 0.08, 2.6, 0x16284a, { p: [0, 1.3, 0] }).tor(0.16, 0.03, 0xe98a2c, { p: [0, 2.5, 0], r: [Math.PI / 2, 0, 0] }).cyl(0.2, 0.12, 0.12, 0x16284a, { p: [0, 2.9, 0], seg: 12 }).mesh(MAT.shiny);
+      const bulb = new Geo().orb(0.17, 0xffd9a0, { p: [0, 2.72, 0] }).mesh(MAT.glow, false);
+      lamp.add(bulb); put(lamp, ex - d.sa * 1.86, ez + d.ca * 1.86, 0, DECK_Y);
       this.lamps.push(bulb);
       // beacon pylon
       const b = new Geo();
@@ -369,7 +395,44 @@ export class World {
       pyl.add(core);
       const bx = d.land[0] - d.sa * 8, bz = d.land[1] + d.ca * 8;
       put(pyl, bx, bz); this.addCollider(bx, bz, 1.4, 20);
-      this.beacons.push({ id, x: bx, z: bz, y: heightAt(bx, bz), core, name: ISLES[id].name });
+      const beacon = { id, x: bx, z: bz, y: heightAt(bx, bz), core, name: ISLES[id].name, kiosk: null };
+      const kiosk = spawn('Beacon');
+      if (kiosk) {
+        // the kiosk faces the path between the pylon and the pier
+        const kx = bx + d.sa * 2.6, kz = bz - d.ca * 2.6;
+        kiosk.root.position.set(kx, heightAt(kx, kz), kz); kiosk.root.rotation.y = Math.atan2(d.sa, -d.ca);
+        this.scene.add(kiosk.root); this.addCollider(kx, kz, 0.42, 6);
+        kiosk.play('Heartbeat', { fade: 0 });
+        beacon.kiosk = kiosk; beacon.kx = kx; beacon.kz = kz;
+      }
+      this.beacons.push(beacon);
+    }
+
+    // Sunport: the shell tower (ShellTower.glb, 15.3 m) on a terrace above the home harbour, with a turning lamp
+    this.tower = null;
+    const towerTpl = staticModel('ShellTower'), tw = DOCKS.home.tower;
+    if (towerTpl && tw) {
+      const d = DOCKS.home, t = towerTpl.clone();
+      const ty = heightAt(tw[0], tw[1]) - 0.1, ry = Math.atan2(d.x - tw[0], d.z - tw[1]) - 0.5;      // front toward the harbour mouth
+      put(t, tw[0], tw[1], ry, ty);
+      this.addCollider(tw[0], tw[1], 7.4, ty + 12);
+      const lens = new THREE.Vector3(1.48, 14.04, -0.27).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry).add(t.position);
+      // two soft beams that sweep the sea, a glow at the lens and a light for the terrace
+      const beamGeo = new THREE.CylinderGeometry(0.35, 11, 150, 20, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 75);
+      const beamMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+        uniforms: { uK: { value: 0 }, uCol: { value: new THREE.Color(1.0, 0.86, 0.5) } },
+        vertexShader: 'varying float vL; varying vec3 vN; varying vec3 vV; void main(){ vL = position.z / 150.0; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'uniform float uK; uniform vec3 uCol; varying float vL; varying vec3 vN; varying vec3 vV; void main(){ float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6); float a = edge * (1.0 - smoothstep(0.0, 1.0, vL)) * (0.25 + 0.75 * exp(-vL * 5.0)); gl_FragColor = vec4(uCol * a * uK, 1.0); }',
+      });
+      const head = new THREE.Group(); head.position.copy(lens);
+      const b1 = new THREE.Mesh(beamGeo, beamMat), b2 = new THREE.Mesh(beamGeo, beamMat); b2.rotation.y = Math.PI; b1.rotation.x = b2.rotation.x = 0.035;
+      b1.frustumCulled = b2.frustumCulled = false; b1.renderOrder = b2.renderOrder = 5;
+      head.add(b1, b2);
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffe2a0, fog: false })); head.add(glow);
+      const lamp = new THREE.PointLight(0xffd890, 0, 60, 1.6); head.add(lamp);
+      this.scene.add(head);
+      this.tower = { mesh: t, head, beamMat, glow, lamp, lens, x: tw[0], z: tw[1], lit: false, k: 0 };
     }
 
     // rocket on its pad at Robo Base, and the lander on the Moon
@@ -475,7 +538,23 @@ export class World {
     const blink = Math.sin(this.elapsed * 4) > 0.2 ? 1 : 0.15;
     for (const l of this.towerLights) l.scale.setScalar(0.6 + blink * 0.6);
     if (this.workshop.userData.gear) this.workshop.userData.gear.rotation.y += dt * 0.6;
-    for (const b of this.beacons) { b.core.rotation.y += dt * 1.4; b.core.position.y = Math.sin(this.elapsed * 2 + b.x) * 0.15; }
+    const cxx = cam.position.x, czz = cam.position.z;
+    for (const b of this.beacons) {
+      b.core.rotation.y += dt * 1.4; b.core.position.y = Math.sin(this.elapsed * 2 + b.x) * 0.15;
+      if (b.kiosk && Math.abs(b.x - cxx) + Math.abs(b.z - czz) < 90) b.kiosk.update(b.on ? dt : dt * 0.25);
+    }
+    // piers: the detailed model up close, plain timber from afar
+    for (const p of this.piers) { const near = !!p.near && Math.abs(p.x - cxx) + Math.abs(p.z - czz) < 300; if (p.near) p.near.visible = near; p.far.visible = !near; }
+    // the Sunport lamp turns once every twelve seconds; it burns brightest at night and in foul weather
+    const tw = this.tower;
+    if (tw) {
+      tw.head.rotation.y -= dt * 0.52;
+      const want = clamp(this.sky.night * 1.2 + this.sea.murk * 0.8 + 0.12, 0, 1) * (tw.lit ? 1 : 0.22 + 0.1 * Math.sin(this.elapsed * 23) * Math.sin(this.elapsed * 3.1));
+      tw.k += (want - tw.k) * Math.min(1, dt * 2);
+      tw.beamMat.uniforms.uK.value = tw.k * (GFX.hdr ? 1.5 : 0.55);
+      tw.glow.material.color.setRGB(1, 0.88, 0.62).multiplyScalar((GFX.hdr ? 1.2 : 0.8) + tw.k * (GFX.hdr ? 5 : 0.4));
+      tw.lamp.intensity = GFX.tier.shadow ? tw.k * 260 : 0;
+    }
     for (const a of this.arenaFx) a.mesh.scale.setScalar(a.kind === 'storm' ? 0.8 + Math.random() * 0.5 : 1);
 
     // level of detail for scenery sectors

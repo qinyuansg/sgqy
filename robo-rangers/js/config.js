@@ -17,7 +17,9 @@ export const ISLE_ORDER = ['home', 'storm', 'dune', 'ember', 'frost', 'moon'];
 export const ISLETS = [[520, 560, 46], [-560, 600, 54], [-640, -430, 44], [620, -640, 50], [-80, 720, 40], [760, 360, 42], [-700, -820, 48], [130, -640, 38]];
 
 export const PLAYER = {
-  eye: 1.55, radius: 0.5, speed: 6.4, accel: 14, gravity: 26, jump: 9.2,
+  // real units: eyes 1.36 m up (a ranger about 1.48 m tall), a 23 km/h run, standard gravity,
+  // and a boot-assisted jump that leaves the ground at 4.4 m/s (apex ≈ 1.0 m on Earth, ≈ 6 m on the Moon)
+  eye: 1.36, radius: 0.45, speed: 6.4, accel: 14, gravity: 9.81, jump: 4.4,
   maxHp: 100, hurtCooldown: 0.7,
 };
 
@@ -106,6 +108,7 @@ export const counterOf = (el) => EL_ORDER.find((e) => ELEMENTS[e].beats === el) 
 // · homing (seeking rockets) · arc (chain lightning) · flame (short cone) · disc (bouncing blade)
 export const WEAPONS = {
   blaster: { name: 'Blaster',  kind: 'bolt',   dmg: 14, rate: 4.6, speed: 120, color: 0x35e4ff, spread: 0.0,   pellets: 1, level: 1, kick: 0.4, blurb: 'Steady and true.' },
+  bubble:  { name: 'Bubble Caster', kind: 'bubble', dmg: 16, rate: 3.3, speed: 46, color: 0x21dcd8, spread: 0.0, pellets: 1, level: 1, kick: 0.3, range: 62, splash: 2.6, blurb: 'Soaks monsters. Wet monsters take more Volt and Ice damage, and fires go out.' },
   zapper:  { name: 'Zapper',   kind: 'bolt',   dmg: 8,  rate: 11,  speed: 130, color: 0xffe14a, spread: 0.014, pellets: 1, level: 2, kick: 0.22, blurb: 'A storm of fast zaps.' },
   scatter: { name: 'Scatter',  kind: 'bolt',   dmg: 9,  rate: 1.7, speed: 95,  color: 0xff7ad9, spread: 0.075, pellets: 7, level: 3, kick: 0.85, range: 40, blurb: 'A wide fan of stars.' },
   cannon:  { name: 'Cannon',   kind: 'shell',  dmg: 95, rate: 0.95, speed: 46, color: 0xff8a3c, spread: 0.0,   pellets: 1, level: 5, kick: 1, splash: 7, shell: true, blurb: 'One big KABOOM.' },
@@ -161,8 +164,8 @@ export const SKILLS = {
          perks: { 3: 'Double jump', 6: 'Super sprint', 10: 'Triple jump' } },
   str: { name: 'Strength',     color: '#ff6a4d', max: 10, per: 'Hit harder and get more hearts',
          perks: { 3: 'Shots push monsters back', 6: 'Stomp shockwave when you land', 10: 'Giant cannon blasts' } },
-  int: { name: 'Intelligence', color: '#b58cff', max: 10, per: 'More XP and coins. Bolt gets smarter',
-         perks: { 3: 'Chests show on your map', 6: 'Bolt shoots twice', 10: 'Nuke charges twice as fast' } },
+  int: { name: 'Intelligence', color: '#b58cff', max: 10, per: 'More XP and coins. Pip gets smarter',
+         perks: { 3: 'Chests show on your map', 6: 'Pip shoots twice', 10: 'Nuke charges twice as fast' } },
 };
 export const xpNeed = (lvl) => Math.round(50 + 38 * Math.pow(lvl - 1, 1.32));
 export const RANKS = [[1, 'Rookie'], [4, 'Scout'], [8, 'Ranger'], [13, 'Captain'], [19, 'Commander'], [26, 'Legend']];
@@ -263,7 +266,7 @@ export const VEHICLES = {
   buggy: { name: 'Zoom Buggy',  need: 0, speed: 27, hint: 'Fast! Bump the little monsters.' },
   boat:  { name: 'Wave Skipper', need: 2, speed: 30, hint: 'Sail to the other islands!' },
   tank:  { name: 'Boom Tank',   need: 1, speed: 11, hint: 'Big cannon. Squashes goo.' },
-  heli:  { name: 'Whirly Bird', need: 2, speed: 22, hint: 'Fly anywhere. Hold UP to rise.' },
+  heli:  { name: 'Whirly Bird', need: 2, speed: 26, hint: 'Fly anywhere. Hold UP to rise.' },
   plane: { name: 'Sky Dart',    need: 3, speed: 44, hint: 'Zoom through the sky rings!' },
 };
 
@@ -296,15 +299,15 @@ export const CARD_ORDER = Object.keys(CARDS);
 
 // ---------- robot modules built at the workshop ----------
 export const MODULES = {
-  laser:   { name: 'Laser Eye',      card: 'lasers',    cost: { gear: 2, chip: 2, cell: 1 }, blurb: 'Bolt zaps monsters for you.' },
+  laser:   { name: 'Laser Eye',      card: 'lasers',    cost: { gear: 2, chip: 2, cell: 1 }, blurb: 'Pip zaps monsters for you.' },
   radar:   { name: 'Monster Radar',  card: 'sensors',   cost: { gear: 2, chip: 4, cell: 1 }, blurb: 'Monsters show up on your map.' },
   turbo:   { name: 'Turbo Motors',   card: 'motors',    cost: { gear: 5, chip: 1, cell: 2 }, blurb: 'You and your vehicles go faster.' },
   magnet:  { name: 'Coin Magnet',    card: 'magnets',   cost: { gear: 4, chip: 2, cell: 2 }, blurb: 'Coins fly to you from far away.' },
   shield:  { name: 'Bubble Shield',  card: 'batteries', cost: { gear: 3, chip: 3, cell: 5 }, blurb: 'A shield that recharges by itself.' },
   gearbox: { name: 'Power Gears',    card: 'gears',     cost: { gear: 8, chip: 2, cell: 2 }, blurb: 'Vehicle weapons hit much harder.' },
   beamer:  { name: 'Vehicle Beamer', card: 'code',      cost: { gear: 4, chip: 6, cell: 3 }, blurb: 'Call your last vehicle to you.' },
-  brain:   { name: 'Smart Brain',    card: 'ai',        cost: { gear: 3, chip: 8, cell: 3 }, blurb: 'Bolt aims better and hits harder.' },
-  medic:   { name: 'Sun Healer',     card: 'solar',     cost: { gear: 2, chip: 4, cell: 6 }, blurb: 'Bolt slowly fixes your hearts.' },
+  brain:   { name: 'Smart Brain',    card: 'ai',        cost: { gear: 3, chip: 8, cell: 3 }, blurb: 'Pip aims better and hits harder.' },
+  medic:   { name: 'Sun Healer',     card: 'solar',     cost: { gear: 2, chip: 4, cell: 6 }, blurb: 'Pip slowly fixes your hearts.' },
   jet:     { name: 'Jet Boots',      card: 'rockets',   cost: { gear: 6, chip: 3, cell: 6 }, blurb: 'Hold JUMP in the air to fly!' },
   ace:     { name: 'Flight Computer', card: 'wings',    cost: { gear: 5, chip: 6, cell: 4 }, blurb: 'Plane and helicopter fly faster.' },
   nuke:    { name: 'Mega Nuke',      card: 'atoms',     cost: { gear: 8, chip: 8, cell: 8 }, blurb: 'One giant boom that clears everything.' },
@@ -312,7 +315,7 @@ export const MODULES = {
 Object.assign(MODULES, {
   barometer: { name: 'Storm Sense',    card: 'weather',    cost: { gear: 5, chip: 6, cell: 4 }, blurb: 'Bad weather hurts you much less.' },
   rod:       { name: 'Lightning Rod',  card: 'lightning',  cost: { gear: 6, chip: 5, cell: 7 }, blurb: 'Lightning near you zaps monsters instead.' },
-  drones:    { name: 'Drone Swarm',    card: 'swarm',      cost: { gear: 7, chip: 9, cell: 5 }, blurb: 'Two tiny drones fight beside Bolt.' },
+  drones:    { name: 'Drone Swarm',    card: 'swarm',      cost: { gear: 7, chip: 9, cell: 5 }, blurb: 'Two tiny drones fight beside Pip.' },
   hydro:     { name: 'Power Legs',     card: 'hydraulics', cost: { gear: 9, chip: 4, cell: 5 }, blurb: 'Dash farther. Land with a bigger stomp.' },
   thermal:   { name: 'Heat Core',      card: 'geothermal', cost: { gear: 6, chip: 6, cell: 9 }, blurb: 'Walk on lava for a moment. No more freezing.' },
   plating:   { name: 'Alloy Plating',  card: 'alloys',     cost: { gear: 12, chip: 4, cell: 4 }, blurb: 'Take a quarter less damage.' },
@@ -334,6 +337,7 @@ export const HATS = {
   crown:  { name: 'Gold crown', cost: 2000 },
 };
 export const PAINTS = {
+  sun:     { name: 'Sunwake', hex: 0xff7a1e, cost: 0 },
   cyan:    { name: 'Sky', hex: 0x35e4ff, cost: 0 },
   pink:    { name: 'Bubblegum', hex: 0xff6ec7, cost: 120 },
   lime:    { name: 'Lime', hex: 0x8dff4a, cost: 120 },
@@ -467,7 +471,7 @@ export const TRACK = [
   { coins: 900 }, { crate: 1, rare: 3 }, { sp: 1 }, { cos: ['packs', 'wings'] }, { coins: 1200 }, { crate: 3 }, { scrap: 50 }, { cos: ['helms', 'ears'] }, { coins: 1500 }, { crate: 1, rare: 4, cos: ['trails', 'rainbow'] },
 ];
 // rival rangers on the scoreboards (the squad and friends play too)
-export const RIVALS = [['Blaze', 0.92], ['Patch', 0.55], ['Anvil', 0.7], ['Comet', 1.18], ['Bolt', 0.35], ['Pixel Otter', 0.8], ['Turbo Lynx', 1.05], ['Sunny Gecko', 0.45], ['Cosmic Wolf', 1.3], ['Jolly Puffin', 0.62], ['Daring Falcon', 1.5], ['Fuzzy Panda', 0.28]];
+export const RIVALS = [['Blaze', 0.92], ['Patch', 0.55], ['Anvil', 0.7], ['Comet', 1.18], ['Pip', 0.35], ['Pixel Otter', 0.8], ['Turbo Lynx', 1.05], ['Sunny Gecko', 0.45], ['Cosmic Wolf', 1.3], ['Jolly Puffin', 0.62], ['Daring Falcon', 1.5], ['Fuzzy Panda', 0.28]];
 export const MODES = {
   arena: { name: 'Arena Rush', text: 'Waves of monsters with your squad. How far can you go?', unit: 'wave', icon: 'trophy' },
   trial: { name: 'Sky Trial', text: 'Fly the Sky Dart through 12 rings as fast as you can.', unit: 's', icon: 'plane', lower: true },
@@ -516,6 +520,9 @@ export const BADGES = [
   { id: 'wave10',  name: 'Arena Star',      text: 'Reach wave 10 in the Arena', stat: 'bestWave', n: 10 },
   { id: 'storm',   name: 'Storm Chaser',    text: 'Survive a tornado',          stat: 'tornado', n: 1 },
   { id: 'rings',   name: 'Sky Ace',         text: 'Fly through 30 sky rings',   stat: 'rings', n: 30 },
+  { id: 'lock1',   name: 'Light Bringer',   text: 'Open your first Sun Lock',   stat: 'locks', n: 1 },
+  { id: 'lit1',    name: 'Harbour Light',   text: 'Light a whole island',       stat: 'lit', n: 1 },
+  { id: 'lock18',  name: 'Sunwake',         text: 'Open all 18 Sun Locks',      stat: 'locks', n: 18 },
   { id: 'nuke',    name: 'Big Boom',        text: 'Pop 12 monsters with one nuke', stat: 'nukeBest', n: 12 },
   { id: 'king',    name: 'King Popper',     text: 'Defeat the Goo King',        stat: 'kings', n: 1 },
   { id: 'lvl10',   name: 'Rising Star',     text: 'Reach level 10',             stat: 'level', n: 10 },

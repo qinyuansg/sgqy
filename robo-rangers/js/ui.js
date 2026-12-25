@@ -10,8 +10,9 @@ import {
   HATS, PAINTS, STORY, BADGES, DIFF, ZONES, VEHICLES, NESTS, POI, DAILY, ISLES, ISLE_ORDER, BOSSES, BOSS_ORDER, MONSTERS, SQUAD, SQUAD_ORDER, BOND, BOND_PERK,
   SUITS, HELMS, PACKS, TRAILS, TINTS, TRACK, TRACK_STEP, MODES, xpNeed, rankFor,
 } from './config.js';
-import { zoneAt, isleAt } from './world.js';
+import { zoneAt, isleAt, heightAt } from './world.js';
 import { clamp, fmt } from './util.js';
+import { KMH, KNOT, compass } from './physics.js';
 import { rewardText } from './missions.js';
 import { Save } from './save.js';
 import { CAST } from './story.js';
@@ -113,7 +114,7 @@ export class UI {
     this.el = {};
     for (const id of ['game', 'hud', 'lvl', 'face', 'hpFill', 'hpGhost', 'hpTxt', 'shMeter', 'shFill', 'xpFill', 'coins', 'coinIcon', 'coinTxt', 'power', 'powerIcon', 'powerTxt', 'status', 'squad', 'squadSay', 'squadSayFace', 'squadSayName', 'squadSayText',
       'mission', 'missionIcon', 'missionTxt', 'missionProg', 'modeBar', 'modeTitle', 'modeSub', 'boss', 'bossEl', 'bossName', 'bossWeak', 'bossFill', 'bossGhost', 'breakFill', 'target', 'targetName', 'targetFill',
-      'minimap', 'zoneName', 'weather', 'weatherIcon', 'weatherTxt', 'cross', 'hitMark', 'dashPip', 'dashFill', 'combo', 'announce', 'annBig', 'annSmall', 'hint', 'wcard', 'wEl', 'wName', 'wSub', 'wSlots', 'marker', 'markerIcon', 'markerDist', 'toasts',
+      'minimap', 'zoneName', 'weather', 'weatherIcon', 'weatherTxt', 'cross', 'hitMark', 'dashPip', 'dashFill', 'combo', 'announce', 'annBig', 'annSmall', 'hint', 'wcard', 'gauge', 'gSpd', 'gUnit', 'gAlt', 'gHdg', 'wEl', 'wName', 'wSub', 'wSlots', 'marker', 'markerIcon', 'markerDist', 'toasts',
       'revive', 'reviveTxt', 'reviveFill', 'wind', 'windTxt', 'windFill', 'cold', 'coldIcon', 'coldFill', 'frost',
       'btnMenu', 'menuIcon', 'menuDot', 'btnFire', 'btnJump', 'btnDash', 'btnDown', 'btnUse', 'useIcon', 'useTxt', 'btnSwap', 'swapIcon', 'swapTxt', 'btnNuke', 'nukeRing', 'nukeIcon', 'btnSquad', 'squadRing', 'squadIcon', 'btnOrder', 'orderIcon', 'orderTxt', 'btnCall',
       'title', 'loading', 'diffPick', 'btnPlay', 'btnNew', 'btnSlots', 'titleLinks', 'titleFoot', 'hub', 'hubTitle', 'wallet', 'hubClose', 'tabs', 'hubBody', 'modal', 'modalBox',
@@ -212,7 +213,17 @@ export class UI {
       el.btnDown.classList.toggle('hidden', v !== 'heli');
       el.btnDash.classList.toggle('hidden', !!v);
       el.wcard.classList.toggle('hidden', !!v);
+      el.gauge.classList.toggle('hidden', !v);
+      el.gUnit.textContent = v === 'boat' ? 'kn' : 'km/h';
     });
+    if (veh) {
+      // instruments in real units: one game unit is one metre
+      const sp = Math.abs(veh.speed), air = veh.type === 'heli' || veh.type === 'plane';
+      this._put('gSpd', Math.round(sp * (veh.type === 'boat' ? KNOT : KMH)), (v) => { el.gSpd.textContent = v; });
+      this._put('gAlt', air ? Math.round(Math.max(0, veh.pos.y - Math.max(heightAt(veh.pos.x, veh.pos.z), 0)) / 5) * 5 : -1, (v) => { el.gAlt.textContent = v < 0 ? '' : `ALT ${v} m`; });
+      const hd = (((Math.atan2(Math.sin(veh.yaw), -Math.cos(veh.yaw)) * 180) / Math.PI) + 360) % 360;
+      this._put('gHdg', Math.round(hd / 5) * 5 % 360, (v) => { el.gHdg.textContent = `${String(v).padStart(3, '0')}° ${compass(v)}`; });
+    }
     const owned = s.loadout.filter(Boolean).length;
     this._put('swapOn', !veh && owned > 1, (v) => el.btnSwap.classList.toggle('hidden', !v));
     this._put('swapTxt', s.slot + 1, (v) => { el.swapTxt.textContent = v; });
@@ -507,6 +518,7 @@ export class UI {
     };
     if (!mf.moon) dot(POI.base[0], POI.base[1], '#ffffff', 5, true, 1);
     for (const b of G.world.beacons) dot(b.x, b.z, s.beacons.includes(b.id) ? '#35e4ff' : '#7d88a8', 4, false, 3);
+    if (G.sun) for (const L of G.sun.locks) if (!L.open) dot(L.home.x, L.home.z, '#ffbf39', 4, false, 3);
     for (const n of G.enemies.nests) if (n.alive) dot(n.pos.x, n.pos.z, '#c04dff', 5.5, false, 0);
     for (const v of G.vehicles.list) if (v !== G.vehicle && G.vehicles.unlocked(v.type)) dot(v.pos.x, v.pos.z, VEH_COL[v.type], 4, false, 1);
     for (const c of G.pickups.cards) dot(c.pos.x, c.pos.z, CARDS[c.id].color, 4.5);
@@ -539,6 +551,7 @@ export class UI {
     for (const v of G.vehicles.list) if (G.vehicles.unlocked(v.type)) dot(v.pos.x, v.pos.z, VEH_COL[v.type], 5, true);
     for (const c of G.pickups.cards) dot(c.pos.x, c.pos.z, CARDS[c.id].color, 6);
     for (const b of G.world.beacons) dot(b.x, b.z, s.beacons.includes(b.id) ? '#35e4ff' : '#7d88a8', 7, true);
+    if (G.sun) for (const L of G.sun.locks) if ((L.isle === 'moon') === !!mf.moon) dot(L.home.x, L.home.z, L.open ? '#58d16a' : '#ffbf39', 5.5);
     if (mf.moon) { label(ISLES.moon.c[0], ISLES.moon.c[1] - 300, 'The Moon'); const a = POI.arenas.moon; dot(a[0], a[1], s.bosses.includes('moon') ? '#58d16a' : '#ff2d6f', 11); }
     else {
       for (const id of ISLE_ORDER) { if (id === 'moon') continue; const I = ISLES[id], seen = s.isles.includes(id); label(I.c[0], I.c[1] - I.r - 24, seen ? I.name : '? ? ?', seen ? '#fff' : '#9fb0d8', 20); }
@@ -645,7 +658,7 @@ export class UI {
 
   _tab_missions() {
     const G = this.G, s = G.save, ms = G.missions, cur = s.story;
-    let h = `<p class="lead">Story <b>${Math.min(cur, STORY.length)} / ${STORY.length}</b> · ${rankFor(s.level)} · Level ${s.level} · Power <b>${fmt(G.loot.score())}</b>. Follow the yellow marker and Bolt will show you the way.</p>`;
+    let h = `<p class="lead">Story <b>${Math.min(cur, STORY.length)} / ${STORY.length}</b> · ${rankFor(s.level)} · Level ${s.level} · Power <b>${fmt(G.loot.score())}</b>. Follow the yellow marker and Pip will show you the way.</p>`;
     for (let i = Math.max(0, cur - 1); i < Math.min(STORY.length, cur + 3); i++) {
       const st = STORY[i], done = i < cur, now = i === cur, pr = now ? ms.progress() : null;
       h += `<div class="mrow sticker ${done ? 'done' : now ? '' : 'later'}"><div class="n">${done ? icon('check', '') : i + 1}</div><div class="t">${now || done ? esc(st.text) : 'A surprise mission'}<small>${rewardText(st.reward)}</small>${pr ? `<div class="pbar"><i style="width:${(pr.have / pr.need) * 100}%"></i></div>` : ''}</div></div>`;
@@ -732,9 +745,9 @@ export class UI {
       <p class="note">This is your ranger. Call signs are made from fun words, so nobody ever needs to type a real name. Suits and colours are just for style.</p>
       <div class="seg"><button class="btn${s.settings.view === 'fp' ? ' sel' : ''}" data-act="set" data-id="view:fp">First person</button><button class="btn${s.settings.view === 'tp' ? ' sel' : ''}" data-act="set" data-id="view:tp">Third person</button></div></div></div>`;
     h += group('Suits', 'suits', SUITS, 'suit') + tints('a', 'Main colour') + tints('b', 'Trim colour') + group('Helmets', 'helms', HELMS, 'helm') + group('Backpacks', 'packs', PACKS, 'pack') + group('Trails', 'trails', TRAILS, 'trail');
-    h += '<div class="sect">Bolt\'s hats</div><div class="swgrid">';
+    h += '<div class="sect">Pip\'s hats</div><div class="swgrid">';
     for (const id in HATS) { const it = HATS[id], own = c.hats.includes(id), on = c.hat === id; h += `<button class="sw${on ? ' sel' : ''}" data-act="hat" data-id="${id}">${icon(id === 'none' ? 'bot' : 'hat', 'ic')}${it.name}<small>${on ? 'ON' : own ? 'Owned' : icon('coin') + it.cost}</small></button>`; }
-    h += '</div><div class="sect">Bolt\'s paint</div><div class="swgrid">';
+    h += '</div><div class="sect">Pip\'s paint</div><div class="swgrid">';
     for (const id in PAINTS) { const it = PAINTS[id], own = c.paints.includes(id), on = c.paint === id, bg = id === 'rainbow' ? 'conic-gradient(#ff5a6e,#ffd23f,#8dff4a,#35e4ff,#a97bff,#ff5a6e)' : hex(it.hex); h += `<button class="sw${on ? ' sel' : ''}" data-act="paint" data-id="${id}"><span class="dot2" style="background:${bg}"></span>${it.name}<small>${on ? 'ON' : own ? 'Owned' : icon('coin') + it.cost}</small></button>`; }
     return h + '</div>';
   }
@@ -771,7 +784,7 @@ export class UI {
 
   _tab_robot() {
     const s = this.G.save;
-    let h = `<p class="lead">Find a <b>tech card</b>, collect <b>parts</b>, then build a new module for Bolt. ${this.atWorkshop ? 'You are at the Workshop. Build away!' : 'Go to the <b>Workshop dome</b> at Robo Base to build.'}</p><div class="grid">`;
+    let h = `<p class="lead">Find a <b>tech card</b>, collect <b>parts</b>, then build a new module for Pip. ${this.atWorkshop ? 'You are at the Workshop. Build away!' : 'Go to the <b>Workshop dome</b> at Robo Base to build.'}</p><div class="grid">`;
     for (const id of MODULE_ORDER) {
       const m = MODULES[id], built = s.modules.includes(id), card = s.cards.includes(m.card), can = this._canBuild(id);
       const cost = Object.entries(m.cost).map(([k, n]) => `<span class="chip ${built ? '' : s.parts[k] >= n ? 'ok' : 'need'}">${icon(k === 'scrap' ? 'cog' : k)}${n}</span>`).join('');
@@ -846,11 +859,11 @@ export class UI {
 
   _tab_map() {
     const G = this.G, s = G.save, here = isleAt(G.targetPos.x, G.targetPos.z);
-    let h = `<canvas id="bigMap" width="760" height="760"></canvas><div class="legend"><span class="chip">${icon('nest')}Goo nest</span><span class="chip">${icon('star')}Mission</span><span class="chip">${icon('card')}Tech card</span><span class="chip">${icon('travel')}Travel beacon</span><span class="chip" style="border-color:#ff2d6f">Boss</span></div>`;
+    let h = `<canvas id="bigMap" width="760" height="760"></canvas><div class="legend"><span class="chip">${icon('nest')}Goo nest</span><span class="chip">${icon('star')}Mission</span><span class="chip">${icon('card')}Tech card</span><span class="chip">${icon('travel')}Travel beacon</span><span class="chip" style="border-color:#ffbf39">${icon('sun')}Sun Lock</span><span class="chip" style="border-color:#ff2d6f">Boss</span></div>`;
     h += '<div class="sect">Fast travel</div><p class="note">Touch the glowing beacon near a dock to switch it on. After that you can beam there from anywhere.</p><div class="grid">';
     for (const id of ISLE_ORDER) {
       const I = ISLES[id], on = s.beacons.includes(id), why = G.canTravel ? G.canTravel() : '';
-      h += `<div class="item sticker ${on ? '' : 'locked'}"><h3>${icon(id === 'moon' ? 'moon' : 'travel')}${s.isles.includes(id) ? I.name : '? ? ?'}</h3><p>${s.isles.includes(id) ? I.blurb : 'Not discovered yet.'}</p>${on ? `<button class="btn ${here === id || why ? 'off' : 'alt'}" data-act="travel" data-id="${id}">${here === id ? 'You are here' : why ? esc(why) : 'Beam there'}</button>` : `<p>${icon('lock')} Beacon is off</p>`}</div>`;
+      h += `<div class="item sticker ${on ? '' : 'locked'}"><h3>${icon(id === 'moon' ? 'moon' : 'travel')}${s.isles.includes(id) ? I.name : '? ? ?'}</h3><p>${s.isles.includes(id) ? I.blurb : 'Not discovered yet.'}</p><p class="note">${icon('sun')} Sun Locks <b>${G.sun ? G.sun.count(id) : 0} / 3</b>${s.lit.includes(id) ? ' · light path restored' : ''}</p>${on ? `<button class="btn ${here === id || why ? 'off' : 'alt'}" data-act="travel" data-id="${id}">${here === id ? 'You are here' : why ? esc(why) : 'Beam there'}</button>` : `<p>${icon('lock')} Beacon is off</p>`}</div>`;
     }
     return h + '</div>';
   }
@@ -1055,7 +1068,7 @@ export class UI {
     const G = this.G, lost = o.why === 'down' || o.why === 'quit' || o.why === 'time';
     const prizes = [o.coins ? `<span class="chip">${icon('coin')}+${o.coins}</span>` : '', o.stars ? `<span class="chip sun">${icon('star')}+${o.stars} stars</span>` : '', o.crates ? `<span class="chip sun">${icon('capsule')}+${o.crates} capsule${o.crates > 1 ? 's' : ''}</span>` : ''].join('');
     this.modal(`<div class="head" style="background:${o.best ? 'linear-gradient(120deg,#ff9a2e,#ffd23f)' : 'linear-gradient(120deg,#2a6cff,#35e4ff)'}">${icon(o.best ? 'trophy' : 'flag', 'big')}<small>${esc(o.name.toUpperCase())}${o.best ? ' · NEW BEST!' : ''}</small>${esc(o.text)}</div>
-      <p>${o.best ? 'A new personal best. Bolt is doing a victory dance.' : lost ? 'So close! Upgrade a weapon or bring a different squad and try again.' : 'Nice run, Ranger.'}</p>
+      <p>${o.best ? 'A new personal best. Pip is doing a victory dance.' : lost ? 'So close! Upgrade a weapon or bring a different squad and try again.' : 'Nice run, Ranger.'}</p>
       <div class="prize">${prizes}</div>
       <p style="font-size:14px">Scoreboard: <b>#${o.rank}</b>${o.next ? ` · next up: <b>${esc(o.next.name)}</b> (${esc(G.meta.fmt(o.mode, o.next.score))})` : ' · you are on top!'}</p>
       <div class="acts"><button class="btn ghost" data-m="ok">Done</button><button class="btn go" data-m="again">Play again</button></div>`,

@@ -6,6 +6,7 @@
 import * as THREE from './vendor/three.module.js';
 import { BOSSES, POI, ELEMENTS } from './config.js';
 import { clamp, damp, dampAngle, lerp, rand, TAU } from './util.js';
+import { gravityAt } from './physics.js';
 import { heightAt, waterLevel } from './world.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
@@ -127,7 +128,7 @@ export class BossCtrl {
       }
       case 'mortar': {         // lobbed shells that leave burning pools
         face(); this.wind = clamp(t * 2, 0, 1);
-        return every(0.5, 4 + ph * 2, () => { muzzle(_o); const ax = tp.x + rand(-6, 6), az = tp.z + rand(-6, 6); _d.set(ax - _o.x, 0, az - _o.z); const d = _d.length(), tt = Math.max(d / 22, 0.4); _d.y = this.ground(ax, az) - _o.y + 0.5 * 12 * tt * tt; const sp = _d.length() / tt; _d.normalize(); G.combat.fire({ origin: _o, dir: _d, speed: sp, dmg: this.dmg(0.8), color: ELEMENTS[el].color, owner: 'enemy', round: true, gravity: 12, size: 2.8, range: 160, splash: 5, el }); hz.strike({ x: ax, z: az, r: 5, delay: tt + 0.05, dmg: 0, el, kind: 'burst', linger: 4, lingerDps: this.dmg(0.25), quiet: true }); this.strike = 0.01; G.audio.sfx('cannon', { at: e.pos }); }) && t > 3.4;
+        return every(0.5, 4 + ph * 2, () => { muzzle(_o); const gNow = gravityAt(_o.x); const ax = tp.x + rand(-6, 6), az = tp.z + rand(-6, 6); _d.set(ax - _o.x, 0, az - _o.z); const d = _d.length(), tt = Math.max(d / 22, 0.4); _d.y = this.ground(ax, az) - _o.y + 0.5 * gNow * tt * tt; const sp = _d.length() / tt; _d.normalize(); G.combat.fire({ origin: _o, dir: _d, speed: sp, dmg: this.dmg(0.8), color: ELEMENTS[el].color, owner: 'enemy', round: true, gravity: gNow, size: 2.8, range: 160, splash: 5, el }); hz.strike({ x: ax, z: az, r: 5, delay: tt + 0.05, dmg: 0, el, kind: 'burst', linger: 4, lingerDps: this.dmg(0.25), quiet: true }); this.strike = 0.01; G.audio.sfx('cannon', { at: e.pos }); }) && t > 3.4;
       }
       case 'slam': case 'claws': case 'sting': {   // close-range telegraphed smashes
         const n = this.attack === 'claws' ? 2 + ph : 1 + (ph > 0 ? 1 : 0), tele = this.attack === 'sting' ? 0.75 : 1.0;

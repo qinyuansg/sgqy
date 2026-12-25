@@ -138,7 +138,7 @@ export class Hazards {
         fx.ring(p, 0xbfd8ff, 0.5, t.r, 0.3);
         this.light.position.set(t.x, t.y + 14, t.z); this.light.intensity = 900;
         GFX.u.flash.value = Math.max(GFX.u.flash.value, 0.5 + near * 0.9);
-        if (!t.quiet) G.audio.sfx('thunder', { vol: 0.35 + near * 0.65 });
+        if (!t.quiet) G.audio.sfx('thunder', { at: _v2.set(t.x, t.y + 60, t.z) });          // heard late: about three seconds for every kilometre
         fx.shake(near * 0.7);
         break;
       }

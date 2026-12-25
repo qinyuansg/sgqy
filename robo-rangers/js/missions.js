@@ -227,6 +227,8 @@ export class Missions {
       case 'rides': return s.rides.length;
       case 'level': return s.level;
       case 'isles': return s.isles.length;
+      case 'locks': return s.locks.length;
+      case 'lit': return s.lit.length;
       case 'bosses': return s.bosses.length + (s.kingDown ? 1 : 0);
       default: return s.stats[name] || 0;
     }
