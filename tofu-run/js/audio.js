@@ -330,3 +330,7 @@ export class AudioSys {
     [0, 7, 12].forEach((s, i) => this._tone(329.63 * Math.pow(2, s / 12), 0.7, 'sine', 0.1, i * 0.12));
   }
 }
+
+// (for the moment) calls of the new game that this version of the sound does not know yet
+for (const n of ['flow', 'denied', 'treeLoad', 'helmet', 'crash', 'sketchy', 'land', 'launch', 'pop', 'trick', 'link', 'gate', 'missed', 'setDone', 'nearMiss', 'delivery', 'parcel', 'surge', 'caught', 'fence', 'zone', 'mission', 'rankUp', 'coin', 'ui', 'buy', 'countdown'])
+  AudioSys.prototype[n] ??= function () {};

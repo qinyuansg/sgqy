@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// HUD — DOM overlay: score, speed, boost, zone, rival, trick
+// HUD — DOM overlay: score, speed, flow, gates, zone, rival, trick
 // call-outs, radio lines, hints, and every menu screen
 // ─────────────────────────────────────────────────────────────
 import { clamp } from './config.js';
@@ -19,12 +19,12 @@ export class HUD {
   constructor() {
     this.el = {};
     for (const id of ['hud', 'score', 'mult', 'dist', 'tofu', 'speedVal', 'boostBar', 'boostWrap',
-      'boostHint', 'rival', 'rivalGap', 'zoneName', 'zoneFill', 'trick', 'announce', 'hint', 'radio',
-      'radioWho', 'radioTxt', 'vignette', 'flash', 'menu', 'countdown', 'countNum', 'gameover', 'paused',
+      'boostHint', 'rival', 'rivalGap', 'zoneName', 'zoneFill', 'gateBar', 'trick', 'announce', 'hint', 'radio',
+      'radioWho', 'radioTxt', 'vignette', 'menu', 'countdown', 'countNum', 'gameover', 'paused',
       'goReason', 'goStats', 'goRecord', 'goScore', 'goCoins', 'goEarn', 'goMissions', 'goMissionH',
       'menuBest', 'menuMissions', 'pauseMissions', 'rankLv', 'rankTitle', 'rankPips', 'coins', 'gearDot',
       'gearDot2', 'luLv', 'luTitle', 'luRewards', 'luStory', 'luChapter', 'luText', 'luWho',
-      'gearCoins', 'boardRow', 'upgList', 'storyList', 'shareBtn']) this.el[id] = $(id);
+      'gearCoins', 'skiRow', 'upgList', 'storyList', 'shareBtn']) this.el[id] = $(id);
     this._lastSpeed = -1;
     this._lastScore = -1;
     this._hint = null;
@@ -106,8 +106,8 @@ export class HUD {
     e.boostBar.style.width = clamp(state.meter / 100, 0, 1) * 100 + '%';
     e.boostWrap.classList.toggle('ready', ready);
     e.boostWrap.classList.toggle('boosting', state.boosting);
-    e.boostHint.textContent = state.boosting ? 'BOOSTING'
-      : ready ? (this.touch ? 'TAP TO BOOST' : 'DOUBLE-TAP  SPACE') : 'COLLECT  ORBS';
+    const hint = state.boosting ? 'RACING TUCK' : ready ? (this.touch ? 'FLOW · DOUBLE-TAP' : 'FLOW · SHIFT') : 'FLOW · RIDE THE GATES';
+    if (e.boostHint.textContent !== hint) e.boostHint.textContent = hint;
 
     e.rivalGap.textContent = `${Math.round(state.rivalGap)} m`;
     const danger = clamp((26 - state.rivalGap) / 22, 0, 1);
@@ -160,11 +160,18 @@ export class HUD {
     if (text) this.el.hint.textContent = text;
   }
 
-  boostFlash() {
-    const f = this.el.flash;
-    f.classList.remove('on');
-    void f.offsetWidth;
-    f.classList.add('on');
+  // the race gates of the set being ridden: one mark each, filled when passed
+  gates(n, i, ok) {
+    const bar = this.el.gateBar;
+    clearTimeout(this._gateT);
+    if (!n) { bar.classList.add('hidden'); return; }
+    if (i === 0 || bar.children.length !== n || bar.classList.contains('hidden')) {
+      bar.innerHTML = '';
+      for (let k = 0; k < n; k++) bar.append(el('i', k % 2 ? 'blue' : 'red'));
+    }
+    bar.children[i].classList.add(ok ? 'on' : 'off');
+    bar.classList.remove('hidden');
+    this._gateT = setTimeout(() => bar.classList.add('hidden'), i === n - 1 ? 1500 : 6000);
   }
 
   // ---------- results ----------
@@ -203,7 +210,7 @@ export class HUD {
     e.luTitle.textContent = v.title;
     e.luRewards.innerHTML = '';
     e.luRewards.append(el('span', 'earn-chip mono', `+${num(v.reward)} ◈`));
-    if (v.board) e.luRewards.append(el('span', 'earn-chip', `NEW BOARD · ${v.board}`));
+    if (v.skis) e.luRewards.append(el('span', 'earn-chip', `NEW SKIS · ${v.skis}`));
     e.luStory.classList.toggle('hidden', !v.story);
     if (v.story) {
       e.luChapter.textContent = v.chapter ? `CHAPTER ${v.chapter} · ${v.story.name}` : v.story.name;
@@ -214,18 +221,19 @@ export class HUD {
   }
 
   // ---------- gear ----------
-  gear(v, onBuy, onBoard) {
+  gear(v, onBuy, onSkis) {
     const e = this.el;
     e.gearCoins.textContent = `◈ ${num(v.coins)}`;
-    e.boardRow.innerHTML = '';
-    v.boards.forEach((b, i) => {
-      const btn = el('button', 'board' + (i === v.board ? ' on' : '') + (b.locked ? ' locked' : ''));
+    e.skiRow.innerHTML = '';
+    v.pairs.forEach((b, i) => {
+      const btn = el('button', 'pair' + (i === v.skis ? ' on' : '') + (b.locked ? ' locked' : ''));
+      // jacket, ski, and the two bars of its trim
       const sw = el('i', 'swatch');
-      sw.style.background = `linear-gradient(135deg, ${b.suit} 50%, ${b.accent} 50%)`;
+      sw.style.background = `linear-gradient(105deg, ${b.coat} 46%, ${b.ski} 46% 74%, ${b.trim} 74% 80%, ${b.ski} 80% 85%, ${b.trim} 85% 91%, ${b.ski} 91%)`;
       btn.append(sw, el('span', '', b.locked ? `CH ${i + 1}` : b.name));
       btn.disabled = b.locked;
-      btn.addEventListener('click', () => onBoard(i));
-      e.boardRow.append(btn);
+      btn.addEventListener('click', () => onSkis(i));
+      e.skiRow.append(btn);
     });
     e.upgList.innerHTML = '';
     for (const u of v.upgrades) {
@@ -255,7 +263,7 @@ export class HUD {
   }
 
   toggles(set) {
-    for (const [id, on] of [['setSfx', set.sfx], ['setMusic', set.music], ['setHaptics', set.haptics]]) {
+    for (const [id, on] of [['setSfx', set.sfx], ['setMusic', set.music], ['setHaptics', set.haptics], ['setHelmet', set.helmet]]) {
       $(id).classList.toggle('on', on);
       $(id).setAttribute('aria-checked', String(on));
     }

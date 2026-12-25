@@ -4,9 +4,9 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
-<meta name="theme-color" content="#0a1220"/>
+<meta name="theme-color" content="#12161e"/>
 <title>TOFU RUN — Alpine Delivery</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='16' width='44' height='36' rx='8' fill='white' stroke='%2359e6ff' stroke-width='4'/%3E%3C/svg%3E"/>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='16' width='44' height='36' rx='8' fill='white' stroke='%23e8703a' stroke-width='4'/%3E%3C/svg%3E"/>
 <script>if (matchMedia('(hover: none) and (pointer: coarse)').matches) document.documentElement.classList.add('touch');</script>
 <link rel="stylesheet" href="css/style.css"/>
 <script type="importmap">{ "imports": { "three": "./js/vendor/three.module.js" } }</script>
@@ -24,21 +24,22 @@
   </div>
   <button id="pauseBtn" class="glass" aria-label="Pause"><i></i><i></i></button>
   <div id="zoneBar"><span id="zoneName">SUMMIT RIDGE</span><div class="zone-track"><i id="zoneFill"></i></div></div>
+  <button id="viewBtn" class="glass" aria-label="Change the view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H8l1.3-2h5.4L16 6h2.5A2.5 2.5 0 0 1 21 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.4" r="3.7"/></svg></button>
+  <div id="gateBar" class="hidden"></div>
   <div id="rival" class="glass"><i class="dot"></i>ROOK&nbsp;<span id="rivalGap" class="mono">55 m</span></div>
   <div id="speedo">
     <div id="speedVal">0</div>
     <div class="unit">KM/H</div>
   </div>
-  <button id="boostWrap" aria-label="Boost">
+  <button id="boostWrap" aria-label="Racing tuck">
     <div id="boostTrack"><div id="boostBar"></div></div>
-    <div id="boostHint">COLLECT ORBS</div>
+    <div id="boostHint">FLOW · RIDE THE GATES</div>
   </button>
   <div id="trick"></div>
   <div id="announce"></div>
   <div id="hint" class="glass hidden"></div>
   <div id="radio" class="glass hidden"><b id="radioWho"></b><span id="radioTxt"></span></div>
   <div id="vignette"></div>
-  <div id="flash"></div>
 </div>
 
 <!-- start menu -->
@@ -59,12 +60,12 @@
         <div id="menuBest" class="best mono">FIRST RUN — MAKE IT COUNT</div>
       </div>
       <div class="glass card">
-        <div class="card-h">MISSIONS · COMPLETE ALL 3 TO RANK UP</div>
+        <div class="card-h missions-h">MISSIONS · COMPLETE ALL 3 TO RANK UP</div>
         <div id="menuMissions" class="missions"></div>
       </div>
     </div>
     <div class="m-go">
-      <button id="startBtn" class="cta">START RUN<span class="cta-sub kbd-only">or press SPACE</span></button>
+      <button id="startBtn" class="cta"><span class="when-ready">START RUN</span><span class="when-loading">LOADING…</span><span class="cta-sub kbd-only">or press SPACE</span></button>
       <div class="nav-row">
         <button id="gearBtn" class="chip-btn">GEAR<i id="gearDot" class="badge hidden"></i></button>
         <button id="storyBtn" class="chip-btn">STORY</button>
@@ -85,7 +86,7 @@
   <div class="menu-inner res-grid">
     <div class="r-head">
       <div class="kicker-line fail">RUN OVER</div>
-      <div id="goReason" class="reason">YOU HIT A PINE TREE</div>
+      <div id="goReason" class="reason">YOU HIT A SPRUCE</div>
       <div id="goRecord" class="record hidden">◆ NEW BEST SCORE ◆</div>
       <div id="goScore" class="score-big mono">0</div>
       <div id="goCoins" class="earn mono">+0 ◈</div>
@@ -147,8 +148,8 @@
     <div class="kicker-line">GEAR SHOP</div>
     <div id="gearCoins" class="coins-big mono">◈ 0</div>
     <div class="glass card">
-      <div class="card-h">BOARD · A NEW ONE EVERY CHAPTER</div>
-      <div id="boardRow" class="board-row"></div>
+      <div class="card-h">SKIS AND JACKET · A NEW PAIR EVERY CHAPTER</div>
+      <div id="skiRow" class="ski-row"></div>
     </div>
     <div id="upgList" class="upg-list"></div>
     <button id="gearClose" class="cta slim">DONE</button>
@@ -172,20 +173,23 @@
       <button id="setSfx" class="toggle" role="switch">SOUND EFFECTS<i></i></button>
       <button id="setMusic" class="toggle" role="switch">MUSIC<i></i></button>
       <button id="setHaptics" class="toggle" role="switch">VIBRATION<i></i></button>
+      <button id="setHelmet" class="toggle" role="switch">HELMET CAMERA<i></i></button>
     </div>
     <div class="glass card">
       <div class="card-h">HOW TO RIDE</div>
       <div class="controls touch-only">
-        <div class="ctrl"><span class="key wide">HOLD LEFT / RIGHT</span><span class="lbl">carve · spin in the air</span></div>
-        <div class="ctrl"><span class="key wide">HOLD BOTH</span><span class="lbl">tuck · release to ollie · grab in the air</span></div>
-        <div class="ctrl"><span class="key wide">DOUBLE-TAP</span><span class="lbl">boost (or tap the meter)</span></div>
+        <div class="ctrl"><span class="key wide">HOLD LEFT / RIGHT</span><span class="lbl">turn · hold on to stop · spin in the air</span></div>
+        <div class="ctrl"><span class="key wide">HOLD BOTH</span><span class="lbl">tuck · let go at an edge to jump · grab in the air</span></div>
+        <div class="ctrl"><span class="key wide">TAP BOTH</span><span class="lbl">hop</span></div>
+        <div class="ctrl"><span class="key wide">DOUBLE-TAP</span><span class="lbl">racing tuck, while you have flow</span></div>
       </div>
       <div class="controls kbd-only">
-        <div class="ctrl"><span class="key">◀ A</span><span class="key">D ▶</span><span class="lbl">carve · spin in the air</span></div>
-        <div class="ctrl"><span class="key">S ▼</span><span class="lbl">tuck · release to ollie · grab in the air</span></div>
-        <div class="ctrl"><span class="key wide">SPACE ×2</span><span class="key">SHIFT</span><span class="lbl">boost</span></div>
-        <div class="ctrl"><span class="key">R</span><span class="lbl">restart</span><span class="key">P</span><span class="lbl">pause</span><span class="key">M</span><span class="lbl">mute</span></div>
+        <div class="ctrl"><span class="key">◀ A</span><span class="key">D ▶</span><span class="lbl">turn · hold on to stop · spin in the air</span></div>
+        <div class="ctrl"><span class="key">S ▼</span><span class="lbl">tuck · let go at an edge to jump · tap to hop · grab in the air</span></div>
+        <div class="ctrl"><span class="key">SHIFT</span><span class="key wide">SPACE ×2</span><span class="lbl">racing tuck, while you have flow</span></div>
+        <div class="ctrl"><span class="key">C</span><span class="lbl">view</span><span class="key">R</span><span class="lbl">restart</span><span class="key">P</span><span class="lbl">pause</span><span class="key">M</span><span class="lbl">mute</span></div>
       </div>
+      <p class="how">Gates: pass close to the pole, on the side the blue line runs. Tofu goes through the red banner.</p>
     </div>
     <button id="resetBtn" class="link-btn danger">RESET ALL PROGRESS</button>
     <button id="settingsClose" class="cta slim">DONE</button>

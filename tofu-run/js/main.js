@@ -1,17 +1,19 @@
 // ─────────────────────────────────────────────────────────────
-// TOFU RUN — main loop, states, camera, input, scoring, missions
+// TOFU RUN — main loop, states, input, scoring, missions
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { CFG, clamp, lerp, damp } from './config.js';
-import { World, heightAt } from './world.js';
+import { World } from './world.js';
+import { heightAt, normalAt, courseX, courseSlope, pisteHalf, surfaceAt, knollInfo, pitchAt, BOUNDS } from './terrain.js';
 import { Player } from './player.js';
 import { Rival } from './rival.js';
 import { Entities } from './entities.js';
-import { Sparks, SpeedLines, Trail } from './particles.js';
+import { Spray, Tracks } from './particles.js';
+import { Eye } from './camera.js';
 import { AudioSys } from './audio.js';
 import { HUD } from './hud.js';
 import { Post } from './post.js';
-import { Progress, newRunStats, CHAPTERS, FINALE, RADIO, BOARDS, UPGRADES } from './progress.js';
+import { Progress, newRunStats, CHAPTERS, FINALE, RADIO, SKIS, UPGRADES } from './progress.js';
 import { zoneAt, zoneName, difficulty } from './zones.js';
 
 const $ = id => document.getElementById(id);
@@ -23,57 +25,59 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.25 : 1
 const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
 
-const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xdde8f6, 70, 520);
-
-const camera = new THREE.PerspectiveCamera(CFG.fovBase, window.innerWidth / window.innerHeight, 0.1, 6000);
+const scene = new THREE.Scene();   // its fog comes with the sky (sky.js)
+const camera = new THREE.PerspectiveCamera(CFG.fovBase, window.innerWidth / window.innerHeight, 0.08, 6000);
 scene.add(camera);
+const eye = new Eye(camera, motion);
+
+// ---------- systems ----------
+const prog = new Progress();
+const world = new World(scene, renderer);
+const player = new Player(scene);
+const rival = new Rival(scene);
+const entities = new Entities(scene, world);
+const spray = new Spray(scene);
+const tracks = new Tracks(scene);
+const audio = new AudioSys();
+const hud = new HUD();
+player.setColors(prog.skis);
 
 // Quality ladder. The game starts at the top and steps down, once, each
 // time the frame rate cannot be held; ?q=0…3 pins a tier.
 const post = new Post(renderer);
 const TIERS = [
-  { pr: 2, post: true, msaa: 4 },
-  { pr: 1.5, post: true, msaa: 2 },
-  { pr: 1.25, post: false },
-  { pr: 1, post: false },
+  { pr: 2, post: true, msaa: 4, shadow: 2048, soft: true },
+  { pr: 1.5, post: true, msaa: 2, shadow: 2048, soft: true },
+  { pr: 1.25, post: false, shadow: 1024, soft: false },
+  { pr: 1, post: false, shadow: 1024, soft: false },
 ];
 const Q = {
   i: clamp(parseInt(params.get('q') ?? '0', 10) || 0, 0, TIERS.length - 1),
   pinned: params.has('q'), post: false, slow: 0, n: 0,
 };
 const _size = new THREE.Vector2();
-let fovK = 1;
 function applyQuality() {
-  const t = TIERS[Q.i];
+  const t = TIERS[Q.i], w = window.innerWidth, h = window.innerHeight;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, t.pr));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  camera.aspect = window.innerWidth / window.innerHeight;
-  // a tall screen sees very little to the sides: widen the view to make up for it
-  fovK = camera.aspect < 1 ? 1 + (1 / camera.aspect - 1) * 0.5 : 1;
-  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  eye.resize(w, h);
   Q.post = t.post && post.supported;
   if (Q.post) {
     renderer.getDrawingBufferSize(_size);
     post.setSize(_size.x, _size.y, t.msaa);
   }
+  const type = t.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap, s = world.sky.sun.shadow;
+  if (renderer.shadowMap.type !== type || s.mapSize.x !== t.shadow) {
+    renderer.shadowMap.type = type;
+    s.mapSize.set(t.shadow, t.shadow);
+    s.map?.dispose(); s.map = null;
+    scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+  }
 }
 applyQuality();
-window.addEventListener('resize', applyQuality);
-
-// ---------- systems ----------
-const prog = new Progress();
-const world = new World(scene);
-const player = new Player(scene);
-const rival = new Rival(scene);
-const entities = new Entities(scene);
-const sparks = new Sparks(scene, 1300);
-const trail = new Trail(scene);
-const speedLines = new SpeedLines(camera);
-const audio = new AudioSys();
-const hud = new HUD();
-player.setColors(prog.board);
+window.addEventListener('resize', () => { applyQuality(); frameMenu(); });
 
 // taps you can feel: the native plugin inside the app, the web API elsewhere
 function haptic(kind) {
@@ -96,18 +100,19 @@ const G = {
   meter: 30, boostT: 0, boostTime: CFG.boostTime,
   score: 0,
   combo: 0, comboT: 0,          // style moves chained → score multiplier
-  orbChain: 0, orbT: 0,         // orbs picked up in quick succession
+  row: 0, setT: 0,              // race gates passed in a row; when the set began
   countdownT: 0, countdownStep: -1,
-  crashT: 0, crashReason: '',
+  endT: 0, endReason: '',
   timescale: 1,
   zone: 0,
   helmets: 0, invuln: 0,
-  kick: 0, shake: 0,
+  kick: 0,
   missionsDone: 0, missionT: 0,
   dropStreak: 0,
   cSide: 0, cHold: 0, cCounted: false, lastSide: 0, gap: 9, links: 0,
+  tuckT: 0, stopV: 0,
   powderRun: 0,
-  tutL: 0, tutR: 0, tutOllie: false, tutHold: 0,
+  tutL: 0, tutR: 0, tutHop: false, tutHold: 0,
   muted: false,
   ghost: params.has('ghost'),   // dev flag: no crashes
 };
@@ -119,12 +124,20 @@ function refreshMenu() {
     missions: prog.missions(), best: prog.s.best.score, bestDist: prog.s.best.dist,
     canBuy: prog.canBuyAny(),
   });
+  frameMenu();
+}
+
+// the courier stands in the space the menu leaves free
+function frameMenu() {
+  const q = s => document.querySelector(s).getBoundingClientRect(), h = window.innerHeight, top = q('#menu .m-head').bottom, low = q('#menu .m-rank .card').top;
+  if (top) eye.headAt = eye.tall ? clamp((top + Math.max(0.02 * h, (low - top - eye.menuSize * h) * 0.5)) / h, 0.12, 0.42) : 0.31;
 }
 
 function applySettings() {
   const s = prog.s.set;
   audio.setSfx(s.sfx);
   audio.setMusic(s.music);
+  eye.helmet = s.helmet;
   hud.toggles(s);
 }
 
@@ -161,8 +174,8 @@ function closeSheet() {
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 function renderGear() {
   hud.gear({
-    coins: prog.s.coins, board: Math.min(prog.s.board, prog.boardsUnlocked - 1),
-    boards: BOARDS.map((b, i) => ({ name: b.name, locked: i >= prog.boardsUnlocked, suit: hex(b.suit), accent: hex(b.accent) })),
+    coins: prog.s.coins, skis: prog.skiIndex,
+    pairs: SKIS.map((b, i) => ({ name: b.name, locked: i >= prog.skisUnlocked, ski: hex(b.ski), trim: hex(b.trim), coat: hex(b.coat) })),
     upgrades: UPGRADES.map(u => ({
       id: u.id, name: u.name, desc: u.desc, max: u.cost.length,
       tier: prog.tier(u.id), price: prog.price(u.id), afford: prog.canBuy(u.id),
@@ -172,8 +185,8 @@ function renderGear() {
     audio.buy(); haptic('success');
     renderGear();
   }, i => {
-    if (!prog.setBoard(i)) return;
-    player.setColors(prog.board);
+    if (!prog.setSkis(i)) return;
+    player.setColors(prog.skis);
     audio.ui();
     renderGear();
   });
@@ -201,7 +214,12 @@ on('settingsBtn', () => { audio.ui(); applySettings(); openSheet('settings'); })
 on('privacyBtn', () => { audio.ui(); openSheet('privacy'); });
 for (const id of ['gearClose', 'storyClose', 'settingsClose', 'privacyClose', 'luClose']) on(id, () => { audio.ui(); closeSheet(); });
 
-for (const [id, key] of [['setSfx', 'sfx'], ['setMusic', 'music'], ['setHaptics', 'haptics']]) {
+function setView(helmet) {
+  prog.s.set.helmet = helmet;
+  prog.save();
+  applySettings();
+}
+for (const [id, key] of [['setSfx', 'sfx'], ['setMusic', 'music'], ['setHaptics', 'haptics'], ['setHelmet', 'helmet']]) {
   on(id, () => {
     prog.s.set[key] = !prog.s.set[key];
     prog.save();
@@ -215,7 +233,7 @@ on('resetBtn', e => {
   const btn = e.currentTarget;
   if (performance.now() - resetArmed < 4000) {
     prog.reset();
-    player.setColors(prog.board);
+    player.setColors(prog.skis);
     applySettings();
     btn.textContent = 'PROGRESS ERASED';
     resetArmed = 0;
@@ -226,7 +244,7 @@ on('resetBtn', e => {
   }
 });
 
-// ---------- boost ----------
+// ---------- flow: a few seconds in the racing tuck ----------
 function tryBoost() {
   if (G.state !== 'run' || player.crashed) return;
   if (G.boostT > 0) { G.boostT = Math.min(G.boostT + 1.2, G.boostTime); return; }
@@ -234,11 +252,10 @@ function tryBoost() {
     G.meter -= CFG.boostCost;
     G.boostT = G.boostTime;
     R.boosts += 1;
-    audio.boost();
+    audio.flow();
     haptic('medium');
-    hud.boostFlash();
   } else {
-    audio.boostDenied();
+    audio.denied();
   }
 }
 
@@ -268,11 +285,14 @@ window.addEventListener('keydown', e => {
     case 'Space': case 'Enter': onSpace(); e.preventDefault(); break;
     case 'ShiftLeft': case 'ShiftRight': tryBoost(); break;
     case 'KeyR':
-      if (G.state === 'run' || G.state === 'gameover' || G.state === 'crash') restart();
+      if (['run', 'gameover', 'crash', 'caught'].includes(G.state)) restart();
       break;
     case 'KeyP': case 'Escape':
       if (G.state === 'run') pause();
       else if (G.state === 'paused') unpause();
+      break;
+    case 'KeyC':
+      if (G.state === 'run' || G.state === 'countdown') { setView(!eye.helmet); audio.ui(); }
       break;
     case 'KeyM':
       G.muted = !G.muted;
@@ -283,7 +303,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { if (HELD[e.code]) input[HELD[e.code]] = false; });
 
-// Touch: hold a side to carve, both sides to tuck, double-tap a side to boost.
+// Touch: hold a side to turn, both sides to tuck, double-tap a side for the racing tuck.
 // Touches on buttons and menus belong to them (their click does the work).
 const isUiTouch = e => e.target instanceof Element && !!e.target.closest('button, a, .screen:not(.transparent)');
 const fingers = new Map(); // touch id → -1 left / +1 right
@@ -322,6 +342,7 @@ function clearInput() {
 
 on('startBtn', () => startRun());
 on('boostWrap', () => tryBoost());
+on('viewBtn', () => { setView(!eye.helmet); audio.ui(); });
 on('pauseBtn', () => pause());
 on('resumeBtn', () => unpause());
 on('restartBtn', () => restart());
@@ -343,7 +364,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- state transitions ----------
+let ready = false;
 function startRun() {
+  if (!ready || G.state !== 'menu') return;
   if (!prog.s.intro) {
     // very first run: Oma Greta sets the scene, then the countdown starts
     prog.s.intro = true; prog.save();
@@ -367,8 +390,8 @@ function startCountdown() {
 function resetRun() {
   world.reset();
   entities.reset();
-  sparks.reset();
-  trail.reset();
+  spray.reset();
+  tracks.reset();
   player.reset();
   rival.reset();
   clearInput();
@@ -377,15 +400,15 @@ function resetRun() {
   entities.magnet = m.magnet;
   Object.assign(G, {
     time: 0, meter: 30, boostT: 0, boostTime: CFG.boostTime + m.boostTime,
-    score: 0, combo: 0, comboT: 0, orbChain: 0, orbT: 0, timescale: 1, zone: 0,
-    helmets: m.helmets, invuln: 0, kick: 0, shake: 0, missionsDone: 0, missionT: 0, dropStreak: 0,
-    cSide: 0, cHold: 0, cCounted: false, lastSide: 0, gap: 9, links: 0, powderRun: 0,
-    tutL: 0, tutR: 0, tutOllie: false, tutHold: 0,
+    score: 0, combo: 0, comboT: 0, row: 0, setT: 0, timescale: 1, zone: 0,
+    helmets: m.helmets, invuln: 0, kick: 0, missionsDone: 0, missionT: 0, dropStreak: 0,
+    cSide: 0, cHold: 0, cCounted: false, lastSide: 0, gap: 9, links: 0, tuckT: 0, stopV: 0, powderRun: 0,
+    tutL: 0, tutR: 0, tutHop: false, tutHold: 0,
   });
   R = newRunStats();
   hud.hint(null);
-  camPos.set(player.x, player.y + 3, player.z + 10);
-  camLook.set(player.x, player.y + 1, player.z);
+  hud.gates(null);
+  eye.reset(player);
 }
 
 function restart() { startCountdown(); }
@@ -393,8 +416,8 @@ function restart() { startCountdown(); }
 function toMenu() {
   resetRun();
   G.state = 'menu';
-  refreshMenu();
   hud.show('menu');
+  refreshMenu();
 }
 
 function pause() {
@@ -414,9 +437,9 @@ function unpause() {
 }
 
 function syncRunStats() {
-  R.dist = Math.floor(-player.z);
+  R.dist = Math.max(0, Math.floor(-player.z));
   R.score = Math.floor(G.score);
-  R.topSpeed = Math.max(R.topSpeed, Math.round(player.speed * 3.6));
+  if (!player.crashed) R.topSpeed = Math.max(R.topSpeed, Math.round(player.speed * 3.6));
 }
 
 function checkMissions() {
@@ -431,6 +454,7 @@ function checkMissions() {
 
 function gameOver(reason) {
   G.state = 'gameover';
+  G.timescale = 1;
   hud.hint(null);
   endPowder();
   checkMissions();
@@ -443,9 +467,9 @@ function gameOver(reason) {
       ['DISTANCE', `${num(R.dist)} m`],
       ['DROPS', `${R.deliveries}`],
       ['TOP SPEED', `${R.topSpeed} km/h`],
+      ['GATES', `${R.gates}`],
       ['BEST TRICK', num(R.trick)],
-      ['BEST COMBO', `${R.combo}`],
-      ['CLOSE CALLS', `${R.nearMiss}`],
+      ['LONGEST JUMP', `${R.jumpM} m`],
     ],
   });
   refreshMenu();
@@ -455,62 +479,68 @@ function gameOver(reason) {
     openSheet('levelup');
     audio.rankUp();
     haptic('success');
-    if (out.rankUp.board) {
-      // a new chapter hands over its board straight away
-      prog.setBoard(prog.boardsUnlocked - 1);
-      player.setColors(prog.board);
+    if (out.rankUp.skis) {
+      // a new chapter hands over its skis straight away
+      prog.setSkis(prog.skisUnlocked - 1);
+      player.setColors(prog.skis);
     }
   }
 }
 
+function endRun(state, reason) {
+  G.state = state;
+  G.endT = 0;
+  G.boostT = 0;
+  G.endReason = reason;
+  hud.hint(null);
+}
+
+const _n = { x: 0, y: 1, z: 0 };
 function crash(reason) {
   if (G.ghost || player.crashed || G.invuln > 0 || G.state !== 'run') return;
-  sparks.burst(player.x, player.y + 0.6, player.z, 70, 1, 1, 1, 9, 0.9);
-  sparks.burst(player.x, player.y + 0.4, player.z, 25, 0.6, 0.85, 1, 6, 1.1);
-  G.shake = 1;
-  haptic('heavy');
+  const p = player;
   G.combo = 0;
+  haptic('heavy');
+  if (reason === 'tree') { spray.treeLoad(p.x, p.z, p.y + 12); audio.treeLoad(); }
+  spray.burst(p.x, heightAt(p.x, p.z), p.z, normalAt(p.x, p.z, _n), p.sk.v, 1);
   if (G.helmets > 0) {
-    // the helmet takes it: you stay up, slower, and flash for a moment
+    // the helmet takes it: you stay up, slower, and nothing else happens for a moment
     G.helmets -= 1;
     G.invuln = 2.4;
-    player.stumble();
+    p.stumble();
     rival.gap = Math.max(rival.gap, 24);
-    rival.caught = false;
+    eye.jolt(1);
     hud.announce('HELMET SAVE', 'good', 1600);
     hud.radio(...RADIO.helmet);
     audio.helmet();
     return;
   }
-  player.crashed = true;
-  G.state = 'crash';
-  G.crashT = 0;
-  G.crashReason = reason === 'skier' ? 'YOU TOOK OUT A SKIER'
-    : reason === 'tree' ? 'YOU HIT A PINE TREE'
-    : reason === 'edge' ? 'YOU CAUGHT AN EDGE'
-    : reason === 'rival' ? 'ROOK SNATCHED YOUR TOFU'
-    : `YOU HIT ${reason.toUpperCase()}`;
-  hud.hint(null);
-  audio.crash();
+  p.fallDown();
+  eye.jolt(1);
+  endRun('crash', reason === 'skier' ? 'YOU TOOK OUT A SKIER'
+    : reason === 'tree' ? 'YOU HIT A SPRUCE'
+    : reason === 'bounds' ? 'YOU LEFT THE SKI AREA'
+    : `YOU HIT ${reason.toUpperCase()}`);
+  audio.crash(p.speed);
 }
 
-// Landing a spin sideways: you go down, get up and ride on — slower, with
-// the chain gone and Rook a good deal closer.
+// A landing that cannot be held: a hand in the snow, most of the speed gone,
+// the chain with it, and Rook a good deal closer.
 function wipeout() {
   G.combo = 0;
   G.invuln = Math.max(G.invuln, 1.3);
-  G.shake = Math.max(G.shake, 0.8);
-  player.stumble();
+  player.stumble(0.4);
+  eye.jolt(0.9);
   rival.gap = Math.max(rival.gap - 9, CFG.rivalCatch + 1.5);
-  sparks.burst(player.x, player.y + 0.4, player.z, 50, 1, 1, 1, 7, 0.8);
-  hud.trick('WIPEOUT', 0, 1, 'bad');
+  hud.trick('HARD LANDING', 0, 1, 'bad');
   hud.announce('ROOK CLOSES IN', 'bad');
-  audio.sketchy(); audio.land(8);
+  audio.sketchy();
   haptic('heavy');
 }
 
 // ---------- style scoring ----------
 const mult = () => Math.min(1 + G.combo * CFG.comboStep, CFG.comboMaxMult);
+const fill = n => { G.meter = clamp(G.meter + n, 0, CFG.meterMax); };
 
 // every style move feeds the chain; the chain multiplies the next one
 function addStyle(points, label, cls = '') {
@@ -524,35 +554,34 @@ function addStyle(points, label, cls = '') {
   return got;
 }
 
-const SPIN_PTS = { 180: 120, 360: 350, 540: 700, 720: 1200, 900: 1800, 1080: 2600 };
-const GRABS = ['MUTE', 'TAIL GRAB', 'NOSE GRAB'];
+const SPIN_PTS = { 180: 160, 360: 420, 540: 850, 720: 1500, 900: 2300 };
+const GRABS = ['SAFETY', 'MUTE GRAB', 'TAIL GRAB', 'JAPAN'];
 let grabCount = 0;
 
 function onLanded(L) {
+  const p = player;
+  spray.burst(p.foot.x, heightAt(p.foot.x, p.foot.z), p.foot.z, p.sk.n, p.sk.v, clamp(L.impact / 9, 0, 1) * (p.inPowder ? 1.2 : 0.7));
+  audio.land(L.impact, p.depth);
+  eye.bump(L.impact);
+  if (L.impact > 2) { eye.jolt(clamp(L.impact * 0.06, 0, 0.6)); haptic(L.impact > 5 ? 'medium' : 'light'); }
   if (L.quality === 'bail') { wipeout(); return; }
-  if (L.impact > 2) {
-    audio.land(L.impact);
-    sparks.burst(player.x, player.y + 0.2, player.z, Math.floor(L.impact * 3), 0.95, 0.97, 1, 4.5, 0.5);
-    G.shake = Math.max(G.shake, clamp(L.impact * 0.06, 0, 0.7));
-    haptic(L.impact > 6 ? 'medium' : 'light');
-  }
   if (L.air < 0.4) return;
   R.jumps += 1;
   R.air = Math.max(R.air, Math.round(L.air * 10) / 10);
+  R.jumpM = Math.max(R.jumpM, Math.floor(L.dist));
 
   let name = '', pts = 0;
   if (L.deg >= 180) {
-    name = `${L.wasSwitch ? 'SWITCH ' : ''}${L.dir > 0 ? 'FRONTSIDE' : 'BACKSIDE'} ${L.deg}`;
-    pts += SPIN_PTS[L.deg] ?? 2600 + (L.deg - 1080) * 4;
+    name = `${L.wasSwitch ? 'SWITCH ' : ''}${L.dir > 0 ? 'RIGHT' : 'LEFT'} ${L.deg}`;
+    pts += SPIN_PTS[L.deg] ?? 2300 + (L.deg - 900) * 5;
   }
-  if (L.grab > 0.3) {
-    const g = L.dir > 0 ? 'INDY' : L.dir < 0 ? 'METHOD' : GRABS[grabCount++ % GRABS.length];
-    name += (name ? ' ' : '') + (L.grab > 0.9 ? 'TWEAKED ' : '') + g;
-    pts += 150 + Math.min(L.grab, 1.5) * 240;
+  if (L.grab > 0.25) {
+    name += (name ? ' ' : '') + (L.grab > 0.7 ? 'LONG ' : '') + GRABS[grabCount++ % GRABS.length];
+    pts += 180 + Math.min(L.grab, 1.4) * 320;
   }
-  if (!name && L.air > 1.1) { name = 'BIG AIR'; pts = 40; }
-  if (!name) return;
-  pts += Math.round(L.air * 80);
+  if (!name) { name = 'JUMP'; pts = 30; }
+  name += ` · ${Math.round(L.dist)} m`;
+  pts += Math.round(L.dist * 5 + L.air * 60);
 
   if (L.quality === 'sketchy') {
     hud.trick('SKETCHY LANDING', 0, 1, 'bad');
@@ -563,48 +592,48 @@ function onLanded(L) {
   }
   if (L.deg >= 180) R.spin = Math.max(R.spin, L.deg);
   if (L.deg >= 360) R.spins360 += 1;
-  if (L.grab > 0.3) R.grabs += 1;
+  if (L.grab > 0.25) R.grabs += 1;
   const got = addStyle(pts, name, pts >= 700 ? 'big' : '');
   R.trick = Math.max(R.trick, got);
-  G.meter = clamp(G.meter + 4 + pts * 0.012, 0, CFG.meterMax);
+  fill(5 + pts * 0.014);
   audio.trick(clamp(Math.floor(pts / 400), 0, 4));
   haptic(pts >= 700 ? 'success' : 'light');
 }
 
-function onGrindEnd(e) {
-  if (e.dist < 2) return;
-  R.grinds += 1;
-  R.grindM += Math.round(e.dist);
-  addStyle(Math.round(e.dist * (e.slide ? 22 : 15)), `${e.slide ? 'BOARDSLIDE' : '50-50'} · ${Math.round(e.dist)} m`);
-  G.meter = clamp(G.meter + Math.min(e.dist * 0.5, 12), 0, CFG.meterMax);
-}
-
-// Linked carves: an edge held long enough counts; swapping straight to the
-// other edge links them. The rhythm pays in speed, boost and points.
-function updateCarve(dt) {
+// Linked turns: an edge held long enough counts; swapping straight to the
+// other edge links them. The rhythm pays in flow and points.
+function updateTurns(dt) {
   const p = player;
-  const side = p.grounded && p.carveIntensity > 0.3 && p.speed > 12 ? Math.sign(p.lean) : 0;
+  const side = p.grounded && p.carve > 0.4 && p.speed > 9 ? Math.sign(p.lean) : 0;
   if (side !== G.cSide) {
-    if (G.cSide !== 0 && G.cHold >= 0.35) { G.lastSide = G.cSide; G.gap = 0; }
+    if (G.cSide !== 0 && G.cHold >= 0.3) { G.lastSide = G.cSide; G.gap = 0; }
     G.cSide = side; G.cHold = 0; G.cCounted = false;
   }
   if (side === 0) {
     G.gap += dt;
-    if (G.gap > 1.1 && p.grounded) G.links = 0;
-    return;
+    if (G.gap > 1.3 && p.grounded) G.links = 0;
+  } else {
+    G.cHold += dt;
+    if (G.cHold > 0.25) R.gforce = Math.max(R.gforce, Math.floor(p.carve * 10) / 10);
+    if (!G.cCounted && G.cHold >= 0.3) {
+      G.cCounted = true;
+      G.links = G.lastSide === -side && G.gap < 1.3 ? G.links + 1 : 1;
+      const n = G.links;
+      R.links = Math.max(R.links, n);
+      if (n >= 2) {
+        fill(1.6);
+        G.score += 20 * Math.min(n, 10);
+        if (n === 4 || n === 8 || (n >= 12 && n % 4 === 0)) { addStyle(50 * n, `${n} LINKED TURNS`); audio.link(n); }
+      }
+    }
   }
-  G.cHold += dt;
-  if (G.cCounted || G.cHold < 0.35) return;
-  G.cCounted = true;
-  G.links = G.lastSide === -side && G.gap < 1.1 ? G.links + 1 : 1;
-  const n = G.links;
-  R.links = Math.max(R.links, n);
-  if (n < 2) return;
-  p.speed += 0.35;
-  G.meter = clamp(G.meter + 1.5, 0, CFG.meterMax);
-  G.score += 20 * Math.min(n, 10);
-  audio.link(n - 2);
-  if (n === 4 || n === 8 || (n >= 12 && n % 4 === 0)) addStyle(50 * n, `LINKED CARVES ×${n}`);
+
+  // the longest tuck, and stops: skis thrown across, from speed to standing
+  G.tuckT = p.tuck && p.speed > 7 || G.boostT > 0 && p.grounded ? G.tuckT + dt : 0;
+  R.tuck = Math.max(R.tuck, Math.floor(G.tuckT * 10) / 10);
+  if (p.braking > 0.6 && !G.stopV) G.stopV = p.speed;
+  else if (p.braking < 0.05) G.stopV = 0;
+  if (G.stopV > 8 && p.speed < 3) { G.stopV = 0.01; R.stops += 1; addStyle(120, 'HOCKEY STOP'); }
 }
 
 function endPowder() {
@@ -614,37 +643,45 @@ function endPowder() {
 
 // ---------- entity callbacks ----------
 const callbacks = {
-  collectOrb(pos) {
-    G.orbT = 2.4;
-    G.orbChain += 1;
-    const fill = 1 + Math.min(G.orbChain - 1, 8) * 0.25;
-    G.meter = clamp(G.meter + CFG.orbFill * fill, 0, CFG.meterMax);
-    R.orbs += 1;
-    G.score += Math.round(25 * mult());
-    // orbs keep a style chain alive between moves
-    if (G.combo > 0) G.comboT = Math.max(G.comboT, 2.2);
-    audio.orb(G.orbChain - 1);
-    haptic('light');
-    sparks.burst(pos.x, pos.y, pos.z, 16, 0.55, 0.95, 1, 5, 0.5);
-  },
   crash,
+  gate(g, o) {
+    if (g.i === 0 || o.n === 1) G.setT = G.time;
+    G.row += 1;
+    R.gates += 1;
+    R.gateRow = Math.max(R.gateRow, G.row);
+    fill(5 + Math.min(G.row, 8) * 0.6 + (o.tight ? 2 : 0));
+    G.score += Math.round((30 + 5 * Math.min(G.row, 10) + (o.tight ? 20 : 0)) * mult());
+    if (G.combo > 0) G.comboT = Math.max(G.comboT, 2.4);       // gates keep a style chain alive between moves
+    hud.gates(g.set.n, g.i, true);
+    audio.gate(G.row - 1, o.brushed, g.x - player.x);
+    haptic('light');
+  },
+  gateMissed(g, straddled) {
+    const was = G.row;
+    G.row = 0;
+    if (straddled) { player.wobble = Math.max(player.wobble, 0.5); audio.gate(0, true, g.x - player.x); }
+    hud.gates(g.set.n, g.i, false);
+    if (was > 2) audio.missed(0.5);
+  },
+  setDone(set) {
+    addStyle(60 * set.n, `CLEAN RUN · ${set.n} GATES · ${(G.time - G.setT).toFixed(2)} s`, 'big');
+    fill(14);
+    rival.gap = clamp(rival.gap + 4, 0, 110);
+    audio.setDone();
+    haptic('success');
+  },
   nearMiss(kind) {
     R.nearMiss += 1;
     addStyle(kind === 'skier' ? 180 : 120, kind === 'skier' ? 'CLOSE CALL' : 'TREE LINE');
-    G.meter = clamp(G.meter + 5, 0, CFG.meterMax);
-    audio.nearMiss();
+    fill(5);
+    audio.nearMiss(kind);
     haptic('light');
-  },
-  grindStart(rail) {
-    player.startGrind(rail);
-    audio.grindOn();
-    haptic('medium');
   },
   delivery(gate) {
     G.dropStreak += 1;
     R.deliveries += 1;
     R.streak = Math.max(R.streak, G.dropStreak);
-    G.meter = clamp(G.meter + 16, 0, CFG.meterMax);
+    fill(16);
     rival.gap = clamp(rival.gap + (gate.perfect ? 11 : 7), 0, 110);
     const label = gate.perfect ? 'PERFECT DROP' : 'TOFU DELIVERED';
     addStyle(400 + 100 * Math.min(G.dropStreak - 1, 6) + (gate.perfect ? 250 : 0),
@@ -652,17 +689,15 @@ const callbacks = {
     audio.delivery();
     haptic('success');
     if (R.deliveries === 1 && prog.s.tot.del === 0) hud.radio(...RADIO.firstDrop);
-    entities.deliverAnim(new THREE.Vector3(player.x, player.y + 1.1, player.z), gate);
+    entities.deliverAnim(player.eye(new THREE.Vector3()), gate);
   },
-  missedGate() {
+  missedDrop() {
     G.dropStreak = 0;
     rival.gap = clamp(rival.gap - 8, 0, 110);
     audio.missed();
     hud.announce('DROP MISSED — ROOK CLOSES IN', 'bad');
   },
-  tofuArrived(pos) {
-    sparks.burst(pos.x, pos.y, pos.z, 22, 0.6, 1, 1, 5, 0.6);
-  },
+  tofuArrived() { audio.parcel(); },
 };
 
 const rivalEvents = {
@@ -671,16 +706,27 @@ const rivalEvents = {
     hud.radio(...RADIO.surge, 2600);
   },
   onCatch() {
-    crash('rival');
-    if (G.state === 'run') rival.caught = false;   // saved or shielded: he gets another go
+    if (G.ghost || G.state !== 'run') { rival.caught = false; return; }
+    if (G.invuln > 0 || G.helmets > 0) {
+      // the first grab for the box misses
+      if (G.invuln <= 0) { G.helmets -= 1; hud.announce('YOU HOLD ON TO THE BOX', 'good', 1800); audio.helmet(); }
+      G.invuln = Math.max(G.invuln, 1.5);
+      rival.caught = false; rival.gap = Math.max(rival.gap, 24);
+      return;
+    }
+    haptic('heavy');
+    audio.caught();
+    endRun('caught', 'ROOK SNATCHED YOUR TOFU');
   },
 };
 
 // ---------- first-run coaching ----------
 const TUT = [
-  { t: 'HOLD THE LEFT OR RIGHT SIDE TO CARVE', k: 'A / D  OR  ← →  TO CARVE', done: () => G.tutL > 0.3 && G.tutR > 0.3 },
-  { t: 'DOUBLE-TAP — OR TAP THE METER — TO BOOST', k: 'DOUBLE-TAP SPACE TO BOOST', show: () => G.meter >= CFG.boostCost, done: () => R.boosts > 0 },
-  { t: 'HOLD BOTH SIDES TO TUCK · LET GO TO OLLIE', k: 'HOLD S TO TUCK · LET GO TO OLLIE', done: () => G.tutOllie },
+  { t: 'HOLD THE LEFT OR RIGHT SIDE TO TURN', k: 'A / D  OR  ← →  TO TURN', done: () => G.tutL > 0.3 && G.tutR > 0.3 },
+  { t: 'RED AND BLUE GATES: PASS CLOSE ON THE OUTSIDE', k: 'RED AND BLUE GATES: PASS CLOSE ON THE OUTSIDE', done: () => R.gates > 2 || G.time > 24 },
+  { t: 'HOLD BOTH SIDES TO TUCK · LET GO AT AN EDGE TO JUMP', k: 'HOLD S TO TUCK · LET GO AT AN EDGE TO JUMP', done: () => R.tuck > 1 && (G.tutHop || R.jumps > 0) },
+  { t: 'DOUBLE-TAP FOR THE RACING TUCK', k: 'SHIFT, OR SPACE TWICE, FOR THE RACING TUCK', show: () => G.meter >= CFG.boostCost, done: () => R.boosts > 0 },
+  { t: 'TO STOP, KEEP HOLDING ONE SIDE', k: 'TO STOP, KEEP HOLDING ONE SIDE', done: () => R.stops > 0 || player.braking > 0.6 || G.time > 60 },
   { t: 'IN THE AIR: HOLD ONE SIDE TO SPIN · BOTH TO GRAB', k: 'IN THE AIR: A / D TO SPIN · S TO GRAB', done: () => R.spin >= 180 || R.grabs > 0 || R.jumps >= 3 },
 ];
 function updateTutorial(dt) {
@@ -698,132 +744,40 @@ function updateTutorial(dt) {
   hud.hint(G.time > 1 && (!s.show || s.show()) ? (hud.touch ? s.t : s.k) : null);
 }
 
-// ---------- camera ----------
-const camPos = new THREE.Vector3(0, 6, 14);
-const camLook = new THREE.Vector3(0, 0, 0);
-const tmpV = new THREE.Vector3();
-const tmpV2 = new THREE.Vector3();
-let fov = CFG.fovBase;
-
-function updateCamera(dt) {
-  const p = player;
-  const fx = Math.sin(p.heading), fz = -Math.cos(p.heading);
-  const rx = -fz, rz = fx; // right vector
-
-  if (G.state === 'menu') {
-    const a = G.time * 0.22;
-    tmpV.set(p.x + Math.sin(a) * 9, p.y + 2.4, p.z + Math.cos(a) * 9);
-    tmpV.y = Math.max(tmpV.y, heightAt(tmpV.x, tmpV.z) + 1.2);
-    camPos.lerp(tmpV, damp(2.5, dt));
-    camLook.lerp(tmpV2.set(p.x, p.y + 1, p.z), damp(4, dt));
-    fov = lerp(fov, 55, damp(3, dt));
-  } else if (G.state === 'countdown') {
-    const t = clamp(G.countdownT / 3.2, 0, 1);
-    const e = t * t * (3 - 2 * t);
-    // sweep: hero close-up → chase position
-    tmpV.set(p.x - 5, p.y + 1.4, p.z - 6);
-    tmpV2.set(p.x - fx * CFG.camDist, p.y + CFG.camHeight, p.z - fz * CFG.camDist);
-    camPos.lerpVectors(tmpV, tmpV2, e);
-    camLook.set(p.x, p.y + 1.2, p.z);
-    fov = lerp(48, CFG.fovBase, e);
-  } else if (G.state === 'crash' || G.state === 'gameover') {
-    camPos.y += dt * 1.2;
-    camLook.lerp(tmpV2.set(p.x, p.y + 0.8, p.z), damp(5, dt));
-    fov = lerp(fov, 60, damp(1.5, dt));
-  } else {
-    const boosting = G.boostT > 0;
-    const speedN = clamp(p.speed / 40, 0, 1.2);
-    const air = p.grounded ? 0 : clamp(p.airTime * 1.6, 0, 1);
-    // pull back and up at speed and in the air; sit lower when tucked
-    const dist = (CFG.camDist + speedN * 2.2 + (boosting ? 0.9 : 0) + air * 1.6) * (fovK > 1 ? 0.82 : 1);
-    const swing = -p.lean * 2.1;
-    tmpV.set(p.x - fx * dist + rx * swing, 0, p.z - fz * dist + rz * swing);
-    // The camera sits well above the snow under it (it is uphill of the rider),
-    // so the piste ahead fills the screen instead of a thin strip; higher still
-    // on a tall screen. It follows the rider up when they leave the ground.
-    const lift = Math.max(0, p.y - heightAt(p.x, p.z));
-    tmpV.y = heightAt(tmpV.x, tmpV.z) + (fovK > 1 ? 5.0 : 3.5) + speedN * 0.5 + air * 0.5 - (p.tuck ? 0.5 : 0) + lift * 0.75;
-    camPos.lerp(tmpV, damp(5.2, dt));
-    const ahead = fovK > 1 ? 17 : 13;
-    const ax = p.x + fx * ahead, az = p.z + fz * ahead;
-    tmpV.set(ax, heightAt(ax, az) + 1.4 + lift * 0.45, az);
-    camLook.lerp(tmpV, damp(8, dt));
-    const targetFov = CFG.fovBase + (speedN * 14 + (boosting ? 13 : 0) + (p.tuck ? 3 : 0)) * (0.4 + 0.6 * motion);
-    fov = lerp(fov, targetFov, damp(4, dt));
-    // powder judder
-    if (p.inPowder && p.grounded && p.speed > 8) G.shake = Math.max(G.shake, 0.1);
-  }
-
-  camera.position.copy(camPos);
-  if (G.shake > 0.002) {
-    const s = G.shake * 0.5 * motion;
-    camera.position.x += (Math.random() - 0.5) * s;
-    camera.position.y += (Math.random() - 0.5) * s;
-    G.shake *= 1 - damp(7, dt);
-  }
-  camera.lookAt(camLook);
-  camera.rotateZ(-player.lean * 0.045 * motion);
-  camera.fov = fovK === 1 ? fov : 2 * Math.atan(Math.tan(fov * Math.PI / 360) * fovK) * 180 / Math.PI;
-  camera.updateProjectionMatrix();
-}
-
-// ---------- spray, sparks, tracks ----------
-function emitSpray(dt) {
-  const p = player;
-  const fx = Math.sin(p.heading), fz = -Math.cos(p.heading);
-  const rx = -fz, rz = fx;
-
-  // the line left in the snow
-  const riding = p.grounded && !p.crashed;
-  trail.update(riding, p.x, p.y + 0.04, p.z, rx, rz,
-    p.inPowder ? 0.17 : 0.09 - Math.min(p.carveIntensity, 1) * 0.035,
-    p.inPowder ? 0.6 : 0.16 + Math.min(p.carveIntensity, 1) * 0.36);
-  trail.mat.color.setScalar(1 - world.env.night * 0.55);
-
-  if (p.rail && !p.crashed) {
-    // steel on steel
-    for (let i = 0; i < Math.floor(160 * dt) + 1; i++) {
-      sparks.emit(p.x + (Math.random() - 0.5) * 0.2, p.y + 0.05, p.z + (Math.random() - 0.5) * 0.8,
-        (Math.random() - 0.5) * 4, 1 + Math.random() * 3, 2 + Math.random() * 5,
-        1.0, 0.55 + Math.random() * 0.3, 0.25, 0.25 + Math.random() * 0.25, 9);
-    }
+// ---------- what the skis do to the snow ----------
+const _s = new THREE.Vector3(), _v = new THREE.Vector3(), _q = new THREE.Quaternion();
+let slideT = 0;
+function workSnow(dt) {
+  const p = player, k = p.sk, f = p.fig;
+  if (p.crashed) {
+    // a body sliding down the hill ploughs up a cloud of it
+    slideT -= dt;
+    if (slideT <= 0 && p.speed > 1.5 && k.c.y - heightAt(k.c.x, k.c.z) < 0.6) { slideT = 0.05; spray.burst(p.x, heightAt(p.x, p.z), p.z, k.n, k.v, clamp(p.speed / 38, 0.05, 0.45), 0.7); }
     return;
   }
-  if (!riding) return;
-  const carve = p.carveIntensity;
-  const speedN = p.speed / 40;
-  const boosting = G.boostT > 0;
-  const side = Math.sign(p.lean) || 1;
-
-  // hard carving → big white fan of snow
-  const n = Math.floor(carve * carve * 130 * dt * (0.5 + speedN)) + (p.inPowder ? Math.floor(90 * dt * speedN) : 0);
-  for (let i = 0; i < n; i++) {
-    const back = 0.4 + Math.random() * 0.5;
-    const jitter = (Math.random() - 0.5) * 0.4;
-    const px = p.x - fx * back + rx * (side * 0.35 + jitter);
-    const pz = p.z - fz * back + rz * (side * 0.35 + jitter);
-    const spread = carve * (2.5 + Math.random() * 3.5);
-    sparks.emit(
-      px, p.y + 0.15, pz,
-      rx * side * spread - fx * (1 + Math.random() * 2),
-      1.4 + Math.random() * (2 + carve * 2.2),
-      rz * side * spread - fz * (1 + Math.random() * 2),
-      0.95, 0.97, 1.0,
-      0.45 + Math.random() * 0.4, 9
-    );
+  if (k.contact) spray.skis(dt, p.foot, k);
+  // each ski its own line
+  const slip = Math.abs(Math.sin(k.slip)), half = 0.5 * (1.5 * slip + 0.075 * Math.abs(Math.cos(k.slip))), soft = clamp(k.sink / 0.04, 0, 1), edge = Math.abs(k.edge);
+  for (const [i, H] of [[0, 'L'], [1, 'R']]) {
+    _s.copy(f.at['ski' + H].p).multiplyScalar(f.k).applyQuaternion(p.group.quaternion).add(p.group.position);
+    tracks.mark(i, k.contact, _s.x, _s.z, k.v.x, k.v.z,
+      lerp(lerp(half, 0.030, edge * (1 - slip)), Math.max(0.13, half * 0.8), soft),
+      lerp(0.006 + 0.022 * edge * (1 - slip) + 0.012 * slip, 0.05 + k.sink * 0.9, soft), lerp(0.55 + 0.4 * Math.max(edge, slip), 0.95, soft), k.n);
   }
-
-  if (boosting) {
-    for (let i = 0; i < Math.floor(240 * dt); i++) {
-      sparks.emit(
-        p.x - fx * 0.8 + (Math.random() - 0.5) * 0.3,
-        p.y + 0.25 + Math.random() * 0.3,
-        p.z - fz * 0.8 + (Math.random() - 0.5) * 0.3,
-        -fx * (4 + Math.random() * 4), 0.5 + Math.random(), -fz * (4 + Math.random() * 4),
-        0.35, 0.9, 1.0, 0.35 + Math.random() * 0.25, 2
-      );
-    }
-  }
+}
+// people close by throw some as well
+const near = { f: new THREE.Vector3(), r: new THREE.Vector3(), n: null, v: new THREE.Vector3(), side: 0, slip: 0, scrape: 0, sink: 0, s: { hard: 0 } };
+function theirSnow(dt) {
+  const one = (x, y, z, n, heading, speed, side, board) => {
+    const d = Math.hypot(x - camera.position.x, z - camera.position.z);
+    if (d > 70 || speed < 3) return;
+    near.f.set(Math.sin(heading), 0, -Math.cos(heading)); near.n = n; near.r.crossVectors(near.f, _v.set(n.x, n.y, n.z)).normalize();
+    near.v.copy(near.f).multiplyScalar(speed); near.v.y = -(near.v.x * n.x + near.v.z * n.z) / n.y;
+    near.side = side; near.scrape = Math.abs(side) * speed * 0.10; near.sink = 0;
+    spray.skis(dt, _s.set(x, y, z), near, clamp(1.1 - d / 65, 0.15, 0.7), board ? 1.5 : 1.6);
+  };
+  for (const q of entities.people.live) if (q.group.visible && !q.idle && !q.fall) one(q.x, q.y, q.z, q.n, q.heading, q.v, q.m.side ?? 0);
+  if (rival.gap < 26) one(rival.x, heightAt(rival.x, rival.z), rival.z, rival.n, rival.heading, rival.speed, rival.side, true);
 }
 
 // ---------- share card ----------
@@ -835,13 +789,13 @@ function share() {
   const s = Math.max(W / src.width, H / src.height);
   g.drawImage(src, (W - src.width * s) / 2, (H - src.height * s) / 2, src.width * s, src.height * s);
   const shade = g.createLinearGradient(0, H * 0.4, 0, H);
-  shade.addColorStop(0, 'rgba(6,12,26,0)'); shade.addColorStop(1, 'rgba(6,12,26,0.92)');
+  shade.addColorStop(0, 'rgba(14,17,24,0)'); shade.addColorStop(1, 'rgba(14,17,24,0.92)');
   g.fillStyle = shade; g.fillRect(0, 0, W, H);
   const font = (w, px) => `${w} ${px}px -apple-system, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
   g.textAlign = 'center';
-  g.fillStyle = '#59e6ff'; g.font = font(700, 34); g.fillText('T O F U   R U N', W / 2, H - 400);
+  g.fillStyle = '#ff8a55'; g.font = font(700, 34); g.fillText('T O F U   R U N', W / 2, H - 400);
   g.fillStyle = '#ffffff'; g.font = font(200, 190); g.fillText(num(R.score), W / 2, H - 220);
-  g.fillStyle = 'rgba(238,246,255,0.75)'; g.font = font(600, 38);
+  g.fillStyle = 'rgba(244,241,236,0.78)'; g.font = font(600, 38);
   g.fillText(`${num(R.dist)} m  ·  ${R.deliveries} drops  ·  LV ${prog.level} ${prog.title}`, W / 2, H - 130);
   const data = {
     title: 'TOFU RUN',
@@ -860,12 +814,12 @@ function share() {
 
 // ---------- main loop ----------
 function render() {
-  renderer.toneMappingExposure = world.env.exposure;
+  player.fig.headless = eye.inHead;
   if (Q.post) {
     post.render(scene, camera, {
-      exposure: world.env.exposure,
-      bloom: 0.5 + world.env.glow * 0.4,
-      kick: G.kick * 0.9 * motion,
+      exposure: 1,
+      bloom: 0.45 + world.env.lamps * 0.25,
+      kick: G.kick * 0.35 * motion,
     });
   } else {
     renderer.render(scene, camera);
@@ -874,37 +828,44 @@ function render() {
 
 function runLogic(sdt, boosting) {
   const p = player;
-  if (p.justLaunched) {
-    if (p.ollied) { audio.ollie(); G.tutOllie = true; haptic('light'); }
-    else audio.launch();
-  }
-  if (p.grindEnded) onGrindEnd(p.grindEnded);
+  if (p.popped) { audio.pop(); G.tutHop = true; haptic('light'); }
+  if (p.justLaunched) audio.launch();
   if (p.landed) onLanded(p.landed);
-  if (G.state !== 'run') return;   // that landing ended the run
+  if (p.fence) {
+    const { kind, hit } = p.fence;
+    audio.fence(kind, hit);
+    eye.jolt(clamp(hit / 10, 0.2, 0.9));
+    haptic(hit > 5 ? 'heavy' : 'medium');
+    spray.burst(p.foot.x, p.foot.y, p.foot.z, p.sk.n, p.sk.v, clamp(hit / 14, 0.1, 0.7));
+    G.combo = 0;
+    // a net catches you; wood does not
+    if (kind !== 'net' && hit > 8) crash(kind === 'rail' ? 'a fence rail' : 'the snow fence');
+  }
+  if (G.state !== 'run') return;   // that ended the run
 
   G.invuln = Math.max(0, G.invuln - sdt);
-  p.group.visible = G.invuln <= 0 || Math.floor(G.time * 14) % 2 === 0;
 
-  // the style chain only runs down while the board is on the snow
+  // the style chain only runs down while the skis are on the snow
   if (G.combo > 0 && p.grounded) {
     G.comboT -= sdt;
     if (G.comboT <= 0) G.combo = 0;
   }
-  G.orbT -= sdt;
-  if (G.orbT <= 0) G.orbChain = 0;
 
   const dz = p.prevZ - p.z;
   if (dz > 0) G.score += dz;       // a point a metre
 
-  updateCarve(sdt);
-  if (p.grounded && p.inPowder && p.speed > 10) {
+  updateTurns(sdt);
+  if (p.grounded && p.inPowder && p.speed > 6) {
     const d = p.speed * sdt;
     R.powder += d; G.powderRun += d; G.score += d * 0.6;
   } else if (p.grounded && !p.inPowder) endPowder();
 
   rival.pace = difficulty(-p.z);
   rival.update(sdt, p, boosting, rivalEvents);
+  if (G.state !== 'run') return;
   entities.update(sdt, p, world, callbacks);
+  // the ski area ends a little way beyond the piste: out there the run is over
+  if (p.e > BOUNDS) crash('bounds');
   if (G.state !== 'run') return;
 
   const z = zoneAt(-p.z);
@@ -922,15 +883,23 @@ function runLogic(sdt, boosting) {
   updateTutorial(sdt);
 }
 
+// how the camera is to look at what is going on
+function film(dt) {
+  const s = G.state, flow = G.boostT > 0;
+  if (s === 'menu') eye.update(dt, 'menu', player);
+  else if (s === 'countdown') eye.update(dt, 'countdown', player, clamp(G.countdownT / 3.1, 0, 1));
+  else if (player.crashed) eye.update(dt, 'fall', player);
+  else if (s === 'caught' || rival.caught) eye.update(dt, 'caught', player, 0, { other: rival.group.position });
+  else eye.update(dt, 'run', player, 0, { flow });
+}
+
 let lastT = performance.now();
 
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - lastT) / 1000;
   lastT = now;
-  const dt = Math.min(raw, 0.05);
-
-  if (G.state === 'paused') { render(); return; }
+  if (!ready || Q.byHand) return;
 
   // step the picture quality down when the device cannot keep up
   // (below ~26 fps for a good part of two seconds; a phone capped at 30 fps
@@ -944,19 +913,20 @@ function frame(now) {
     }
   }
 
-  // slow-mo on crash
-  if (G.state === 'crash') {
-    G.timescale = lerp(G.timescale, 0.28, damp(6, dt));
-    G.crashT += dt;
-    if (G.crashT > 1.25) {
-      G.timescale = 1;
-      gameOver(G.crashReason);
-    }
-  } else {
-    G.timescale = lerp(G.timescale, 1, damp(6, dt));
-  }
+  if (G.state !== 'paused' && G.state !== 'still') step(clamp(raw, 0, 0.05));
+  render();
+}
+
+// one step of everything but the picture
+function step(dt) {
+  // a fall runs at half speed, so that one sees what happens
+  G.timescale = lerp(G.timescale, G.state === 'crash' ? 0.5 : 1, damp(7, dt));
   const sdt = dt * G.timescale;
   G.time += G.state === 'run' ? sdt : dt;
+  if (G.state === 'crash' || G.state === 'caught') {
+    G.endT += dt;
+    if (G.endT > (G.state === 'crash' ? 2.4 : 3.0)) gameOver(G.endReason);
+  }
 
   // countdown sequencing
   if (G.state === 'countdown') {
@@ -970,10 +940,11 @@ function frame(now) {
         audio.countdown(step === 3);
       }
     }
-    if (G.countdownT >= 3.7) {
+    if (G.countdownT >= 3.1) {
       G.state = 'run';
       G.time = 0;
-      hud.show('none');
+      setTimeout(() => { if (G.state === 'run') hud.show('none'); }, 500);
+      hud.el.hud.classList.remove('hidden');
     }
   }
 
@@ -981,54 +952,93 @@ function frame(now) {
   input.crouch = input.down || (input.left && input.right);
 
   const boosting = G.boostT > 0;
-  const live = G.state === 'run' || G.state === 'crash';
-  if (live) {
+  if (G.state === 'run') {
     if (G.boostT > 0) G.boostT -= sdt;
     player.update(sdt, input, boosting);
-    if (G.state === 'run') runLogic(sdt, boosting);
-    emitSpray(sdt);
-  } else if (G.state === 'menu') {
-    // idle rider sway on the start line
-    player.rig.rotation.z = Math.sin(G.time * 1.2) * 0.05;
+    runLogic(sdt, boosting);
+    workSnow(sdt); theirSnow(sdt);
+  } else if (player.crashed) {
+    player.update(sdt, input, false);
+    rival.crashed?.(sdt, player);
+    entities.people.update(sdt, player, camera, 1);
+    workSnow(sdt); theirSnow(sdt);
+  } else if (rival.caught) {
+    // robbed: she stops, he rides off with the box
+    player.update(sdt, { lean: player.d > 0 ? -1 : 1, crouch: false }, false);
+    rival.update(sdt, player, false, rivalEvents);
+    entities.people.update(sdt, player, camera, 1);
+    workSnow(sdt); theirSnow(sdt);
+  } else if (G.state !== 'gameover') {
+    player.idle(dt); rival.idle(dt);
   }
 
   world.update(sdt, player, camera);
-  entities.setGlow(world.env.glow);
-  sparks.update(sdt);
-  speedLines.update(dt, G.state === 'run' ? player.speed : 0, boosting);
-  updateCamera(dt);
+  film(dt);
+  spray.update(sdt, camera);
   G.kick += ((boosting && G.state === 'run' ? 1 : 0) - G.kick) * damp(5, dt);
 
+  const k = player.sk, moving = G.state === 'run' || G.state === 'caught';
   audio.update(dt, {
-    running: G.state === 'run',
-    speed: G.state === 'run' ? player.speed : 0,
-    carve: player.carveIntensity,
-    grounded: player.grounded,
-    powder: player.inPowder,
-    grinding: !!player.rail && G.state === 'run',
-    boosting, combo: G.combo,
+    state: G.state, running: G.state === 'run', speed: player.speed, moving, inHead: eye.inHead,
+    contact: k.contact && moving, edge: k.edge, carve: player.carve, slip: k.slip, sliding: k.sliding, load: k.load, scrape: k.scrape,
+    sink: k.sink, hard: player.hard, groomed: player.groomed, heading: player.heading, course: Math.atan(courseSlope(player.z)),
+    tumble: player.crashed ? player.speed : 0,
+    boosting, combo: G.combo, zone: zoneAt(-player.z), look: world.look, rival: rival.gap, d: player.d, z: player.z, s: -player.z,
+    camera, people: entities.people.live, hasWood: world.look.trees,
   });
 
-  if (live) {
+  if (G.state === 'run' || G.state === 'crash' || G.state === 'caught') {
     const z = zoneAt(-player.z);
     hud.update({
       speed: player.speed, score: G.score, mult: mult(), comboLeft: G.comboT / CFG.comboWindow,
-      dist: -player.z, deliveries: R.deliveries,
+      dist: Math.max(0, -player.z), deliveries: R.deliveries,
       zoneT: z.t, zoneName: zoneName(z.i),
-      meter: G.meter, cost: CFG.boostCost, boosting, rivalGap: rival.gap,
+      meter: G.meter, cost: CFG.boostCost, boosting, rivalGap: Math.max(rival.gap, 0),
     });
   }
-
-  render();
 }
 
 applySettings();
-refreshMenu();
 hud.show('menu');
+refreshMenu();
+
+// ---------- opening the curtain ----------
+// Lay out the first kilometre, have every shader ready, wait for the pictures the
+// trees and houses are painted with; then fade the mountain in.
+async function open() {
+  eye.reset(player);
+  world.update(1 / 60, player, camera);
+  film(1 / 60);
+  const hidden = [];
+  scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  renderer.setRenderTarget(Q.post ? post.scene : null);
+  try { await renderer.compileAsync?.(scene, camera); } catch { /* compiled when first seen, then */ }
+  renderer.setRenderTarget(null);
+  for (const o of hidden) o.visible = false;
+  await Promise.race([world.ready, new Promise(r => setTimeout(r, 12000))]);
+  ready = true;
+  lastT = performance.now();
+  root.classList.add('ready');
+}
 requestAnimationFrame(frame);
+const opened = open();
 
 // dev/debug handle (also used by the automated tests)
 window.__tofu = {
-  player, rival, G, world, entities, heightAt, audio, prog, hud, Q, input, post, crash, checkMissions, refreshMenu,
+  player, rival, G, world, entities, heightAt, audio, prog, hud, Q, input, post, crash, checkMissions, refreshMenu, eye, spray, tracks,
+  courseX, courseSlope, pisteHalf, surfaceAt, knollInfo, pitchAt, renderer, opened,
   get R() { return R; },
+  // put the rider down `s` metres from the start and hold the picture (for screenshots)
+  still(s, lane = 0, speed = 20, then = null) {
+    if (G.state !== 'still') { resetRun(); hud.show('none'); }
+    G.state = 'run'; G.time = 5;
+    player.place(-s, lane, speed, Math.atan(courseSlope(-s)));
+    then?.(player);
+    world.update(1 / 60, player, camera);
+    eye.reset(player);
+    for (let i = 0; i < 40; i++) eye.update(0.05, 'run', player, 0, { flow: false });
+    world.update(0, player, camera);
+    G.state = 'still';
+  },
+  camera, scene, step, render,     // with Q.byHand set, tests call these two themselves
 };

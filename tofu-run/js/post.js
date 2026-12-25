@@ -16,6 +16,7 @@ const BRIGHT = `
     vec3 c = (texture2D(tSrc, vUv + uTexel * vec2(-1.0, -1.0)).rgb + texture2D(tSrc, vUv + uTexel * vec2(1.0, -1.0)).rgb
             + texture2D(tSrc, vUv + uTexel * vec2(-1.0, 1.0)).rgb + texture2D(tSrc, vUv + uTexel * vec2(1.0, 1.0)).rgb) * 0.25;
     c = min(c, vec3(24.0));
+    if (!(c.r + c.g + c.b >= 0.0)) c = vec3(0.0);       // one broken pixel must not become a glowing blot
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     gl_FragColor = vec4(c * smoothstep(uThreshold, uThreshold + 0.9, l), 1.0);
   }`;

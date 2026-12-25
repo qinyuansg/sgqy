@@ -1,11 +1,11 @@
 // ─────────────────────────────────────────────────────────────
 // Progress — everything that survives a run: the mission ladder,
-// ranks and story chapters, coins, gear upgrades, boards,
+// ranks and story chapters, coins, gear upgrades, skis,
 // settings. Stored on the device only.
 // ─────────────────────────────────────────────────────────────
 import { zoneName } from './zones.js';
 
-const KEY = 'tofurun.save.v2';
+const KEY = 'tofurun.save.v3', OLD = 'tofurun.save.v2';
 const mem = new Map(); // sandboxed frames where localStorage throws
 const ls = {
   get(k) { try { return localStorage.getItem(k); } catch { return mem.get(k) ?? null; } },
@@ -16,7 +16,7 @@ const ls = {
 // Six chapters of four levels each. A chapter opens with a dispatch.
 export const CHAPTERS = [
   { title: 'TRAINEE', name: 'FIRST SHIFT', who: 'OMA GRETA',
-    text: 'Tofu is pressed at dawn and eaten by noon. Sankt Lorenz is a long way below us and the road is buried. Ride it down warm, rookie — and bring my board back in one piece.' },
+    text: 'Tofu is pressed at dawn and eaten by noon. Sankt Lorenz is a long way below us and the road is buried. Ride it down warm, rookie — and bring my skis back in one piece.' },
   { title: 'COURIER', name: 'THE RED RIDER', who: 'ROOK',
     text: 'Nice little box. REDLINE Logistics has bid on this mountain, and I don\'t lose routes to a trainee. Stay ahead of me if you can.' },
   { title: 'PISTE RUNNER', name: 'POWDER DAY', who: 'OMA GRETA',
@@ -37,34 +37,34 @@ export const MAX_LEVEL = CHAPTERS.length * LEVELS_PER_CHAPTER; // 24
 export const RADIO = {
   zone: [
     ['OMA GRETA', 'Sun\'s coming up again. You rode the whole mountain!'],
-    ['OMA GRETA', 'Glacier Bowl. Wide and fast — let the board run.'],
+    ['OMA GRETA', 'Glacier Bowl. Wide and fast — let the skis run.'],
     ['OMA GRETA', 'Into the pines. Pretty light, but watch the tree line.'],
     ['OMA GRETA', 'Lanterns ahead — Sankt Lorenz. Keep it tidy through the village.'],
-    ['ROOK', 'Night valley, rookie. Hope that box glows in the dark.'],
+    ['ROOK', 'Floodlights, ice, no witnesses. Keep up, rookie.'],
   ],
   firstDrop: ['OMA GRETA', 'First drop of the day. Lovely.'],
   surge: ['ROOK', 'On your tail.'],
   helmet: ['OMA GRETA', 'That is what the helmet is for. Up you get!'],
 };
 
-// ---------- boards (one colourway per chapter) ----------
-export const BOARDS = [
-  { name: 'FIRST LIGHT', suit: 0x1492c4, accent: 0x7af0ff, board: 0x0e1420, top: 0x59e6ff },
-  { name: 'EMBER', suit: 0x2c1612, accent: 0xff8a3d, board: 0x1a0d08, top: 0xff8a3d },
-  { name: 'POWDER MINT', suit: 0xe4edf2, accent: 0x3fe0b0, board: 0xf2f6f8, top: 0x3fe0b0 },
-  { name: 'LANTERN', suit: 0x2b1f3a, accent: 0xffc857, board: 0x1b1326, top: 0xffc857 },
-  { name: 'AURORA', suit: 0x0d2030, accent: 0x8a7dff, board: 0x0a1622, top: 0x4dffc3 },
-  { name: 'LEGEND', suit: 0x15130f, accent: 0xffe08a, board: 0x1c1608, top: 0xffe08a },
+// ---------- skis (a new pair every chapter, and a jacket to go with them) ----------
+export const SKIS = [
+  { name: 'FIRST LIGHT', ski: 0x0c4149, trim: 0xf07a22, coat: 0xc8482c },
+  { name: 'EMBER', ski: 0x2a1411, trim: 0xff7a2e, coat: 0x8c2f22 },
+  { name: 'POWDER MINT', ski: 0xd9e4e6, trim: 0x2fae8a, coat: 0x2f8f7c },
+  { name: 'LANTERN', ski: 0x2b1f3a, trim: 0xe9b33d, coat: 0xd39a2a },
+  { name: 'BLUE HOUR', ski: 0x12263a, trim: 0x7a6bea, coat: 0x3f57a8 },
+  { name: 'LEGEND', ski: 0x15130f, trim: 0xd9b45a, coat: 0xe2ddd2 },
 ];
 
 // ---------- gear upgrades ----------
 const TIER = [150, 400, 900, 1800, 3500];
 export const UPGRADES = [
-  { id: 'wax', name: 'RACE WAX', desc: 'Higher top speed', cost: TIER },
-  { id: 'edge', name: 'SHARP EDGES', desc: 'Quicker, tighter carves', cost: TIER },
-  { id: 'tank', name: 'BOOST FLASK', desc: 'Longer boost', cost: TIER },
-  { id: 'magnet', name: 'ORB MAGNET', desc: 'Collect orbs from further away', cost: TIER },
-  { id: 'helmet', name: 'HELMET', desc: 'Survive one crash per run, per level', cost: [1200, 4000] },
+  { id: 'wax', name: 'RACE WAX', desc: 'Less drag, higher top speed', cost: TIER },
+  { id: 'edge', name: 'SHARP EDGES', desc: 'More grip, quicker and tighter turns', cost: TIER },
+  { id: 'tank', name: 'STRONG LEGS', desc: 'Hold the racing tuck for longer', cost: TIER },
+  { id: 'magnet', name: 'CLEAN LINE', desc: 'Gates count from further out', cost: TIER },
+  { id: 'helmet', name: 'HELMET', desc: 'Get up again after one crash per run, per level', cost: [1200, 4000] },
 ];
 
 // ---------- missions ----------
@@ -74,20 +74,23 @@ const STAT = {
   deliveries: [n => `Deliver ${n} tofu`, 'sum'],
   streak: [n => `Make ${n} drops in a row`, 'max'],
   dist: [n => `Ride ${num(n)} m`, 'sum'],
-  orbs: [n => `Collect ${n} orbs`, 'sum'],
+  gates: [n => `Pass ${n} race gates`, 'sum'],
+  gateRow: [n => `Pass ${n} gates in a row`, 'max'],
   topSpeed: [n => `Hit ${n} km/h`, 'max'],
-  boosts: [n => `Boost ${n} times`, 'sum'],
-  jumps: [n => `Land ${n} jumps`, 'sum'],
+  boosts: [n => (n === 1 ? 'Use the racing tuck' : `Use the racing tuck ${n} times`), 'sum'],
+  tuck: [n => `Hold a tuck for ${n} s`, 'max'],
+  stops: [n => (n === 1 ? 'Make a hockey stop' : `Make ${n} hockey stops`), 'sum'],
+  gforce: [n => `Pull ${n} g in a turn`, 'max'],
+  jumps: [n => (n === 1 ? 'Land a jump' : `Land ${n} jumps`), 'sum'],
+  jumpM: [n => `Jump ${n} m`, 'max'],
   air: [n => `Stay in the air for ${n} s`, 'max'],
   spin: [n => `Land a ${n}° spin`, 'max'],
   spins360: [n => `Land ${n} spins of 360° or more`, 'sum'],
   grabs: [n => (n === 1 ? 'Land a grab' : `Land ${n} grabs`), 'sum'],
   trick: [n => `Land one trick worth ${num(n)} points`, 'max'],
-  grinds: [n => (n === 1 ? 'Grind a rail' : `Grind ${n} rails`), 'sum'],
-  grindM: [n => `Grind ${n} m of rail`, 'sum'],
   nearMiss: [n => `Make ${n} close calls`, 'sum'],
   powder: [n => `Ride ${num(n)} m of powder`, 'sum'],
-  links: [n => `Link ${n} carves in a row`, 'max'],
+  links: [n => `Link ${n} turns in a row`, 'max'],
   combo: [n => `Chain a ${n}-move style combo`, 'max'],
   score: [n => `Score ${num(n)} points`, 'sum'],
   zone: [n => `Reach ${zoneName(n)}`, 'max'],
@@ -97,35 +100,35 @@ const M = (stat, n, total = false) => ({ stat, n, total });
 // Hand-built ladder: each level teaches or stretches one thing.
 const LADDER = [
   // chapter 1 — the basics
-  [M('deliveries', 1), M('orbs', 10), M('dist', 600)],
-  [M('boosts', 2), M('topSpeed', 100), M('dist', 2500, true)],
-  [M('jumps', 2), M('links', 4), M('deliveries', 2)],
-  [M('zone', 1), M('nearMiss', 2), M('orbs', 60, true)],
-  // chapter 2 — first tricks
-  [M('spin', 180), M('air', 1.2), M('score', 6000)],
-  [M('grinds', 1), M('deliveries', 6, true), M('topSpeed', 145)],
-  [M('spin', 360), M('grabs', 1), M('combo', 5)],
-  [M('zone', 2), M('grindM', 30), M('score', 12000)],
+  [M('deliveries', 1), M('gates', 5), M('dist', 600)],
+  [M('tuck', 3), M('topSpeed', 80), M('dist', 2500, true)],
+  [M('links', 4), M('stops', 1), M('deliveries', 2)],
+  [M('zone', 1), M('jumps', 1), M('gates', 40, true)],
+  // chapter 2 — off the ground
+  [M('boosts', 3), M('gateRow', 5), M('score', 6000)],
+  [M('jumps', 3), M('deliveries', 6, true), M('topSpeed', 100)],
+  [M('spin', 180), M('nearMiss', 3), M('combo', 5)],
+  [M('zone', 2), M('grabs', 1), M('score', 12000)],
   // chapter 3 — powder and flow
-  [M('powder', 300), M('links', 8), M('nearMiss', 4)],
-  [M('streak', 3), M('spins360', 2), M('dist', 10000, true)],
-  [M('trick', 1200), M('grinds', 3), M('powder', 1500, true)],
+  [M('powder', 300), M('links', 8), M('gforce', 1.3)],
+  [M('streak', 3), M('spin', 360), M('dist', 10000, true)],
+  [M('trick', 1000), M('gateRow', 10), M('powder', 1500, true)],
   [M('zone', 3), M('score', 25000), M('deliveries', 5)],
   // chapter 4 — into the night
-  [M('spin', 540), M('nearMiss', 30, true), M('topSpeed', 165)],
-  [M('combo', 10), M('grabs', 4), M('grindM', 250, true)],
-  [M('zone', 4), M('streak', 5), M('trick', 2000)],
-  [M('score', 45000), M('spins360', 4), M('jumps', 60, true)],
+  [M('air', 1.4), M('nearMiss', 25, true), M('topSpeed', 115)],
+  [M('combo', 10), M('grabs', 3), M('gates', 250, true)],
+  [M('zone', 4), M('streak', 5), M('trick', 1600)],
+  [M('score', 45000), M('spins360', 3), M('jumps', 50, true)],
   // chapter 5 — the contract
   [M('dist', 5000), M('links', 14), M('deliveries', 40, true)],
-  [M('spin', 720), M('nearMiss', 8), M('orbs', 120)],
-  [M('zone', 5), M('grinds', 6), M('score', 70000)],
-  [M('streak', 8), M('trick', 3500), M('dist', 60000, true)],
+  [M('spin', 540), M('nearMiss', 8), M('gateRow', 20)],
+  [M('zone', 5), M('jumpM', 35), M('score', 70000)],
+  [M('streak', 8), M('trick', 2600), M('dist', 60000, true)],
   // chapter 6 — legend
-  [M('spin', 900), M('combo', 16), M('powder', 800)],
-  [M('score', 100000), M('deliveries', 12), M('spins360', 8)],
-  [M('zone', 7), M('nearMiss', 14), M('grindM', 120)],
-  [M('score', 150000), M('spin', 1080), M('dist', 9000)],
+  [M('topSpeed', 130), M('combo', 16), M('powder', 800)],
+  [M('score', 100000), M('deliveries', 12), M('spins360', 6)],
+  [M('zone', 7), M('nearMiss', 14), M('gates', 90)],
+  [M('score', 150000), M('spin', 720), M('dist', 9000)],
 ];
 // past the last chapter the ladder keeps going on bigger numbers
 function legend(level) {
@@ -149,10 +152,10 @@ const localDay = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const fresh = () => ({
-  v: 2, level: 1, done: [false, false, false], prog: [0, 0, 0],
+  v: 3, level: 1, done: [false, false, false], prog: [0, 0, 0],
   coins: 0, up: { wax: 0, edge: 0, tank: 0, magnet: 0, helmet: 0 }, board: 0,
   best: { score: 0, dist: 0, del: 0 }, tot: { runs: 0, dist: 0, del: 0, score: 0 },
-  set: { sfx: true, music: true, haptics: true },
+  set: { sfx: true, music: true, haptics: true, helmet: false },
   tut: 0, day: '', streak: 0, intro: false, finale: false,
 });
 
@@ -162,13 +165,15 @@ export class Progress {
   load() {
     const s = fresh();
     let raw = null;
-    try { raw = JSON.parse(ls.get(KEY)); } catch { /* corrupt → start over */ }
-    if (raw && raw.v === 2) {
+    try { raw = JSON.parse(ls.get(KEY) ?? ls.get(OLD)); } catch { /* corrupt → start over */ }
+    if (raw && (raw.v === 3 || raw.v === 2)) {
       for (const k of Object.keys(s)) {
-        if (raw[k] === undefined) continue;
+        if (raw[k] === undefined || k === 'v') continue;
         if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k])) Object.assign(s[k], raw[k]);
         else s[k] = raw[k];
       }
+      // the missions of a level are other ones now: rank, coins and gear stay, half-done missions start again
+      if (raw.v === 2) { s.done = [false, false, false]; s.prog = [0, 0, 0]; }
     } else {
       // carry the personal best over from the first version of the game
       const old = parseFloat(ls.get('tofurun.best') ?? '0');
@@ -183,7 +188,7 @@ export class Progress {
   get level() { return this.s.level; }
   get chapter() { return Math.min(Math.floor((this.s.level - 1) / LEVELS_PER_CHAPTER), CHAPTERS.length - 1); }
   get title() { return CHAPTERS[this.chapter].title; }
-  get boardsUnlocked() { return this.chapter + 1; }
+  get skisUnlocked() { return this.chapter + 1; }
 
   // what a mission currently reads, given the live run sheet (or none on the menu)
   _have(m, i, R) { return (m.total ? this.s.prog[i] : 0) + (R ? R[m.stat] : 0); }
@@ -246,7 +251,7 @@ export class Progress {
       if (ch !== before) {
         rankUp.story = CHAPTERS[ch];
         rankUp.chapter = ch + 1;
-        rankUp.board = BOARDS[ch].name;
+        rankUp.skis = SKIS[ch].name;
       } else if (wasLast && !s.finale) {
         s.finale = true;
         rankUp.story = FINALE;
@@ -273,22 +278,23 @@ export class Progress {
     this.save();
     return true;
   }
-  setBoard(i) {
-    if (i < 0 || i >= this.boardsUnlocked) return false;
-    this.s.board = i; this.save();
+  setSkis(i) {
+    if (i < 0 || i >= this.skisUnlocked) return false;
+    this.s.board = i; this.save();                 // the save calls it by its old name
     return true;
   }
-  get board() { return BOARDS[Math.min(this.s.board, this.boardsUnlocked - 1)]; }
+  get skiIndex() { return Math.min(this.s.board, this.skisUnlocked - 1); }
+  get skis() { return SKIS[this.skiIndex]; }
 
   // how the gear changes a run
   mods() {
     const u = this.s.up;
     return {
       dragMul: 1 - 0.03 * u.wax,
-      turnMul: 1 + 0.04 * u.edge,
-      leanMul: 1 + 0.08 * u.edge,
-      boostTime: 0.25 * u.tank,
-      magnet: 0.35 * u.magnet,
+      gripMul: 1 + 0.04 * u.edge,
+      leanMul: 1 + 0.05 * u.edge,
+      boostTime: 0.3 * u.tank,
+      magnet: 0.5 * u.magnet,
       helmets: u.helmet,
     };
   }

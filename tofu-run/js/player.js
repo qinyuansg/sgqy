@@ -1,414 +1,313 @@
 // ─────────────────────────────────────────────────────────────
-// Player — momentum carve physics, tuck + ollie, air spins and
-// grabs, rail grinds, landing judgement, procedural rider mesh
+// player.js — you: fingers → body → skis. The motion itself is
+// physics (skier.js) and the body follows it (stance.js); this
+// file decides what a finger means, keeps score of what happens
+// in the air, and lets you fall.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
-import { CFG, clamp, damp } from './config.js';
-import { heightAt, slopeAlong, SLOPE_ANGLE } from './world.js';
+import { CFG, PHYS, clamp, damp, lerp, smoothstep } from './config.js';
+import { heightAt, courseX, courseSlope, surfaceAt, knollInfo, knollNear, barrierAt, barrierKind, BARRIER } from './terrain.js';
+import { Skier } from './skier.js';
+import { Figure, print } from './figure.js';
+import { Stance } from './stance.js';
 
-const PI = Math.PI, TAU = PI * 2;
-
-export function shadowTexture() {
-  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
-  const g = cv.getContext('2d');
-  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(20,30,60,0.55)');
-  grad.addColorStop(1, 'rgba(20,30,60,0)');
-  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(cv);
-}
-
-// a soft blob that lies on the fall line (the hill is never flat)
-export function blobShadow(tex, size) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
-  m.rotation.x = -(PI / 2 + SLOPE_ANGLE);
-  m.renderOrder = -1;
-  return m;
-}
-
-export function buildRider(c = {}) {
-  const col = { suit: 0x1b2330, accent: 0x59e6ff, board: 0x0e1420, top: 0x59e6ff, tofu: true, ...c };
-  const g = new THREE.Group();
-  const mats = {
-    suit: new THREE.MeshLambertMaterial({ color: col.suit }),
-    pants: new THREE.MeshLambertMaterial({ color: 0x14181f }),
-    accent: new THREE.MeshBasicMaterial({ color: col.accent }),
-    board: new THREE.MeshLambertMaterial({ color: col.board }),
-    top: new THREE.MeshBasicMaterial({ color: col.top }),
-    shell: new THREE.MeshLambertMaterial({ color: 0xe8ecf2 }),
-    dark: new THREE.MeshLambertMaterial({ color: 0x0c0f14 }),
-  };
-
-  // board — a pill-shaped deck with rounded nose and tail, pointing along -z
-  const boardG = new THREE.Group();
-  const pill = new THREE.CapsuleGeometry(0.155, 1.3, 4, 14);
-  const deck = new THREE.Mesh(pill, mats.board);
-  deck.rotation.x = PI / 2; deck.scale.set(1, 1, 0.15); deck.position.y = 0.07;
-  const sheet = new THREE.Mesh(pill, mats.top);
-  sheet.rotation.x = PI / 2; sheet.scale.set(0.62, 0.9, 0.05); sheet.position.y = 0.097;
-  boardG.add(deck, sheet);
-  for (const zs of [-0.29, 0.29]) {
-    const bind = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.07, 0.2), mats.dark);
-    bind.position.set(0, 0.125, zs);
-    boardG.add(bind);
-  }
-  g.add(boardG);
-
-  // rider rig — stands sideways on the board, chest to the toe edge
-  const rig = new THREE.Group();
-  rig.position.y = 0.12;
-  rig.rotation.y = -PI / 2 * 0.78;
-
-  const legGeo = new THREE.CapsuleGeometry(0.085, 0.42, 3, 8);
-  const legL = new THREE.Mesh(legGeo, mats.pants);
-  legL.position.set(-0.26, 0.36, 0); legL.rotation.z = 0.18;
-  const legR = new THREE.Mesh(legGeo, mats.pants);
-  legR.position.set(0.26, 0.36, 0); legR.rotation.z = -0.18;
-  rig.add(legL, legR);
-
-  const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.18, 3, 10), mats.pants);
-  hips.position.y = 0.66; hips.rotation.z = PI / 2;
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.175, 0.4, 4, 10), mats.suit);
-  torso.position.y = 1.0;
-  const band = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.3), mats.accent);
-  band.position.y = 1.05;
-  rig.add(hips, torso, band);
-
-  // arms hang from shoulder pivots so they can be posed
-  const armGeo = new THREE.CapsuleGeometry(0.06, 0.4, 3, 8);
-  const arm = sx => {
-    const pivot = new THREE.Group();
-    pivot.position.set(sx * 0.22, 1.22, 0);
-    const mesh = new THREE.Mesh(armGeo, mats.suit);
-    mesh.position.y = -0.26;
-    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), mats.dark);
-    glove.position.y = -0.52;
-    pivot.add(mesh, glove);
-    rig.add(pivot);
-    return pivot;
-  };
-  const armL = arm(-1), armR = arm(1);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), mats.shell);
-  head.position.y = 1.44;
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 8, 0, TAU, 0.95, 0.6), mats.accent);
-  visor.position.set(0, 1.45, -0.025);
-  visor.rotation.x = -0.2;
-  rig.add(head, visor);
-
-  let tofuBox = null;
-  if (col.tofu) {
-    // the delivery box on the rider's back
-    tofuBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.24),
-      new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x445566, emissiveIntensity: 0.35 }));
-    tofuBox.position.set(0, 1.07, 0.25);
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.3), mats.accent);
-    strap.position.set(0, 1.07, 0.25);
-    rig.add(tofuBox, strap);
-  }
-
-  g.add(rig);
-  return { group: g, boardG, rig, armL, armR, mats, tofuBox };
-}
+const PI = Math.PI, TAU = PI * 2, wrap = a => a - TAU * Math.round(a / TAU);
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const ACROSS = new THREE.Vector3(), NONE = new THREE.Quaternion();
 
 export class Player {
   constructor(scene) {
-    this.scene = scene;
-    Object.assign(this, buildRider({}));
+    this.fig = new Figure({
+      coat: 0xc8482c, hair: 0x5a3521, pack: 0x3a3c44,
+      print: print({ base: '#33343c', label: '#e6e1d9', ink: '#c8482c', text: 'TOFU', strip: '#c9cbcf' }),
+    });
+    this.group = this.fig.group;
     scene.add(this.group);
-    this.shadow = blobShadow(shadowTexture(), 2.3);
-    scene.add(this.shadow);
-    this.mods = { dragMul: 1, turnMul: 1, leanMul: 1 };
+    this.sk = new Skier();
+    this.stance = new Stance(this.fig);
+    this.up = new THREE.Vector3(0, 1, 0);
+    this.foot = new THREE.Vector3();         // where the skis are
+    this.upIn = { x: 0, y: 1, z: 0 };        // world up as the figure sees it
+    this.o = { steer: 0, brake: 0, cda: 0, leg: 0, pop: 0, push: 0, turn: 0 };
+    this.mods = { dragMul: 1, gripMul: 1, leanMul: 1 };
     this.reset();
   }
 
-  setColors(c) {
-    this.mats.suit.color.set(c.suit);
-    this.mats.board.color.set(c.board);
-    // glowing trim is pushed bright so the bloom catches it
-    this.mats.accent.color.set(c.accent).multiplyScalar(1.5);
-    this.mats.top.color.set(c.top).multiplyScalar(1.7);
+  // the outfit of the shop
+  setColors(b) { this.fig.paint(b.ski, b.trim, b.coat); }
+
+  // the middle of the goggles, in the world
+  eye(out) {
+    const h = this.fig.at.head;
+    out.set(0, 0.075, -0.135).applyQuaternion(h.q).add(h.p).multiplyScalar(this.fig.k);
+    return out.applyQuaternion(this.group.quaternion).add(this.group.position);
   }
 
-  reset() {
-    this.x = 0; this.z = -6;
-    this.y = heightAt(0, -6);
-    this.prevX = this.x; this.prevZ = this.z;
-    this.prevGroundY = this.y;
-    this.heading = 0;       // 0 = straight downhill (-z)
-    this.speed = 0;
-    this.vy = 0;
-    this.lean = 0;
-    this.grounded = true;
-    this.inPowder = false;
-    this.airTime = 0;
-    this.airPeak = 0;
-    this.carveIntensity = 0;
-    this.crashed = false;
-    // tuck / ollie
-    this.crouchT = 0;
-    this.tuck = false;
-    this.crouch = 0;        // smoothed pose amount
-    // air tricks
-    this.spin = 0;          // radians turned in this air
-    this.spinRate = 0;
-    this.grabT = 0;
-    this.grabbing = false;
-    this.switch = false;    // riding tail-first after an odd half-spin
-    this.visYaw = 0;
-    // rails
-    this.rail = null;
-    this.grindDist = 0;
-    this.slide = false;
-    // one-frame events for the game to read
-    this.landed = null;
-    this.justLaunched = false;
-    this.ollied = false;
-    this.grindEnded = null;
+  reset() { this.place(-6, 0, 0, 0); }
+
+  // stand at z, `lane` metres right of the centre line
+  place(z, lane, speed, heading) {
+    const x = courseX(z) + lane;
+    this.sk.place(x, z, speed, heading);
+    Object.assign(this, {
+      x, z, y: heightAt(x, z), prevX: x, prevZ: z,
+      heading, speed, lean: 0,
+      grounded: true, airTime: 0, airPeak: 0, airDist: 0,
+      tuck: false, crouchT: 0, popT: 0, popBW: 0, braking: 0, skid: 0, skidSide: 0,
+      spin: 0, spinRate: 0, held: 0, grabT: 0, grabbing: false, switch: false,
+      inPowder: false, carve: 0, wobble: 0, crashed: false, fall: null, stood: speed < 1 ? 1 : 0, lvis: PHYS.legRest,
+      landed: null, justLaunched: false, popped: false, fence: null,     // one-frame events for the game to read
+    });
+    this.up.set(this.sk.n.x, this.sk.n.y, this.sk.n.z);
+    this._surface();
+    this.stance.reset();
     this.group.visible = true;
-    this.group.position.set(this.x, this.y, this.z);
-    this.group.rotation.set(0, 0, 0);
-    this.rig.position.y = 0.12;
-    this.rig.scale.y = 1;
-    this.rig.rotation.set(0, -PI / 2 * 0.78, 0);
-    this.boardG.rotation.set(0, 0, 0);
+    this._pose(1 / 60, false);
   }
 
-  startGrind(rail) {
-    this.rail = rail;
-    this.grindDist = 0;
-    this.grounded = false;
-    this.spin = 0; this.spinRate = 0; this.grabT = 0;
+  // where on the mountain this is
+  _surface() {
+    const s = this.sk.s;
+    surfaceAt(this.x, this.z, s);
+    this.d = s.d; this.e = s.e; this.groomed = s.groomed > 0.5; this.depth = s.depth; this.hard = s.hard;
+    this.inPowder = s.depth > (this.inPowder ? 0.03 : 0.07);
   }
 
-  // helmet save: stay up, lose most of the speed
-  stumble() {
-    this.speed *= 0.4;
-    this.spin = 0; this.spinRate = 0; this.rail = null;
-    this.heading *= 0.3;
+  // helmet save, a catch in the net, a botched landing: still up, but slow
+  stumble(keep = 0.45) {
+    const v = this.sk.v; v.x *= keep; v.y *= keep; v.z *= keep;
+    this.wobble = 1; this.spin = this.spinRate = this.skid = 0;
+    this._square();
   }
 
-  _pop(extra) {
-    this.vy += extra;
-    this.grounded = false;
-    this.airTime = 0; this.airPeak = 0;
-    this.justLaunched = true;
-    this.ollied = true;
+  // turn the skis into the direction of travel (tail first if that is nearer)
+  _square() {
+    const { v, f, n } = this.sk, l = Math.hypot(v.x, v.y, v.z);
+    if (l < 1) return;
+    const s = v.x * f.x + v.y * f.y + v.z * f.z < 0 ? -1 : 1, k = v.x * n.x + v.y * n.y + v.z * n.z;
+    f.x = s * (v.x - k * n.x) / l; f.y = s * (v.y - k * n.y) / l; f.z = s * (v.z - k * n.z) / l;
+  }
+
+  // just above the lip of a knoll, on its hit line?
+  _atLip() {
+    const k = knollInfo(knollNear(this.z)), u = -this.z - k.s;
+    return u > -Math.max(8, this.speed * 0.45) && u < 5 && Math.abs(this.d - k.d0) < k.hitHalf * 1.7;
   }
 
   update(dt, input, boosting) {
-    const p = this;
-    p.prevX = p.x; p.prevZ = p.z;
-    p.landed = null;
-    p.justLaunched = false;
-    p.ollied = false;
-    p.grindEnded = null;
+    const k = this.sk, o = this.o;
+    this.prevX = this.x; this.prevZ = this.z;
+    this.landed = this.fence = null; this.justLaunched = this.popped = false;
+    if (this.crashed) { this._tumble(dt); return; }
 
-    const crouchIn = input.crouch && !p.crashed;
-    const charge = clamp(p.crouchT / CFG.ollieMaxT, 0, 1);
-    const release = !crouchIn && p.crouchT >= CFG.ollieMin;
+    // fingers → body
+    this.lean += (clamp(input.lean, -1, 1) - this.lean) * damp(CFG.leanResponse * this.mods.leanMul, dt);
+    const lean = this.lean, v = k.speed, h = k.heading, course = Math.atan(courseSlope(this.z)), crouch = !!input.crouch;
+    k.gripMul = this.mods.gripMul; k.edgeRate = PHYS.edgeRate * this.mods.leanMul;
 
-    if (p.rail && !p.crashed) {
-      // locked onto a rail: it carries you straight, you choose when to hop off
-      p.lean += (clamp(input.lean, -1, 1) - p.lean) * damp(CFG.leanResponse, dt);
-      p.heading *= 1 - damp(10, dt);
-      p.x += (p.rail.x - p.x) * damp(14, dt);
-      p.speed = Math.max(9, p.speed + (CFG.accel * 0.6 - CFG.drag * p.speed * p.speed) * dt);
-      p.z -= p.speed * dt;
-      p.grindDist += p.speed * dt;
-      p.slide = Math.abs(p.lean) > 0.5;
-      p.carveIntensity = 0; p.inPowder = false; p.tuck = false;
-      const ry = p.rail.yAt(p.z);
-      p.vy = (ry - p.y) / Math.max(dt, 1e-4);
-      p.y = ry;
-      if (p.z < p.rail.z1 || (release && p.grounded === false)) {
-        p.grindEnded = { dist: p.grindDist, slide: p.slide };
-        p.rail = null;
-        p.vy += release ? CFG.ollieBase + charge * CFG.ollieCharge : 2.4;
-        p.airTime = 0; p.airPeak = 0;
-        p.ollied = release;
+    // both hands: tuck. A quick tap hops; letting go of a tuck at a lip springs off it.
+    if (crouch) this.crouchT += dt;
+    else {
+      if (k.contact && this.crouchT > 0.02) {
+        const quick = this.crouchT < CFG.hopTap, lip = this._atLip();
+        if (quick || lip) { this.popT = 0.34; this.popBW = lip ? PHYS.popMax : PHYS.popMin; }
       }
-      p.crouchT = crouchIn ? p.crouchT + dt : 0;
-      this._pose(dt, boosting);
-      return;
+      this.crouchT = 0;
     }
+    this.tuck = crouch && k.contact && this.crouchT > 0.12;
+    if (this.popT > 0) { this.popT -= dt; if (!k.contact) { this.popT = 0; this.popped = true; } }
+    o.pop = this.popT > 0 ? this.popBW : 0;
 
-    if (!p.crashed) {
-      // lean has momentum: follows input, never instant
-      p.lean += (clamp(input.lean, -1, 1) - p.lean) * damp(CFG.leanResponse * p.mods.leanMul, dt);
+    // steering: the edges carve; held on until the skier runs across the hill, the skis are thrown sideways and stop
+    const held = Math.abs(lean) > 0.35 && k.contact, across = Math.sign(lean) * h;
+    if (held && Math.sign(lean) !== this.skidSide) { this.skid = Math.max(0, this.skid - dt * 5); if (!this.skid) this.skidSide = Math.sign(lean); }
+    else this.skid = clamp(this.skid + (held && v > 0.8 && (this.skid > 0 || across > CFG.skidFrom) ? dt / 0.45 : -dt / 0.25), 0, 1);
+    this.braking = smoothstep(0, 1, this.skid);
+    o.brake = this.skidSide * this.braking;
+    o.steer = lean * (this.tuck ? CFG.tuckGrip : 1) * (1 - this.wobble * 0.6) * smoothstep(0.5, 5, v);
+    // off the edges the skis swing back into the fall line by themselves; standing, one steps round, never uphill
+    const idle = Math.abs(lean) < 0.12, slip = this.switch ? wrap(k.slip - PI) : k.slip, ski = wrap(k.skiHeading + (this.switch ? PI : 0));
+    o.turn = this.braking ? 0
+      : Math.abs(slip) > 0.10 && v > 2 ? clamp(slip * 7, -5, 5)                             // after a skid: square again with the way one goes
+      : v < 4 ? clamp((course + (idle ? 0 : lean * 0.8) - ski) * 2.2, -1.6, 1.6) * smoothstep(5, 2.5, v)
+      : idle ? (course - h) * lerp(1.1, CFG.seek, smoothstep(5, 17, v)) : 0;
+    const a = Math.abs(k.edge);
+    o.cda = (boosting ? PHYS.cdaFlow + 0.14 * a : this.tuck ? PHYS.cdaTuck + 0.10 * a : this.braking > 0.3 || v < 4 ? PHYS.cdaUpright : PHYS.cdaStance + 0.06 * a) * this.mods.dragMul;
+    o.leg = this.tuck ? PHYS.legTuck : boosting ? 0.55 : PHYS.legRest - 0.07 * a;
+    const free = k.contact && !this.braking && !this.tuck && Math.abs(ski - course) < 1.1;
+    o.push = (free && v < CFG.skateUntil ? CFG.skatePush * (1 - (v / CFG.skateUntil) ** 2) : 0) + (boosting && k.contact ? CFG.flowPush * (1 - v / 60) : 0);
 
-      if (p.grounded) {
-        p.tuck = crouchIn && p.crouchT > 0.15;
-        const speedFac = p.speed / (p.speed + 9);
-        const turnRate = p.lean * CFG.turnRate * p.mods.turnMul * speedFac * (p.tuck ? CFG.tuckTurn : 1);
-        p.heading += turnRate * dt;
-        // soft clamp — you can traverse but never ride back uphill
-        p.heading = clamp(p.heading, -CFG.maxHeading, CFG.maxHeading);
-        // at crawl speed, gravity re-orients the board downhill
-        if (p.speed < 4) p.heading *= 1 - damp(1.6, dt) * ((4 - p.speed) / 4);
+    if (!k.contact) this._fly(dt, input);
+    k.update(dt, o);
 
-        p.inPowder = Math.abs(p.x) > CFG.pisteHalf + 0.5;
-        p.carveIntensity = clamp(Math.abs(turnRate) * (p.speed / 30), 0, 2);
+    this.x = k.c.x; this.z = k.c.z; this.speed = k.speed; this.heading = k.heading;
+    this._surface();
+    this._fence();
+    const ground = heightAt(this.x, this.z);
 
-        let a = CFG.accel * Math.cos(p.heading);
-        const dragMul = (boosting ? CFG.boostDragMul : 1) * (p.tuck ? CFG.tuckDrag : 1) * p.mods.dragMul;
-        a -= CFG.drag * dragMul * p.speed * p.speed;
-        a -= CFG.carveScrub * Math.abs(turnRate) * p.speed * 0.32;
-        if (p.inPowder) {
-          const depth = clamp((Math.abs(p.x) - CFG.pisteHalf) / (CFG.powderEdge - CFG.pisteHalf), 0, 1.4);
-          a -= CFG.powderDrag * (0.4 + depth) * p.speed;
-        }
-        if (boosting) a += CFG.boostThrust;
-        p.speed = Math.max(0.5, p.speed + a * dt);
-
-        // let go of the crouch and the board pops
-        if (release) p._pop(CFG.ollieBase + charge * CFG.ollieCharge);
-      } else {
-        p.airTime += dt;
-        p.carveIntensity = 0;
-        p.tuck = false;
-        // airborne: momentum preserved, tiny air drag
-        p.speed = Math.max(0, p.speed - 0.02 * p.speed * dt);
-
-        // hold a side to spin, hold both to grab (the spin keeps turning under a grab)
-        p.grabbing = crouchIn && p.airTime > 0.12;
-        if (p.grabbing) p.grabT += dt;
-        // the first instant off the snow is still a carve, not a spin
-        const want = input.crouch || p.airTime < 0.14 ? 0 : clamp(input.lean, -1, 1);
-        if (want !== 0) {
-          p.spinRate += (-want * CFG.spinMax - p.spinRate) * damp(CFG.spinAccel, dt);
-        } else if (p.grabbing) {
-          p.spinRate *= 1 - damp(0.3, dt);
-        } else {
-          // hands off: the rotation settles onto the nearest clean half-turn
-          p.spinRate *= 1 - damp(3.4, dt);
-          const near = Math.round(p.spin / PI) * PI;
-          p.spin += (near - p.spin) * damp(5.5, dt);
-        }
-        p.spin += p.spinRate * dt;
-      }
-      p.crouchT = crouchIn ? p.crouchT + dt : 0;
-
-      const fx = Math.sin(p.heading), fz = -Math.cos(p.heading);
-      p.x += fx * p.speed * dt;
-      p.z += fz * p.speed * dt;
-    } else {
-      // crashed: tumble to a stop
-      p.speed = Math.max(0, p.speed - 22 * dt);
-      const fx = Math.sin(p.heading), fz = -Math.cos(p.heading);
-      p.x += fx * p.speed * dt;
-      p.z += fz * p.speed * dt;
-      p.carveIntensity = 0;
-      p.tuck = false; p.rail = null;
+    if (k.landing) {
+      if (!this.grounded) this._land(k.landing);
+      this.grounded = true; this.airTime = 0;
     }
-
-    // vertical
-    const g = heightAt(p.x, p.z);
-    p.vy -= CFG.gravity * dt;
-    const predY = p.y + p.vy * dt;
-    if (p.grounded) {
-      if (predY <= g + 0.35) {
-        p.y = g;
-        p.vy = (g - p.prevGroundY) / Math.max(dt, 1e-4);
-        p.prevGroundY = g;
-      } else {
-        p.grounded = false;
-        p.airTime = 0; p.airPeak = 0;
-        p.justLaunched = p.vy > 1.5;
-        p.y = predY;
-      }
-    } else {
-      p.y = predY;
-      p.airPeak = Math.max(p.airPeak, p.y - g);
-      if (p.y <= g) {
-        p.y = g;
-        // How hard it lands is the speed of the rider *into the slope*: coming
-        // down onto a steep landing is smooth, coming down onto the flat is not.
-        // Carrying on at the slope's own rate keeps the board on the snow at
-        // any frame rate.
-        const vGround = (g - heightAt(p.prevX, p.prevZ)) / Math.max(dt, 1e-4);
-        const impact = vGround - p.vy - 2.5;
-        p.grounded = true;
-        p.vy = vGround;
-        p.prevGroundY = g;
-        if (!p.crashed) this._land(impact);
-      }
-    }
-
+    if (!k.contact) {
+      this.airTime = k.airT;
+      this.airPeak = Math.max(this.airPeak, k.c.y - ground - PHYS.legMax);
+      this.airDist += Math.hypot(this.x - this.prevX, this.z - this.prevZ);
+      // a skip over a bump is not a jump
+      if (this.grounded && k.airT > 0.09) { this.grounded = false; this.justLaunched = true; this.held = Math.sign(input.lean); this.airTotal = k.airT + this._flight(); }
+    } else if (this.grounded) { this.airPeak = 0; this.airDist = 0; this.spin = 0; this.spinRate = 0; this.grabT = 0; this.grabbing = false; }
+    this.carve += ((k.contact ? Math.abs(k.side) / (k.mass * PHYS.g) : 0) - this.carve) * damp(14, dt);
+    this.wobble = Math.max(0, this.wobble - dt / 1.1);
+    this.stood += ((v < 1.5 ? 1 : 0) - this.stood) * damp(3, dt);
+    this.lvis = k.contact ? k.leg : this.lvis;
+    this.y = k.contact ? ground : k.c.y - this.lvis;
     this._pose(dt, boosting);
   }
 
-  // judge the landing: how far round, how square to the fall line
-  _land(impact) {
-    const p = this;
-    const half = Math.round(p.spin / PI);
-    const off = Math.abs(p.spin - half * PI);
-    const quality = off < CFG.landClean ? 'clean' : off < CFG.landSketchy ? 'sketchy' : 'bail';
-    p.landed = {
-      impact: Math.max(impact, 0), air: p.airTime, height: p.airPeak,
-      deg: Math.abs(half) * 180, dir: Math.sign(half), grab: p.grabT,
-      quality, wasSwitch: p.switch,
-    };
-    if (impact > 0) p.speed *= Math.max(0.6, 1 - impact * 0.022);
-    if (quality === 'sketchy') p.speed *= 0.72;
-    if (quality !== 'bail' && (half & 1)) p.switch = !p.switch;
-    p.spin = 0; p.spinRate = 0; p.grabT = 0; p.grabbing = false;
-    p.crouch = Math.min(1, p.crouch + 0.5 + Math.max(impact, 0) * 0.05); // absorb with the knees
+  // how long until the skis touch down again: the flight worked out ahead against the mountain
+  _flight() {
+    const { c, v } = this.sk;
+    for (let t = 0.05; t < 4; t += 0.05) if (c.y + v.y * t - 0.5 * PHYS.g * t * t - 0.85 < heightAt(c.x + v.x * t, c.z + v.z * t)) return t;
+    return 4;
   }
 
-  _pose(dt, boosting) {
-    const p = this;
-    p.group.position.set(p.x, p.y, p.z);
-    p.group.rotation.order = 'YXZ';
-
-    // extra yaw: the air spin, a boardslide, or riding switch
-    let yaw = p.spin + (p.switch ? PI : 0);
-    if (p.rail && p.slide) yaw += PI / 2 * Math.sign(p.lean || 1);
-    p.visYaw -= Math.round((p.visYaw - yaw) / TAU) * TAU;   // never unwind whole turns
-    p.visYaw += (yaw - p.visYaw) * damp(p.grounded ? 12 : 40, dt);
-    p.group.rotation.y = -p.heading + p.visYaw;
-
-    let pitch;
-    if (p.rail) pitch = -SLOPE_ANGLE * Math.cos(p.visYaw);
-    else if (p.grounded) pitch = Math.atan(slopeAlong(p.x, p.z, p.heading)) * Math.cos(p.visYaw);
-    else pitch = clamp(p.vy * 0.03, -0.35, 0.3) * Math.cos(p.visYaw); // nose follows the arc
-    p.group.rotation.x += (pitch - p.group.rotation.x) * damp(10, dt);
-    const roll = (p.grounded ? -p.lean * 0.5 : 0) * Math.cos(p.visYaw);
-    p.group.rotation.z += (roll - p.group.rotation.z) * damp(8, dt);
-
-    // knees: tuck, grab, boost and landings all fold the rider
-    const air = !p.grounded && !p.rail;
-    const target = p.grabbing ? 0.95 : p.tuck || p.crouchT > 0 ? 0.8 : boosting ? 0.45
-      : air ? 0.25 : clamp(p.speed / 70, 0, 0.18);
-    p.crouch += (target - p.crouch) * damp(p.grabbing ? 14 : 9, dt);
-    p.rig.scale.y = 1 - p.crouch * 0.4;
-    p.rig.rotation.z = -p.lean * (p.grounded ? 0.32 : 0.12);
-    p.rig.rotation.x = air ? 0.14 : 0;
-
-    // arms: out for balance, up in the air, back hand down to the board in a grab
-    const sway = Math.sin(p.z * 0.35) * 0.05;
-    let aL = 1.05 + p.lean * 0.25 + sway, aR = -1.05 + p.lean * 0.25 - sway;
-    if (air) { aL = 1.75; aR = -1.75; }
-    if (p.grabbing) { aL = 2.3; aR = -0.25; }
-    if (p.tuck) { aL = 0.45; aR = -0.45; }
-    p.armL.rotation.z += (aL - p.armL.rotation.z) * damp(10, dt);
-    p.armR.rotation.z += (aR - p.armR.rotation.z) * damp(10, dt);
-    const tweak = p.grabbing ? 0.32 : 0;
-    p.boardG.rotation.x += (tweak - p.boardG.rotation.x) * damp(10, dt);
-
-    if (p.crashed) {
-      p.group.rotation.z += dt * 9;
-      p.group.rotation.x += dt * 5;
-      p.rig.rotation.z += dt * 4;
+  // off the snow: hold a side to spin, both to grab
+  _fly(dt, input) {
+    const side = Math.sign(input.lean), left = this.grounded ? 0 : this.airTotal - this.airTime;
+    if (side !== this.held) this.held = 0;                 // a finger that was carving at the lip is not asking for a spin
+    this.grabbing = !!input.crouch && this.airTime > 0.10;
+    if (this.grabbing) this.grabT += dt;
+    // nobody throws a spin off a ripple, or just before touching down
+    const want = input.crouch || this.held || (Math.abs(this.spinRate) < 1 ? left < 0.62 : left < 0.12) ? 0 : side;
+    const was = this.spin;
+    if (want) this.spinRate += (want * CFG.spinMax - this.spinRate) * damp(CFG.spinAccel, dt);
+    else if (this.grabbing) this.spinRate *= 1 - damp(0.3, dt);
+    else {
+      // hands off: the rotation settles onto the nearest clean half-turn
+      this.spinRate *= 1 - damp(3.4, dt);
+      this.spin += (Math.round(this.spin / PI) * PI - this.spin) * damp(6, dt);
     }
+    // one spots the landing and helps the last bit along
+    if (left < 0.28) { this.spinRate *= 1 - damp(4, dt); this.spin += (Math.round(this.spin / PI) * PI - this.spin) * damp(4, dt); }
+    this.spin += this.spinRate * dt;
+    _q.setFromAxisAngle(this.up, was - this.spin);
+    const f = this.sk.f; _v.set(f.x, f.y, f.z).applyQuaternion(_q); f.x = _v.x; f.y = _v.y; f.z = _v.z;
+  }
 
-    // blob shadow, laid on the slope
-    const gY = heightAt(p.x, p.z);
-    const lift = clamp(p.y - gY, 0, 8);
-    this.shadow.position.set(p.x, gY + 0.06, p.z);
-    this.shadow.material.opacity = 0.6 * (1 - lift / 9);
-    const s = 1 + lift * 0.1;
-    this.shadow.scale.set(s, s, 1);
+  // judge the landing: how far round, how square to the direction of travel, how hard
+  _land(L) {
+    const half = Math.round(this.spin / PI), off = Math.abs(this.spin - half * PI);
+    const quality = L.drop > PHYS.dropCrash || off > CFG.landSketchy ? 'bail' : L.drop > PHYS.dropHeavy || off > CFG.landClean ? 'sketchy' : 'clean';
+    this.landed = {
+      impact: L.vn, drop: L.drop, air: L.air, height: this.airPeak, dist: this.airDist,
+      deg: Math.abs(half) * 180, dir: Math.sign(half), grab: this.grabT, quality, wasSwitch: this.switch,
+    };
+    if (quality !== 'bail') { if (half & 1) this.switch = !this.switch; if (off < CFG.landClean) this._square(); }
+    if (quality === 'sketchy') this.wobble = Math.max(this.wobble, 0.7);
+    this.fig.bounceV -= Math.min(L.vn, 6) * 0.07;
+  }
+
+  // nets and fences beside the bends
+  _fence() {
+    const side = this.d < 0 ? -1 : 1, k = this.sk, at = barrierAt(this.z, side) - 0.45;
+    if (this.e < at || this.e > at + 6 || !k.contact) return;
+    const kind = barrierKind(Math.floor(-this.z / BARRIER.gap)), m = courseSlope(this.z), l = Math.hypot(1, m), nx = side / l, nz = side * m / l;
+    const vn = k.v.x * nx + k.v.z * nz, over = this.e - at;
+    k.c.x -= nx * over; k.c.z -= nz * over; k.c.y = heightAt(k.c.x, k.c.z) + k.leg / k.n.y;
+    if (vn <= 0.2) return;
+    k.v.x -= nx * vn * 1.25; k.v.z -= nz * vn * 1.25;
+    this.x = k.c.x; this.z = k.c.z;
+    if (vn > 1.2) { this.stumble(0.5); this.fence = { kind, hit: vn }; } else { const q = 1 - 0.1 * vn; k.v.x *= q; k.v.y *= q; k.v.z *= q; }
+    this.speed = k.speed;
+  }
+
+  // ---------- the body ----------
+  _pose(dt, boosting) {
+    const k = this.sk, up = this.up, P = this.fig.P;
+    // on the snow the skis lie in its plane; in the air the body tips toward the landing
+    up.lerp(_v.set(k.n.x, k.n.y, k.n.z), damp(k.contact ? 26 : 2.6, dt)).normalize();
+    if (!k.contact) {
+      const gap = (k.c.y - k.height(k.c.x, k.c.z)) * k.n.y, soon = clamp(1 - (gap - PHYS.legMax) / Math.max(1.2, 2.2), 0, 1);
+      this.lvis += (Math.min(lerp(0.70, 0.93, soon), gap) - this.lvis) * damp(9, dt);
+    }
+    _z.set(-k.f.x, -k.f.y, -k.f.z).addScaledVector(up, k.f.x * up.x + k.f.y * up.y + k.f.z * up.z).normalize();
+    _x.crossVectors(up, _z);
+    this.group.quaternion.setFromRotationMatrix(_m.makeBasis(_x, up, _z));
+    this.upIn.x = _x.y; this.upIn.y = up.y; this.upIn.z = _z.y;
+    // the skis run outside the body in a turn: it leans in over them
+    const lean = this.stance.lean, out = Math.sin(lean) * this.lvis * 0.95;
+    const foot = this.foot.set(k.c.x, k.c.y, k.c.z).addScaledVector(up, -this.lvis).addScaledVector(_x, -out);
+    if (k.contact) foot.y = heightAt(foot.x, foot.z) - k.sink * 0.8 + 0.012;
+    this.group.position.copy(foot);
+    P.up = P.up ?? new THREE.Vector3();
+    const m = this.m ??= {};
+    Object.assign(m, {
+      speed: this.speed, side: k.side, load: k.load, leg: k.contact ? k.leg : this.lvis, edge: k.edge, slip: this.switch ? 0 : k.slip,
+      contact: k.contact, brake: this.braking, tuck: this.tuck ? 1 : boosting && k.contact ? 1 : 0, push: this.o.push > 0.6 && this.speed < CFG.skateUntil ? 1 : 0,
+      idle: this.stood, grab: this.grabbing ? 1 : 0, wobble: this.wobble, up: P.up.set(this.upIn.x, this.upIn.y, this.upIn.z),
+    });
+    m.switch = this.switch && k.contact ? 1 : 0;
+    this.stance.update(dt, m);
+  }
+
+  // waiting on the start line
+  idle(dt) { this.stood = 1; this.o.push = 0; this.sk.edge = 0; this._pose(dt, false); }
+
+  // ---------- falling ----------
+  // The bindings open, the skis go their own way, the body tumbles and slides out.
+  fallDown() {
+    const { v, c } = this.sk, sp = Math.max(this.sk.speed, 3), body = this.group.quaternion;
+    this.crashed = true; this.grounded = true; this.tuck = this.grabbing = false;
+    const ski = s => ({
+      p: new THREE.Vector3(s * 0.13, 0.03, 0).applyQuaternion(body).add(this.group.position), q: body.clone(),
+      v: new THREE.Vector3(v.x, v.y, v.z).multiplyScalar(0.8 + 0.25 * Math.random()).add(_v.set((Math.random() - 0.5) * 4 + s * 1.5, 2 + Math.random() * 2.5, (Math.random() - 0.5) * 3)),
+      w: new THREE.Vector3(Math.random() - 0.5, (Math.random() - 0.5) * 2, Math.random() - 0.5).normalize().multiplyScalar(7 + 7 * Math.random()),
+    });
+    this.fall = { t: 0, q: body.clone(), w: Math.min(sp / 0.55, 12), L: ski(-1), R: ski(1), side: Math.random() < 0.5 ? -1 : 1 };
+    c.y = Math.max(c.y, heightAt(c.x, c.z) + 0.5); v.y += 1.6;
+  }
+
+  _tumble(dt) {
+    const F = this.fall ?? (this.fallDown(), this.fall), { v, c } = this.sk, P = this.fig.P, g = PHYS.g;
+    F.t += dt;
+    const slide = (p, u, low, mu) => {
+      u.y -= g * dt; p.x += u.x * dt; p.y += u.y * dt; p.z += u.z * dt;
+      const h = heightAt(p.x, p.z) + low;
+      if (p.y > h) return false;
+      const n = this.sk.normal(p.x, p.z), vn = u.x * n.x + u.y * n.y + u.z * n.z;
+      p.y = h;
+      if (vn < 0) { const b = vn < -2 ? 1.28 : 1; u.x -= b * vn * n.x; u.y -= b * vn * n.y; u.z -= b * vn * n.z; }
+      const s = Math.hypot(u.x, u.y, u.z), q = s > 0.01 ? Math.max(0, 1 - mu * g * dt / s) : 0; u.x *= q; u.y *= q; u.z *= q;
+      return true;
+    };
+    const down = slide(c, v, 0.30, 0.62), sp = Math.hypot(v.x, v.y, v.z);
+    F.w += ((sp > 1.5 ? Math.min(sp / 0.6, 11) : 0) - F.w) * damp(down ? 5 : 0.8, dt);
+    ACROSS.set(-v.z, 0, v.x).normalize();                                 // head over heels, the way it is going
+    if (sp > 0.2) F.q.premultiply(_q.setFromAxisAngle(ACROSS, -F.w * dt));
+    if (F.w < 3.5) {
+      // it ends on the back, feet downhill
+      const n = this.sk.n; _y.set(n.x * 0.2 - 0, n.y * 0.2 + 0.25, n.z * 0.2 + 1).normalize(); _z.set(-n.x, -n.y, -n.z).addScaledVector(_y, _y.dot(_v.set(n.x, n.y, n.z))).normalize(); _x.crossVectors(_y, _z);
+      F.q.slerp(_q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)), damp(5, dt));
+    }
+    this.group.quaternion.copy(F.q);
+    this.group.position.set(c.x, c.y, c.z).sub(_v.set(0, 0.72, 0.02).applyQuaternion(F.q));
+    // skis: fly, land flat, stop on their brakes
+    for (const s of ['L', 'R']) {
+      const S = F[s], hit = slide(S.p, S.v, 0.02, 0.45);
+      if (hit) { S.w.multiplyScalar(1 - damp(7, dt)); const n = this.sk.n; _y.set(0, 1, 0).applyQuaternion(S.q); S.q.premultiply(_q.setFromUnitVectors(_y, _v.set(n.x, n.y, n.z).multiplyScalar(_y.y < 0 ? -1 : 1)).slerp(NONE, 1 - damp(8, dt))); }
+      const w = S.w.length(); if (w > 0.05) S.q.premultiply(_q.setFromAxisAngle(_v.copy(S.w).divideScalar(w), w * dt));
+      const O = P['off' + s] ??= { p: new THREE.Vector3(), q: new THREE.Quaternion() };
+      _q.copy(F.q).invert(); O.p.copy(S.p).sub(this.group.position).applyQuaternion(_q); O.q.copy(_q).multiply(S.q);
+    }
+    // arms and legs fly about, less and less
+    const a = clamp(F.w / 10, 0, 1), t = F.t * 9;
+    P.up = null; P.tuck = 0; P.lean = 0.15 * a * Math.sin(t); P.leg = 0.60 + 0.12 * a * Math.sin(t * 0.8); P.trunk = 0.55 + 0.45 * a * Math.sin(t * 0.7 + 1); P.twist = 0.5 * a * Math.sin(t * 0.9); P.look = 0.4 * a * Math.sin(t * 1.1); P.hip = 0;
+    P.edgeL = P.edgeR = 0; P.stance = 0.34 + 0.12 * a; P.lead = 0.35 * a * Math.sin(t * 0.6); P.plantL = P.plantR = 0; P.gaze = 0; P.wind = sp;
+    P.armL[0] = 0.34 + 0.14 * a; P.armL[1] = -0.12 + 0.34 * a * Math.sin(t * 0.9); P.armL[2] = 0.18 + 0.2 * a * Math.cos(t);
+    P.armR[0] = 0.34 + 0.14 * a; P.armR[1] = -0.12 - 0.34 * a * Math.sin(t * 0.8 + 0.6); P.armR[2] = 0.18 - 0.2 * a * Math.cos(t * 1.1);
+    this.fig.solve(P, dt);
+    this.x = c.x; this.z = c.z; this.y = c.y - 0.30; this.speed = sp; this.carve = 0; this.foot.set(c.x, c.y - 0.3, c.z);
+    if (sp > 0.4) this.heading = Math.atan2(v.x, -v.z);
+    this._surface();
   }
 }

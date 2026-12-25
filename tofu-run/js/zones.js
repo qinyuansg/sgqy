@@ -2,63 +2,70 @@
 // Zones — the mountain is ridden top to bottom through five
 // districts, each with its own light, weather and hazards.
 // After the valley the sun comes up and the descent repeats,
-// harder. Colours are written as display hex; the world turns
-// them into linear light.
+// harder.
+//
+// Every colour is written the way it should look on the screen,
+// as measured on photographs of that hour of the day. look.js
+// works out how strong the sun and the sky have to be for the
+// snow to come out like that.
 // ─────────────────────────────────────────────────────────────
 import { smoothstep } from './config.js';
 
 export const ZONE_LEN = 1000; // metres of descent per zone
 
+//  zen low hor glow      the sky: overhead, 20° up, at the horizon, around the sun
+//  sun                   [degrees right of straight downhill, degrees above the horizon]
+//  moon                  1 when that light is the moon
+//  lit shade             snow in the sun and in the shade
+//  peakLit peakShade     the same, for the far mountains
+//  baked                 which of the panorama's three suns is nearest (0 dawn, 1 noon, 2 evening)
+//  air airSun haze       colour of the air, and toward the sun; km until it hides 63 %
+//  lake                  the water down in the valley
+//  cloud cirrus stars    sea of cloud below, thin cloud above, stars: 0 … 1
+//  alpen                 afterglow on the highest summits only
+//  flood                 floodlight masts along the piste: 0 … 1
+//  lamps                 how much windows, lanterns and the town light up
+//  snowfall trees danger village    weather and hazards
 export const ZONES = [
   {
     name: 'SUMMIT RIDGE', tag: 'DAWN PATROL',
-    zen: 0x1c50c4, mid: 0x69a8f2, hor: 0xffd9b4,
-    sun: 0xffe2c4, sunI: 3.5, sunDir: [-0.55, 0.42, -0.72], disc: 1.0,
-    hemiSky: 0xa9c6ff, hemiGnd: 0xf2e6dc, hemiI: 0.95,
-    fog: 0xdfe6f6, fogNear: 150, fogFar: 760, exposure: 1.28,
-    stars: 0, aurora: 0, peaks: 0xfff3ea,
-    snow: 0.4, shadow: 0.5, glow: 0.25, night: 0,
-    trees: 0.9, danger: 0.14, village: 0.7,
+    zen: 0x4a72ac, low: 0x98adc8, hor: 0xe1c4b4, glow: 0xffd9a0, sun: [-62, 7], moon: 0,
+    lit: 0xd0b8b4, shade: 0x868fa9, peakLit: 0xf0c7ae, peakShade: 0x7687a5, baked: 0,
+    air: 0xa9a7b4, airSun: 0xf3ccb0, haze: 30, lake: 0x6d7f9c,
+    cloud: 1, cirrus: 0.55, stars: 0, alpen: 0, flood: 0, lamps: 0.3, night: 0,
+    snowfall: 0.12, trees: 0.7, danger: 0.12, village: 0.12,
   },
   {
     name: 'GLACIER BOWL', tag: 'BLUEBIRD',
-    zen: 0x0f44c0, mid: 0x4f9cf2, hor: 0xd6ebff,
-    sun: 0xfff6e6, sunI: 3.3, sunDir: [-0.38, 0.66, -0.65], disc: 1.0,
-    hemiSky: 0x9cc2ff, hemiGnd: 0xe6eefa, hemiI: 1.0,
-    fog: 0xd4e6fa, fogNear: 170, fogFar: 820, exposure: 1.2,
-    stars: 0, aurora: 0, peaks: 0xffffff,
-    snow: 0.15, shadow: 0.6, glow: 0.2, night: 0,
-    trees: 0.55, danger: 0.08, village: 0.35,
+    zen: 0x3f74bd, low: 0x8db7e3, hor: 0xcfe0ee, glow: 0xfff4dc, sun: [-50, 32], moon: 0,
+    lit: 0xe2dedd, shade: 0x62779a, peakLit: 0xecebee, peakShade: 0x6b89b4, baked: 1,
+    air: 0x9dbfe5, airSun: 0xdfe8ee, haze: 48, lake: 0x40718e,
+    cloud: 0, cirrus: 0.35, stars: 0, alpen: 0, flood: 0, lamps: 0.12, night: 0,
+    snowfall: 0.04, trees: 0.8, danger: 0.08, village: 0.3,
   },
   {
     name: 'PINE FOREST', tag: 'GOLDEN HOUR',
-    zen: 0x2f5fb4, mid: 0xf2a877, hor: 0xffc070,
-    sun: 0xffa85a, sunI: 3.2, sunDir: [0.62, 0.24, -0.75], disc: 1.3,
-    hemiSky: 0xb4c4f0, hemiGnd: 0xffdcbc, hemiI: 1.1,
-    fog: 0xf6cfa8, fogNear: 110, fogFar: 620, exposure: 1.34,
-    stars: 0, aurora: 0, peaks: 0xffc9a3,
-    snow: 0.3, shadow: 0.7, glow: 0.45, night: 0.1,
-    trees: 1.5, danger: 0.26, village: 0.8,
+    zen: 0x5a80b8, low: 0xb5bfd2, hor: 0xf2cfa4, glow: 0xffd08a, sun: [44, 13], moon: 0,
+    lit: 0xecd0b4, shade: 0x66759a, peakLit: 0xf4cfae, peakShade: 0x8390ae, baked: 2,
+    air: 0xb9aeb3, airSun: 0xf8d3a0, haze: 13, lake: 0x7d8da8,
+    cloud: 0, cirrus: 0.6, stars: 0, alpen: 0, flood: 0, lamps: 0.45, night: 0.05,
+    snowfall: 0.3, trees: 1.9, danger: 0.26, village: 0.45,
   },
   {
     name: 'LANTERN VILLAGE', tag: 'BLUE HOUR',
-    zen: 0x2a2f78, mid: 0x9a5d9c, hor: 0xff9e6a,
-    sun: 0xff8a5c, sunI: 1.3, sunDir: [0.5, 0.1, -0.86], disc: 0.9,
-    hemiSky: 0x8088e0, hemiGnd: 0xd9c2d6, hemiI: 1.05,
-    fog: 0x8f78b0, fogNear: 90, fogFar: 540, exposure: 1.5,
-    stars: 0.35, aurora: 0, peaks: 0xc59ac0,
-    snow: 0.5, shadow: 0.25, glow: 1.0, night: 0.6,
-    trees: 1.0, danger: 0.16, village: 2.4,
+    zen: 0x7d80b8, low: 0xb3a9cc, hor: 0xdcb4c2, glow: 0xf4b49c, sun: [66, 3], moon: 0,
+    lit: 0xa79db8, shade: 0x938db2, peakLit: 0xf6bfae, peakShade: 0xa3a2cb, baked: 2,
+    air: 0xa59cc0, airSun: 0xdcb0b8, haze: 18, lake: 0x8f8fb8,
+    cloud: 0, cirrus: 0.7, stars: 0.06, alpen: 1, flood: 0, lamps: 1, night: 0.5,
+    snowfall: 0.35, trees: 1.0, danger: 0.16, village: 5.5,
   },
   {
     name: 'MOONLIGHT VALLEY', tag: 'NIGHT SHIFT',
-    zen: 0x050a22, mid: 0x0c1c46, hor: 0x1c3566,
-    sun: 0xa9c8ff, sunI: 1.5, sunDir: [-0.4, 0.6, -0.69], disc: 0.5,
-    hemiSky: 0x4460b8, hemiGnd: 0x2a3a66, hemiI: 0.95,
-    fog: 0x13244f, fogNear: 90, fogFar: 560, exposure: 1.7,
-    stars: 1, aurora: 1, peaks: 0x3c4f86,
-    snow: 0.7, shadow: 0.3, glow: 1.3, night: 1,
-    trees: 1.1, danger: 0.18, village: 1.0,
+    zen: 0x030c22, low: 0x0c2145, hor: 0x17305a, glow: 0x17305a, sun: [-72, 36], moon: 1,
+    lit: 0x2f3d5a, shade: 0x212c44, peakLit: 0x4a638c, peakShade: 0x1f2e4a, baked: 1,
+    air: 0x14264a, airSun: 0x14264a, haze: 16, lake: 0x0e1c38,
+    cloud: 0, cirrus: 0, stars: 1, alpen: 0, flood: 1, lamps: 1.25, night: 1,
+    snowfall: 0.45, trees: 1.5, danger: 0.18, village: 0.8,
   },
 ];
 
