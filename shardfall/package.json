@@ -1,0 +1,13 @@
+{
+  "name": "shardfall",
+  "version": "2.0.0",
+  "private": true,
+  "description": "SHARDFALL / 碎星对决: an original sky-arena duel shooter packaged as a WeChat Mini Game.",
+  "scripts": {
+    "preflight": "node tools/preflight.js",
+    "build:preview": "node tools/build-preview.js",
+    "set-appid": "node tools/set-appid.js",
+    "set-listing": "node tools/set-listing.js",
+    "upload": "node tools/upload.js"
+  }
+}

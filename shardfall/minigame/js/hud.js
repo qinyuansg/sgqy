@@ -38,6 +38,8 @@ function HUD(match, ui) {
   this.hurtA = 0;
   this.nums = [];
   this.banner = null;
+  this.medalQ = [];     // medal pills waiting on screen
+  this.ann = null;      // big event call-out: shard incoming, Overdrive
   this.combo = 0; this.comboT = 0;
   this.goT = 0;
   this.roundMsg = null;
@@ -216,8 +218,13 @@ HUD.prototype.killBanner = function (target, head) {
   this.comboT = 5;
   this.banner = { name: target.name, head: head, t: 0, combo: this.combo };
 };
+HUD.prototype.medal = function (def) {
+  if (this.medalQ.length > 5) this.medalQ.shift();
+  this.medalQ.push({ def: def, t: -0.18 * this.medalQ.length });
+};
+HUD.prototype.announce = function (kind, actor) { this.ann = { kind: kind, name: actor ? actor.name : '', t: 0 }; };
 HUD.prototype.onRoundStart = function () {
-  this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0;
+  this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0; this.ann = null;
   this.crouchOn = false; this.adsOn = false; this.death = null; this.roundMsg = null; this.banner = null;
   this.combo = 0; this.comboT = 0;
   this.releaseAll();
@@ -246,6 +253,8 @@ HUD.prototype.update = function (dt) {
   for (i = this.hurts.length - 1; i >= 0; i--) { this.hurts[i].t -= dt; if (this.hurts[i].t <= 0) this.hurts.splice(i, 1); }
   for (i = this.nums.length - 1; i >= 0; i--) { this.nums[i].t += dt; if (this.nums[i].t > 0.9) this.nums.splice(i, 1); }
   if (this.banner) { this.banner.t += dt; if (this.banner.t > 2.4) this.banner = null; }
+  for (i = this.medalQ.length - 1; i >= 0; i--) { this.medalQ[i].t += dt; if (this.medalQ[i].t > 2.6) this.medalQ.splice(i, 1); }
+  if (this.ann) { this.ann.t += dt; if (this.ann.t > 2.3) this.ann = null; }
   if (this.roundMsg) this.roundMsg.t += dt;
   if (this.death) this.death.t += dt;
   if (this.victory) this.victory.t += dt;
@@ -264,7 +273,8 @@ HUD.prototype.update = function (dt) {
     if (tu.step === 0 && (tu.moved > 1.2 || tu.t > 7)) { tu.step = 1; tu.t = 0; }
     else if (tu.step === 1 && (tu.looked > 260 || tu.t > 7)) { tu.step = 2; tu.t = 0; }
     else if (tu.step === 2 && tu.t > 6) { tu.step = 3; tu.t = 0; }
-    else if (tu.step === 3 && tu.t > 6) { tu.step = 99; }
+    else if (tu.step === 3 && tu.t > 6) { tu.step = 4; tu.t = 0; }
+    else if (tu.step === 4 && (tu.t > 7 || p.djumpT > 0)) { tu.step = 99; }
   }
 };
 
@@ -306,6 +316,7 @@ HUD.prototype.draw = function () {
 
   if (play) {
     this._scoreboard();
+    this._events();
     this._feed();
     if (p.alive) { this._status(); if (!P.mouse.locked) this._controls(); }
     else this._deathPanel();
@@ -433,6 +444,78 @@ HUD.prototype._scoreboard = function () {
   }
   ui.text(T('YOU'), cx - w / 2 - 6, y + 14, 8, C.ally, { al: 'r', st: 1, sh: 0.6, a: 0.9 });
   ui.text(T('AI'), cx + w / 2 + 6, y + 14, 8, C.enemy, { al: 'l', st: 1, sh: 0.6, a: 0.9 });
+};
+
+/** Medal pills, event call-outs, the shard marker, the Overdrive timer and the active rule twist. */
+HUD.prototype._events = function () {
+  var ui = this.ui, m = this.m, p = m.player, W = ui.W, H = ui.H, cx = W / 2, i;
+  // medals stack up under the pause button, clear of the banners in the middle
+  var y = 52, mx = ui.safeL + 10;
+  for (i = 0; i < this.medalQ.length && i < 4; i++) {
+    var q = this.medalQ[i], d = q.def, t = q.t;
+    if (t < 0) continue;
+    var al = t < 0.15 ? t / 0.15 : (t > 2.2 ? 1 - (t - 2.2) / 0.4 : 1), sc = t < 0.2 ? M.lerp(1.6, 1, t / 0.2) : 1;
+    var label = T(d.name).toUpperCase(), tw = ui.measure(label, 11, 2) + 62, ox = (1 - M.easeOut(M.clamp01(t / 0.2))) * -40;
+    ui.alpha = M.clamp01(al);
+    ui.rect(mx + ox, y, tw, 20, 0x0a1020, { r: 10, a: 0.74 });
+    ui.rect(mx + ox, y, tw, 20, d.col, { r: 10, a: 0.95, stroke: 1.4 });
+    ui.icon(d.icon, mx + ox + 14, y + 10, 12 * sc, d.col);
+    ui.text(label, mx + ox + 26, y + 10, 11, 0xffffff, { st: 2, ls: 0.5 });
+    ui.text('+' + d.xp, mx + ox + tw - 9, y + 10, 10, C.gold, { al: 'r', st: 2 });
+    ui.alpha = 1;
+    y += 24;
+  }
+
+  var an = this.ann;
+  if (an && m.phase === 'live') {
+    var e = M.easeOut(M.clamp01(an.t / 0.3)), out = an.t > 1.9 ? 1 - (an.t - 1.9) / 0.4 : 1, title, sub, col;
+    if (an.kind === 'shard') { title = T('SHARD INCOMING'); sub = T('Grab it for Overdrive'); col = 0x9ff4ff; }
+    else if (an.kind === 'over') { title = T('OVERDRIVE'); sub = T('More damage, more speed'); col = C.gold; }
+    else if (an.kind === 'overEnemy') { title = T('RIVAL OVERDRIVE'); sub = an.name; col = C.red; }
+    else { title = T('ALLY OVERDRIVE'); sub = an.name; col = C.ally; }
+    var yy = H * 0.3;
+    ui.alpha = M.clamp01(out) * M.clamp01(an.t / 0.12);
+    ui.rect(cx - 150 * e, yy - 15, 300 * e, 30, 0x05080f, { a: 0.5, skew: -12 });
+    ui.rect(cx - 150 * e, yy - 15, 300 * e, 2, col, { skew: -1 });
+    var tw2 = ui.measure(title, 17, 2) + title.length * 2;
+    ui.icon(an.kind === 'shard' ? 'shard' : 'star', cx - tw2 / 2 - 4, yy - 1, 15, col);
+    ui.text(title, cx + 12, yy - 1, 17, col, { al: 'c', st: 2, sh: 0.8, ls: 2, sc: M.lerp(1.25, 1, e) });
+    ui.text(sub, cx, yy + 25, 9.5, 0xffffff, { al: 'c', st: 1, sh: 0.8, a: 0.9 });
+    ui.alpha = 1;
+  }
+
+  // where is the shard? a marker that sticks to the screen edge when it is out of view
+  var sh = m.shard;
+  var ddx = sh ? sh.x - p.x : 0, ddz = sh ? sh.z - p.z : 0, dist = Math.sqrt(ddx * ddx + ddz * ddz);
+  if (sh && sh.state !== 'taken' && m.phase === 'live' && p.alive && m.fpView && dist > 5) {
+    var vis = m.cam.project(_p, sh.x, sh.y + 2.4, sh.z), sx = _p[0] * W, sy = _p[1] * H;
+    if (!vis) { sx = M.angleDiff(p.yaw, M.yawTo(ddx, ddz)) > 0 ? 0 : W; sy = H * 0.45; }
+    sx = M.clamp(sx, ui.safeL + 70, W - ui.safeR - 70); sy = M.clamp(sy, 70, H - 120);
+    // keep clear of the event banner while it is up
+    if (an && m.phase === 'live' && Math.abs(sx - cx) < 172 && sy > H * 0.3 - 36 && sy < H * 0.3 + 50) sy = H * 0.3 + 62;
+    var pl = 0.75 + 0.25 * Math.sin(this.time * 7);
+    ui.circle(sx, sy, 13, 0x05080f, 0.55);
+    ui.circle(sx, sy, 13, 0x9ff4ff, 0.9 * pl, 1.6);
+    ui.icon('shard', sx, sy, 13, 0x9ff4ff, 1);
+    ui.text(Math.round(dist) + 'm', sx, sy + 21, 9, 0xffffff, { al: 'c', st: 2, sh: 0.8 });
+  }
+
+  if (p.alive && p.overT > 0) {
+    var s0 = this.slotR[0], s2 = this.slotR[2], ox = s0.x, ow = s2.x + s2.w - s0.x, oy = s0.y - 36;
+    var k = M.clamp01(p.overT / D.OVERDRIVE.time);
+    ui.rect(ox, oy, ow, 12, 0x05080f, { r: 3, a: 0.55, skew: -3 });
+    ui.rect(ox, oy, ow * k, 12, C.gold, { r: 3, c2: 0xff8a2b, skew: -3 });
+    ui.icon('star', ox + 9, oy + 6, 9, 0x241400, 1);
+    ui.text(T('OVERDRIVE'), ox + 18, oy + 6.5, 8, 0x241400, { st: 2, ls: 1 });
+    ui.text(p.overT.toFixed(1), ox + ow - 6, oy + 6.5, 8, 0xffffff, { al: 'r', st: 2, sh: 0.7 });
+  }
+
+  if (m.mutId) {
+    var md = D.MUTATORS[m.mutId], pr = this.pauseR, name = T(md.name).toUpperCase(), cw = ui.measure(name, 8.5, 2) + 30;
+    ui.rect(pr.x + pr.w + 8, pr.y + 7, cw, 20, 0x0a1020, { r: 10, a: 0.55 });
+    ui.icon(md.icon, pr.x + pr.w + 21, pr.y + 17, 10, C.gold, 0.95);
+    ui.text(name, pr.x + pr.w + 31, pr.y + 17, 8.5, C.gold, { st: 2, ls: 0.5 });
+  }
 };
 
 HUD.prototype._feed = function () {
@@ -608,32 +691,49 @@ HUD.prototype._teamCard = function (x, y, w, list, right, k) {
     var tier = D.tierOf(a.rating);
     var tx = right ? xx + w - 14 : xx + 14, al = right ? 'r' : 'l';
     ui.text(a.name, tx, yy + 11, 13, 0xffffff, { al: al, st: 2, maxW: w - 80 });
-    ui.text(a.isPlayer ? T('YOU') : T('AI'), tx, yy + 23, 8, col, { al: al, st: 1, ls: 1 });
-    ui.text(tier.label, right ? xx + 14 : xx + w - 14, yy + 15, 9, tier.col, { al: right ? 'l' : 'r', st: 1 });
+    ui.text(a.isPlayer ? T('YOU') : (a.title ? T(a.title).toUpperCase() : T('AI')), tx, yy + 23, 8, col, { al: al, st: 1, ls: 1 });
+    ui.text(T(tier.name) + tier.roman, right ? xx + 14 : xx + w - 14, yy + 15, 9, tier.col, { al: right ? 'l' : 'r', st: 1 });
   }
 };
 
 HUD.prototype._intro = function () {
-  var ui = this.ui, m = this.m, W = ui.W, H = ui.H, t = m.introT, vs = t - (m.introLen - 2.6);
+  var ui = this.ui, m = this.m, W = ui.W, H = ui.H, t = m.introT, vs = t - (m.introLen - m.vsLen);
+  var mut = m.mutId ? D.MUTATORS[m.mutId] : null, st = m.story;
+  var modeLine = st ? T('THE ASCENT') + '  ·  ' + T('CHAPTER {n}', st.index + 1) + '  ·  ' + T(st.chapter.name).toUpperCase()
+    : (m.modeId === 'arcade' ? T('ARCADE') + '  ·  ' + m.mode.tag : T(m.ranked ? 'RANKED' : 'CASUAL') + ' ' + T(m.mode.name).toUpperCase() + '  ·  ' + m.mode.tag);
   this._letterbox(M.easeOut(t / 0.5));
   var map = D.MAPS[m.mapId];
   if (vs < 0) {
     var a = M.clamp01(t / 0.5) * M.clamp01(-vs / 0.3), x = ui.safeL + 28 + (1 - M.easeOut(t / 0.7)) * -40;
     ui.alpha = a;
     ui.rect(x, H - 104, 3, 46, C.cyan);
-    ui.text(T(m.ranked ? 'RANKED' : 'CASUAL') + ' ' + T(m.mode.name).toUpperCase() + '  ·  ' + m.mode.tag, x + 12, H - 98, 10, C.cyan, { st: 1, ls: 2, sh: 0.7 });
+    ui.text(modeLine, x + 12, H - 98, 10, C.cyan, { st: 1, ls: 2, sh: 0.7 });
     ui.text(T(map.name).toUpperCase(), x + 12, H - 78, 28, 0xffffff, { st: 2, sh: 0.7, ls: 1 });
     ui.text(T(map.desc), x + 12, H - 60, 10, C.dim, { st: 0, sh: 0.7 });
     ui.alpha = 1;
   } else {
     var k = M.clamp01(vs / 0.8), cw = Math.min(240, W * 0.34), n = m.teams.a.length;
     var y0 = H / 2 - (n * 35 - 5) / 2;
-    ui.rect(0, 0, W, H, 0x05080f, { a: 0.28 * M.clamp01(vs / 0.3) });
+    ui.rect(0, 0, W, H, 0x05080f, { a: (st ? 0.55 : 0.28) * M.clamp01(vs / 0.3) });
     this._teamCard(W / 2 - 36 - cw, y0, cw, m.teams.a, false, k);
     this._teamCard(W / 2 + 36, y0, cw, m.teams.b, true, k);
     var s = M.easeOutBack(M.clamp01(vs / 0.45));
     ui.text('VS', W / 2, H / 2, 34, C.gold, { al: 'c', st: 2, sh: 0.8, sc: s });
-    ui.text(T('FIRST TO {n}', m.mode.target) + '  ·  ' + T('Opponents are AI rivals'), W / 2, y0 + n * 35 + 16, 9, C.dim, { al: 'c', st: 1, a: k });
+    var ly = y0 + n * 35 + 16;
+    if (st) {
+      // the Warden has something to say
+      var qa = M.clamp01((vs - 0.7) / 0.5);
+      ui.text(T(st.chapter.warden).toUpperCase() + '  ·  ' + T(st.chapter.title).toUpperCase(), W / 2, ly, 9, C.enemy, { al: 'c', st: 1, ls: 1.5, a: qa });
+      ui.textWrap('\u201c' + T(st.chapter.intro) + '\u201d', W / 2, ly + 17, 12, 0xffffff, Math.min(430, W - 120), 15, { al: 'c', st: 1, sh: 0.8, a: qa });
+      ly += 52;
+    }
+    if (mut) {
+      ui.icon(mut.icon, W / 2 - ui.measure(T(mut.name).toUpperCase(), 11, 2) / 2 - 20, ly, 12, C.gold, k);
+      ui.text(T(mut.name).toUpperCase(), W / 2, ly, 11, C.gold, { al: 'c', st: 2, ls: 1.5, a: k });
+      ui.text(T(mut.desc), W / 2, ly + 14, 9, 0xffffff, { al: 'c', st: 0, a: k * 0.85, sh: 0.7 });
+      ly += 30;
+    }
+    ui.text(T('FIRST TO {n}', m.mode.target) + '  ·  ' + T('Opponents are AI rivals'), W / 2, ly, 9, C.dim, { al: 'c', st: 1, a: k });
   }
   ui.text(T('TAP TO SKIP'), W - ui.safeR - 20, H - 15, 8, 0xffffff, { al: 'r', st: 1, a: 0.5 + 0.3 * Math.sin(this.time * 4), ls: 1 });
 };
@@ -656,7 +756,8 @@ HUD.prototype._victory = function () {
 HUD.prototype._tutorial = function () {
   var ui = this.ui, tu = this.tut, W = ui.W, msg;
   var kb = P.hasKeyboard;
-  if (tu.step === 0) msg = kb ? T('Move with W A S D') : T('Drag the LEFT side of the screen to move');
+  if (tu.step === 4) msg = T('Tap JUMP again in mid-air for a second hop');
+  else if (tu.step === 0) msg = kb ? T('Move with W A S D') : T('Drag the LEFT side of the screen to move');
   else if (tu.step === 1) msg = kb ? T('Click the game to aim with the mouse') : T('Drag the RIGHT side to look around');
   else if (tu.step === 2) msg = this.m.settings.autoFire && !P.mouse.locked ? T('Auto-fire is on: rest the crosshair on a rival') : T('Hold FIRE to shoot. Headshots hit harder');
   else msg = T('Slide while sprinting, and ride launch pads to high ground');

@@ -130,7 +130,11 @@ var FINISHES = {
   magma: { name: 'Magma', rarity: 2, body: 0x2a0d0d, accent: 0xff3b2b, glow: 0xffa21f },
   aurora: { name: 'Aurora', rarity: 2, body: 0x0e3340, accent: 0x38f5a2, glow: 0xc38bff },
   solaris: { name: 'Solaris', rarity: 3, body: 0xfff6e0, accent: 0xffc531, glow: 0xfff1a8 },
-  voidstar: { name: 'Voidstar', rarity: 3, body: 0x08080e, accent: 0xff2fb0, glow: 0xff6bff }
+  voidstar: { name: 'Voidstar', rarity: 3, body: 0x08080e, accent: 0xff2fb0, glow: 0xff6bff },
+  // earned, never found in Capsules
+  warden: { name: 'Warden', rarity: 2, body: 0x1c2236, accent: 0xe8eefc, glow: 0x7cc4ff, excl: 'story' },
+  prism: { name: 'Prism', rarity: 2, body: 0xf2f6ff, accent: 0x7af0e0, glow: 0xff8ad8, excl: 'season' },
+  starforged: { name: 'Starforged', rarity: 3, body: 0x10142c, accent: 0xffd76a, glow: 0x9ff4ff, excl: 'season' }
 };
 var FINISH_IDS = Object.keys(FINISHES);
 for (var fi = 0; fi < FINISH_IDS.length; fi++) FINISHES[FINISH_IDS[fi]].id = FINISH_IDS[fi];
@@ -151,7 +155,10 @@ var PALETTES = {
   citrus: { name: 'Citrus', body: 0xffd23f, trim: 0x3b3320, cost: 300 },
   rose: { name: 'Rose', body: 0xff8fb5, trim: 0x5a2a45, cost: 450 },
   jade: { name: 'Jade', body: 0x4fd6a0, trim: 0x1f4a44, cost: 450 },
-  royal: { name: 'Royal', body: 0x6b4fd8, trim: 0xf2c94c, cost: 600 }
+  royal: { name: 'Royal', body: 0x6b4fd8, trim: 0xf2c94c, cost: 600 },
+  // earned, not for sale
+  dawn: { name: 'Dawn', body: 0xffb27a, trim: 0x3a2a5c, cost: 0, excl: 'season' },
+  zenith: { name: 'Zenith', body: 0x14182e, trim: 0xffd76a, cost: 0, excl: 'story' }
 };
 var PALETTE_IDS = Object.keys(PALETTES);
 
@@ -177,7 +184,7 @@ function tierOf(rating) {
     next = tier.min + (div + 1) * span;
     prog = (rating - (tier.min + div * span)) / span;
   }
-  return { index: t, name: tier.name, col: tier.col, div: div, label: tier.name + (t < TIERS.length - 1 ? ' ' + ['I', 'II', 'III'][div] : ''), next: next, prog: prog };
+  return { index: t, name: tier.name, col: tier.col, div: div, label: tier.name + (t < TIERS.length - 1 ? ' ' + ['I', 'II', 'III'][div] : ''), roman: t < TIERS.length - 1 ? ' ' + ['I', 'II', 'III'][div] : '', next: next, prog: prog };
 }
 
 function xpForLevel(lvl) { return Math.min(2400, 260 + (lvl - 1) * 110); }
@@ -196,6 +203,116 @@ var MODES = {
   trios: { name: 'Trios', tag: '3v3', team: 3, target: 4, desc: 'Full squad brawl. First to 4 rounds.' }
 };
 var MODE_IDS = ['duel', 'doubles', 'trios'];
+// special playlists (not part of the ranked rotation)
+MODES.arcade = { name: 'Arcade', tag: '2v2', team: 2, target: 3, desc: 'Today\'s twist on the rules. First to 3 rounds.', special: true };
+MODES.story = { name: 'Ascent', tag: '1v1', team: 1, target: 3, desc: 'Duel a Warden. First to 3 rounds.', special: true };
+
+/**
+ * Medals: feats that pay bonus XP during a match. tier 1..3 picks the fanfare.
+ */
+var MEDALS = {
+  first: { name: 'First Strike', tier: 1, xp: 10, icon: 'bolt', col: 0x3fe0ff },
+  head: { name: 'Sharpshooter', tier: 1, xp: 8, icon: 'head', col: 0xffc531 },
+  boom: { name: 'Blast Radius', tier: 1, xp: 10, icon: 'orb', col: 0xff9a3d },
+  shard: { name: 'Shard Taker', tier: 1, xp: 10, icon: 'shard', col: 0x9ff4ff },
+  sky: { name: 'Skyshot', tier: 2, xp: 15, icon: 'jump', col: 0x7cc4ff },
+  long: { name: 'Longshot', tier: 2, xp: 15, icon: 'aim', col: 0x7cc4ff },
+  close: { name: 'Close Call', tier: 2, xp: 15, icon: 'plus', col: 0x51f5a1 },
+  blade: { name: 'Up Close', tier: 2, xp: 15, icon: 'blade', col: 0xff8ad8 },
+  surge: { name: 'Supercharged', tier: 2, xp: 15, icon: 'star', col: 0xffd76a },
+  payback: { name: 'Payback', tier: 2, xp: 15, icon: 'swap', col: 0xff5263 },
+  flawless: { name: 'Flawless', tier: 2, xp: 20, icon: 'check', col: 0x51f5a1 },
+  double: { name: 'Double Down', tier: 2, xp: 20, icon: 'fire', col: 0xff9a3d },
+  fire: { name: 'On Fire', tier: 2, xp: 20, icon: 'flame', col: 0xff9a3d },
+  triple: { name: 'Triple Threat', tier: 3, xp: 40, icon: 'fire', col: 0xff5263 },
+  unstop: { name: 'Unstoppable', tier: 3, xp: 40, icon: 'flame', col: 0xff5263 },
+  clutch: { name: 'Clutch', tier: 3, xp: 35, icon: 'crown', col: 0xffc531 },
+  ace: { name: 'Ace', tier: 3, xp: 40, icon: 'crown', col: 0xffc531 },
+  comeback: { name: 'Comeback', tier: 3, xp: 40, icon: 'up', col: 0xb46bff }
+};
+var MEDAL_IDS = Object.keys(MEDALS);
+for (var mi = 0; mi < MEDAL_IDS.length; mi++) MEDALS[MEDAL_IDS[mi]].id = MEDAL_IDS[mi];
+
+/** Overdrive: the buff a fallen star shard gives to whoever grabs it. */
+var OVERDRIVE = { time: 8, dmg: 1.25, speed: 1.12, heal: 30 };
+
+/**
+ * Mutators bend the rules of a match. Arcade plays one per day; some story chapters use them too.
+ * gravity / speed / dmg / reload are multipliers, leech heals a share of damage dealt,
+ * shardEvery (s) makes star shards rain, primary forces everyone's primary weapon, hs scales headshots.
+ */
+var MUTATORS = {
+  lowgrav: { name: 'Low Gravity', desc: 'Jumps carry you across the arena.', icon: 'jump', gravity: 0.45 },
+  glass: { name: 'Glass Cannon', desc: 'Every hit deals double damage.', icon: 'fire', dmg: 2 },
+  storm: { name: 'Shard Storm', desc: 'Star shards rain down all round long.', icon: 'shard', shardEvery: 6 },
+  turbo: { name: 'Turbo', desc: 'Everyone moves and reloads faster.', icon: 'bolt', speed: 1.28, reload: 0.6 },
+  leech: { name: 'Leech', desc: 'Dealing damage heals you.', icon: 'plus', leech: 0.35 },
+  rockets: { name: 'Rocket Rumble', desc: 'Launchers for everyone, in low gravity.', icon: 'orb', gravity: 0.6, primary: 'comet' },
+  hunter: { name: 'Headhunter', desc: 'Headshots hit much harder.', icon: 'head', hs: 1.8 }
+};
+var ARCADE = ['lowgrav', 'glass', 'storm', 'turbo', 'leech', 'rockets', 'hunter'];
+function arcadeOf(dayNumber) { return ARCADE[((dayNumber % ARCADE.length) + ARCADE.length) % ARCADE.length]; }
+
+/** Story: opening lines, then eight Warden duels. */
+var EPILOGUE = [
+  'The Heartshard is home. Driftwood climbs back into the light.',
+  'The Wardens saved a ninth seat for you. The Aerie is watching what you do next.'
+];
+var PROLOGUE = [
+  'High above the clouds drifts the Aerie: a ring of islands held up by shards of a fallen star.',
+  'Each season the star sheds new shards. Wherever they land, Strikers duel to claim them.',
+  'Your home island, Driftwood, is sinking. Its last shard is fading.',
+  'Climb the Ascent. Beat the eight Wardens. Bring a Heartshard home.'
+];
+var STORY = [
+  { name: 'The Gate', warden: 'Pip', title: 'Gatekeeper', map: 'court', skill: 0.07, palette: 'citrus', mut: '',
+    loadout: { primary: 'pulsar', secondary: 'sidekick', melee: 'shiv', utility: 'frag' },
+    intro: 'A rookie from Driftwood? Nobody gets past the gate on the first try.',
+    win: 'Huh. The gate is open. Do not make me regret it.', reward: { shards: 200, cores: 1 } },
+  { name: 'Hot Metal', warden: 'Brasa', title: 'Forge Warden', map: 'foundry', skill: 0.2, palette: 'onyx', mut: '',
+    loadout: { primary: 'breaker', secondary: 'zip', melee: 'quake', utility: 'frag' },
+    intro: 'The Foundry forges Strikers or breaks them. Let us see which you are.',
+    win: 'Tempered, not broken. Go on, then.', reward: { shards: 250, capsules: 1 } },
+  { name: 'Weightless', warden: 'Lumen', title: 'Keeper of the Hollow', map: 'hollow', skill: 0.3, palette: 'jade', mut: 'lowgrav',
+    loadout: { primary: 'hornet', secondary: 'sidekick', melee: 'arcblade', utility: 'dash' },
+    intro: 'In the Hollow even gravity lets go. Try to keep up.',
+    win: 'You dance well in the dark.', reward: { shards: 300, cores: 1 } },
+  { name: 'Starfall', warden: 'Tessel', title: 'The Tactician', map: 'court', skill: 0.42, palette: 'royal', mut: 'storm',
+    loadout: { primary: 'tricore', secondary: 'verdict', melee: 'shiv', utility: 'stun' },
+    intro: 'Shards fall where I say they fall. Adapt, or lose.',
+    win: 'You adapted. That is all the Ascent asks.', reward: { shards: 300, finish: 'warden' } },
+  { name: 'Redline', warden: 'Vex', title: 'The Blur', map: 'foundry', skill: 0.52, palette: 'rose', mut: 'turbo',
+    loadout: { primary: 'hornet', secondary: 'zip', melee: 'arcblade', utility: 'dash' },
+    intro: 'Blink and you will miss me. You will miss me anyway.',
+    win: 'Fine. You are fast. I will say it once.', reward: { shards: 350, cores: 2 } },
+  { name: 'Long Shadows', warden: 'Orrin', title: 'The Long Eye', map: 'hollow', skill: 0.62, palette: 'onyx', mut: 'hunter',
+    loadout: { primary: 'farsight', secondary: 'verdict', melee: 'shiv', utility: 'medi' },
+    intro: 'I saw you coming three islands away.',
+    win: 'A clean shot ends every story. Yours is not over.', reward: { shards: 400, capsules: 1 } },
+  { name: 'Thunderhead', warden: 'Kaida', title: 'Stormcaller', map: 'court', skill: 0.74, palette: 'glacier', mut: 'glass',
+    loadout: { primary: 'comet', secondary: 'verdict', melee: 'quake', utility: 'frag' },
+    intro: 'One mistake. That is all the storm needs.',
+    win: 'The sky bows to you today, Striker.', reward: { shards: 450, cores: 2 } },
+  { name: 'Zenith', warden: 'Zenith', title: 'First of the Aerie', map: 'hollow', skill: 0.88, palette: 'zenith', mut: 'storm',
+    loadout: { primary: 'tricore', secondary: 'verdict', melee: 'arcblade', utility: 'medi' },
+    intro: 'I climbed from Driftwood once, too. Show me our island still breeds Strikers.',
+    win: 'Take the Heartshard home. Then come back: the Aerie needs a ninth Warden.', reward: { shards: 800, cores: 3, capsules: 2, palette: 'zenith' } }
+];
+
+/** Season road: free rewards for XP earned in any mode. It never expires. */
+var SEASON = { id: 's1', name: 'First Light', per: 420, tiers: [] };
+(function () {
+  for (var i = 1; i <= 30; i++) {
+    var r;
+    if (i === 10) r = { palette: 'dawn' };
+    else if (i === 20) r = { finish: 'prism' };
+    else if (i === 30) r = { finish: 'starforged', capsules: 1 };
+    else if (i % 5 === 0) r = { capsules: 1, cores: 1 };
+    else if (i % 3 === 0) r = { cores: 1 };
+    else r = { shards: 100 + i * 10 };
+    SEASON.tiers.push(r);
+  }
+})();
 
 /** Daily mission pool. type keys are matched against match stats in save.js. */
 var MISSIONS = [
@@ -212,7 +329,9 @@ var MISSIONS = [
   { id: 'melee2', type: 'kills_melee', goal: 2, text: 'Get {n} melee eliminations', shards: 240, xp: 320 },
   { id: 'util3', type: 'utility', goal: 3, text: 'Use your utility {n} times', shards: 120, xp: 180 },
   { id: 'flawless', type: 'flawless', goal: 1, text: 'Win a round without taking damage', shards: 200, xp: 260 },
-  { id: 'streak2', type: 'wins', goal: 3, text: 'Win {n} matches', shards: 320, xp: 420 }
+  { id: 'streak2', type: 'wins', goal: 3, text: 'Win {n} matches', shards: 320, xp: 420 },
+  { id: 'shard2', type: 'shards', goal: 2, text: 'Grab {n} star shards', shards: 180, xp: 260 },
+  { id: 'medal6', type: 'medals', goal: 6, text: 'Earn {n} medals', shards: 200, xp: 280 }
 ];
 
 var DAILY_LOGIN = [
@@ -230,7 +349,13 @@ var MAPS = {
 };
 var MAP_IDS = ['court', 'foundry', 'hollow'];
 
+/** Age rating mark shown on the title screen (China's 适龄提示). Keep in step with the rating chosen in the WeChat console. */
+var AGE_RATING = '12+';
+
 module.exports = {
+  AGE_RATING: AGE_RATING,
+  MEDALS: MEDALS, MEDAL_IDS: MEDAL_IDS, OVERDRIVE: OVERDRIVE, MUTATORS: MUTATORS, ARCADE: ARCADE, arcadeOf: arcadeOf,
+  PROLOGUE: PROLOGUE, EPILOGUE: EPILOGUE, STORY: STORY, SEASON: SEASON,
   MAX_HP: MAX_HP, WEAPONS: WEAPONS, WEAPON_IDS: WEAPON_IDS, SLOTS: SLOTS,
   FINISHES: FINISHES, FINISH_IDS: FINISH_IDS, RARITY: RARITY, CAPSULE_COST: CAPSULE_COST,
   PALETTES: PALETTES, PALETTE_IDS: PALETTE_IDS,

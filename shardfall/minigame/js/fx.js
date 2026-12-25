@@ -22,7 +22,9 @@ function FX() {
   this.beams = [];
   this.debris = [];
   this.halos = [];
+  this.lts = [];     // short-lived point lights: muzzle flashes, blasts, pulses
   this.imm = [];     // immediate additive sprites for this frame: x,y,z,size,r,g,b,a
+  this.immCol = [];  // immediate vertical light columns: x,y0,y1,z,width,r,g,b,a
   this.immVm = [];   // same, drawn in the viewmodel pass
   this.bufA = new Float32Array(MAXQ * 36);
   this.bufB = new Float32Array(MAXQ * 36);
@@ -36,7 +38,9 @@ FX.prototype.clear = function () {
   for (var i = 0; i < MAXP; i++) this.life[i] = 0;
   this.beams.length = 0;
   this.debris.length = 0;
+  this.lts.length = 0;
   this.imm.length = 0;
+  this.immCol.length = 0;
   this.immVm.length = 0;
 };
 
@@ -57,6 +61,22 @@ FX.prototype.spawn = function (x, y, z, vx, vy, vz, life, s0, s1, r, g, b, a, gr
 };
 
 function rnd(a, b) { return a + Math.random() * (b - a); }
+
+/** A light that fades out over `life` seconds. col = [r,g,b]; k scales its brightness. */
+FX.prototype.light = function (x, y, z, radius, col, k, life) {
+  var L = this.lts;
+  if (L.length >= 10) L.shift();
+  k = k === undefined ? 1 : k;
+  L.push({ x: x, y: y, z: z, rad: radius, r: col[0] * k, g: col[1] * k, b: col[2] * k, t: 0, life: life || 0.12 });
+};
+
+/** Hand this frame's lights to the renderer. */
+FX.prototype.pushLights = function (r) {
+  for (var i = 0; i < this.lts.length; i++) {
+    var l = this.lts[i], k = 1 - l.t / l.life;
+    if (k > 0) r.addLight(l.x, l.y, l.z, l.rad, l.r * k, l.g * k, l.b * k);
+  }
+};
 
 /** Bullet impact on a wall: sparks + dust puff. n = surface normal. */
 FX.prototype.impact = function (x, y, z, nx, ny, nz, col) {
@@ -81,6 +101,7 @@ FX.prototype.hitSparks = function (x, y, z, dx, dy, dz, col, big) {
 
 FX.prototype.explosion = function (x, y, z, radius, col) {
   var i, c = col || [1, 0.6, 0.2];
+  this.light(x, y + 0.4, z, radius * 3.2, c, 2.6, 0.45);
   this.spawn(x, y, z, 0, 0, 0, 0.16, radius * 0.5, radius * 1.5, 1, 0.95, 0.8, 1, 0, 0, 1);
   this.spawn(x, y, z, 0, 0, 0, 0.35, radius * 0.6, radius * 1.9, c[0], c[1], c[2], 0.7, 0, 0, 1);
   for (i = 0; i < 14; i++) {
@@ -103,6 +124,7 @@ FX.prototype.explosion = function (x, y, z, radius, col) {
 /** Expanding ring-ish pulse (stun, heal, pad). */
 FX.prototype.pulse = function (x, y, z, radius, col, n) {
   n = n || 16;
+  this.light(x, y + 0.5, z, radius * 2.2, col, 1.5, 0.4);
   for (var i = 0; i < n; i++) {
     var a = i / n * M.TAU, sp = radius * 2.4;
     this.spawn(x, y, z, Math.cos(a) * sp, rnd(-0.3, 0.6), Math.sin(a) * sp, 0.42, 0.35, 0.05, col[0], col[1], col[2], 0.9, 0, 3.5, 1);
@@ -174,6 +196,10 @@ FX.prototype.update = function (dt) {
     this.px[i] += this.vx[i] * dt; this.py[i] += this.vy[i] * dt; this.pz[i] += this.vz[i] * dt;
   }
   this.alive = alive;
+  for (i = this.lts.length - 1; i >= 0; i--) {
+    this.lts[i].t += dt;
+    if (this.lts[i].t >= this.lts[i].life) this.lts.splice(i, 1);
+  }
   for (i = this.beams.length - 1; i >= 0; i--) {
     var b = this.beams[i];
     b.t += dt;
@@ -279,6 +305,17 @@ FX.prototype.build = function (cam, time) {
     B[o + 3] = 0.5; B[o + 12] = 0.5; B[o + 21] = 0.5; B[o + 30] = 0.5;
     if (b.speed) { B[o + 8] = 0; B[o + 35] = 0; } // tail fades out
   }
+  // vertical light columns, turned to face the camera around the up axis
+  var ic = this.immCol;
+  for (i = 0; i + 8 < ic.length && nB < MAXQ; i += 9) {
+    var qx = ic[i], qz = ic[i + 3], hh = (ic[i + 2] - ic[i + 1]) / 2;
+    var sxx = -(cz - qz), szz2 = cx - qx, sl2 = Math.sqrt(sxx * sxx + szz2 * szz2) || 1, cwid = ic[i + 4];
+    var oc = nB * 36;
+    quad(B, nB++, qx, ic[i + 1] + hh, qz, 0, hh, 0, sxx / sl2 * cwid, 0, szz2 / sl2 * cwid, ic[i + 5], ic[i + 6], ic[i + 7], ic[i + 8]);
+    B[oc + 3] = 0.5; B[oc + 12] = 0.5; B[oc + 21] = 0.5; B[oc + 30] = 0.5;
+    B[oc + 17] = 0; B[oc + 26] = 0;   // fades out towards the sky
+  }
+  ic.length = 0;
   // immediate sprites
   var im = this.imm;
   for (i = 0; i + 7 < im.length && nB < MAXQ; i += 8) {
@@ -307,6 +344,8 @@ FX.prototype.drawVm = function (r) {
 
 /** Additive sprite for this frame only. */
 FX.prototype.sprite = function (x, y, z, size, col, a) { this.imm.push(x, y, z, size, col[0], col[1], col[2], a); };
+/** A soft vertical beam of light for this frame only. */
+FX.prototype.column = function (x, y0, y1, z, width, col, a) { this.immCol.push(x, y0, y1, z, width, col[0], col[1], col[2], a); };
 FX.prototype.spriteVm = function (x, y, z, size, col, a) { this.immVm.push(x, y, z, size, col[0], col[1], col[2], a); };
 
 module.exports = FX;

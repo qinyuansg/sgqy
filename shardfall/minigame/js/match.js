@@ -17,8 +17,9 @@ var HUD = require('./hud');
 var Assets = require('./assets');
 var Audio = require('./audio');
 
+var T = require('./i18n');
 var ROUND_TIME = 90;
-var _m = m4.create(), _f = [0, 0, 0];
+var _m = m4.create(), _f = [0, 0, 0], _pr = [0, 0, 0];
 
 function Match(game, cfg) {
   this.g = game;
@@ -35,9 +36,10 @@ function Match(game, cfg) {
 
   this.world = WorldMod.buildMap(cfg.map);
   this.nav = new Nav(this.world);
-  this.worldMesh = this.r.createMesh(this.world.meshData);
-  this.world.meshData = null;
-  this.r.setScene({ statics: [this.worldMesh], env: this.world.env, center: this.world.center, radius: this.world.radius });
+  this.worldMeshes = [];
+  for (var wm = 0; wm < this.world.meshes.length; wm++) this.worldMeshes.push(this.r.createMesh(this.world.meshes[wm]));
+  this.world.meshes = null;
+  this.r.setScene({ statics: this.worldMeshes, env: this.world.env, center: this.world.center, radius: this.world.radius });
   this.fx.clear();
   this.fx.halos = this.world.glowLights;
 
@@ -52,6 +54,7 @@ function Match(game, cfg) {
       var o = list[i];
       a = new Actor({ id: id++, name: o.name, team: team, isPlayer: !!o.isPlayer, rating: o.rating, friendly: team === 'a', palette: o.palette, loadout: o.loadout, finishes: o.finishes });
       a.ai = !o.isPlayer;
+      a.title = o.title || '';
       this.actors.push(a);
       this.teams[team].push(a);
       if (o.isPlayer) this.player = a; else new Bot(a, this, o.skill);
@@ -93,18 +96,25 @@ function Match(game, cfg) {
   this._drawFx = function (r) { self.fx.draw(r); };
   this._drawVm = function (r) { self.fx.drawVm(r); };
 
+  this._initEvents();
   this._placeAll();
   this.introLen = 0;
   for (i = 0; i < this.world.shots.length; i++) this.introLen += this.world.shots[i].dur;
-  this.introLen += 2.6;
-  Audio.music('battle');
+  this.introLen += this.story ? 4.2 : 2.6;
+  this.vsLen = this.story ? 4.2 : 2.6;
+  Audio.setIntensity(0);
+  Audio.music(this.story ? 'boss' : 'battle');
+  if (this.story) Audio.play('story', 0.8);
 }
 require('./combat')(Match);
+require('./events')(Match);
 
 /* ------------------------------------------------------------------ setup */
 
 /** Build both teams. The player's side is always team "a". Every other fighter is an AI. */
-Match.makeRoster = function (profile, modeId, ranked) {
+Match.makeRoster = function (profile, modeId, ranked, opts) {
+  opts = opts || {};
+  var mutDef = opts.mut ? D.MUTATORS[opts.mut] : null, force = mutDef && mutDef.primary;
   var mode = D.MODES[modeId], names = D.BOT_NAMES.slice(), roster = { a: [], b: [] };
   var base;
   if (profile.matches < 1) base = 0.05;
@@ -114,6 +124,7 @@ Match.makeRoster = function (profile, modeId, ranked) {
   if (!ranked) base -= 0.05;
   base = M.clamp(base, 0.04, 0.95);
 
+  var openPalettes = D.PALETTE_IDS.filter(function (id) { return !D.PALETTES[id].excl; });
   function pickName() { return names.splice(Math.floor(Math.random() * names.length), 1)[0]; }
   function pickWeapon(slot, skill) {
     var pool = [];
@@ -126,16 +137,16 @@ Match.makeRoster = function (profile, modeId, ranked) {
     return M.pick(pool);
   }
   function bot(skill) {
-    var lo = { primary: pickWeapon('primary', skill), secondary: pickWeapon('secondary', skill), melee: pickWeapon('melee', skill), utility: pickWeapon('utility', skill) };
+    var lo = { primary: force || pickWeapon('primary', skill), secondary: pickWeapon('secondary', skill), melee: pickWeapon('melee', skill), utility: pickWeapon('utility', skill) };
     var fin = {};
     if (Math.random() < 0.25 + skill * 0.6) {
       var f = M.pick(D.FINISH_IDS);
-      if (D.FINISHES[f].rarity <= 1 + Math.round(skill * 2)) { fin[lo.primary] = f; fin[lo.melee] = f; }
+      if (!D.FINISHES[f].excl && D.FINISHES[f].rarity <= 1 + Math.round(skill * 2)) { fin[lo.primary] = f; fin[lo.melee] = f; }
     }
     return {
       name: pickName(), isPlayer: false, skill: M.clamp(skill + M.rand(-0.05, 0.05), 0.03, 0.97),
       rating: Math.max(0, Math.round(profile.rating + M.rand(-70, 70))),
-      palette: M.pick(D.PALETTE_IDS), loadout: lo, finishes: fin
+      palette: M.pick(openPalettes), loadout: lo, finishes: fin
     };
   }
   var fin = {};
@@ -145,9 +156,20 @@ Match.makeRoster = function (profile, modeId, ranked) {
   }
   roster.a.push({
     name: profile.name, isPlayer: true, rating: profile.rating, palette: profile.palette,
-    loadout: { primary: profile.loadout.primary, secondary: profile.loadout.secondary, melee: profile.loadout.melee, utility: profile.loadout.utility }, finishes: fin
+    loadout: { primary: force || profile.loadout.primary, secondary: profile.loadout.secondary, melee: profile.loadout.melee, utility: profile.loadout.utility }, finishes: fin
   });
   var i;
+  if (opts.chapter) {
+    // a story duel: one named Warden with a fixed kit
+    var ch = opts.chapter, wl = ch.loadout, wf = {};
+    wf[wl.primary] = 'warden'; wf[wl.melee] = 'warden';
+    roster.b.push({
+      name: T(ch.warden), title: ch.title, isPlayer: false, skill: ch.skill, rating: 300 + opts.index * 260, palette: ch.palette,
+      loadout: { primary: force || wl.primary, secondary: wl.secondary, melee: wl.melee, utility: wl.utility }, finishes: wf
+    });
+    roster.skill = ch.skill;
+    return roster;
+  }
   for (i = 1; i < mode.team; i++) roster.a.push(bot(base - 0.04));
   for (i = 0; i < mode.team; i++) roster.b.push(bot(base));
   roster.skill = base;
@@ -167,7 +189,7 @@ Match.prototype._placeAll = function () {
 };
 
 Match.prototype.dispose = function () {
-  this.r.deleteMesh(this.worldMesh);
+  for (var i = 0; i < this.worldMeshes.length; i++) this.r.deleteMesh(this.worldMeshes[i]);
   this.fx.clear();
   this.fx.halos = [];
   P.exitPointerLock();
@@ -189,6 +211,7 @@ Match.prototype.startRound = function () {
   this.lastBeep = -1;
   this.view.reset(this.player);
   this.hud.onRoundStart();
+  this._roundEvents();
   for (var i = 0; i < this.actors.length; i++) this.actors[i].damagedThisRound = false;
 };
 
@@ -214,6 +237,7 @@ Match.prototype.endRound = function (winner) {
     if (winner === 'a' && this.player.alive && !this.player.damagedThisRound) this.flawless++;
     if (this.score[winner] >= this.mode.target) this.matchWinner = winner;
   }
+  this._roundMedals(winner);
   this.phaseT = this.matchWinner ? 3.6 : 3.2;
   this.timeScale = 0.25; this.slowT = this.matchWinner ? 1.1 : 0.7;
   this.hud.onRoundEnd(winner);
@@ -231,6 +255,8 @@ Match.prototype._timeout = function () {
 
 Match.prototype.onPlayerDeath = function (attacker) {
   this.killer = attacker && attacker !== this.player ? attacker : null;
+  this.nemesis = this.killer;
+  this.pStreak = 0;
   this.specTarget = null;
   this.hud.onDeath(this.killer);
   P.exitPointerLock();
@@ -274,7 +300,9 @@ Match.prototype._buildResult = function (quit) {
   return {
     mode: this.modeId, ranked: this.ranked, map: this.mapId, won: won, quit: !!quit,
     roundsWon: this.score.a, roundsLost: this.score.b, kills: st.kills, deaths: st.deaths, headshots: st.headshots, damage: st.damage,
-    bySlot: st.bySlot, byWeapon: st.byWeapon, utilityUsed: st.utility, flawless: this.flawless, board: board
+    bySlot: st.bySlot, byWeapon: st.byWeapon, utilityUsed: st.utility, flawless: this.flawless, board: board,
+    medals: this.medals, medalXp: this.medalXp, shards: this.shardsTaken, mut: this.mutId,
+    story: this.story ? this.story.index : -1
   };
 };
 
@@ -363,6 +391,7 @@ Match.prototype.update = function (rawDt) {
   }
   for (i = this.feed.length - 1; i >= 0; i--) { this.feed[i].t += rawDt; if (this.feed[i].t > 6) this.feed.splice(i, 1); }
 
+  this._updateEvents(dt, rawDt);
   this.fx.update(dt);
   this.view.update(dt, p);
   hud.update(rawDt);
@@ -480,7 +509,7 @@ Match.prototype._setupCamera = function () {
   this.fpView = false;
   if (this.phase === 'intro') {
     this.camMode = 'intro';
-    var t = this.introT, shot = null, k = 0, vs = t - (this.introLen - 2.6);
+    var t = this.introT, shot = null, k = 0, vs = t - (this.introLen - this.vsLen);
     if (vs >= 0) {
       // versus card: slow low-angle orbit around the player's Striker
       this._orbitCam(p.x, p.y + 1.25, p.z, p.yaw + Math.PI - 0.75 + vs * 0.22, 0.06, 3.3 - vs * 0.15, 50);
@@ -538,27 +567,34 @@ Match.prototype.render = function () {
   var r = this.r, cam = this.cam, p = this.player, w = this.world, i;
   this._setupCamera();
   cam.update(P.W / P.H);
-  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2]);
+  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2], cam.yaw);
 
   r.begin();
   var emote = this.phase === 'victory';
   for (i = 0; i < this.actors.length; i++) {
     var a = this.actors[i];
     if (!a.alive) continue;
+    // nearby crystals, strips and pads tint whoever stands in their glow
+    r.setProbe(w.probe(a.probe || (a.probe = [0, 0, 0]), a.x, a.y + 1, a.z));
     if (a === p && this.fpView) { a.draw(r, this.time, { shadowOnly: true }); continue; }
     // a teammate brushing past the lens would fill the whole screen: keep only their shadow
     var cdx = a.x - cam.pos[0], cdz = a.z - cam.pos[2];
     if (this.fpView && a.team === p.team && cdx * cdx + cdz * cdz < 1.1 && Math.abs(a.y - p.y) < 2) a.draw(r, this.time, { shadowOnly: true });
     else a.draw(r, this.time, emote ? { emote: 1 } : null);
   }
+  r.setProbe(null);
   for (i = 0; i < w.pads.length; i++) {
     var pd = w.pads[i];
     m4.fromTranslation(_m, pd.x, pd.y, pd.z);
     r.draw(Assets.props.pad, _m, 0, null, 0.3, pd.t > 0 ? [0.4, 1, 0.8, pd.t * 0.8] : null);
+    if (pd.t > 0.05) r.addLight(pd.x, pd.y + 0.8, pd.z, 6, 0.4 * pd.t, 1.4 * pd.t, 1.1 * pd.t);
   }
   this.fx.drawSolids(r);
   this.drawProjectiles(r);
-  if (this.fpView) this.view.drawViewmodel(r, cam, p, this.fx);
+  this._drawEvents(r);
+  if (this.fpView) { r.setProbe(w.probe(_pr, cam.pos[0], cam.pos[1], cam.pos[2])); this.view.drawViewmodel(r, cam, p, this.fx); r.setProbe(null); }
+  this.fx.pushLights(r);
+  this._screenFx();
   this.fx.build(cam, this.time);
   r.render(cam, { vmProj: this.view.vmProj, particles: this._drawFx, vmParticles: this._drawVm });
 };

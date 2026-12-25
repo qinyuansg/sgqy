@@ -146,7 +146,7 @@ P.init = function () {
   if (wx.showShareMenu) tryCall(function () { wx.showShareMenu({ withShareTicket: false }); });
   if (wx.onShareAppMessage) {
     tryCall(function () {
-      wx.onShareAppMessage(function () { return { title: 'SHARDFALL — sky arena duels. Can you beat my rank?' }; });
+      wx.onShareAppMessage(function () { return { title: P.shareTitle || 'SHARDFALL' }; });
     });
   }
   return !!P.gl;
@@ -574,7 +574,11 @@ var FINISHES = {
   magma: { name: 'Magma', rarity: 2, body: 0x2a0d0d, accent: 0xff3b2b, glow: 0xffa21f },
   aurora: { name: 'Aurora', rarity: 2, body: 0x0e3340, accent: 0x38f5a2, glow: 0xc38bff },
   solaris: { name: 'Solaris', rarity: 3, body: 0xfff6e0, accent: 0xffc531, glow: 0xfff1a8 },
-  voidstar: { name: 'Voidstar', rarity: 3, body: 0x08080e, accent: 0xff2fb0, glow: 0xff6bff }
+  voidstar: { name: 'Voidstar', rarity: 3, body: 0x08080e, accent: 0xff2fb0, glow: 0xff6bff },
+  // earned, never found in Capsules
+  warden: { name: 'Warden', rarity: 2, body: 0x1c2236, accent: 0xe8eefc, glow: 0x7cc4ff, excl: 'story' },
+  prism: { name: 'Prism', rarity: 2, body: 0xf2f6ff, accent: 0x7af0e0, glow: 0xff8ad8, excl: 'season' },
+  starforged: { name: 'Starforged', rarity: 3, body: 0x10142c, accent: 0xffd76a, glow: 0x9ff4ff, excl: 'season' }
 };
 var FINISH_IDS = Object.keys(FINISHES);
 for (var fi = 0; fi < FINISH_IDS.length; fi++) FINISHES[FINISH_IDS[fi]].id = FINISH_IDS[fi];
@@ -595,7 +599,10 @@ var PALETTES = {
   citrus: { name: 'Citrus', body: 0xffd23f, trim: 0x3b3320, cost: 300 },
   rose: { name: 'Rose', body: 0xff8fb5, trim: 0x5a2a45, cost: 450 },
   jade: { name: 'Jade', body: 0x4fd6a0, trim: 0x1f4a44, cost: 450 },
-  royal: { name: 'Royal', body: 0x6b4fd8, trim: 0xf2c94c, cost: 600 }
+  royal: { name: 'Royal', body: 0x6b4fd8, trim: 0xf2c94c, cost: 600 },
+  // earned, not for sale
+  dawn: { name: 'Dawn', body: 0xffb27a, trim: 0x3a2a5c, cost: 0, excl: 'season' },
+  zenith: { name: 'Zenith', body: 0x14182e, trim: 0xffd76a, cost: 0, excl: 'story' }
 };
 var PALETTE_IDS = Object.keys(PALETTES);
 
@@ -621,7 +628,7 @@ function tierOf(rating) {
     next = tier.min + (div + 1) * span;
     prog = (rating - (tier.min + div * span)) / span;
   }
-  return { index: t, name: tier.name, col: tier.col, div: div, label: tier.name + (t < TIERS.length - 1 ? ' ' + ['I', 'II', 'III'][div] : ''), next: next, prog: prog };
+  return { index: t, name: tier.name, col: tier.col, div: div, label: tier.name + (t < TIERS.length - 1 ? ' ' + ['I', 'II', 'III'][div] : ''), roman: t < TIERS.length - 1 ? ' ' + ['I', 'II', 'III'][div] : '', next: next, prog: prog };
 }
 
 function xpForLevel(lvl) { return Math.min(2400, 260 + (lvl - 1) * 110); }
@@ -640,6 +647,116 @@ var MODES = {
   trios: { name: 'Trios', tag: '3v3', team: 3, target: 4, desc: 'Full squad brawl. First to 4 rounds.' }
 };
 var MODE_IDS = ['duel', 'doubles', 'trios'];
+// special playlists (not part of the ranked rotation)
+MODES.arcade = { name: 'Arcade', tag: '2v2', team: 2, target: 3, desc: 'Today\'s twist on the rules. First to 3 rounds.', special: true };
+MODES.story = { name: 'Ascent', tag: '1v1', team: 1, target: 3, desc: 'Duel a Warden. First to 3 rounds.', special: true };
+
+/**
+ * Medals: feats that pay bonus XP during a match. tier 1..3 picks the fanfare.
+ */
+var MEDALS = {
+  first: { name: 'First Strike', tier: 1, xp: 10, icon: 'bolt', col: 0x3fe0ff },
+  head: { name: 'Sharpshooter', tier: 1, xp: 8, icon: 'head', col: 0xffc531 },
+  boom: { name: 'Blast Radius', tier: 1, xp: 10, icon: 'orb', col: 0xff9a3d },
+  shard: { name: 'Shard Taker', tier: 1, xp: 10, icon: 'shard', col: 0x9ff4ff },
+  sky: { name: 'Skyshot', tier: 2, xp: 15, icon: 'jump', col: 0x7cc4ff },
+  long: { name: 'Longshot', tier: 2, xp: 15, icon: 'aim', col: 0x7cc4ff },
+  close: { name: 'Close Call', tier: 2, xp: 15, icon: 'plus', col: 0x51f5a1 },
+  blade: { name: 'Up Close', tier: 2, xp: 15, icon: 'blade', col: 0xff8ad8 },
+  surge: { name: 'Supercharged', tier: 2, xp: 15, icon: 'star', col: 0xffd76a },
+  payback: { name: 'Payback', tier: 2, xp: 15, icon: 'swap', col: 0xff5263 },
+  flawless: { name: 'Flawless', tier: 2, xp: 20, icon: 'check', col: 0x51f5a1 },
+  double: { name: 'Double Down', tier: 2, xp: 20, icon: 'fire', col: 0xff9a3d },
+  fire: { name: 'On Fire', tier: 2, xp: 20, icon: 'flame', col: 0xff9a3d },
+  triple: { name: 'Triple Threat', tier: 3, xp: 40, icon: 'fire', col: 0xff5263 },
+  unstop: { name: 'Unstoppable', tier: 3, xp: 40, icon: 'flame', col: 0xff5263 },
+  clutch: { name: 'Clutch', tier: 3, xp: 35, icon: 'crown', col: 0xffc531 },
+  ace: { name: 'Ace', tier: 3, xp: 40, icon: 'crown', col: 0xffc531 },
+  comeback: { name: 'Comeback', tier: 3, xp: 40, icon: 'up', col: 0xb46bff }
+};
+var MEDAL_IDS = Object.keys(MEDALS);
+for (var mi = 0; mi < MEDAL_IDS.length; mi++) MEDALS[MEDAL_IDS[mi]].id = MEDAL_IDS[mi];
+
+/** Overdrive: the buff a fallen star shard gives to whoever grabs it. */
+var OVERDRIVE = { time: 8, dmg: 1.25, speed: 1.12, heal: 30 };
+
+/**
+ * Mutators bend the rules of a match. Arcade plays one per day; some story chapters use them too.
+ * gravity / speed / dmg / reload are multipliers, leech heals a share of damage dealt,
+ * shardEvery (s) makes star shards rain, primary forces everyone's primary weapon, hs scales headshots.
+ */
+var MUTATORS = {
+  lowgrav: { name: 'Low Gravity', desc: 'Jumps carry you across the arena.', icon: 'jump', gravity: 0.45 },
+  glass: { name: 'Glass Cannon', desc: 'Every hit deals double damage.', icon: 'fire', dmg: 2 },
+  storm: { name: 'Shard Storm', desc: 'Star shards rain down all round long.', icon: 'shard', shardEvery: 6 },
+  turbo: { name: 'Turbo', desc: 'Everyone moves and reloads faster.', icon: 'bolt', speed: 1.28, reload: 0.6 },
+  leech: { name: 'Leech', desc: 'Dealing damage heals you.', icon: 'plus', leech: 0.35 },
+  rockets: { name: 'Rocket Rumble', desc: 'Launchers for everyone, in low gravity.', icon: 'orb', gravity: 0.6, primary: 'comet' },
+  hunter: { name: 'Headhunter', desc: 'Headshots hit much harder.', icon: 'head', hs: 1.8 }
+};
+var ARCADE = ['lowgrav', 'glass', 'storm', 'turbo', 'leech', 'rockets', 'hunter'];
+function arcadeOf(dayNumber) { return ARCADE[((dayNumber % ARCADE.length) + ARCADE.length) % ARCADE.length]; }
+
+/** Story: opening lines, then eight Warden duels. */
+var EPILOGUE = [
+  'The Heartshard is home. Driftwood climbs back into the light.',
+  'The Wardens saved a ninth seat for you. The Aerie is watching what you do next.'
+];
+var PROLOGUE = [
+  'High above the clouds drifts the Aerie: a ring of islands held up by shards of a fallen star.',
+  'Each season the star sheds new shards. Wherever they land, Strikers duel to claim them.',
+  'Your home island, Driftwood, is sinking. Its last shard is fading.',
+  'Climb the Ascent. Beat the eight Wardens. Bring a Heartshard home.'
+];
+var STORY = [
+  { name: 'The Gate', warden: 'Pip', title: 'Gatekeeper', map: 'court', skill: 0.07, palette: 'citrus', mut: '',
+    loadout: { primary: 'pulsar', secondary: 'sidekick', melee: 'shiv', utility: 'frag' },
+    intro: 'A rookie from Driftwood? Nobody gets past the gate on the first try.',
+    win: 'Huh. The gate is open. Do not make me regret it.', reward: { shards: 200, cores: 1 } },
+  { name: 'Hot Metal', warden: 'Brasa', title: 'Forge Warden', map: 'foundry', skill: 0.2, palette: 'onyx', mut: '',
+    loadout: { primary: 'breaker', secondary: 'zip', melee: 'quake', utility: 'frag' },
+    intro: 'The Foundry forges Strikers or breaks them. Let us see which you are.',
+    win: 'Tempered, not broken. Go on, then.', reward: { shards: 250, capsules: 1 } },
+  { name: 'Weightless', warden: 'Lumen', title: 'Keeper of the Hollow', map: 'hollow', skill: 0.3, palette: 'jade', mut: 'lowgrav',
+    loadout: { primary: 'hornet', secondary: 'sidekick', melee: 'arcblade', utility: 'dash' },
+    intro: 'In the Hollow even gravity lets go. Try to keep up.',
+    win: 'You dance well in the dark.', reward: { shards: 300, cores: 1 } },
+  { name: 'Starfall', warden: 'Tessel', title: 'The Tactician', map: 'court', skill: 0.42, palette: 'royal', mut: 'storm',
+    loadout: { primary: 'tricore', secondary: 'verdict', melee: 'shiv', utility: 'stun' },
+    intro: 'Shards fall where I say they fall. Adapt, or lose.',
+    win: 'You adapted. That is all the Ascent asks.', reward: { shards: 300, finish: 'warden' } },
+  { name: 'Redline', warden: 'Vex', title: 'The Blur', map: 'foundry', skill: 0.52, palette: 'rose', mut: 'turbo',
+    loadout: { primary: 'hornet', secondary: 'zip', melee: 'arcblade', utility: 'dash' },
+    intro: 'Blink and you will miss me. You will miss me anyway.',
+    win: 'Fine. You are fast. I will say it once.', reward: { shards: 350, cores: 2 } },
+  { name: 'Long Shadows', warden: 'Orrin', title: 'The Long Eye', map: 'hollow', skill: 0.62, palette: 'onyx', mut: 'hunter',
+    loadout: { primary: 'farsight', secondary: 'verdict', melee: 'shiv', utility: 'medi' },
+    intro: 'I saw you coming three islands away.',
+    win: 'A clean shot ends every story. Yours is not over.', reward: { shards: 400, capsules: 1 } },
+  { name: 'Thunderhead', warden: 'Kaida', title: 'Stormcaller', map: 'court', skill: 0.74, palette: 'glacier', mut: 'glass',
+    loadout: { primary: 'comet', secondary: 'verdict', melee: 'quake', utility: 'frag' },
+    intro: 'One mistake. That is all the storm needs.',
+    win: 'The sky bows to you today, Striker.', reward: { shards: 450, cores: 2 } },
+  { name: 'Zenith', warden: 'Zenith', title: 'First of the Aerie', map: 'hollow', skill: 0.88, palette: 'zenith', mut: 'storm',
+    loadout: { primary: 'tricore', secondary: 'verdict', melee: 'arcblade', utility: 'medi' },
+    intro: 'I climbed from Driftwood once, too. Show me our island still breeds Strikers.',
+    win: 'Take the Heartshard home. Then come back: the Aerie needs a ninth Warden.', reward: { shards: 800, cores: 3, capsules: 2, palette: 'zenith' } }
+];
+
+/** Season road: free rewards for XP earned in any mode. It never expires. */
+var SEASON = { id: 's1', name: 'First Light', per: 420, tiers: [] };
+(function () {
+  for (var i = 1; i <= 30; i++) {
+    var r;
+    if (i === 10) r = { palette: 'dawn' };
+    else if (i === 20) r = { finish: 'prism' };
+    else if (i === 30) r = { finish: 'starforged', capsules: 1 };
+    else if (i % 5 === 0) r = { capsules: 1, cores: 1 };
+    else if (i % 3 === 0) r = { cores: 1 };
+    else r = { shards: 100 + i * 10 };
+    SEASON.tiers.push(r);
+  }
+})();
 
 /** Daily mission pool. type keys are matched against match stats in save.js. */
 var MISSIONS = [
@@ -656,7 +773,9 @@ var MISSIONS = [
   { id: 'melee2', type: 'kills_melee', goal: 2, text: 'Get {n} melee eliminations', shards: 240, xp: 320 },
   { id: 'util3', type: 'utility', goal: 3, text: 'Use your utility {n} times', shards: 120, xp: 180 },
   { id: 'flawless', type: 'flawless', goal: 1, text: 'Win a round without taking damage', shards: 200, xp: 260 },
-  { id: 'streak2', type: 'wins', goal: 3, text: 'Win {n} matches', shards: 320, xp: 420 }
+  { id: 'streak2', type: 'wins', goal: 3, text: 'Win {n} matches', shards: 320, xp: 420 },
+  { id: 'shard2', type: 'shards', goal: 2, text: 'Grab {n} star shards', shards: 180, xp: 260 },
+  { id: 'medal6', type: 'medals', goal: 6, text: 'Earn {n} medals', shards: 200, xp: 280 }
 ];
 
 var DAILY_LOGIN = [
@@ -674,7 +793,13 @@ var MAPS = {
 };
 var MAP_IDS = ['court', 'foundry', 'hollow'];
 
+/** Age rating mark shown on the title screen (China's 适龄提示). Keep in step with the rating chosen in the WeChat console. */
+var AGE_RATING = '12+';
+
 module.exports = {
+  AGE_RATING: AGE_RATING,
+  MEDALS: MEDALS, MEDAL_IDS: MEDAL_IDS, OVERDRIVE: OVERDRIVE, MUTATORS: MUTATORS, ARCADE: ARCADE, arcadeOf: arcadeOf,
+  PROLOGUE: PROLOGUE, EPILOGUE: EPILOGUE, STORY: STORY, SEASON: SEASON,
   MAX_HP: MAX_HP, WEAPONS: WEAPONS, WEAPON_IDS: WEAPON_IDS, SLOTS: SLOTS,
   FINISHES: FINISHES, FINISH_IDS: FINISH_IDS, RARITY: RARITY, CAPSULE_COST: CAPSULE_COST,
   PALETTES: PALETTES, PALETTE_IDS: PALETTE_IDS,
@@ -728,6 +853,11 @@ function defaults() {
     login: { last: '', day: 0, claimed: '' },
     firstWin: '',
     tutorial: 0,
+    story: { done: 0, seen: 0 },          // Wardens beaten so far, prologue watched
+    season: { xp: 0, claimed: 0 },        // Season Road progress and tiers collected
+    medals: {},                           // lifetime medal counts
+    arcade: { date: '' },                 // last day the Arcade win bonus was paid
+    shardsTaken: 0,
     settings: { sens: 0.5, autoFire: true, aimAssist: true, sfx: 0.8, music: 0.5, haptics: true, quality: -1, lang: '' }
   };
 }
@@ -754,7 +884,10 @@ S.load = function () {
     if (!D.WEAPONS[id] || D.WEAPONS[id].slot !== slot || !d.owned[id]) d.loadout[slot] = defaults().loadout[slot];
   }
   if (!D.PALETTES[d.palette]) d.palette = 'glacier';
-  if (!D.MODES[d.mode]) d.mode = 'duel';
+  if (!D.MODES[d.mode] || D.MODES[d.mode].special) d.mode = 'duel';
+  d.story.done = Math.max(0, Math.min(D.STORY.length, Math.floor(d.story.done) || 0));
+  d.season.xp = Math.max(0, Math.floor(d.season.xp) || 0);
+  d.season.claimed = Math.max(0, Math.min(D.SEASON.tiers.length, Math.floor(d.season.claimed) || 0));
   d.lvl = Math.max(1, Math.floor(d.lvl) || 1);
   S.d = d;
   S.refreshDaily();
@@ -775,20 +908,24 @@ S.reset = function () {
 
 /* ---------------------------------------------------------------- currency */
 
-/** Apply a reward bundle { shards, cores, capsules, xp }. Returns level-ups caused by xp. */
+/** Apply a reward bundle { shards, cores, capsules, xp, finish, palette }. Returns level-ups caused by xp. */
 S.grant = function (r) {
   var d = S.d, ups = [];
   if (!r) return ups;
   if (r.shards) d.shards += r.shards;
   if (r.cores) d.cores += r.cores;
   if (r.capsules) d.capsules += r.capsules;
+  if (r.finish && D.FINISHES[r.finish]) d.finishes[r.finish] = 1;
+  if (r.palette && D.PALETTES[r.palette]) d.palettes[r.palette] = 1;
   if (r.xp) ups = S.addXp(r.xp);
   return ups;
 };
 
 S.addXp = function (n) {
   var d = S.d, ups = [];
-  d.xp += Math.max(0, Math.round(n));
+  n = Math.max(0, Math.round(n));
+  d.xp += n;
+  d.season.xp += n;            // every bit of XP also moves the Season Road
   var guard = 0;
   while (d.xp >= D.xpForLevel(d.lvl) && guard++ < 50) {
     d.xp -= D.xpForLevel(d.lvl);
@@ -837,7 +974,7 @@ S.buyPalette = function (id) {
   var p = D.PALETTES[id], d = S.d;
   if (!p) return false;
   if (!d.palettes[id]) {
-    if (d.shards < p.cost) return false;
+    if (p.excl || d.shards < p.cost) return false;      // earned palettes are never sold
     d.shards -= p.cost;
     d.palettes[id] = 1;
   }
@@ -873,7 +1010,7 @@ S.openCapsule = function () {
   var pool = [];
   for (var k = 0; k < D.FINISH_IDS.length; k++) {
     var f = D.FINISHES[D.FINISH_IDS[k]];
-    if (f.rarity === rar && f.id !== 'stock') pool.push(f.id);
+    if (f.rarity === rar && f.id !== 'stock' && !f.excl) pool.push(f.id);
   }
   // prefer something new within the rolled rarity
   var fresh = pool.filter(function (id) { return !d.finishes[id]; });
@@ -972,6 +1109,28 @@ S.claimLogin = function () {
   return rw;
 };
 
+/* ------------------------------------------------------- season + story */
+
+/** { tier (reached), into, per, claimed, claimable, max } */
+S.seasonState = function () {
+  var s = S.d.season, per = D.SEASON.per, n = D.SEASON.tiers.length;
+  var tier = Math.min(n, Math.floor(s.xp / per));
+  return { tier: tier, into: tier >= n ? per : s.xp - tier * per, per: per, claimed: s.claimed, claimable: Math.max(0, tier - s.claimed), max: n };
+};
+
+/** Collect the next waiting Season Road tier. Returns { tier, reward } or null. */
+S.claimSeason = function () {
+  var st = S.seasonState(), d = S.d;
+  if (st.claimable <= 0) return null;
+  var idx = d.season.claimed, rw = D.SEASON.tiers[idx];
+  d.season.claimed = idx + 1;
+  S.grant(rw);
+  S.save();
+  return { tier: idx + 1, reward: rw };
+};
+
+S.storySeen = function () { S.d.story.seen = 1; S.save(); };
+
 /* ------------------------------------------------------------ match results */
 
 /**
@@ -989,12 +1148,35 @@ S.applyMatch = function (res) {
   xp('Eliminations', res.kills * 18);
   xp('Headshots', res.headshots * 8);
   if (res.won) xp('Victory', 120);
+  xp('Medals', res.medalXp || 0);
+  if (res.mode === 'arcade' && res.won && d.arcade.date !== t) { xp('Arcade win of the day', 150); d.arcade.date = t; }
+  var mid, nMedals = 0;
+  for (mid in (res.medals || {})) {
+    if (!D.MEDALS[mid]) continue;
+    d.medals[mid] = (d.medals[mid] || 0) + res.medals[mid];
+    nMedals += res.medals[mid];
+  }
+  d.shardsTaken += res.shards || 0;
+  // story duels: the first win over each Warden pays out and opens the next chapter
+  if (res.story >= 0 && D.STORY[res.story]) {
+    out.story = { index: res.story, first: false, reward: null, finale: false };
+    if (res.won && res.story === d.story.done) {
+      d.story.done++;
+      out.story.first = true;
+      out.story.reward = D.STORY[res.story].reward;
+      out.story.finale = d.story.done >= D.STORY.length;
+      S.grant(out.story.reward);
+    }
+  }
   if (res.won && d.firstWin !== t) { xp('First win of the day', 200); d.firstWin = t; out.firstWin = true; }
 
   d.matches++;
   d.kills += res.kills; d.deaths += res.deaths; d.headshots += res.headshots;
-  if (res.won) { d.wins++; d.streak++; if (d.streak > d.bestStreak) d.bestStreak = d.streak; }
-  else d.streak = 0;
+  if (res.won) d.wins++;
+  if (!(res.story >= 0)) {       // a Warden is meant to be retried: it never breaks a win streak
+    if (res.won) { d.streak++; if (d.streak > d.bestStreak) d.bestStreak = d.streak; }
+    else d.streak = 0;
+  }
   out.streak = d.streak;
 
   var sh = 30 + res.roundsWon * 8 + res.kills * 4 + (res.won ? 50 : 0);
@@ -1021,7 +1203,7 @@ S.applyMatch = function (res) {
   var stat = {
     wins: res.won ? 1 : 0, matches: 1, rounds: res.roundsWon, kills: res.kills, headshots: res.headshots, damage: Math.round(res.damage),
     kills_primary: res.bySlot.primary || 0, kills_secondary: res.bySlot.secondary || 0, kills_melee: res.bySlot.melee || 0,
-    utility: res.utilityUsed || 0, flawless: res.flawless || 0
+    utility: res.utilityUsed || 0, flawless: res.flawless || 0, shards: res.shards || 0, medals: nMedals
   };
   for (var i = 0; i < d.daily.list.length; i++) {
     var m = d.daily.list[i], def = S.missionDef(m.id);
@@ -1039,6 +1221,8 @@ S.applyMatch = function (res) {
 };
 
 S.today = today;
+/** Days since 1970 in local time: what the daily rotations key on. */
+S.dayNumber = function () { return dayNumber(today()); };
 
 module.exports = S;
 
@@ -1053,11 +1237,11 @@ defs["js/i18n.js"] = [function (require, module, exports) {
 var ZH = {
   // boot / generic
   'SKY ARENA DUELS': '天空竞技场对决', 'Tuning the arena...': '正在布置竞技场…', 'Ready': '准备就绪',
-  'Matching you with AI rivals...': '正在为你匹配 AI 对手…', 'Something went wrong. Back to the lobby.': '出了点问题，已返回大厅。',
-  'AI': 'AI', 'YOU': '你', 'LV': '等级', 'RP': '分',
+  'Matching you with AI rivals...': '正在为你匹配电脑对手…', 'Something went wrong. Back to the lobby.': '出了点问题，已返回大厅。',
+  'AI': '电脑', 'YOU': '你', 'LV': '等级', 'RP': '分',
   // lobby
   'LOADOUT': '武器配置', 'MISSIONS': '任务', 'CAPSULES': '补给舱', 'STYLE': '外观', 'SETTINGS': '设置',
-  'PLAY': '开始对战', 'vs AI rivals': '对战 AI 对手', 'RANKED': '排位', 'CASUAL': '休闲',
+  'PLAY': '开始对战', 'vs AI rivals': '对战电脑对手', 'RANKED': '排位', 'CASUAL': '休闲',
   'Wins and losses move your rating': '胜负会影响你的段位分', 'Relaxed match, rating is safe': '轻松对局，不影响段位分',
   'Next rank at {n}': '下一段位：{n} 分', 'Top tier reached': '已达到最高段位',
   'Wins': '胜场', 'K/D': '击败/阵亡', 'Best streak': '最佳连胜',
@@ -1086,7 +1270,7 @@ var ZH = {
   'Compact SMG with a furious fire rate. Shreds up close, fades at range.': '射速极快的紧凑型冲锋枪，近战凶猛，远距离乏力。',
   'Pump scattergun. Nine pellets of bad news for anyone within arm\'s reach.': '泵动霰弹枪，一次九发弹丸，贴身无敌。',
   'Three-round burst rifle. Land the whole burst and the duel is nearly over.': '三连发点射步枪，三发全中基本就能结束对决。',
-  'Scoped rail rifle. One clean headshot ends the round. Miss and you are exposed.': '带瞄准镜的轨道步枪，爆头一击必杀，打空则暴露自己。',
+  'Scoped rail rifle. One clean headshot ends the round. Miss and you are exposed.': '带瞄准镜的轨道步枪，精准命中头部可一击制胜，打空则暴露自己。',
   'Plasma launcher. Slow shots, big splash. Aim at their feet.': '等离子发射器，弹速慢但爆炸范围大，请瞄准脚下。',
   'Trusty sidearm. Quick to draw and accurate when you pace your shots.': '可靠的配枪，掏枪快，控制节奏时十分精准。',
   'Pocket machine pistol. Empties its mag in a blink — make it count.': '袖珍冲锋手枪，眨眼间打空弹匣，把握好每一梭子。',
@@ -1104,13 +1288,13 @@ var ZH = {
   'DAILY GIFT': '每日礼物', 'Come back every day for bigger gifts': '每天登录，礼物越来越丰厚', 'DAY {n}': '第 {n} 天',
   'CLAIM TODAY': '领取今日礼物', 'COME BACK TOMORROW': '明天再来',
   'Win {n} matches': '赢得 {n} 场比赛', 'Win {n} match': '赢得 {n} 场比赛', 'Play {n} matches': '完成 {n} 场比赛', 'Win {n} rounds': '赢得 {n} 个回合',
-  'Get {n} eliminations': '击败 {n} 名对手', 'Get {n} headshot eliminations': '爆头击败 {n} 名对手', 'Deal {n} damage': '造成 {n} 点伤害',
+  'Get {n} eliminations': '击败 {n} 名对手', 'Get {n} headshot eliminations': '以头部命中击败 {n} 名对手', 'Deal {n} damage': '造成 {n} 点伤害',
   'Get {n} eliminations with a primary': '用主武器击败 {n} 名对手', 'Get {n} eliminations with a secondary': '用副武器击败 {n} 名对手',
   'Get {n} melee eliminations': '用近战武器击败 {n} 名对手', 'Use your utility {n} times': '使用战术道具 {n} 次',
   'Win a round without taking damage': '无伤赢得一个回合',
   // capsules
   'Each Capsule holds one weapon finish.': '每个补给舱内含一款武器涂装。', 'Duplicates turn into Shards.': '重复的涂装会转化为晶片。',
-  'OPEN': '开启', 'BUY': '购买', 'Not enough Shards': '晶片不足', 'DROP RATES': '掉落概率', 'COLLECTION': '收藏',
+  'OPEN': '开启', 'BUY': '兑换', 'K': '击败', 'D': '阵亡', 'Spark': '星火', 'Blaze': '烈焰', 'Storm': '风暴', 'Nova': '新星', 'Apex': '巅峰', 'Not enough Shards': '晶片不足', 'DROP RATES': '掉落概率', 'COLLECTION': '收藏',
   'Common': '普通', 'Rare': '稀有', 'Epic': '史诗', 'Legendary': '传说',
   'Already owned': '已拥有', 'NEW!': '全新！', 'Equip it on any weapon in Loadout': '可在武器配置中装备到任意武器', 'OPEN NEXT': '继续开启', 'DONE': '完成',
   'Factory': '原厂', 'Slate': '石板', 'Dune': '沙丘', 'Moss': '苔藓', 'Rust': '铁锈', 'Frost': '霜白', 'Ember': '余烬', 'Tide': '潮汐', 'Bloom': '花语',
@@ -1124,13 +1308,13 @@ var ZH = {
   'Music': '音乐', 'Vibration': '振动', 'Graphics': '画质', 'Auto': '自动', 'Low': '低', 'Medium': '中', 'High': '高', 'Language': '语言',
   'Reset progress': '重置进度', 'Tap again to erase everything': '再次点击将清除全部进度', 'Progress reset': '进度已重置',
   'SHARDFALL is a single-player arena shooter. Every rival and teammate is an AI. Capsules are opened only with currency earned by playing; drop rates are shown on the Capsules screen.':
-    'SHARDFALL 是一款单人竞技场射击游戏，所有对手和队友均为 AI。补给舱只能用游戏中获得的货币开启，掉落概率在补给舱界面公示。',
+    '《碎星对决》是一款单机竞技场射击游戏，所有对手和队友均由电脑控制，无需联网，不收集任何个人信息。补给舱只能用游戏内获得的晶片开启，掉落概率在补给舱界面公示。',
   // match
   'FIRST TO {n}': '先赢 {n} 回合', 'ROUND {n}': '第 {n} 回合', 'MATCH POINT': '赛点', 'FIGHT!': '开战！',
   'ROUND WON': '回合胜利', 'ROUND LOST': '回合失利', 'DRAW': '平局', 'VICTORY': '胜利', 'DEFEAT': '失败', 'MATCH LEFT': '已退出比赛',
-  'ELIMINATED': '击败', 'ELIMINATED BY': '你被击败：', 'DOUBLE DOWN': '双杀', 'TRIPLE DOWN': '三杀', 'HEADSHOT': '爆头', 'LEFT': '剩余',
+  'ELIMINATED': '击败', 'ELIMINATED BY': '你被击败：', 'DOUBLE DOWN': '双重击破', 'TRIPLE DOWN': '三重击破', 'HEADSHOT': '精准命中', 'LEFT': '剩余',
   'SPECTATING': '正在观战', 'RELOADING': '换弹中', 'EMPTY': '弹匣已空',
-  'TAP TO SKIP': '点击跳过', 'TAP TO CONTINUE': '点击继续', 'Opponents are AI rivals': '对手均为 AI',
+  'TAP TO SKIP': '点击跳过', 'TAP TO CONTINUE': '点击继续', 'Opponents are AI rivals': '对手均由电脑控制',
   'Crystal Court': '水晶庭院', 'Sunset Foundry': '落日工坊', 'Neon Hollow': '霓虹谷地',
   'A sunlit sky plaza around a singing shard.': '阳光下的空中广场，环绕着一块鸣响的晶石。',
   'Cargo stacks and catwalks above the clouds.': '云端之上的货柜与栈桥。',
@@ -1138,15 +1322,162 @@ var ZH = {
   'Move with W A S D': '使用 W A S D 移动', 'Drag the LEFT side of the screen to move': '拖动屏幕左侧进行移动',
   'Click the game to aim with the mouse': '点击画面后用鼠标瞄准', 'Drag the RIGHT side to look around': '拖动屏幕右侧转动视角',
   'Auto-fire is on: rest the crosshair on a rival': '自动开火已开启：把准星停在对手身上',
-  'Hold FIRE to shoot. Headshots hit harder': '按住开火键射击，爆头伤害更高',
+  'Hold FIRE to shoot. Headshots hit harder': '按住开火键射击，命中头部伤害更高',
   'Slide while sprinting, and ride launch pads to high ground': '冲刺时可滑铲，踩弹射板能飞上高处',
-  'PAUSED': '已暂停', 'The match waits for you: every rival here is AI.': '比赛会等你回来：这里的对手都是 AI。',
+  'PAUSED': '已暂停', 'The match waits for you: every rival here is AI.': '比赛会等你回来：这里的对手都由电脑控制。',
   'RESUME': '继续游戏', 'Leave match': '退出比赛', 'Tap again: leaving counts as a loss': '再次点击确认：退出将判负',
   // results
   'SCOREBOARD': '计分板', 'DMG': '伤害', 'REWARDS': '奖励', 'LOBBY': '返回大厅', 'PLAY AGAIN': '再来一局',
-  'Match played': '完成比赛', 'Rounds won': '回合胜利', 'Eliminations': '击败', 'Headshots': '爆头', 'Victory': '比赛胜利',
+  'Match played': '完成比赛', 'Rounds won': '回合胜利', 'Eliminations': '击败', 'Headshots': '精准命中', 'Victory': '比赛胜利',
   'First win of the day': '今日首胜', 'Streak': '连胜', 'Casual match: rating unchanged': '休闲对局：段位分不变',
-  'LEVEL UP': '等级提升', 'COLLECT': '收下'
+  'LEVEL UP': '等级提升', 'COLLECT': '收下',
+  // v2: events, medals, arcade, story, season
+  'SHARDFALL': '碎星对决',
+  'First Strike': '先发制人',
+  'Sharpshooter': '神枪手',
+  'Blast Radius': '爆破专家',
+  'Shard Taker': '夺星者',
+  'Skyshot': '凌空击破',
+  'Longshot': '超远距离',
+  'Close Call': '绝处逢生',
+  'Up Close': '贴身近战',
+  'Supercharged': '超载击破',
+  'Payback': '以牙还牙',
+  'Flawless': '完美回合',
+  'Double Down': '双重击破',
+  'On Fire': '手感火热',
+  'Triple Threat': '三重击破',
+  'Unstoppable': '势不可挡',
+  'Clutch': '力挽狂澜',
+  'Ace': '王牌表现',
+  'Comeback': '绝地翻盘',
+  'Low Gravity': '低重力',
+  'Jumps carry you across the arena.': '一跃就能横跨半个竞技场。',
+  'Glass Cannon': '玻璃大炮',
+  'Every hit deals double damage.': '所有命中都造成双倍伤害。',
+  'Shard Storm': '星核风暴',
+  'Star shards rain down all round long.': '整个回合不断有星核坠落。',
+  'Turbo': '极速模式',
+  'Everyone moves and reloads faster.': '所有人移动和换弹都更快。',
+  'Leech': '能量汲取',
+  'Dealing damage heals you.': '造成伤害会为自己恢复生命。',
+  'Rocket Rumble': '火箭乱斗',
+  'Launchers for everyone, in low gravity.': '全员火箭筒，外加低重力。',
+  'Headhunter': '精准猎手',
+  'Headshots hit much harder.': '头部命中伤害大幅提高。',
+  'Arcade': '街机',
+  'ARCADE': '街机',
+  'Ascent': '登天之路',
+  'ASCENT': '登天之路',
+  'THE ASCENT': '登天之路',
+  'SEASON': '赛季',
+  'SEASON ROAD': '赛季之路',
+  'SEASON 1': '第一赛季',
+  'First Light': '破晓',
+  'Today\'s twist on the rules. First to 3 rounds.': '今日特殊规则，先胜 3 回合。',
+  'Duel a Warden. First to 3 rounds.': '与守望者单挑，先胜 3 回合。',
+  'The Gate': '天门',
+  'Hot Metal': '炽铁',
+  'Weightless': '失重',
+  'Starfall': '星落',
+  'Redline': '极限',
+  'Long Shadows': '长影',
+  'Thunderhead': '雷云',
+  'Zenith': '天顶',
+  'Gatekeeper': '守门人',
+  'Forge Warden': '熔炉守望者',
+  'Keeper of the Hollow': '谷地守护者',
+  'The Tactician': '谋略家',
+  'The Blur': '疾影',
+  'The Long Eye': '千里眼',
+  'Stormcaller': '唤雷者',
+  'First of the Aerie': '天巢首席',
+  'Pip': '皮普',
+  'Brasa': '布拉莎',
+  'Lumen': '流明',
+  'Tessel': '泰瑟',
+  'Vex': '维克斯',
+  'Orrin': '奥林',
+  'Kaida': '凯达',
+  'A rookie from Driftwood? Nobody gets past the gate on the first try.': '浮木岛来的新人？没人能第一次就闯过天门。',
+  'Huh. The gate is open. Do not make me regret it.': '嗬，门开了。别让我后悔。',
+  'The Foundry forges Strikers or breaks them. Let us see which you are.': '工坊要么把突击者锻造成材，要么把他们压垮。看看你是哪一种。',
+  'Tempered, not broken. Go on, then.': '百炼成钢，没被压垮。去吧。',
+  'In the Hollow even gravity lets go. Try to keep up.': '在谷地，连重力都会松手。跟得上就来。',
+  'You dance well in the dark.': '你在黑暗里的舞步不错。',
+  'Shards fall where I say they fall. Adapt, or lose.': '星核落在哪里，由我说了算。适应，或者认输。',
+  'You adapted. That is all the Ascent asks.': '你适应了。登天之路要的就是这个。',
+  'Blink and you will miss me. You will miss me anyway.': '眨眼就看不到我了。不眨眼也一样。',
+  'Fine. You are fast. I will say it once.': '行吧，你很快。这话我只说一次。',
+  'I saw you coming three islands away.': '隔着三座岛，我就看见你来了。',
+  'A clean shot ends every story. Yours is not over.': '每个故事都结束于干净利落的一枪，而你的故事还没完。',
+  'One mistake. That is all the storm needs.': '一次失误——风暴只需要这么多。',
+  'The sky bows to you today, Striker.': '突击者，今天连天空都向你低头。',
+  'I climbed from Driftwood once, too. Show me our island still breeds Strikers.': '我当年也是从浮木岛爬上来的。让我看看，我们的岛还能不能走出突击者。',
+  'Take the Heartshard home. Then come back: the Aerie needs a ninth Warden.': '把心核带回家吧。然后回来——天巢需要第九位守望者。',
+  'High above the clouds drifts the Aerie: a ring of islands held up by shards of a fallen star.': '云层之上漂浮着“天巢”——一圈由陨落星辰的碎片托起的浮岛。',
+  'Each season the star sheds new shards. Wherever they land, Strikers duel to claim them.': '每个赛季，星辰都会洒下新的星核。它们落在哪里，突击者就在哪里对决争夺。',
+  'Your home island, Driftwood, is sinking. Its last shard is fading.': '你的家乡浮木岛正在下沉，岛上最后一块星核即将熄灭。',
+  'Climb the Ascent. Beat the eight Wardens. Bring a Heartshard home.': '踏上登天之路，击败八位守望者，把心核带回家。',
+  'The Heartshard is home. Driftwood climbs back into the light.': '心核回到了家乡，浮木岛重新升入阳光之中。',
+  'The Wardens saved a ninth seat for you. The Aerie is watching what you do next.': '守望者们为你留了第九个席位。整个天巢都在看着你的下一步。',
+  'SHARD INCOMING': '星核坠落',
+  'Grab it for Overdrive': '抢到它即可进入超载',
+  'OVERDRIVE': '超载',
+  'More damage, more speed': '伤害提升，速度提升',
+  'RIVAL OVERDRIVE': '对手进入超载',
+  'ALLY OVERDRIVE': '队友进入超载',
+  'CHAPTER {n}': '第 {n} 章',
+  'Tap JUMP again in mid-air for a second hop': '在空中再点一次跳跃键，可以二段跳',
+  'The Warden is waiting...': '守望者正在等你…',
+  'EPILOGUE': '尾声',
+  'SKIP': '跳过',
+  '{n} of 8 Wardens beaten': '已击败 {n} / 8 位守望者',
+  'CLEARED': '已通关',
+  'FIRST CLEAR REWARD': '首次通关奖励',
+  'Rematch any time. Rating is safe.': '可随时重新挑战，不影响段位分。',
+  'Beat chapter {n} first': '请先通关第 {n} 章',
+  'REMATCH': '再次挑战',
+  'CHALLENGE': '发起挑战',
+  'First to 3 rounds': '先胜 3 回合',
+  'SEASON REWARDS': '赛季奖励',
+  'TIER {n}': '第 {n} 级',
+  'NEW STYLE UNLOCKED': '解锁新外观',
+  'Road complete': '已全部完成',
+  'Earn XP in any mode. No deadline: rewards wait for you.': '任何模式获得的经验都会推进赛季之路。没有截止时间，奖励一直为你保留。',
+  'CLAIM ALL': '全部领取',
+  'MEDALS': '勋章',
+  'Weapon finish': '武器涂装',
+  'Striker colours': '角色配色',
+  'Capsule': '补给舱',
+  'Cores': '核心',
+  'Shards': '晶片',
+  'WARDEN BEATEN': '击败守望者',
+  'finish': '涂装',
+  'colours': '配色',
+  'Earned by finishing the Ascent': '通关登天之路后获得',
+  'Earned on the Season Road': '在赛季之路中获得',
+  'NEXT CHAPTER': '下一章',
+  '{n} rewards ready': '{n} 个奖励可领取',
+  'Medals': '勋章',
+  'Arcade win of the day': '今日街机首胜',
+  'Grab {n} star shards': '夺取 {n} 个星核',
+  'Earn {n} medals': '获得 {n} 枚勋章',
+  'Dawn': '晨曦',
+  'Warden': '守望者',
+  'Prism': '棱镜',
+  'Starforged': '星铸',
+  'A star shard falls every round. Grab it for Overdrive.': '每回合都会有星核坠落，抢到它就能进入超载。',
+  'Tap JUMP in mid-air for a second hop.': '在空中再按一次跳跃键可以二段跳。',
+  'Medals pay bonus XP. Try an elimination in mid-air.': '勋章会带来额外经验，试试在空中击败对手。',
+  'The Season Road never expires. Play at your own pace.': '赛季之路永不过期，按自己的节奏玩就好。',
+  'Sky arena duels you can play right inside WeChat': '点开就能玩的空中竞技场对决',
+  'SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of stylised robots with no realistic violence. There is no chat with strangers and nothing to buy. Minors should play in moderation, with a guardian\'s guidance.':
+    '本游戏是一款玩法简单的竞技射击类单机游戏，适用于年满 12 周岁及以上的用户，建议未成年人在家长监护下使用。游戏基于架空的幻想世界观，角色均为卡通机器人，画面不含血腥、恐怖内容；剧情简单且积极向上，没有基于真实历史和现实事件的改编。游戏依靠操作与反应，没有基于文字或语音的陌生人社交系统，也没有任何付费内容。请合理安排游戏时间，注意休息。',
+  'GOT IT': '知道了',
+  'Age rating': '适龄提示',
+  'HEALTHY GAMING': '健康游戏忠告',
+  'Suitable for ages 12 and up. Play in moderation and take regular breaks.': '本游戏适合年满 12 周岁的用户。请适度游戏，注意休息。'
 };
 
 function T(s, n) {
@@ -1156,6 +1487,8 @@ function T(s, n) {
 }
 
 T.lang = 'en';
+/** 《健康游戏忠告》: shown on the title screen for players in mainland China. */
+T.ADVICE = ['抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。', '适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。'];
 T.setLang = function (l) { T.lang = l === 'zh' ? 'zh' : 'en'; };
 
 module.exports = T;
@@ -1164,18 +1497,22 @@ module.exports = T;
 defs["js/renderer.js"] = [function (require, module, exports) {
 'use strict';
 /**
- * Forward WebGL1 renderer: vertex-coloured lit meshes with a soft shadow map, procedural sky,
- * billboard particles and a first-person viewmodel pass. No extensions are required.
+ * Forward WebGL1 renderer: vertex-coloured lit meshes with baked ambient occlusion and baked local light,
+ * soft shadow mapping, dynamic point lights, a procedural sky, billboard particles, a first-person
+ * viewmodel pass and an optional post-processing chain (bloom, anti-aliasing, colour grade, lens effects).
+ * No extensions are required.
  */
 var M = require('./math');
 var m4 = M.m4;
 
 var PREC = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
+var MAX_PL = 4;
 
 var LIT_VS = [
   'attribute vec3 aPos;',
   'attribute vec3 aNormal;',
   'attribute vec4 aColor;',
+  'attribute vec4 aBake;',    // rgb = baked local light (half range), a = ambient occlusion
   'uniform mat4 uModel;',
   'uniform mat4 uViewProj;',
   'uniform mat4 uLightVP;',
@@ -1183,33 +1520,43 @@ var LIT_VS = [
   'varying vec3 vW;',
   'varying vec4 vC;',
   'varying vec3 vS;',
+  'varying vec4 vB;',
   'void main() {',
   '  vec4 w = uModel * vec4(aPos, 1.0);',
   '  vW = w.xyz;',
   '  vN = (uModel * vec4(aNormal, 0.0)).xyz;',
   '  vC = aColor;',
+  '  vB = aBake;',
   '  vec4 s = uLightVP * w;',
   '  vS = s.xyz * 0.5 + 0.5;',
   '  gl_Position = uViewProj * w;',
   '}'
 ].join('\n');
 
-var LIT_FS = PREC + [
+var LIT_FS = [
   'varying vec3 vN;',
   'varying vec3 vW;',
   'varying vec4 vC;',
   'varying vec3 vS;',
+  'varying vec4 vB;',
   'uniform vec3 uSunDir;',
   'uniform vec3 uSunCol;',
   'uniform vec3 uSkyCol;',
   'uniform vec3 uGroundCol;',
   'uniform vec3 uFogCol;',
-  'uniform vec3 uFogP;',      // density, unused, max amount
+  'uniform vec3 uFogSun;',    // fog colour when looking towards the sun
+  'uniform vec3 uFogP;',      // density, height falloff, max amount
   'uniform vec3 uCamPos;',
   'uniform vec4 uTint;',      // rgb multiply, a = rim/spec amount
   'uniform vec4 uFlash;',     // rgb, amount
+  'uniform vec3 uProbe;',     // extra ambient light for this object
+  'uniform vec2 uOut;',       // x: 1 = write the bloom mask to alpha, 0 = opaque alpha
   'uniform sampler2D uShadow;',
   'uniform vec3 uShadowP;',   // map size, bias, strength (0 = off)
+  '#ifdef PL',
+  'uniform vec4 uPLPos[4];',  // xyz, 1 / radius^2
+  'uniform vec3 uPLCol[4];',
+  '#endif',
   'float unpackD(vec4 c) { return dot(c, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0)); }',
   'float sTap(vec2 uv, float z) { return step(z, unpackD(texture2D(uShadow, uv))); }',
   'float shadow(float ndl) {',
@@ -1220,11 +1567,20 @@ var LIT_FS = PREC + [
   '  vec2 f = fract(st);',
   '  vec2 b = (floor(st) + 0.5) / uShadowP.x;',
   '  float t = 1.0 / uShadowP.x;',
+  '#ifdef PCF9',
+  // 3x3 texels with bilinear edge weights: a smooth tent filter two texels wide
+  '  vec3 wx = vec3(1.0 - f.x, 1.0, f.x);',
+  '  float r0 = dot(wx, vec3(sTap(b + vec2(-t, -t), z), sTap(b + vec2(0.0, -t), z), sTap(b + vec2(t, -t), z)));',
+  '  float r1 = dot(wx, vec3(sTap(b + vec2(-t, 0.0), z), sTap(b, z), sTap(b + vec2(t, 0.0), z)));',
+  '  float r2 = dot(wx, vec3(sTap(b + vec2(-t, t), z), sTap(b + vec2(0.0, t), z), sTap(b + vec2(t, t), z)));',
+  '  float s = (r0 * (1.0 - f.y) + r1 + r2 * f.y) * 0.25;',
+  '#else',
   '  float s00 = sTap(b, z);',
   '  float s10 = sTap(b + vec2(t, 0.0), z);',
   '  float s01 = sTap(b + vec2(0.0, t), z);',
   '  float s11 = sTap(b + vec2(t, t), z);',
   '  float s = mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);',
+  '#endif',
   '  return mix(1.0, s, uShadowP.z);',
   '}',
   'void main() {',
@@ -1234,7 +1590,8 @@ var LIT_FS = PREC + [
   '  vec3 toCam = uCamPos - vW;',
   '  float dist = length(toCam);',
   '  vec3 v = toCam / max(dist, 0.001);',
-  '  if (mat > 0.25 && mat < 0.75) {',
+  '  float tile = step(0.25, mat) * step(mat, 0.75);',
+  '  if (tile > 0.5) {',
   '    vec3 p = vW * 0.5;',
   '    vec3 g = abs(fract(p) - 0.5);',
   '    vec3 w = 1.0 - abs(n);',
@@ -1246,18 +1603,36 @@ var LIT_FS = PREC + [
   '  }',
   '  float ndl = max(dot(n, uSunDir), 0.0);',
   '  float sh = shadow(ndl);',
+  '  float ao = vB.a;',
   '  vec3 hemi = mix(uGroundCol, uSkyCol, n.y * 0.5 + 0.5);',
-  '  vec3 lit = base * (hemi + uSunCol * ndl * sh);',
-  '  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);',
+  '  vec3 light = hemi * (ao * (0.4 + 0.6 * ao)) + uSunCol * (ndl * sh * (0.4 + 0.6 * ao)) + vB.rgb * 2.0 + uProbe;',
+  '#ifdef PL',
+  '  for (int i = 0; i < 4; i++) {',
+  '    vec3 d = uPLPos[i].xyz - vW;',
+  '    float d2 = dot(d, d);',
+  '    float att = max(1.0 - d2 * uPLPos[i].w, 0.0);',
+  '    float nl = max(dot(n, d) * inversesqrt(d2 + 0.0001), 0.0) * 0.8 + 0.2;',
+  '    light += uPLCol[i] * (att * att * nl);',
+  '  }',
+  '#endif',
+  '  vec3 lit = base * light;',
+  '  float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);',
   '  vec3 hv = normalize(v + uSunDir);',
-  '  float spec = pow(max(dot(n, hv), 0.0), 28.0) * sh;',
-  '  lit += (uSkyCol * rim * 0.55 + uSunCol * spec * 0.5) * uTint.a;',
-  '  vec3 col = mix(lit, base * 1.4 + 0.06, step(0.75, mat));',
+  '  float ndh = max(dot(n, hv), 0.0);',
+  '  float spec = pow(ndh, 28.0) * sh;',
+  '  lit += (uSkyCol * fres * 0.55 + uSunCol * spec * 0.5) * uTint.a;',
+  // polished arena surfaces pick up a sheen from the sky and a sun glint
+  '  lit += (uSkyCol * fres * 0.16 * ao + uSunCol * pow(ndh, 70.0) * sh * 0.4) * tile;',
+  '  float glow = step(0.75, mat);',
+  '  vec3 col = mix(lit, base * 1.4 + 0.06, glow);',
   '  col = mix(col, uFlash.rgb, uFlash.a);',
-  '  float fog = 1.0 - exp(-dist * dist * uFogP.x);',
-  '  col = mix(col, uFogCol, clamp(fog, 0.0, 1.0) * uFogP.z);',
+  '  float fog = 1.0 - exp(-dist * dist * uFogP.x * (1.0 + clamp((1.0 - vW.y) * uFogP.y, 0.0, 3.0)));',
+  '  fog = clamp(fog, 0.0, 1.0) * uFogP.z;',
+  '  float sunAmt = max(dot(-v, uSunDir), 0.0);',
+  '  col = mix(col, mix(uFogCol, uFogSun, sunAmt * sunAmt * sunAmt), fog);',
   '  col = 1.0 - exp(-col * 1.55);',
-  '  gl_FragColor = vec4(col, 1.0);',
+  '  float mask = (glow * 0.8 + uFlash.a * 0.35 + spec * uTint.a * 0.25) * (1.0 - fog);',
+  '  gl_FragColor = vec4(col, mix(1.0, min(mask, 1.0), uOut.x));',
   '}'
 ].join('\n');
 
@@ -1296,6 +1671,7 @@ var SKY_FS = PREC + [
   'uniform vec3 uSunDisc;',
   'uniform vec3 uCloudCol;',
   'uniform vec4 uSkyP;',   // time, clouds, stars, hq
+  'uniform vec2 uOut;',
   'float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
   'float noise(vec2 p) {',
   '  vec2 i = floor(p); vec2 f = fract(p);',
@@ -1308,13 +1684,22 @@ var SKY_FS = PREC + [
   '  vec3 col = mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.5));',
   '  col = mix(col, uBelow, smoothstep(0.0, -0.35, h));',
   '  float sd = max(dot(d, uSunDir), 0.0);',
-  '  col += uSunDisc * (smoothstep(0.9988, 0.9994, sd) * 1.2 + pow(sd, 90.0) * 0.35 + pow(sd, 8.0) * 0.18);',
+  '  float disc = smoothstep(0.9988, 0.9994, sd);',
+  '  float halo = pow(sd, 90.0);',
+  '  col += uSunDisc * (disc * 1.2 + halo * 0.35 + pow(sd, 8.0) * 0.18);',
+  // warm band where the sky meets the horizon on the sun side
+  '  col += uSunDisc * pow(sd, 3.0) * 0.1 * (1.0 - smoothstep(0.0, 0.35, abs(h)));',
+  '  float mask = disc * 0.9 + halo * 0.3;',
   '  if (uSkyP.w > 0.5) {',
   '    if (uSkyP.y > 0.0 && h > -0.05) {',
   '      vec2 uv = d.xz / (h + 0.32) * 1.6 + vec2(uSkyP.x * 0.012, uSkyP.x * 0.004);',
-  '      float n = noise(uv) * 0.6 + noise(uv * 2.3 + 7.0) * 0.3 + noise(uv * 5.1 + 19.0) * 0.1;',
-  '      float c = smoothstep(0.5, 0.78, n) * smoothstep(-0.05, 0.22, h);',
-  '      col = mix(col, uCloudCol, c * uSkyP.y);',
+  '      float n = noise(uv) * 0.55 + noise(uv * 2.3 + 7.0) * 0.27 + noise(uv * 5.1 + 19.0) * 0.12 + noise(uv * 11.3 + 3.0) * 0.06;',
+  '      float c = smoothstep(0.48, 0.78, n) * smoothstep(-0.05, 0.22, h);',
+  // thick parts are shaded, the sun side is lit and edges facing the sun get a silver lining
+  '      float thick = smoothstep(0.55, 0.9, n);',
+  '      vec3 cc = uCloudCol * (1.0 - thick * 0.28) + uSunDisc * (pow(sd, 5.0) * 0.45 * (1.0 - thick));',
+  '      col = mix(col, cc, c * uSkyP.y);',
+  '      mask *= 1.0 - c * uSkyP.y * 0.8;',
   '    }',
   '    if (uSkyP.z > 0.0 && h > 0.0) {',
   '      vec2 sp = d.xz / (h + 0.4) * 42.0;',
@@ -1323,9 +1708,13 @@ var SKY_FS = PREC + [
   '      vec2 o = fract(sp) - 0.5 - (vec2(hash(cell + 3.1), hash(cell + 9.7)) - 0.5) * 0.6;',
   '      float star = step(0.93, r) * smoothstep(0.09, 0.0, length(o)) * (0.6 + 0.4 * sin(uSkyP.x * 2.0 + r * 60.0));',
   '      col += vec3(star) * uSkyP.z * smoothstep(0.0, 0.2, h);',
+  // slow ribbons of light high in the night sky
+  '      float band = noise(vec2(d.x * 3.0 + uSkyP.x * 0.03, d.z * 1.4)) * noise(vec2(d.z * 5.0 - uSkyP.x * 0.02, d.x * 2.0 + 4.0));',
+  '      col += mix(vec3(0.15, 0.9, 0.75), vec3(0.6, 0.35, 1.0), d.x * 0.5 + 0.5) * band * uSkyP.z * 0.3 * smoothstep(0.08, 0.5, h);',
+  '      mask += star * 0.5 * uSkyP.z;',
   '    }',
   '  }',
-  '  gl_FragColor = vec4(col, 1.0);',
+  '  gl_FragColor = vec4(col, mix(1.0, min(mask, 1.0), uOut.x));',
   '}'
 ].join('\n');
 
@@ -1350,18 +1739,117 @@ var PART_FS = PREC + [
   '}'
 ].join('\n');
 
+/* ---- post-processing: fullscreen passes ---- */
+
+var POST_VS = [
+  'attribute vec2 aPos;',
+  'varying vec2 vUV;',
+  'void main() { vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }'
+].join('\n');
+
+/** Bright pass + 4x downsample. The scene's alpha channel is a "how much does this pixel glow" mask. */
+var DOWN_FS = PREC + [
+  'varying vec2 vUV;',
+  'uniform sampler2D uTex;',
+  'uniform vec4 uP;',   // source texel x, y, use mask, unused
+  'vec3 tap(vec2 o) { vec4 c = texture2D(uTex, vUV + o * uP.xy); return c.rgb * mix(1.0, c.a, uP.z); }',
+  'void main() {',
+  '  vec3 c = tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0));',
+  '  gl_FragColor = vec4(c * 0.25, 1.0);',
+  '}'
+].join('\n');
+
+/** Separable 9-texel gaussian using 5 bilinear taps. */
+var BLUR_FS = PREC + [
+  'varying vec2 vUV;',
+  'uniform sampler2D uTex;',
+  'uniform vec4 uP;',   // direction * texel
+  'void main() {',
+  '  vec3 c = texture2D(uTex, vUV).rgb * 0.227027;',
+  '  c += (texture2D(uTex, vUV + uP.xy * 1.384615).rgb + texture2D(uTex, vUV - uP.xy * 1.384615).rgb) * 0.316216;',
+  '  c += (texture2D(uTex, vUV + uP.xy * 3.230769).rgb + texture2D(uTex, vUV - uP.xy * 3.230769).rgb) * 0.070270;',
+  '  gl_FragColor = vec4(c, 1.0);',
+  '}'
+].join('\n');
+
+/** Final composite: anti-aliasing, lens effects, bloom, colour grade, vignette and grain. */
+var FINAL_FS = [
+  'varying vec2 vUV;',
+  'uniform sampler2D uTex;',
+  'uniform sampler2D uBloomA;',
+  'uniform sampler2D uBloomB;',
+  'uniform vec4 uP;',       // texel x, texel y, bloom strength, time
+  'uniform vec4 uGrade;',   // saturation, contrast, vignette, grain
+  'uniform vec3 uTintC;',
+  'uniform vec4 uFx;',      // chromatic split, desaturate, radial blur, wide bloom weight
+  'uniform vec4 uFxCol;',   // rgb, amount: tint that grows towards the screen edge
+  'float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }',
+  '#ifdef FXAA',
+  'vec3 aa(vec2 uv) {',
+  '  vec2 t = uP.xy;',
+  '  vec3 cM = texture2D(uTex, uv).rgb;',
+  '  float lNW = luma(texture2D(uTex, uv + vec2(-1.0, -1.0) * t).rgb);',
+  '  float lNE = luma(texture2D(uTex, uv + vec2(1.0, -1.0) * t).rgb);',
+  '  float lSW = luma(texture2D(uTex, uv + vec2(-1.0, 1.0) * t).rgb);',
+  '  float lSE = luma(texture2D(uTex, uv + vec2(1.0, 1.0) * t).rgb);',
+  '  float lM = luma(cM);',
+  '  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));',
+  '  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));',
+  '  if (lMax - lMin < max(0.035, lMax * 0.1)) return cM;',
+  '  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));',
+  '  float red = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);',
+  '  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), -6.0, 6.0) * t;',
+  '  vec3 cA = 0.5 * (texture2D(uTex, uv + dir * -0.1666667).rgb + texture2D(uTex, uv + dir * 0.1666667).rgb);',
+  '  vec3 cB = cA * 0.5 + 0.25 * (texture2D(uTex, uv + dir * -0.5).rgb + texture2D(uTex, uv + dir * 0.5).rgb);',
+  '  float lB = luma(cB);',
+  '  return (lB < lMin || lB > lMax) ? cA : cB;',
+  '}',
+  '#else',
+  'vec3 aa(vec2 uv) { return texture2D(uTex, uv).rgb; }',
+  '#endif',
+  'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
+  'void main() {',
+  '  vec2 uv = vUV;',
+  '  vec2 c = uv - 0.5;',
+  '  vec3 col = aa(uv);',
+  '  if (uFx.z > 0.002) {',
+  '    vec2 d = c * (uFx.z * 0.05);',
+  '    col = (col + texture2D(uTex, uv - d).rgb + texture2D(uTex, uv - d * 2.0).rgb + texture2D(uTex, uv - d * 3.0).rgb) * 0.25;',
+  '  }',
+  '  if (uFx.x > 0.002) {',
+  '    vec2 d = c * (uFx.x * 0.02);',
+  '    col.r = texture2D(uTex, uv + d).r;',
+  '    col.b = texture2D(uTex, uv - d).b;',
+  '  }',
+  '  vec3 bloom = texture2D(uBloomA, uv).rgb + texture2D(uBloomB, uv).rgb * uFx.w;',
+  '  col = 1.0 - (1.0 - col) * (1.0 - min(bloom * uP.z, vec3(1.0)));',
+  '  float l = luma(col);',
+  '  col = mix(vec3(l), col, uGrade.x * (1.0 - uFx.y));',
+  '  col = (col - 0.5) * uGrade.y + 0.5;',
+  '  col *= uTintC;',
+  '  float edge = length(c * vec2(1.0, 0.82)) * 1.42;',
+  '  col = mix(col, uFxCol.rgb, uFxCol.a * smoothstep(0.35, 1.0, edge));',
+  '  col *= 1.0 - smoothstep(0.42, 1.08, edge) * uGrade.z;',
+  '  col += (hash(uv * 613.0 + uP.w) - 0.5) * uGrade.w;',
+  '  gl_FragColor = vec4(col, 1.0);',
+  '}'
+].join('\n');
+
 function Renderer(gl, P) {
   this.gl = gl;
   this.P = P;
   var hp = gl.getShaderPrecisionFormat ? gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT) : null;
   this.highp = !!(hp && hp.precision > 0);
 
-  this.lit = this.program(LIT_VS, LIT_FS, ['aPos', 'aNormal', 'aColor']);
+  // feature levels (see setFeatures)
+  this.feat = { lights: false, pcf9: false, post: false, fxaa: false, wide: false };
+  this.lit = this._litProgram();
   this.depth = this.program(DEPTH_VS, DEPTH_FS, ['aPos']);
   this.sky = this.program(SKY_VS, SKY_FS, ['aPos']);
   this.part = this.program(PART_VS, PART_FS, ['aPos', 'aUV', 'aColor']);
+  this.pDown = null; this.pBlur = null; this.pFinal = null; this.finalFxaa = false;
 
-  // fullscreen triangle for the sky
+  // fullscreen triangle for the sky and the post passes
   this.skyBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, this.skyBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -1383,12 +1871,19 @@ function Renderer(gl, P) {
   // dynamic draw queue
   this.items = [];
   this.itemCount = 0;
+  this.probe = null;
+
+  // dynamic point lights (queued per frame, the strongest few are used)
+  this.lights = [];
+  this.lightCount = 0;
+  this._plPos = new Float32Array(MAX_PL * 4);
+  this._plCol = new Float32Array(MAX_PL * 3);
 
   // shadows
   this.shadowSize = 0;
   this.shadowFbo = null;
   this.shadowTex = null;
-  this.shadowStrength = 0.62;
+  this.shadowStrength = 0.66;
   this.lightVP = m4.create();
   this._lv = m4.create();
   this._lp = m4.create();
@@ -1397,6 +1892,18 @@ function Renderer(gl, P) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  this.blackTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, this.blackTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+  // post-processing targets (created on demand, sized to the canvas)
+  this.postW = 0; this.postH = 0;
+  this.sceneT = null; this.bloom = [];
+  this.postBroken = false;
+  /** Screen effects set by the game each frame: chroma 0..1, desat 0..1, blur 0..1, tint [r,g,b,a]. */
+  this.screenFx = { chroma: 0, desat: 0, blur: 0, tint: [0, 0, 0, 0] };
 
   this.env = Renderer.defaultEnv();
   this.sceneCenter = [0, 0, 0];
@@ -1408,6 +1915,7 @@ function Renderer(gl, P) {
   this._ident = m4.create();
   this._vmVP = m4.create();
   this._tmp3 = [0, 0, 0];
+  this._bakeOn = false;
 }
 
 Renderer.defaultEnv = function () {
@@ -1418,6 +1926,8 @@ Renderer.defaultEnv = function () {
     sunDisc: [1.0, 0.92, 0.75], cloudCol: [1, 1, 1], clouds: 0.85, stars: 0
   };
 };
+
+var DEF_GRADE = { sat: 1.08, contrast: 1.05, tint: [1, 1, 1], vignette: 0.3, grain: 0.02, bloom: 0.9 };
 
 Renderer.prototype.program = function (vsSrc, fsSrc, attribs) {
   var gl = this.gl;
@@ -1431,11 +1941,13 @@ Renderer.prototype.program = function (vsSrc, fsSrc, attribs) {
     return s;
   }
   var p = gl.createProgram();
-  gl.attachShader(p, sh(gl.VERTEX_SHADER, vsSrc));
-  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fsSrc));
+  var vs = sh(gl.VERTEX_SHADER, vsSrc), fs = sh(gl.FRAGMENT_SHADER, fsSrc);
+  gl.attachShader(p, vs);
+  gl.attachShader(p, fs);
   for (var i = 0; i < attribs.length; i++) gl.bindAttribLocation(p, i, attribs[i]);
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('program link failed: ' + gl.getProgramInfoLog(p));
+  gl.deleteShader(vs); gl.deleteShader(fs);
   var u = {};
   var n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (var k = 0; k < n; k++) {
@@ -1447,6 +1959,46 @@ Renderer.prototype.program = function (vsSrc, fsSrc, attribs) {
   return { p: p, u: u, nAttr: attribs.length };
 };
 
+Renderer.prototype._litProgram = function () {
+  var f = this.feat, def = '';
+  if (f.lights) def += '#define PL\n';
+  if (f.pcf9) def += '#define PCF9\n';
+  return this.program(LIT_VS, def + PREC + LIT_FS, ['aPos', 'aNormal', 'aColor', 'aBake']);
+};
+
+/**
+ * Choose the optional render features: { lights, pcf9, post, fxaa, wide }.
+ * Shaders are rebuilt only when something they depend on changed. A feature that fails to compile on a
+ * device is switched off instead of breaking the game.
+ */
+Renderer.prototype.setFeatures = function (o) {
+  var f = this.feat, gl = this.gl;
+  var lights = !!o.lights && this.highp, pcf9 = !!o.pcf9;
+  if (lights !== f.lights || pcf9 !== f.pcf9) {
+    var old = this.lit, pl = f.lights, pc = f.pcf9;
+    f.lights = lights; f.pcf9 = pcf9;
+    try { this.lit = this._litProgram(); gl.deleteProgram(old.p); }
+    catch (e) { f.lights = pl; f.pcf9 = pc; this.lit = old; }
+  }
+  f.post = !!o.post && !this.postBroken;
+  f.fxaa = !!o.fxaa;
+  f.wide = !!o.wide;
+  if (f.post) {
+    try {
+      if (!this.pDown) {
+        this.pDown = this.program(POST_VS, DOWN_FS, ['aPos']);
+        this.pBlur = this.program(POST_VS, BLUR_FS, ['aPos']);
+      }
+      if (!this.pFinal || this.finalFxaa !== f.fxaa) {
+        if (this.pFinal) gl.deleteProgram(this.pFinal.p);
+        this.pFinal = this.program(POST_VS, (f.fxaa ? '#define FXAA\n' : '') + PREC + FINAL_FS, ['aPos']);
+        this.finalFxaa = f.fxaa;
+      }
+    } catch (e2) { this.postBroken = true; f.post = false; this.pFinal = null; }
+  }
+  if (!f.post) this._freePost();
+};
+
 Renderer.prototype.createMesh = function (data) {
   var gl = this.gl;
   var vbo = gl.createBuffer();
@@ -1455,7 +2007,7 @@ Renderer.prototype.createMesh = function (data) {
   var ibo = gl.createBuffer();
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.indices, gl.STATIC_DRAW);
-  return { vbo: vbo, ibo: ibo, count: data.indices.length, bounds: data.bounds };
+  return { vbo: vbo, ibo: ibo, count: data.indices.length, bounds: data.bounds, stride: data.stride || 28 };
 };
 
 Renderer.prototype.deleteMesh = function (mesh) {
@@ -1512,7 +2064,19 @@ Renderer.prototype.setScene = function (scene) {
   m4.multiply(this.lightVP, this._lp, this._lv);
 };
 
-Renderer.prototype.begin = function () { this.itemCount = 0; };
+Renderer.prototype.begin = function () { this.itemCount = 0; this.lightCount = 0; this.probe = null; };
+
+/** Extra ambient light [r,g,b] applied to the meshes queued after this call (null = none). */
+Renderer.prototype.setProbe = function (rgb) { this.probe = rgb || null; };
+
+/** Queue a dynamic point light for this frame. */
+Renderer.prototype.addLight = function (x, y, z, radius, r, g, b) {
+  if (!this.feat.lights || radius <= 0.01) return;
+  var l = this.lights[this.lightCount];
+  if (!l) { l = { x: 0, y: 0, z: 0, rad: 1, r: 0, g: 0, b: 0, w: 0 }; this.lights[this.lightCount] = l; }
+  this.lightCount++;
+  l.x = x; l.y = y; l.z = z; l.rad = radius; l.r = r; l.g = g; l.b = b;
+};
 
 /**
  * Queue a mesh. flags: 1 = cast shadow, 2 = viewmodel, 4 = shadow only (not drawn in the colour pass).
@@ -1521,7 +2085,7 @@ Renderer.prototype.begin = function () { this.itemCount = 0; };
 Renderer.prototype.draw = function (mesh, mat, flags, tint, rim, flash) {
   if (!mesh || !mesh.count) return;
   var it = this.items[this.itemCount];
-  if (!it) { it = { mesh: null, m: new Float32Array(16), t: [1, 1, 1, 0], f: [0, 0, 0, 0], flags: 0 }; this.items[this.itemCount] = it; }
+  if (!it) { it = { mesh: null, m: new Float32Array(16), t: [1, 1, 1, 0], f: [0, 0, 0, 0], a: [0, 0, 0], flags: 0 }; this.items[this.itemCount] = it; }
   this.itemCount++;
   it.mesh = mesh;
   for (var i = 0; i < 16; i++) it.m[i] = mat[i];
@@ -1529,16 +2093,25 @@ Renderer.prototype.draw = function (mesh, mat, flags, tint, rim, flash) {
   if (tint) { it.t[0] = tint[0]; it.t[1] = tint[1]; it.t[2] = tint[2]; } else { it.t[0] = 1; it.t[1] = 1; it.t[2] = 1; }
   it.t[3] = rim || 0;
   if (flash) { it.f[0] = flash[0]; it.f[1] = flash[1]; it.f[2] = flash[2]; it.f[3] = flash[3]; } else { it.f[3] = 0; }
+  var pr = this.probe;
+  if (pr) { it.a[0] = pr[0]; it.a[1] = pr[1]; it.a[2] = pr[2]; } else { it.a[0] = 0; it.a[1] = 0; it.a[2] = 0; }
 };
 
 Renderer.prototype._bindMesh = function (mesh, withColor) {
-  var gl = this.gl;
+  var gl = this.gl, st = mesh.stride || 28;
   gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
-  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, st, 0);
   if (withColor) {
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 12);
-    gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 28, 24);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, st, 12);
+    gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, st, 24);
+    if (st >= 32) {
+      if (!this._bakeOn) { gl.enableVertexAttribArray(3); this._bakeOn = true; }
+      gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, st, 28);
+    } else if (this._bakeOn) {
+      gl.disableVertexAttribArray(3); this._bakeOn = false;
+      gl.vertexAttrib4f(3, 0, 0, 0, 1);
+    }
   }
 };
 
@@ -1547,17 +2120,164 @@ Renderer.prototype._attribs = function (n) {
   for (var i = 0; i < 5; i++) {
     if (i < n) gl.enableVertexAttribArray(i); else gl.disableVertexAttribArray(i);
   }
+  this._bakeOn = n > 3;
+  if (n <= 3) gl.vertexAttrib4f(3, 0, 0, 0, 1);
+};
+
+/* ------------------------------------------------------- post-processing */
+
+Renderer.prototype._makeTarget = function (w, h, depth) {
+  var gl = this.gl;
+  var tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  var fbo = gl.createFramebuffer(), rb = null;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  if (depth) {
+    rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+  }
+  var ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { fbo: fbo, tex: tex, rb: rb, w: w, h: h, ok: ok };
+};
+
+Renderer.prototype._freeTarget = function (t) {
+  if (!t) return;
+  var gl = this.gl;
+  gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex);
+  if (t.rb) gl.deleteRenderbuffer(t.rb);
+};
+
+Renderer.prototype._freePost = function () {
+  this._freeTarget(this.sceneT);
+  for (var i = 0; i < this.bloom.length; i++) this._freeTarget(this.bloom[i]);
+  this.sceneT = null; this.bloom = []; this.postW = 0; this.postH = 0;
+};
+
+/** Make sure the off-screen targets match the canvas. Returns false when post-processing cannot be used. */
+Renderer.prototype._ensurePost = function (w, h) {
+  var f = this.feat;
+  if (!f.post || this.postBroken || !this.pFinal) return false;
+  var levels = f.wide ? 2 : 1;
+  if (this.postW === w && this.postH === h && this.bloom.length === levels * 2) return true;
+  this._freePost();
+  var ok = true, i;
+  this.sceneT = this._makeTarget(w, h, true);
+  ok = this.sceneT.ok;
+  var bw = Math.max(8, Math.round(w / 4)), bh = Math.max(8, Math.round(h / 4));
+  for (i = 0; i < levels && ok; i++) {
+    var a = this._makeTarget(bw, bh, false), b = this._makeTarget(bw, bh, false);
+    this.bloom.push(a, b);
+    ok = a.ok && b.ok;
+    bw = Math.max(4, Math.round(bw / 2)); bh = Math.max(4, Math.round(bh / 2));
+  }
+  if (!ok) { this._freePost(); this.postBroken = true; f.post = false; return false; }
+  this.postW = w; this.postH = h;
+  return true;
+};
+
+Renderer.prototype._pass = function (prog, target, tex, px, py, pz, pw) {
+  var gl = this.gl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.fbo : null);
+  gl.viewport(0, 0, target ? target.w : this.P.canvas.width, target ? target.h : this.P.canvas.height);
+  gl.useProgram(prog.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(prog.u.uTex, 0);
+  gl.uniform4f(prog.u.uP, px, py, pz, pw);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+};
+
+/** Bloom chain + final composite onto the canvas. */
+Renderer.prototype._postChain = function (cw, ch) {
+  var gl = this.gl, B = this.bloom, S = this.sceneT, e = this.env, g = e.grade || DEF_GRADE, fx = this.screenFx;
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.CULL_FACE);
+  gl.disable(gl.BLEND);
+  gl.depthMask(false);
+  this._attribs(1);
+  gl.bindBuffer(gl.ARRAY_BUFFER, this.skyBuf);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  // level 0: masked bright pass at quarter size, then blur
+  this._pass(this.pDown, B[0], S.tex, 1 / S.w, 1 / S.h, 1, 0);
+  this._pass(this.pBlur, B[1], B[0].tex, 1 / B[0].w, 0, 0, 0);
+  this._pass(this.pBlur, B[0], B[1].tex, 0, 1 / B[1].h, 0, 0);
+  var wide = B.length > 2;
+  if (wide) {
+    // level 1: half of that again for a wide, soft halo
+    this._pass(this.pDown, B[2], B[0].tex, 0.5 / B[0].w, 0.5 / B[0].h, 0, 0);
+    this._pass(this.pBlur, B[3], B[2].tex, 1 / B[2].w, 0, 0, 0);
+    this._pass(this.pBlur, B[2], B[3].tex, 0, 1 / B[3].h, 0, 0);
+  }
+
+  var F = this.pFinal;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, cw, ch);
+  gl.useProgram(F.p);
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, wide ? B[2].tex : this.blackTex);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, B[0].tex);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, S.tex);
+  gl.uniform1i(F.u.uTex, 0);
+  gl.uniform1i(F.u.uBloomA, 1);
+  gl.uniform1i(F.u.uBloomB, 2);
+  gl.uniform4f(F.u.uP, 1 / S.w, 1 / S.h, g.bloom === undefined ? 0.9 : g.bloom, (this.time * 7.3) % 10);
+  gl.uniform4f(F.u.uGrade, g.sat === undefined ? 1 : g.sat, g.contrast === undefined ? 1 : g.contrast, g.vignette || 0, g.grain || 0);
+  var tc = g.tint || DEF_GRADE.tint;
+  gl.uniform3f(F.u.uTintC, tc[0], tc[1], tc[2]);
+  gl.uniform4f(F.u.uFx, fx.chroma, fx.desat, fx.blur, wide ? 0.85 : 0);
+  gl.uniform4f(F.u.uFxCol, fx.tint[0], fx.tint[1], fx.tint[2], fx.tint[3]);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.depthMask(true);
+};
+
+Renderer.prototype._uploadLights = function (L, cam) {
+  var gl = this.gl, n = this.lightCount, i, j, l, pp = this._plPos, pc = this._plCol;
+  if (!L.u.uPLPos) return;
+  // rank by brightness and closeness to the camera, keep the best few
+  for (i = 0; i < n; i++) {
+    l = this.lights[i];
+    var dx = l.x - cam.pos[0], dy = l.y - cam.pos[1], dz = l.z - cam.pos[2];
+    l.w = (l.r + l.g + l.b) * l.rad / (4 + Math.sqrt(dx * dx + dy * dy + dz * dz));
+  }
+  for (j = 0; j < MAX_PL; j++) {
+    var best = -1, bw = 0;
+    for (i = 0; i < n; i++) { if (this.lights[i].w > bw) { bw = this.lights[i].w; best = i; } }
+    if (best >= 0) {
+      l = this.lights[best]; l.w = -1;
+      pp[j * 4] = l.x; pp[j * 4 + 1] = l.y; pp[j * 4 + 2] = l.z; pp[j * 4 + 3] = 1 / (l.rad * l.rad);
+      pc[j * 3] = l.r; pc[j * 3 + 1] = l.g; pc[j * 3 + 2] = l.b;
+    } else {
+      pp[j * 4] = 0; pp[j * 4 + 1] = -9999; pp[j * 4 + 2] = 0; pp[j * 4 + 3] = 1;
+      pc[j * 3] = 0; pc[j * 3 + 1] = 0; pc[j * 3 + 2] = 0;
+    }
+  }
+  gl.uniform4fv(L.u.uPLPos, pp);
+  gl.uniform3fv(L.u.uPLCol, pc);
 };
 
 /**
  * cam: { pos, view, proj, viewProj, fwd, right, up, fovY, aspect }
- * opts: { vmProj (mat4 for viewmodel), particles: fn(renderer) }
+ * opts: { vmProj (mat4 for viewmodel), particles: fn(renderer), vmParticles, noShadow, noPost }
  */
 Renderer.prototype.render = function (cam, opts) {
   var gl = this.gl, i, it, e = this.env;
   opts = opts || {};
   var cw = this.P.canvas.width, ch = this.P.canvas.height;
   var shadowOn = !!this.shadowFbo && !opts.noShadow;
+  var post = !opts.noPost && this._ensurePost(cw, ch);
+  var outA = post ? 1 : 0;
 
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
@@ -1591,18 +2311,19 @@ Renderer.prototype.render = function (cam, opts) {
       this._bindMesh(it.mesh, false);
       gl.drawElements(gl.TRIANGLES, it.mesh.count, gl.UNSIGNED_SHORT, 0);
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   // ---- colour pass ----
+  gl.bindFramebuffer(gl.FRAMEBUFFER, post ? this.sceneT.fbo : null);
   gl.viewport(0, 0, cw, ch);
   gl.cullFace(gl.BACK);
-  gl.clearColor(e.fogCol[0], e.fogCol[1], e.fogCol[2], 1);
+  gl.clearColor(e.fogCol[0], e.fogCol[1], e.fogCol[2], post ? 0 : 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
   var L = this.lit;
   gl.useProgram(L.p);
   this._attribs(3);
+  var fs = e.fogSun || e.fogCol;
   gl.uniformMatrix4fv(L.u.uViewProj, false, cam.viewProj);
   gl.uniformMatrix4fv(L.u.uLightVP, false, this.lightVP);
   gl.uniform3f(L.u.uSunDir, e.sunDir[0], e.sunDir[1], e.sunDir[2]);
@@ -1610,17 +2331,21 @@ Renderer.prototype.render = function (cam, opts) {
   gl.uniform3f(L.u.uSkyCol, e.skyCol[0], e.skyCol[1], e.skyCol[2]);
   gl.uniform3f(L.u.uGroundCol, e.groundCol[0], e.groundCol[1], e.groundCol[2]);
   gl.uniform3f(L.u.uFogCol, e.fogCol[0], e.fogCol[1], e.fogCol[2]);
-  gl.uniform3f(L.u.uFogP, e.fogDensity, 0, e.fogMax);
+  gl.uniform3f(L.u.uFogSun, fs[0], fs[1], fs[2]);
+  gl.uniform3f(L.u.uFogP, e.fogDensity, e.fogHeight || 0, e.fogMax);
   gl.uniform3f(L.u.uCamPos, cam.pos[0], cam.pos[1], cam.pos[2]);
+  gl.uniform2f(L.u.uOut, outA, 0);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, shadowOn ? this.shadowTex : this.whiteTex);
   gl.uniform1i(L.u.uShadow, 0);
   var texel = shadowOn ? (2 * this.sceneRadius / this.shadowSize) : 0;
-  gl.uniform3f(L.u.uShadowP, this.shadowSize || 1, shadowOn ? Math.max(0.0012, texel * 0.9 / (this.sceneRadius * 3.2)) : 0, shadowOn ? this.shadowStrength : 0);
+  gl.uniform3f(L.u.uShadowP, this.shadowSize || 1, shadowOn ? Math.max(0.0012, texel * (this.feat.pcf9 ? 1.5 : 0.9) / (this.sceneRadius * 3.2)) : 0, shadowOn ? this.shadowStrength : 0);
+  if (this.feat.lights) this._uploadLights(L, cam);
 
   gl.uniformMatrix4fv(L.u.uModel, false, this._ident);
   gl.uniform4f(L.u.uTint, 1, 1, 1, 0);
   gl.uniform4f(L.u.uFlash, 0, 0, 0, 0);
+  gl.uniform3f(L.u.uProbe, 0, 0, 0);
   for (i = 0; i < this.statics.length; i++) {
     var st = this.statics[i];
     if (!st.count) continue;
@@ -1635,6 +2360,7 @@ Renderer.prototype.render = function (cam, opts) {
     gl.uniformMatrix4fv(L.u.uModel, false, it.m);
     gl.uniform4f(L.u.uTint, it.t[0], it.t[1], it.t[2], it.t[3]);
     gl.uniform4f(L.u.uFlash, it.f[0], it.f[1], it.f[2], it.f[3]);
+    gl.uniform3f(L.u.uProbe, it.a[0], it.a[1], it.a[2]);
     this._bindMesh(it.mesh, true);
     gl.drawElements(gl.TRIANGLES, it.mesh.count, gl.UNSIGNED_SHORT, 0);
   }
@@ -1659,6 +2385,7 @@ Renderer.prototype.render = function (cam, opts) {
   gl.uniform3f(S.u.uSunDisc, e.sunDisc[0], e.sunDisc[1], e.sunDisc[2]);
   gl.uniform3f(S.u.uCloudCol, e.cloudCol[0], e.cloudCol[1], e.cloudCol[2]);
   gl.uniform4f(S.u.uSkyP, this.time % 4000, e.clouds, e.stars, (this.highp && this.hqSky) ? 1 : 0);
+  gl.uniform2f(S.u.uOut, outA, 0);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 
   // ---- particles ----
@@ -1687,6 +2414,7 @@ Renderer.prototype.render = function (cam, opts) {
       gl.uniformMatrix4fv(L.u.uModel, false, it.m);
       gl.uniform4f(L.u.uTint, it.t[0], it.t[1], it.t[2], it.t[3]);
       gl.uniform4f(L.u.uFlash, it.f[0], it.f[1], it.f[2], it.f[3]);
+      gl.uniform3f(L.u.uProbe, it.a[0], it.a[1], it.a[2]);
       this._bindMesh(it.mesh, true);
       gl.drawElements(gl.TRIANGLES, it.mesh.count, gl.UNSIGNED_SHORT, 0);
     }
@@ -1703,6 +2431,9 @@ Renderer.prototype.render = function (cam, opts) {
       gl.enable(gl.CULL_FACE);
     }
   }
+
+  if (post) this._postChain(cw, ch);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 };
 
 /** Draw a batch of particle quads. data: Float32Array with 9 floats per vertex (pos3, uv2, rgba4). */
@@ -1710,7 +2441,9 @@ Renderer.prototype.drawQuads = function (data, quadCount, additive) {
   if (quadCount <= 0) return;
   var gl = this.gl;
   if (quadCount > this.maxQuads) quadCount = this.maxQuads;
-  gl.blendFunc(gl.SRC_ALPHA, additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+  // colour blends as usual; the alpha channel carries the bloom mask: lights add to it, smoke hides it
+  if (additive) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE);
+  else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
   gl.bindBuffer(gl.ARRAY_BUFFER, this.partBuf);
   gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, quadCount * 36), gl.DYNAMIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.quadIbo);
@@ -1722,7 +2455,7 @@ Renderer.prototype.drawQuads = function (data, quadCount, additive) {
 
 /** Render a set of queued items into a texture (used for weapon icons). Returns nothing. */
 Renderer.prototype.renderToTexture = function (target, viewProj, camPos, clear) {
-  var gl = this.gl, i, it, e = this.env, L = this.lit;
+  var gl = this.gl, i, it, L = this.lit;
   gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
   gl.viewport(target.x || 0, target.y || 0, target.w, target.h);
   gl.enable(gl.SCISSOR_TEST);
@@ -1745,8 +2478,16 @@ Renderer.prototype.renderToTexture = function (target, viewProj, camPos, clear) 
   gl.uniform3f(L.u.uSkyCol, 0.62, 0.66, 0.74);
   gl.uniform3f(L.u.uGroundCol, 0.38, 0.36, 0.4);
   gl.uniform3f(L.u.uFogCol, 0, 0, 0);
+  gl.uniform3f(L.u.uFogSun, 0, 0, 0);
   gl.uniform3f(L.u.uFogP, 0, 0, 0);
   gl.uniform3f(L.u.uCamPos, camPos[0], camPos[1], camPos[2]);
+  gl.uniform3f(L.u.uProbe, 0, 0, 0);
+  gl.uniform2f(L.u.uOut, 0, 0);
+  if (L.u.uPLPos) {
+    for (i = 0; i < MAX_PL; i++) { this._plPos[i * 4 + 1] = -9999; this._plPos[i * 4 + 3] = 1; this._plCol[i * 3] = 0; this._plCol[i * 3 + 1] = 0; this._plCol[i * 3 + 2] = 0; }
+    gl.uniform4fv(L.u.uPLPos, this._plPos);
+    gl.uniform3fv(L.u.uPLCol, this._plCol);
+  }
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, this.whiteTex);
   gl.uniform1i(L.u.uShadow, 0);
@@ -1761,31 +2502,16 @@ Renderer.prototype.renderToTexture = function (target, viewProj, camPos, clear) 
   }
   gl.disable(gl.SCISSOR_TEST);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  void e;
 };
 
 /** Create an RGBA render target with depth. */
 Renderer.prototype.createTarget = function (w, h) {
-  var gl = this.gl;
-  var tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  var rb = gl.createRenderbuffer();
-  gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
-  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
-  var fbo = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
-  var ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  var t = this._makeTarget(w, h, true), gl = this.gl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  return { fbo: fbo, tex: tex, w: w, h: h, ok: ok };
+  return t;
 };
 
 /** Camera helper shared by gameplay and cinematics. */
@@ -2106,7 +2832,15 @@ UI.prototype._buildIcons = function () {
   I('close', function (c) { c.lineWidth = 9; poly(c, [14, 14, 50, 50], false); c.stroke(); poly(c, [50, 14, 14, 50], false); c.stroke(); });
   I('star', function (c) { c.beginPath(); for (var i = 0; i < 10; i++) { var a = -PI / 2 + i * PI / 5, r = i % 2 ? 12 : 28; c[i ? 'lineTo' : 'moveTo'](32 + Math.cos(a) * r, 33 + Math.sin(a) * r); } c.closePath(); c.fill(); });
   I('crown', function (c) { poly(c, [8, 48, 6, 18, 21, 32, 32, 10, 43, 32, 58, 18, 56, 48]); c.fill(); c.fillRect(8, 51, 48, 6); });
-  I('skull', function (c) { c.beginPath(); c.arc(32, 27, 21, 0, PI * 2); c.fill(); c.fillRect(20, 40, 24, 16); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(23, 28, 6.5, 0, PI * 2); c.arc(41, 28, 6.5, 0, PI * 2); c.fill(); poly(c, [32, 35, 28, 42, 36, 42]); c.fill(); c.fillRect(26, 48, 3, 8); c.fillRect(35, 48, 3, 8); });
+  // knocked out: a Striker's head with crossed-out eyes (deliberately not a skull)
+  I('skull', function (c) {
+    c.fillRect(29, 3, 6, 11);
+    c.beginPath(); c.moveTo(19, 12); c.lineTo(45, 12); c.quadraticCurveTo(54, 12, 54, 21); c.lineTo(54, 45); c.quadraticCurveTo(54, 54, 45, 54);
+    c.lineTo(19, 54); c.quadraticCurveTo(10, 54, 10, 45); c.lineTo(10, 21); c.quadraticCurveTo(10, 12, 19, 12); c.fill();
+    c.globalCompositeOperation = 'destination-out'; c.lineWidth = 4.5; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(18, 23); c.lineTo(28, 33); c.moveTo(28, 23); c.lineTo(18, 33); c.moveTo(36, 23); c.lineTo(46, 33); c.moveTo(46, 23); c.lineTo(36, 33); c.stroke();
+    c.fillRect(22, 42, 20, 4);
+  });
   I('head', function (c) { c.lineWidth = 6; c.beginPath(); c.arc(32, 32, 22, 0, PI * 2); c.stroke(); c.beginPath(); c.arc(32, 32, 7, 0, PI * 2); c.fill(); poly(c, [32, 2, 32, 14], false); c.stroke(); poly(c, [32, 50, 32, 62], false); c.stroke(); poly(c, [2, 32, 14, 32], false); c.stroke(); poly(c, [50, 32, 62, 32], false); c.stroke(); });
   I('gear', function (c) { c.beginPath(); for (var i = 0; i < 16; i++) { var a = i * PI / 8 + PI / 16, r = (i % 2) ? 27 : 20; var a2 = a + PI / 8; c.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); c.lineTo(32 + Math.cos(a2) * r, 32 + Math.sin(a2) * r); } c.closePath(); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(32, 32, 9, 0, PI * 2); c.fill(); });
   I('pause', function (c) { c.fillRect(16, 12, 11, 40); c.fillRect(37, 12, 11, 40); });
@@ -2526,6 +3260,15 @@ UI.prototype.ghost = function (x, y, w, h, o) {
   return false;
 };
 
+/** The age-rating mark (适龄提示) with its top-left corner at x,y. */
+UI.prototype.ageBadge = function (x, y, label, a) {
+  a = a === undefined ? 1 : a;
+  this.rect(x, y, 30, 36, 0x2f7de1, { r: 5, a: a, c2: 0x1f5fc0 });
+  this.rect(x, y, 30, 36, 0xffffff, { r: 5, a: 0.9 * a, stroke: 1.2 });
+  this.text(label, x + 15, y + 13, 12.5, 0xffffff, { al: 'c', st: 2, a: a });
+  this.text('适龄提示', x + 15, y + 28, 6, 0xffffff, { al: 'c', st: 1, a: a });
+};
+
 UI.prototype.badge = function (x, y, n) {
   var pulse = 1 + 0.12 * Math.sin(this.time * 6);
   this.circle(x, y, 8 * pulse, COL.red, 1);
@@ -2616,7 +3359,9 @@ function FX() {
   this.beams = [];
   this.debris = [];
   this.halos = [];
+  this.lts = [];     // short-lived point lights: muzzle flashes, blasts, pulses
   this.imm = [];     // immediate additive sprites for this frame: x,y,z,size,r,g,b,a
+  this.immCol = [];  // immediate vertical light columns: x,y0,y1,z,width,r,g,b,a
   this.immVm = [];   // same, drawn in the viewmodel pass
   this.bufA = new Float32Array(MAXQ * 36);
   this.bufB = new Float32Array(MAXQ * 36);
@@ -2630,7 +3375,9 @@ FX.prototype.clear = function () {
   for (var i = 0; i < MAXP; i++) this.life[i] = 0;
   this.beams.length = 0;
   this.debris.length = 0;
+  this.lts.length = 0;
   this.imm.length = 0;
+  this.immCol.length = 0;
   this.immVm.length = 0;
 };
 
@@ -2651,6 +3398,22 @@ FX.prototype.spawn = function (x, y, z, vx, vy, vz, life, s0, s1, r, g, b, a, gr
 };
 
 function rnd(a, b) { return a + Math.random() * (b - a); }
+
+/** A light that fades out over `life` seconds. col = [r,g,b]; k scales its brightness. */
+FX.prototype.light = function (x, y, z, radius, col, k, life) {
+  var L = this.lts;
+  if (L.length >= 10) L.shift();
+  k = k === undefined ? 1 : k;
+  L.push({ x: x, y: y, z: z, rad: radius, r: col[0] * k, g: col[1] * k, b: col[2] * k, t: 0, life: life || 0.12 });
+};
+
+/** Hand this frame's lights to the renderer. */
+FX.prototype.pushLights = function (r) {
+  for (var i = 0; i < this.lts.length; i++) {
+    var l = this.lts[i], k = 1 - l.t / l.life;
+    if (k > 0) r.addLight(l.x, l.y, l.z, l.rad, l.r * k, l.g * k, l.b * k);
+  }
+};
 
 /** Bullet impact on a wall: sparks + dust puff. n = surface normal. */
 FX.prototype.impact = function (x, y, z, nx, ny, nz, col) {
@@ -2675,6 +3438,7 @@ FX.prototype.hitSparks = function (x, y, z, dx, dy, dz, col, big) {
 
 FX.prototype.explosion = function (x, y, z, radius, col) {
   var i, c = col || [1, 0.6, 0.2];
+  this.light(x, y + 0.4, z, radius * 3.2, c, 2.6, 0.45);
   this.spawn(x, y, z, 0, 0, 0, 0.16, radius * 0.5, radius * 1.5, 1, 0.95, 0.8, 1, 0, 0, 1);
   this.spawn(x, y, z, 0, 0, 0, 0.35, radius * 0.6, radius * 1.9, c[0], c[1], c[2], 0.7, 0, 0, 1);
   for (i = 0; i < 14; i++) {
@@ -2697,6 +3461,7 @@ FX.prototype.explosion = function (x, y, z, radius, col) {
 /** Expanding ring-ish pulse (stun, heal, pad). */
 FX.prototype.pulse = function (x, y, z, radius, col, n) {
   n = n || 16;
+  this.light(x, y + 0.5, z, radius * 2.2, col, 1.5, 0.4);
   for (var i = 0; i < n; i++) {
     var a = i / n * M.TAU, sp = radius * 2.4;
     this.spawn(x, y, z, Math.cos(a) * sp, rnd(-0.3, 0.6), Math.sin(a) * sp, 0.42, 0.35, 0.05, col[0], col[1], col[2], 0.9, 0, 3.5, 1);
@@ -2768,6 +3533,10 @@ FX.prototype.update = function (dt) {
     this.px[i] += this.vx[i] * dt; this.py[i] += this.vy[i] * dt; this.pz[i] += this.vz[i] * dt;
   }
   this.alive = alive;
+  for (i = this.lts.length - 1; i >= 0; i--) {
+    this.lts[i].t += dt;
+    if (this.lts[i].t >= this.lts[i].life) this.lts.splice(i, 1);
+  }
   for (i = this.beams.length - 1; i >= 0; i--) {
     var b = this.beams[i];
     b.t += dt;
@@ -2873,6 +3642,17 @@ FX.prototype.build = function (cam, time) {
     B[o + 3] = 0.5; B[o + 12] = 0.5; B[o + 21] = 0.5; B[o + 30] = 0.5;
     if (b.speed) { B[o + 8] = 0; B[o + 35] = 0; } // tail fades out
   }
+  // vertical light columns, turned to face the camera around the up axis
+  var ic = this.immCol;
+  for (i = 0; i + 8 < ic.length && nB < MAXQ; i += 9) {
+    var qx = ic[i], qz = ic[i + 3], hh = (ic[i + 2] - ic[i + 1]) / 2;
+    var sxx = -(cz - qz), szz2 = cx - qx, sl2 = Math.sqrt(sxx * sxx + szz2 * szz2) || 1, cwid = ic[i + 4];
+    var oc = nB * 36;
+    quad(B, nB++, qx, ic[i + 1] + hh, qz, 0, hh, 0, sxx / sl2 * cwid, 0, szz2 / sl2 * cwid, ic[i + 5], ic[i + 6], ic[i + 7], ic[i + 8]);
+    B[oc + 3] = 0.5; B[oc + 12] = 0.5; B[oc + 21] = 0.5; B[oc + 30] = 0.5;
+    B[oc + 17] = 0; B[oc + 26] = 0;   // fades out towards the sky
+  }
+  ic.length = 0;
   // immediate sprites
   var im = this.imm;
   for (i = 0; i + 7 < im.length && nB < MAXQ; i += 8) {
@@ -2901,6 +3681,8 @@ FX.prototype.drawVm = function (r) {
 
 /** Additive sprite for this frame only. */
 FX.prototype.sprite = function (x, y, z, size, col, a) { this.imm.push(x, y, z, size, col[0], col[1], col[2], a); };
+/** A soft vertical beam of light for this frame only. */
+FX.prototype.column = function (x, y0, y1, z, width, col, a) { this.immCol.push(x, y0, y1, z, width, col[0], col[1], col[2], a); };
 FX.prototype.spriteVm = function (x, y, z, size, col, a) { this.immVm.push(x, y, z, size, col[0], col[1], col[2], a); };
 
 module.exports = FX;
@@ -2909,9 +3691,15 @@ module.exports = FX;
 defs["js/audio.js"] = [function (require, module, exports) {
 'use strict';
 /**
- * Audio: every sound effect and both music loops are synthesised in code at start-up
+ * Audio: every sound effect and every music loop is synthesised in code at start-up
  * (original compositions, no audio files). Playback uses WeChat's WebAudio context when it exists
  * and falls back to InnerAudioContext + generated WAV files otherwise.
+ *
+ * WebAudio extras, each one optional and skipped when the device lacks the node type:
+ *   - a master compressor so overlapping sounds never clip,
+ *   - a small generated-impulse reverb used lightly for world sounds and stingers,
+ *   - stereo panning for positional sounds (pass the camera yaw to setListener),
+ *   - an "intensity" layer that plays in sync with the battle / boss loops (see setIntensity).
  */
 var P = require('./platform');
 
@@ -2928,45 +3716,99 @@ function buf(sec) { return new Float32Array(Math.max(1, Math.floor(sec * SR))); 
  */
 function tone(out, t0, dur, f0, f1, wave, vol, atk, decay, vib, vibHz) {
   var n = out.length, i0 = Math.floor(t0 * SR), len = Math.floor(dur * SR);
-  var ph = 0, ratio = f1 / f0;
+  if (len <= 0) return;
+  var ph = 0, f = f0, fk = Math.pow(f1 / f0, 1 / len);
+  var atkN = (atk || 0) * SR, env = 1, dk = Math.exp(-decay / SR);
+  var tailN = len * 0.92, tailK = 1 / (len * 0.08);
+  var vw = vib ? TAU * (vibHz || 6) / SR : 0;
   for (var i = 0; i < len; i++) {
     var k = i0 + i;
     if (k >= n) break;
-    var t = i / SR, u = i / len;
-    var f = f0 * Math.pow(ratio, u);
-    if (vib) f *= 1 + vib * Math.sin(TAU * (vibHz || 6) * t);
-    ph += f / SR;
+    ph += (vib ? f * (1 + vib * Math.sin(vw * i)) : f) / SR;
     if (ph > 1) ph -= 1;
     var s;
     if (wave === 0) s = Math.sin(TAU * ph);
     else if (wave === 1) s = ph < 0.5 ? 0.7 : -0.7;
     else if (wave === 2) s = (ph * 2 - 1) * 0.75;
     else s = (ph < 0.5 ? ph * 4 - 1 : 3 - ph * 4);
-    var env = (atk > 0 && t < atk) ? t / atk : Math.exp(-(t - (atk || 0)) * decay);
-    var tail = u > 0.92 ? (1 - u) / 0.08 : 1;
-    out[k] += s * vol * env * tail;
+    var a = vol;
+    if (i < atkN) a *= i / atkN; else { a *= env; env *= dk; }
+    if (i > tailN) a *= (len - i) * tailK;
+    out[k] += s * a;
+    f *= fk;
   }
 }
 
 /** Add filtered noise. Low-pass cutoff sweeps from lp0 to lp1 (Hz); hp > 0 removes lows. */
 function noise(out, t0, dur, vol, atk, decay, lp0, lp1, hp) {
   var n = out.length, i0 = Math.floor(t0 * SR), len = Math.floor(dur * SR);
-  var y = 0, h = 0, px = 0, ratio = lp1 / lp0;
+  if (len <= 0) return;
+  var y = 0, h = 0, px = 0, ratio = lp1 / lp0, a = 1;
   var hk = hp ? Math.exp(-TAU * hp / SR) : 0;
+  var atkN = (atk || 0) * SR, env = 1, dk = Math.exp(-decay / SR);
+  var tailN = len * 0.9, tailK = 1 / (len * 0.1);
   for (var i = 0; i < len; i++) {
     var k = i0 + i;
     if (k >= n) break;
-    var t = i / SR, u = i / len;
-    var fc = lp0 * Math.pow(ratio, u);
-    var a = 1 - Math.exp(-TAU * Math.min(fc, SR * 0.45) / SR);
+    if ((i & 15) === 0) a = 1 - Math.exp(-TAU * Math.min(lp0 * Math.pow(ratio, i / len), SR * 0.45) / SR);
     var x = Math.random() * 2 - 1;
     y += a * (x - y);
     var s = y;
     if (hp) { h = hk * (h + s - px); px = s; s = h; }
-    var env = (atk > 0 && t < atk) ? t / atk : Math.exp(-(t - (atk || 0)) * decay);
-    var tail = u > 0.9 ? (1 - u) / 0.1 : 1;
-    out[k] += s * vol * env * tail;
+    var g = vol;
+    if (i < atkN) g *= i / atkN; else { g *= env; env *= dk; }
+    if (i > tailN) g *= (len - i) * tailK;
+    out[k] += s * g;
   }
+}
+
+/** Glassy, bell-like strike: a sine with inharmonic overtones that die away faster than the fundamental. */
+function bell(out, t0, dur, f, vol, decay) {
+  tone(out, t0, dur, f, f, 0, vol, 0.002, decay);
+  tone(out, t0, dur * 0.8, f * 2.76, f * 2.76, 0, vol * 0.42, 0.002, decay * 1.7);
+  if (f * 5.4 < 9600) tone(out, t0, dur * 0.6, f * 5.4, f * 5.4, 0, vol * 0.2, 0.001, decay * 2.8);
+  if (f * 8.93 < 9600) tone(out, t0, dur * 0.4, f * 8.93, f * 8.93, 0, vol * 0.09, 0.001, decay * 4.2);
+}
+
+/** Horn-like swell: two detuned saws through a low-pass that opens as the note gets louder. */
+function brass(out, t0, dur, f, vol, atk, rel, lp0, lp1) {
+  var n = out.length, i0 = Math.floor(t0 * SR), len = Math.floor(dur * SR);
+  var p1 = Math.random(), p2 = Math.random(), y1 = 0, y2 = 0, a = 0.1, atkN = atk * SR, relN = rel * SR;
+  for (var i = 0; i < len; i++) {
+    var k = i0 + i;
+    if (k >= n) break;
+    var e = i < atkN ? i / atkN : 1;
+    if (i > len - relN) e *= (len - i) / relN;
+    p1 += f * 0.996 / SR; if (p1 > 1) p1 -= 1;
+    p2 += f * 1.005 / SR; if (p2 > 1) p2 -= 1;
+    if ((i & 31) === 0) a = 1 - Math.exp(-TAU * (lp0 + (lp1 - lp0) * e * e) / SR);
+    y1 += a * ((p1 + p2) * 2 - 2 - y1);
+    y2 += a * (y1 - y2);
+    out[k] += y2 * vol * e * 0.5;
+  }
+}
+
+/** Bake a small bright room into a sample: three damped feedback delays. */
+function space(out, mix, fb) {
+  var n = out.length, dry = new Float32Array(out), ds = [0.0437, 0.0611, 0.0893];
+  for (var k = 0; k < 3; k++) {
+    var dl = Math.floor(ds[k] * SR), line = new Float32Array(n), y = 0;
+    for (var i = dl; i < n; i++) {
+      y += 0.45 * (dry[i - dl] + line[i - dl] * fb - y);
+      line[i] = y;
+      out[i] += y * mix;
+    }
+  }
+}
+
+/**
+ * Body for a gun shot: a chest thump, a sharp transient and a short room tail under the main recipe.
+ * The thump sits in the low mids (not the sub bass) so that phone speakers can reproduce it.
+ */
+function punch(out, thump, f0, f1, crack, tail, tailDur) {
+  if (thump) tone(out, 0, 0.085, f0, f1, 0, thump, 0.0012, 36);   // a sine starts in step with the recipes' own low tone
+  if (crack) noise(out, 0, 0.02, crack, 0, 140, 10500, 6500, 3500);
+  if (tail) noise(out, 0.025, tailDur, tail, 0.008, 3.2 / tailDur, 1700, 320);
 }
 
 function finish(out, gain) {
@@ -3050,19 +3892,25 @@ var SFX = {
     return finish(o);
   },
   // ---- weapons ----
-  rifle: function () { var o = buf(0.2); noise(o, 0, 0.18, 0.9, 0, 26, 6500, 700); tone(o, 0, 0.1, 210, 60, 1, 0.45, 0.001, 30); tone(o, 0, 0.03, 2400, 900, 2, 0.2, 0, 80); return finish(o, 1.1); },
-  smg: function () { var o = buf(0.14); noise(o, 0, 0.12, 0.85, 0, 36, 8000, 1300); tone(o, 0, 0.07, 290, 110, 1, 0.4, 0.001, 40); return finish(o, 1.1); },
-  smg2: function () { var o = buf(0.11); noise(o, 0, 0.1, 0.8, 0, 46, 9000, 1800); tone(o, 0, 0.05, 380, 160, 3, 0.4, 0.001, 50); return finish(o, 1.1); },
-  burst: function () { var o = buf(0.18); noise(o, 0, 0.16, 0.85, 0, 30, 7500, 900); tone(o, 0, 0.09, 250, 80, 1, 0.42, 0.001, 32); tone(o, 0, 0.05, 1800, 700, 3, 0.2, 0, 60); return finish(o, 1.1); },
-  shotgun: function () { var o = buf(0.5); noise(o, 0, 0.45, 1.1, 0, 10, 4200, 260); tone(o, 0, 0.3, 130, 38, 0, 0.8, 0.001, 10); noise(o, 0.0, 0.06, 0.6, 0, 60, 9000, 4000); return finish(o, 1.15); },
-  sniper: function () { var o = buf(0.75); noise(o, 0, 0.7, 1.0, 0, 7, 9000, 300); tone(o, 0, 0.5, 100, 28, 0, 0.8, 0.001, 7); tone(o, 0, 0.16, 2600, 500, 2, 0.3, 0.001, 22); return finish(o, 1.15); },
-  pistol: function () { var o = buf(0.16); noise(o, 0, 0.14, 0.8, 0, 32, 7000, 1000); tone(o, 0, 0.08, 340, 120, 3, 0.5, 0.001, 34); return finish(o, 1.1); },
-  heavy: function () { var o = buf(0.4); noise(o, 0, 0.36, 1.0, 0, 13, 5200, 360); tone(o, 0, 0.26, 150, 42, 0, 0.8, 0.001, 12); tone(o, 0, 0.05, 1500, 500, 1, 0.2, 0, 60); return finish(o, 1.15); },
-  launch: function () { var o = buf(0.5); noise(o, 0, 0.45, 0.6, 0.05, 7, 500, 3200, 150); tone(o, 0, 0.4, 90, 210, 2, 0.4, 0.02, 7); tone(o, 0, 0.1, 160, 60, 0, 0.7, 0.001, 22); return finish(o); },
-  explode: function () { var o = buf(1.2); noise(o, 0, 1.1, 1.3, 0, 4.5, 3500, 110); tone(o, 0, 0.8, 75, 24, 0, 1.0, 0.001, 5); noise(o, 0.02, 0.2, 0.7, 0, 25, 9000, 2000); return finish(o, 1.2); },
+  rifle: function () { var o = buf(0.26); noise(o, 0, 0.18, 0.9, 0, 26, 6500, 700); tone(o, 0, 0.1, 210, 60, 1, 0.45, 0.001, 30); tone(o, 0, 0.03, 2400, 900, 2, 0.2, 0, 80); punch(o, 0.5, 220, 80, 0.7, 0.16, 0.22); return finish(o, 1.1); },
+  smg: function () { var o = buf(0.17); noise(o, 0, 0.12, 0.85, 0, 36, 8000, 1300); tone(o, 0, 0.07, 290, 110, 1, 0.4, 0.001, 40); punch(o, 0.38, 260, 110, 0.6, 0.11, 0.13); return finish(o, 1.1); },
+  smg2: function () { var o = buf(0.14); noise(o, 0, 0.1, 0.8, 0, 46, 9000, 1800); tone(o, 0, 0.05, 380, 160, 3, 0.4, 0.001, 50); punch(o, 0.32, 300, 130, 0.6, 0.09, 0.1); return finish(o, 1.1); },
+  burst: function () { var o = buf(0.23); noise(o, 0, 0.16, 0.85, 0, 30, 7500, 900); tone(o, 0, 0.09, 250, 80, 1, 0.42, 0.001, 32); tone(o, 0, 0.05, 1800, 700, 3, 0.2, 0, 60); punch(o, 0.46, 240, 90, 0.65, 0.14, 0.19); return finish(o, 1.1); },
+  shotgun: function () { var o = buf(0.56); noise(o, 0, 0.45, 1.1, 0, 10, 4200, 260); tone(o, 0, 0.3, 130, 38, 0, 0.8, 0.001, 10); noise(o, 0.0, 0.06, 0.6, 0, 60, 9000, 4000); punch(o, 0.5, 150, 55, 0.8, 0.22, 0.5); return finish(o, 1.15); },
+  sniper: function () { var o = buf(0.82); noise(o, 0, 0.7, 1.0, 0, 7, 9000, 300); tone(o, 0, 0.5, 100, 28, 0, 0.8, 0.001, 7); tone(o, 0, 0.16, 2600, 500, 2, 0.3, 0.001, 22); punch(o, 0.55, 180, 50, 0.9, 0.2, 0.75); return finish(o, 1.15); },
+  pistol: function () { var o = buf(0.2); noise(o, 0, 0.14, 0.8, 0, 32, 7000, 1000); tone(o, 0, 0.08, 340, 120, 3, 0.5, 0.001, 34); punch(o, 0.42, 270, 100, 0.7, 0.12, 0.16); return finish(o, 1.1); },
+  heavy: function () { var o = buf(0.46); noise(o, 0, 0.36, 1.0, 0, 13, 5200, 360); tone(o, 0, 0.26, 150, 42, 0, 0.8, 0.001, 12); tone(o, 0, 0.05, 1500, 500, 1, 0.2, 0, 60); punch(o, 0.5, 170, 60, 0.8, 0.2, 0.4); return finish(o, 1.15); },
+  launch: function () { var o = buf(0.5); noise(o, 0, 0.45, 0.6, 0.05, 7, 500, 3200, 150); tone(o, 0, 0.4, 90, 210, 2, 0.4, 0.02, 7); tone(o, 0, 0.1, 160, 60, 0, 0.7, 0.001, 22); punch(o, 0.4, 150, 60, 0.4, 0, 0); return finish(o); },
+  explode: function () {
+    var o = buf(1.3);
+    noise(o, 0, 1.1, 1.3, 0, 4.5, 3500, 110); tone(o, 0, 0.8, 75, 24, 0, 1.0, 0.001, 5); noise(o, 0.02, 0.2, 0.7, 0, 25, 9000, 2000);
+    tone(o, 0, 0.5, 48, 22, 0, 0.7, 0.002, 6);                       // deeper floor under the blast
+    for (var i = 0; i < 7; i++) noise(o, 0.12 + i * 0.09 + Math.random() * 0.05, 0.05, 0.22 - i * 0.02, 0, 70, 7000, 2500, 1500);   // debris crackle
+    return finish(o, 1.2);
+  },
   slash: function () { var o = buf(0.2); noise(o, 0, 0.18, 0.6, 0.05, 22, 1400, 7500, 700); return finish(o); },
   slash2: function () { var o = buf(0.32); noise(o, 0, 0.26, 0.45, 0.06, 15, 1000, 6500, 500); tone(o, 0, 0.3, 620, 210, 2, 0.26, 0.03, 9, 0.05, 30); return finish(o); },
-  smash: function () { var o = buf(0.5); tone(o, 0, 0.4, 110, 32, 0, 1.0, 0.001, 9); noise(o, 0, 0.35, 0.8, 0, 13, 2600, 200); return finish(o, 1.1); },
+  smash: function () { var o = buf(0.5); tone(o, 0, 0.4, 110, 32, 0, 1.0, 0.001, 9); noise(o, 0, 0.35, 0.8, 0, 13, 2600, 200); noise(o, 0, 0.02, 0.6, 0, 150, 9000, 5000, 2500); return finish(o, 1.1); },
   meleehit: function () { var o = buf(0.14); noise(o, 0, 0.1, 0.7, 0, 40, 3600, 600); tone(o, 0, 0.1, 230, 90, 3, 0.5, 0.001, 30); return finish(o); },
   reload: function () {
     var o = buf(0.55);
@@ -3098,9 +3946,95 @@ var SFX = {
     noise(o, 0, 0.7, 0.1, 0.2, 4, 7000, 9000, 4000);
     return finish(o);
   },
-  dash: function () { var o = buf(0.36); noise(o, 0, 0.32, 0.7, 0.03, 10, 700, 6000, 300); tone(o, 0, 0.26, 180, 900, 2, 0.22, 0.01, 10); return finish(o); },
+  dash: function () { var o = buf(0.32); noise(o, 0, 0.3, 0.75, 0.035, 11, 600, 7500, 450); noise(o, 0.04, 0.24, 0.3, 0.05, 12, 6000, 1500, 2500); tone(o, 0, 0.22, 240, 1100, 0, 0.12, 0.015, 11); return finish(o); },
   stun: function () { var o = buf(0.7); tone(o, 0, 0.5, 1500, 180, 1, 0.3, 0.001, 6, 0.2, 40); noise(o, 0, 0.4, 0.6, 0, 9, 8000, 900, 500); tone(o, 0, 0.6, 3100, 3000, 0, 0.2, 0.001, 5); return finish(o); },
-  whoosh: function () { var o = buf(0.7); noise(o, 0, 0.65, 0.5, 0.3, 8, 400, 4000, 200); return finish(o); }
+  whoosh: function () { var o = buf(0.7); noise(o, 0, 0.65, 0.5, 0.3, 8, 400, 4000, 200); return finish(o); },
+  // ---- v2: feats, the shard event, movement, story ---- (all in D minor, the key of the battle loop)
+  medal1: function () {
+    var o = buf(0.42);
+    tone(o, 0, 0.16, hz(81), hz(81), 3, 0.34, 0.003, 14); tone(o, 0, 0.14, hz(93), hz(93), 0, 0.12, 0.003, 18);
+    tone(o, 0.075, 0.33, hz(86), hz(86), 3, 0.38, 0.003, 9); tone(o, 0.075, 0.3, hz(98), hz(98), 0, 0.14, 0.003, 12);
+    noise(o, 0.075, 0.2, 0.08, 0.005, 16, 9000, 6000, 5000);
+    return finish(o);
+  },
+  medal2: function () {
+    var o = buf(0.64), ns = [77, 81, 86];
+    for (var i = 0; i < 3; i++) { tone(o, i * 0.065, 0.2, hz(ns[i]), hz(ns[i]), 3, 0.3, 0.003, 13); tone(o, i * 0.065, 0.18, hz(ns[i] + 12), hz(ns[i] + 12), 0, 0.1, 0.003, 16); }
+    bell(o, 0.195, 0.42, hz(86), 0.26, 7); bell(o, 0.195, 0.42, hz(81), 0.16, 7);
+    tone(o, 0, 0.12, 180, 90, 0, 0.3, 0.002, 26);
+    noise(o, 0.195, 0.35, 0.1, 0.01, 9, 9500, 6000, 5000);
+    return finish(o);
+  },
+  medal3: function () {
+    var o = buf(0.9), ns = [74, 77, 81, 86], ch = [86, 89, 93], i;
+    tone(o, 0, 0.16, 140, 55, 0, 0.55, 0.002, 20);
+    for (i = 0; i < 4; i++) { tone(o, i * 0.05, 0.18, hz(ns[i]), hz(ns[i]), 3, 0.28, 0.003, 14); tone(o, i * 0.05, 0.16, hz(ns[i]), hz(ns[i]), 2, 0.09, 0.003, 16); }
+    for (i = 0; i < 3; i++) { bell(o, 0.21, 0.66, hz(ch[i]), 0.2, 4.5); tone(o, 0.21, 0.5, hz(ch[i] - 12), hz(ch[i] - 12), 3, 0.14, 0.004, 6); }
+    noise(o, 0.21, 0.6, 0.13, 0.01, 6, 10000, 6500, 5500);
+    space(o, 0.2, 0.5);
+    return finish(o, 0.95);
+  },
+  shardwarn: function () {
+    var o = buf(1.25), seq = [[0, 81, 0.16], [0.17, 86, 0.2], [0.45, 84, 0.16], [0.62, 89, 0.55]];
+    for (var i = 0; i < seq.length; i++) {
+      var q = seq[i], last = i === 3;
+      tone(o, q[0], q[2], hz(q[1]), hz(q[1]) * (last ? 1.012 : 1), 3, 0.34, 0.004, last ? 3.5 : 9, last ? 0.006 : 0, 7);
+      tone(o, q[0], q[2], hz(q[1]), hz(q[1]), 1, 0.07, 0.004, last ? 5 : 12);
+      tone(o, q[0], q[2] * 0.8, hz(q[1] + 12), hz(q[1] + 12), 0, 0.1, 0.004, 12);
+    }
+    tone(o, 0.1, 1.05, hz(93), hz(93), 0, 0.07, 0.4, 2.5, 0.012, 11);        // shimmer
+    tone(o, 0.1, 1.05, hz(98) * 1.003, hz(98) * 1.003, 0, 0.05, 0.5, 2.5, 0.012, 13);
+    noise(o, 0, 1.15, 0.1, 0.9, 12, 2000, 9500, 2500);                    // air rushing in
+    space(o, 0.16, 0.5);
+    return finish(o);
+  },
+  shardland: function () {
+    var o = buf(1.15), i, r = 7;
+    tone(o, 0, 0.7, 112, 30, 0, 1.0, 0.001, 6.5);                         // sub thump
+    noise(o, 0, 0.42, 0.9, 0, 11, 5200, 220);
+    noise(o, 0, 0.045, 0.7, 0, 70, 10000, 5000, 3000);
+    bell(o, 0.012, 1.0, hz(86), 0.3, 3.4); bell(o, 0.02, 0.9, hz(93) * 1.004, 0.18, 4.2); bell(o, 0.03, 0.8, hz(81) * 0.997, 0.14, 4);
+    for (i = 0; i < 9; i++) {                                              // splinters skittering away
+      r = (r * 16807) % 2147483647;
+      var f = 2600 + (r % 4200), t = 0.09 + i * 0.07 + (r % 23) * 0.001;
+      tone(o, t, 0.16, f, f * 0.985, 0, 0.1 - i * 0.008, 0.001, 26);
+    }
+    space(o, 0.22, 0.55);
+    return finish(o, 1.1);
+  },
+  shardget: function () {
+    var o = buf(0.82), ns = [74, 77, 81, 86, 89, 93], i;
+    tone(o, 0, 0.3, 80, 210, 0, 0.36, 0.01, 9);
+    for (i = 0; i < 6; i++) { tone(o, i * 0.045, 0.24, hz(ns[i]), hz(ns[i]), 3, 0.26, 0.003, 12); tone(o, i * 0.045, 0.2, hz(ns[i] + 12), hz(ns[i] + 12), 0, 0.1, 0.003, 15); }
+    bell(o, 0.27, 0.5, hz(98), 0.16, 6); bell(o, 0.3, 0.48, hz(93), 0.12, 6);
+    noise(o, 0.1, 0.65, 0.13, 0.18, 6, 5000, 10000, 5000);
+    space(o, 0.14, 0.45);
+    return finish(o);
+  },
+  overend: function () {
+    var o = buf(0.52);
+    tone(o, 0, 0.48, 720, 90, 2, 0.3, 0.005, 3.2, 0.03, 18); tone(o, 0, 0.48, 1080, 135, 3, 0.16, 0.005, 4);
+    tone(o, 0, 0.3, 180, 50, 0, 0.3, 0.004, 8);
+    noise(o, 0, 0.46, 0.32, 0.01, 5, 6000, 280, 150);
+    return finish(o);
+  },
+  djump: function () {
+    var o = buf(0.2);
+    tone(o, 0, 0.09, 430, 980, 0, 0.42, 0.003, 22); tone(o, 0.065, 0.12, 720, 1320, 3, 0.26, 0.003, 20);
+    noise(o, 0, 0.12, 0.2, 0.01, 30, 1500, 6000, 800);
+    return finish(o);
+  },
+  story: function () {
+    var o = buf(1.65), ns = [38, 45, 50, 53, 57], i;
+    for (i = 0; i < ns.length; i++) brass(o, i * 0.02, 1.5, hz(ns[i]), i < 3 ? 0.34 : 0.2, 0.58, 0.55, 220, 1500 + i * 250);
+    noise(o, 0.05, 0.6, 0.22, 0.56, 14, 1500, 9000, 2000);               // reverse cymbal into the hit
+    tone(o, 0.6, 0.8, 70, 30, 0, 0.9, 0.002, 5);
+    noise(o, 0.6, 0.5, 0.4, 0, 8, 6000, 400);
+    bell(o, 0.61, 1.02, hz(74), 0.26, 2.9); bell(o, 0.61, 1.0, hz(81), 0.17, 3.1); bell(o, 0.63, 0.95, hz(86), 0.1, 3.4);
+    space(o, 0.2, 0.58);
+    return finish(o, 0.95);
+  },
+  page: function () { var o = buf(0.12); noise(o, 0, 0.11, 0.3, 0.02, 34, 2400, 7000, 1200); tone(o, 0.05, 0.05, 1400, 1750, 0, 0.14, 0.003, 50); return finish(o); }
 };
 
 /* --------------------------------------------------------------------- music */
@@ -3108,11 +4042,11 @@ var SFX = {
 /** Wrap-around add so tails loop seamlessly. */
 function mTone(out, t0, dur, f, wave, vol, atk, decay, lp) {
   var n = out.length, i0 = Math.floor(t0 * SR), len = Math.floor(dur * SR);
-  var ph = Math.random(), y = 0;
+  var ph = Math.random(), y = 0, df = f / SR;
   var a = lp ? 1 - Math.exp(-TAU * lp / SR) : 1;
+  var atkN = atk * SR, env = 1, dk = Math.exp(-decay / SR), tailN = len * 0.9, tailK = 1 / (len * 0.1);
   for (var i = 0; i < len; i++) {
-    var t = i / SR, u = i / len;
-    ph += f / SR;
+    ph += df;
     if (ph > 1) ph -= 1;
     var s;
     if (wave === 0) s = Math.sin(TAU * ph);
@@ -3120,34 +4054,39 @@ function mTone(out, t0, dur, f, wave, vol, atk, decay, lp) {
     else if (wave === 2) s = (ph * 2 - 1) * 0.75;
     else s = (ph < 0.5 ? ph * 4 - 1 : 3 - ph * 4);
     if (lp) { y += a * (s - y); s = y; }
-    var env = (atk > 0 && t < atk) ? t / atk : Math.exp(-(t - atk) * decay);
-    var tail = u > 0.9 ? (1 - u) / 0.1 : 1;
-    out[(i0 + i) % n] += s * vol * env * tail;
+    var g = vol;
+    if (i < atkN) g *= i / atkN; else { g *= env; env *= dk; }
+    if (i > tailN) g *= (len - i) * tailK;
+    out[(i0 + i) % n] += s * g;
   }
 }
 
 function mNoise(out, t0, dur, vol, decay, lp, hp) {
   var n = out.length, i0 = Math.floor(t0 * SR), len = Math.floor(dur * SR);
-  var y = 0, h = 0, px = 0;
+  var y = 0, h = 0, px = 0, g = vol, dk = Math.exp(-decay / SR);
   var a = 1 - Math.exp(-TAU * lp / SR), hk = hp ? Math.exp(-TAU * hp / SR) : 0;
   for (var i = 0; i < len; i++) {
     var x = Math.random() * 2 - 1;
     y += a * (x - y);
     var s = y;
     if (hp) { h = hk * (h + s - px); px = s; s = h; }
-    out[(i0 + i) % n] += s * vol * Math.exp(-(i / SR) * decay);
+    out[(i0 + i) % n] += s * g;
+    g *= dk;
   }
 }
 
-function kick(out, t, vol) {
-  var n = out.length, i0 = Math.floor(t * SR), len = Math.floor(0.22 * SR), ph = 0;
+/** Pitched drum: a sine that drops from f0+f1 to f0. The kick and the toms are the same recipe. */
+function drum(out, t, vol, f0, f1, pDecay, aDecay, dur) {
+  var n = out.length, i0 = Math.floor(t * SR), len = Math.floor(dur * SR), ph = 0;
+  var pe = 1, pk = Math.exp(-pDecay / SR), g = vol, ak = Math.exp(-aDecay / SR);
   for (var i = 0; i < len; i++) {
-    var tt = i / SR;
-    var f = 46 + 110 * Math.exp(-tt * 34);
-    ph += f / SR;
-    out[(i0 + i) % n] += Math.sin(TAU * ph) * vol * Math.exp(-tt * 13);
+    ph += (f0 + f1 * pe) / SR;
+    out[(i0 + i) % n] += Math.sin(TAU * ph) * g;
+    pe *= pk; g *= ak;
   }
 }
+
+function kick(out, t, vol) { drum(out, t, vol, 46, 110, 34, 13, 0.22); }
 
 /**
  * Generic 8-bar loop. opts: bpm, chords (4 chords, 2 bars each, as arrays of midi notes),
@@ -3188,11 +4127,61 @@ function makeLoop(opts) {
     }
     // crash on the first bar and the turn-around
     if (b === 0 || b === 4) mNoise(out, t0, 1.2, opts.drum * 0.2, 3.2, 11000, 5000);
+    if (opts.dark) {
+      // boss colour: a low fifth that swells under every bar, floor toms into each chord change
+      // and a flat-second / fifth stab (a tritone apart) on the last beat before it
+      mTone(out, t0, bar * 1.02, hz(ch[0] - 12), 2, opts.dark * 0.5, bar * 0.45, 0.6, 300);
+      mTone(out, t0, bar * 1.02, hz(ch[0] - 5), 2, opts.dark * 0.32, bar * 0.6, 0.6, 380);
+      if (b % 2 === 1) {
+        for (s = 10; s < 16; s += (s < 12 ? 2 : 1)) drum(out, t0 + s * step, opts.drum * (0.3 + (s - 10) * 0.045), 62 + (15 - s) * 9, 70, 26, 11, 0.26);
+        mTone(out, t0 + 12 * step, step * 3.4, hz(ch[0] + 13), 1, opts.dark * 0.55, 0.004, 5, 1500);
+        mTone(out, t0 + 12 * step, step * 3.4, hz(ch[0] + 19), 1, opts.dark * 0.4, 0.004, 5, 1500);
+      }
+    }
   }
   // gentle master: soft clip
   for (var i = 0; i < out.length; i++) { var v = out[i] * opts.gain; out[i] = v / (1 + Math.abs(v) * 0.6); }
   return out;
 }
+
+/**
+ * Intensity layer for a loop made with makeLoop: same tempo, same length, same chords, so the two stay
+ * locked when started together. It carries the extra energy (racing hats, pumping octave bass, a fast
+ * arpeggio, fills into every fourth bar) and is faded in and out by setIntensity().
+ */
+function makeLayer(opts) {
+  var beat = 60 / opts.bpm, bar = beat * 4, bars = 8, out = buf(bar * bars), step = beat / 4, s;
+  for (var b = 0; b < bars; b++) {
+    var ch = opts.chords[Math.floor(b / 2) % opts.chords.length], t0 = b * bar;
+    for (s = 0; s < 16; s++) {
+      var t = t0 + s * step;
+      // sixteenth hats, accented on the beat, with an open hat on every off-beat
+      mNoise(out, t, 0.03, 0.12 * (s % 4 === 0 ? 1.3 : (s % 2 ? 0.6 : 0.9)), 90, 10500, 7000);
+      if (s % 4 === 2) mNoise(out, t, 0.14, 0.14, 18, 10000, 6000);
+      if (opts.kick2[s]) kick(out, t, 0.55 * opts.kick2[s]);
+      // octave-pumping bass on the eighths
+      if (s % 2 === 0) mTone(out, t, step * 1.6, hz(ch[0] - (s % 4 === 0 ? 24 : 12)), 2, 0.26, 0.004, 9, 640);
+      // racing arpeggio two octaves above the chord
+      mTone(out, t, step * 1.4, hz(ch[(s * 3 + b) % ch.length] + 24), opts.arpWave, 0.055, 0.003, 14, 4200);
+    }
+    if (b % 4 === 3) {
+      // snare roll, falling toms and a riser into the next phrase
+      for (s = 8; s < 16; s++) {
+        mNoise(out, t0 + s * step, 0.09, 0.05 + 0.26 * (s - 7) / 8, 30, 6500, 900);
+        if (s >= 12) drum(out, t0 + s * step, 0.42, 150 - (s - 12) * 22, 90, 24, 12, 0.2);
+      }
+      noise(out, t0 + bar * 0.5, bar * 0.5, 0.2, bar * 0.47, 40, 1500, 9500, 2500);
+    }
+  }
+  for (var i = 0; i < out.length; i++) { var v = out[i] * opts.gain; out[i] = v / (1 + Math.abs(v) * 0.6); }
+  return out;
+}
+
+var BATTLE_CHORDS = [[50, 53, 57, 60], [46, 50, 53, 57], [53, 57, 60, 64], [48, 52, 55, 58]];   // Dm7  Bbmaj7  Fmaj7  C7
+var BOSS_CHORDS = [[47, 50, 54, 57], [48, 52, 55, 60], [52, 55, 59, 62], [54, 58, 61, 64]];     // Bm7  C (flat two)  Em7  F#7
+
+/** music name -> name of its intensity layer (only generated for the WebAudio back-end) */
+var LAYERS = { battle: 'battle_hi', boss: 'boss_hi' };
 
 var MUSIC = {
   menu: function () {
@@ -3209,42 +4198,155 @@ var MUSIC = {
   battle: function () {
     return makeLoop({
       bpm: 128, seed: 23, gain: 1.05, pad: 0.06, padHi: false, bass: 0.36, arp: 0.12, arpWave: 1, drum: 0.62,
-      chords: [[50, 53, 57, 60], [46, 50, 53, 57], [53, 57, 60, 64], [48, 52, 55, 58]],
+      chords: BATTLE_CHORDS,
       kick: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.7, 1, 0, 0, 0],
       snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0.5],
       hat: [1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1],
       bassPat: [0, -1, 0, 0, -1, 0, -1, 0, 0, -1, 0, 0, -1, 1, 2, -1],
       arpPat: [0, 2, 1, 2, 3, 2, 1, 2, 4, 2, 3, 2, 1, 2, 0, 2, 0, 2, 1, 3, 4, 3, 1, 3, 5, 3, 4, 3, 2, 1, 0, -1]
     });
+  },
+  battle_hi: function () {
+    return makeLayer({ bpm: 128, gain: 1.2, arpWave: 1, chords: BATTLE_CHORDS, kick2: [0, 0, 0.7, 0, 0, 0, 0, 0.6, 0, 0, 0.7, 0, 0, 0, 0, 0.8] });
+  },
+  // boss duels: B minor with a flat-two chord, half-time drums, an insistent bass ostinato and a sparse, uneasy lead
+  boss: function () {
+    return makeLoop({
+      bpm: 116, seed: 41, gain: 1.05, pad: 0.075, padHi: false, bass: 0.4, arp: 0.1, arpWave: 2, drum: 0.66, dark: 0.11,
+      chords: BOSS_CHORDS,
+      kick: [1, 0, 0, 0, 0, 0, 0.8, 0, 0, 0, 0.5, 0, 0, 0, 0.7, 0],
+      snare: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0.4],
+      hat: [1, 0, 1, 0, 1, 0, 2, 0, 1, 0, 1, 1, 1, 0, 2, 0],
+      bassPat: [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 0, 2],
+      arpPat: [0, -1, -1, 3, -1, -1, 2, -1, -1, 1, -1, -1, 3, -1, -1, -1, 0, -1, -1, 4, -1, -1, 2, -1, -1, 5, -1, -1, 3, -1, 2, -1]
+    });
+  },
+  boss_hi: function () {
+    return makeLayer({ bpm: 116, gain: 1.2, arpWave: 2, chords: BOSS_CHORDS, kick2: [0, 0, 0, 0.7, 0, 0, 0, 0, 0.8, 0, 0, 0, 0, 0.6, 0, 0] });
   }
 };
 
 /* ------------------------------------------------------------------ playback */
 
+// How much of the shared reverb a one-shot gets when played with A.play: 1 = a little, 2 = more.
+// Interface sounds stay dry. Anything played with A.play3d gets at least level 1.
+var WET = {
+  medal1: 1, medal2: 1, medal3: 2, shardwarn: 2, shardland: 2, shardget: 1, overend: 1, story: 2,
+  roundwin: 1, roundlose: 1, victory: 2, defeat: 2, levelup: 1, unlock: 1, capsule: 1,
+  shotgun: 1, sniper: 2, heavy: 1, launch: 1, explode: 2, smash: 1, kill: 1, death: 1, stun: 1, pad: 1, heal: 1
+};
+
 var A = {
   ready: false,
   ctx: null,          // WebAudio context
   mode: 'none',       // 'web' | 'inner' | 'none'
-  buffers: {},        // name -> AudioBuffer (web) or Float32Array pending (inner)
-  inner: {},          // name -> { ctxs: [], i: 0 }
+  buffers: {},        // name -> AudioBuffer (web)
+  inner: {},          // name -> { path } (WAV fallback)
   sfxVol: 0.8, musicVol: 0.5,
-  sfxGain: null, musicGain: null,
-  musicSrc: null, musicName: null, musicWanted: null,
+  sfxGain: null, musicGain: null, layerGain: null,
+  revLo: null, revHi: null, comp: null, panKind: 0,
+  musicSrc: null, layerSrc: null, musicName: null, musicWanted: null,
+  intensity: 0, _sentK: -1, _wantK: 0, _curK: 0, _timer: 0, _noWhen: false,
   lastPlay: {},
   queue: [], total: 0,
-  listener: [0, 0, 0],
+  listener: [0, 0, 0], listenerYaw: null,
   muted: false
 };
 
-A.init = function (sfxVol, musicVol) {
+function setParam(p, v) { if (p && typeof p === 'object' && 'value' in p) p.value = v; }
+
+/** Master limiter: everything goes through it so a burst of overlapping sounds cannot clip. Returns the node to feed. */
+function setupMaster(ctx) {
+  var out = ctx.destination;
+  try {
+    if (ctx.createDynamicsCompressor) {
+      var comp = ctx.createDynamicsCompressor();
+      // set up as a limiter: single sounds pass almost untouched, only pile-ups are pulled down
+      setParam(comp.threshold, -4); setParam(comp.knee, 4); setParam(comp.ratio, 20);
+      setParam(comp.attack, 0.001); setParam(comp.release, 0.12);
+      var post = ctx.createGain();
+      post.gain.value = 0.84;      // browsers add make-up gain to a compressor; this keeps quiet sounds at the level they had
+      comp.connect(post); post.connect(ctx.destination);
+      A.comp = comp;
+      out = comp;
+    }
+  } catch (e) { A.comp = null; out = ctx.destination; }
+  return out;
+}
+
+/**
+ * Shared reverb: a convolver with a generated impulse (decaying noise that darkens over 0.8 s), or a few
+ * feedback delays where convolution is missing. Sounds reach it through two send levels (revLo / revHi).
+ */
+function setupReverb(ctx) {
+  try {
+    var input = ctx.createGain(), wet = ctx.createGain(), ok = false, i, c;
+    input.gain.value = 1; wet.gain.value = 1;
+    if (ctx.createConvolver) {
+      try {
+        var rate = ctx.sampleRate || 44100, len = Math.floor(rate * 0.8), pre = Math.floor(rate * 0.012), ir;
+        try { ir = ctx.createBuffer(2, len, rate); } catch (e0) { ir = ctx.createBuffer(1, len, rate); }
+        for (c = 0; c < ir.numberOfChannels; c++) {
+          var d = new Float32Array(len), y = 0, sum = 0, dk = Math.exp(-6.2 / rate), env = 1;
+          for (i = pre; i < len; i++) {
+            var lp = 0.75 - 0.6 * (i / len);                 // the tail loses its highs as it fades
+            y += lp * (Math.random() * 2 - 1 - y);
+            d[i] = y * env;
+            env *= dk;
+          }
+          // a few early reflections give the room a size
+          d[pre + Math.floor(rate * (0.011 + c * 0.004))] += 0.5;
+          d[pre + Math.floor(rate * (0.023 - c * 0.003))] -= 0.38;
+          d[pre + Math.floor(rate * 0.041)] += 0.26;
+          for (i = 0; i < len; i++) sum += d[i] * d[i];
+          sum = 1 / Math.sqrt(sum || 1);                     // unit energy: wet level = send level
+          for (i = 0; i < len; i++) d[i] *= sum;
+          if (ir.copyToChannel) ir.copyToChannel(d, c); else ir.getChannelData(c).set(d);
+        }
+        var conv = ctx.createConvolver();
+        try { conv.normalize = false; } catch (e1) {}
+        conv.buffer = ir;
+        input.connect(conv); conv.connect(wet);
+        ok = true;
+      } catch (e2) { ok = false; }
+    }
+    if (!ok && ctx.createDelay) {
+      var times = [0.061, 0.089, 0.127];
+      for (i = 0; i < times.length; i++) {
+        var dl = ctx.createDelay(0.5), fb = ctx.createGain();
+        dl.delayTime.value = times[i]; fb.gain.value = 0.4;
+        input.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet);
+      }
+      wet.gain.value = 0.5;
+      ok = true;
+    }
+    if (!ok) return;
+    wet.connect(A.sfxGain);
+    A.revLo = ctx.createGain(); A.revLo.gain.value = 0.17; A.revLo.connect(input);
+    A.revHi = ctx.createGain(); A.revHi.gain.value = 0.34; A.revHi.connect(input);
+  } catch (e) { A.revLo = null; A.revHi = null; }
+}
+
+/**
+ * opts (optional): { fx: false } turns the WebAudio extras off (master compressor, reverb, panning)
+ * and leaves the plain signal path of the first release.
+ */
+A.init = function (sfxVol, musicVol, opts) {
   A.sfxVol = sfxVol; A.musicVol = musicVol;
+  var fx = !(opts && opts.fx === false);
   var ctx = P.createWebAudio();
   if (ctx && ctx.createBuffer && ctx.createBufferSource && ctx.createGain) {
     try {
       A.ctx = ctx;
-      A.sfxGain = ctx.createGain(); A.sfxGain.gain.value = sfxVol; A.sfxGain.connect(ctx.destination);
-      A.musicGain = ctx.createGain(); A.musicGain.gain.value = musicVol * 0.5; A.musicGain.connect(ctx.destination);
+      var out = fx ? setupMaster(ctx) : ctx.destination;
+      A.sfxGain = ctx.createGain(); A.sfxGain.gain.value = sfxVol; A.sfxGain.connect(out);
+      A.musicGain = ctx.createGain(); A.musicGain.gain.value = musicVol * 0.5; A.musicGain.connect(out);
+      A.layerGain = ctx.createGain(); A.layerGain.gain.value = 0; A.layerGain.connect(A.musicGain);
       A.mode = 'web';
+      if (fx) {
+        setupReverb(ctx);
+        A.panKind = ctx.createStereoPanner ? 1 : (ctx.createPanner ? 2 : 0);
+      }
     } catch (e) { A.ctx = null; A.mode = 'none'; }
   }
   if (A.mode === 'none') {
@@ -3252,9 +4354,12 @@ A.init = function (sfxVol, musicVol) {
     var probe = P.createInnerAudio();
     if (probe) { A.mode = 'inner'; try { if (probe.destroy) probe.destroy(); } catch (e2) {} }
   }
-  var k;
-  for (k in SFX) A.queue.push(['s', k]);
-  for (k in MUSIC) A.queue.push(['m', k]);
+  var k, layer = {};
+  for (k in LAYERS) layer[LAYERS[k]] = 1;
+  if (A.mode !== 'none') {                 // with no audio back-end at all there is nothing worth generating
+    for (k in SFX) A.queue.push(['s', k]);
+    for (k in MUSIC) { if (A.mode === 'web' || !layer[k]) A.queue.push(['m', k]); }   // intensity layers need WebAudio
+  }
   A.total = A.queue.length;
   P.onHide(function () { A.suspend(); });
   P.onShow(function () { A.resume(); });
@@ -3300,7 +4405,7 @@ A.genStep = function (ms) {
       if (A.mode === 'web') A.buffers[key] = toAudioBuffer(pcm);
       else if (A.mode === 'inner') {
         var path = P.writeUserFile('sf_' + key + '.wav', wavFile(pcm));
-        if (path) A.inner[key] = { path: path, ctxs: [], i: 0 };
+        if (path) A.inner[key] = { path: path };
       }
     } catch (e) { /* a failed sound simply stays silent */ }
   }
@@ -3311,9 +4416,38 @@ A.genStep = function (ms) {
   return A.total ? 1 - A.queue.length / A.total : 1;
 };
 
-A.setListener = function (x, y, z) { A.listener[0] = x; A.listener[1] = y; A.listener[2] = z; };
+/**
+ * Where the player's ears are. yaw (optional, radians, the camera's own yaw: 0 looks down -Z, positive turns
+ * left) lets positional sounds pan left and right; a call without it means "no direction", and positional
+ * sounds then only get quieter with distance.
+ */
+A.setListener = function (x, y, z, yaw) {
+  A.listener[0] = x; A.listener[1] = y; A.listener[2] = z;
+  A.listenerYaw = (typeof yaw === 'number' && yaw === yaw) ? yaw : null;
+};
 
-A.play = function (name, vol, rate) {
+/** Stereo placement node for one sound, or null when the device has none. pan: -1 left .. 1 right. */
+function makePan(ctx, pan) {
+  try {
+    if (A.panKind === 1) {
+      var sp = ctx.createStereoPanner();
+      sp.pan.value = pan;
+      return sp;
+    }
+    if (A.panKind === 2) {
+      // older devices: a 3D panner placed on a circle around the head gives the same left / right balance
+      var pn = ctx.createPanner(), px = Math.sin(pan * Math.PI / 2), pz = -Math.cos(pan * Math.PI / 2);
+      pn.panningModel = 'equalpower';
+      pn.rolloffFactor = 0;                       // distance is already handled by the volume
+      if (pn.positionX && 'value' in pn.positionX) { pn.positionX.value = px; pn.positionY.value = 0; pn.positionZ.value = pz; }
+      else pn.setPosition(px, 0, pz);
+      return pn;
+    }
+  } catch (e) { A.panKind = 0; }
+  return null;
+}
+
+function playOne(name, vol, rate, pan, wet) {
   if (A.muted || A.sfxVol <= 0.001) return;
   vol = vol === undefined ? 1 : vol;
   if (vol <= 0.01) return;
@@ -3330,7 +4464,16 @@ A.play = function (name, vol, rate) {
       if (rate && src.playbackRate) src.playbackRate.value = rate;
       var g = ctx.createGain();
       g.gain.value = vol;
-      src.connect(g); g.connect(A.sfxGain);
+      src.connect(g);
+      var pn = (pan && A.panKind) ? makePan(ctx, pan) : null;
+      if (pn) {
+        // a panner lowers both sides towards the middle; undo that so the near ear always hears the full
+        // volume and only the far ear gets quieter
+        var pa = (pan + 1) * Math.PI / 4;
+        g.gain.value = vol / Math.max(Math.cos(pa), Math.sin(pa));
+        g.connect(pn); pn.connect(A.sfxGain);
+      } else g.connect(A.sfxGain);
+      if (wet && A.revLo) g.connect(wet > 1 ? A.revHi : A.revLo);
       src.start(0);
     } catch (e) {}
   } else if (A.mode === 'inner') {
@@ -3348,41 +4491,110 @@ A.play = function (name, vol, rate) {
       c.ctx.play();
     } catch (e2) {}
   }
-};
+}
 
-/** Positional one-shot: volume falls off with distance from the listener. */
+A.play = function (name, vol, rate) { playOne(name, vol, rate, 0, WET[name] || 0); };
+
+/** Positional one-shot: quieter with distance, panned to its side of the listener, with a touch of room. */
 A.play3d = function (name, x, y, z, vol, rate) {
   var dx = x - A.listener[0], dy = y - A.listener[1], dz = z - A.listener[2];
   var d = Math.sqrt(dx * dx + dy * dy + dz * dz);
   var k = 1 / (1 + d * d / 220);
   if (d > 70) return;
-  A.play(name, (vol === undefined ? 1 : vol) * k, rate);
+  var pan = 0, yaw = A.listenerYaw;
+  if (yaw !== null && A.panKind) {
+    var hd = Math.sqrt(dx * dx + dz * dz);
+    if (hd > 0.3) pan = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / hd * Math.min(1, hd / 1.5) * 0.8;
+    if (pan > -0.06 && pan < 0.06) pan = 0;
+  }
+  var wet = WET[name] || 1;
+  playOne(name, (vol === undefined ? 1 : vol) * k, rate, pan, d > 14 ? 2 : wet);
 };
 
+/* --- music --- */
+
+function stopSrc(src) { if (src) { try { src.stop(0); } catch (e) {} try { src.disconnect(); } catch (e2) {} } }
+
+function startLoop(buffer, dest, when) {
+  var src = A.ctx.createBufferSource();
+  src.buffer = buffer; src.loop = true;
+  src.connect(dest);
+  if (A._noWhen) src.start(0);
+  else { try { src.start(when); } catch (e) { A._noWhen = true; src.start(0); } }
+  return src;
+}
+
+/** Devices without parameter automation: walk the layer volume to its target on a timer (about 0.6 s). */
+function stepLayer() {
+  A._timer = 0;
+  if (!A.layerGain) return;
+  var d = A._wantK - A._curK;
+  if (d > -0.01 && d < 0.01) A._curK = A._wantK; else A._curK += d * 0.22;
+  try { A.layerGain.gain.value = A._curK; } catch (e) {}
+  if (A._curK !== A._wantK) A._timer = setTimeout(stepLayer, 50);
+}
+
+/**
+ * Move the layer's volume towards the wanted intensity. Cheap to call every frame: it only talks to the
+ * audio engine when the target really changed. `snap` sets the level at once (a loop just started or stopped).
+ */
+function applyIntensity(snap) {
+  if (A.mode !== 'web' || !A.layerGain) return;
+  var target = A.layerSrc ? Math.pow(A.intensity, 1.3) * 1.2 : 0;
+  var diff = target - A._sentK;
+  if (!snap && diff > -0.012 && diff < 0.012 && !(target === 0 && A._sentK !== 0)) return;
+  var g = A.layerGain.gain, ctx = A.ctx;
+  A._sentK = target; A._wantK = target;
+  try {
+    var auto = g.setTargetAtTime && typeof ctx.currentTime === 'number';
+    if (auto && g.cancelScheduledValues) g.cancelScheduledValues(ctx.currentTime);
+    if (snap) { A._curK = target; g.value = target; }
+    else if (auto) g.setTargetAtTime(target, ctx.currentTime, 0.2);       // 0.2 s time constant: about 0.6 s to settle
+    else if (typeof setTimeout === 'function') { if (!A._timer) A._timer = setTimeout(stepLayer, 50); }
+    else { A._curK = target; g.value = target; }
+  } catch (e) {}
+}
+
+/**
+ * How heated the fight is, 0..1. With WebAudio the battle and boss loops have a second, busier layer
+ * playing in step with them; this sets how loud that layer is, smoothed over roughly 0.6 s.
+ * The WAV fallback plays the base loop only, so there this just remembers the value.
+ */
+A.setIntensity = function (k) {
+  if (!(k > 0)) k = 0; else if (k > 1) k = 1;
+  A.intensity = k;
+  applyIntensity(false);
+};
+
+/** Switch the looping music: 'menu', 'battle', 'boss', or null / an unknown name for silence. */
 A.music = function (name) {
   A.musicWanted = name;
   if (!A.ready || A.musicName === name) return;
   A.musicName = name;
   if (A.mode === 'web') {
     try {
-      if (A.musicSrc) { try { A.musicSrc.stop(0); } catch (e) {} A.musicSrc = null; }
-      if (!name) return;
-      var b = A.buffers['m_' + name];
-      if (!b) return;
-      var src = A.ctx.createBufferSource();
-      src.buffer = b; src.loop = true;
-      src.connect(A.musicGain);
-      src.start(0);
-      A.musicSrc = src;
+      stopSrc(A.musicSrc); stopSrc(A.layerSrc);
+      A.musicSrc = null; A.layerSrc = null;
+      var b = name ? A.buffers['m_' + name] : null;
+      if (b) {
+        var ctx = A.ctx, when = (typeof ctx.currentTime === 'number' ? ctx.currentTime : 0) + 0.03;
+        A.musicSrc = startLoop(b, A.musicGain, when);
+        // the layer starts on the very same sample, so the two loops never drift apart
+        var lb = LAYERS[name] ? A.buffers['m_' + LAYERS[name]] : null;
+        if (lb) A.layerSrc = startLoop(lb, A.layerGain, when);
+      }
     } catch (e3) {}
+    applyIntensity(true);
   } else if (A.mode === 'inner') {
     try {
-      if (A.musicSrc) { A.musicSrc.stop(); A.musicSrc = null; }
-      if (!name) return;
-      var s = A.inner['m_' + name];
+      // one shared player for all music keeps the number of InnerAudioContexts at 9 (8 effects + 1 music)
+      var c = A.musicCtx;
+      if (c) { try { c.stop(); } catch (e5) {} }
+      A.musicSrc = null;
+      var s = name ? A.inner['m_' + name] : null;
       if (!s) return;
-      var c = s.ctxs[0];
-      if (!c) { c = P.createInnerAudio(); if (!c) return; c.src = s.path; c.loop = true; s.ctxs[0] = c; }
+      if (!c) { c = P.createInnerAudio(); if (!c) return; A.musicCtx = c; }
+      c.src = s.path; c.loop = true;
       c.volume = Math.max(0, Math.min(1, A.musicVol * 0.5));
       if (A.musicVol > 0.001) c.play();
       A.musicSrc = c;
@@ -3431,14 +4643,17 @@ defs["js/geom.js"] = [function (require, module, exports) {
  * MeshBuilder — builds flat-shaded, vertex-coloured low-poly geometry on the CPU.
  * Vertex layout (28 bytes): position f32 x3, normal f32 x3, colour u8 x4.
  * The colour alpha channel carries a material code: 0 = plain, 128 = tiled surface, 255 = emissive.
+ * A "baked" builder adds 4 more bytes per vertex (32 in total): rgb = baked local light at half range,
+ * a = ambient occlusion. The arenas use it; characters and weapons do not.
  */
 
 var MAT_PLAIN = 0, MAT_TILE = 128, MAT_GLOW = 255;
 
-function MeshBuilder() {
+function MeshBuilder(baked) {
   this.pos = [];
   this.nor = [];
   this.col = [];
+  this.bk = baked ? [] : null;
   this.idx = [];
   this.n = 0;
   this.m = null; // optional 4x4 transform applied to everything that is added
@@ -3465,7 +4680,18 @@ MeshBuilder.prototype._v = function (x, y, z, nx, ny, nz, c, a, shade) {
     Math.max(0, Math.min(255, Math.round(c[0] * s * 255))),
     Math.max(0, Math.min(255, Math.round(c[1] * s * 255))),
     Math.max(0, Math.min(255, Math.round(c[2] * s * 255))), a);
+  if (this.bk) this.bk.push(0, 0, 0, 255);
   return this.n++;
+};
+
+/** Vertex with baked lighting (only on a baked builder): light rgb in 0..2, ambient occlusion 0..1. */
+MeshBuilder.prototype.vb = function (x, y, z, nx, ny, nz, c, a, shade, lr, lg, lb, ao) {
+  var i = this._v(x, y, z, nx, ny, nz, c, a, shade), o = i * 4, b = this.bk;
+  b[o] = Math.max(0, Math.min(255, Math.round(lr * 127.5)));
+  b[o + 1] = Math.max(0, Math.min(255, Math.round(lg * 127.5)));
+  b[o + 2] = Math.max(0, Math.min(255, Math.round(lb * 127.5)));
+  b[o + 3] = Math.max(0, Math.min(255, Math.round(ao * 255)));
+  return i;
 };
 
 /** quad with corners a,b,c,d (counter-clockwise seen from the front) */
@@ -3650,23 +4876,24 @@ MeshBuilder.prototype.wedge = function (cx, y0, cz, sx, h, sz, col, opt) {
 
 /** Returns raw buffers; the renderer uploads them. */
 MeshBuilder.prototype.finish = function () {
-  var n = this.n;
-  var buf = new ArrayBuffer(n * 28);
+  var n = this.n, bk = this.bk, stride = bk ? 32 : 28, fs = stride / 4;
+  var buf = new ArrayBuffer(n * stride);
   var f = new Float32Array(buf), u = new Uint8Array(buf);
   var minx = 1e9, miny = 1e9, minz = 1e9, maxx = -1e9, maxy = -1e9, maxz = -1e9;
   for (var i = 0; i < n; i++) {
-    var o = i * 7;
+    var o = i * fs;
     var x = this.pos[i * 3], y = this.pos[i * 3 + 1], z = this.pos[i * 3 + 2];
     f[o] = x; f[o + 1] = y; f[o + 2] = z;
     f[o + 3] = this.nor[i * 3]; f[o + 4] = this.nor[i * 3 + 1]; f[o + 5] = this.nor[i * 3 + 2];
-    var b = i * 28 + 24;
+    var b = i * stride + 24;
     u[b] = this.col[i * 4]; u[b + 1] = this.col[i * 4 + 1]; u[b + 2] = this.col[i * 4 + 2]; u[b + 3] = this.col[i * 4 + 3];
+    if (bk) { u[b + 4] = bk[i * 4]; u[b + 5] = bk[i * 4 + 1]; u[b + 6] = bk[i * 4 + 2]; u[b + 7] = bk[i * 4 + 3]; }
     if (x < minx) minx = x; if (y < miny) miny = y; if (z < minz) minz = z;
     if (x > maxx) maxx = x; if (y > maxy) maxy = y; if (z > maxz) maxz = z;
   }
   if (n > 65535) throw new Error('mesh too large: ' + n + ' vertices');
   return {
-    vertices: buf, indices: new Uint16Array(this.idx), vcount: n,
+    vertices: buf, indices: new Uint16Array(this.idx), vcount: n, stride: stride,
     bounds: n ? [minx, miny, minz, maxx, maxy, maxz] : [0, 0, 0, 0, 0, 0]
   };
 };
@@ -4026,6 +5253,13 @@ function buildProps() {
   b.cyl(0, 0.21, 0, 1.5, 0.03, 20, [0.25, 0.85, 1], { mat: GLOW });
   b.cyl(0, 0.23, 0, 1.36, 0.02, 20, [0.14, 0.16, 0.24]);
   out.podium = b.finish();
+
+  // the star shard that falls mid-round: a large double-pointed crystal with two splinters
+  b = new MeshBuilder();
+  b.crystal(0, -0.28, 0, 0.3, 1.0, [0.72, 0.97, 1], { seg: 6, base: 0.42, tip: 0.46 });
+  b.crystal(0.3, -0.05, 0.1, 0.1, 0.42, [1, 1, 1], { seg: 4, base: 0.14, tip: 0.5, twist: 0.6 });
+  b.crystal(-0.26, 0.12, -0.16, 0.08, 0.34, [0.86, 0.8, 1], { seg: 4, base: 0.12, tip: 0.5, twist: 1.7 });
+  out.starShard = b.finish();
   return out;
 }
 
@@ -4162,7 +5396,10 @@ function World() {
   this.cols = [];        // flat list while building: minx,miny,minz,maxx,maxy,maxz
   this.c = null;         // Float32Array after finish()
   this.n = 0;
-  this.b = new G.MeshBuilder();
+  this.b = new G.MeshBuilder(true);
+  this.vis = [];         // visible boxes waiting for the lighting bake: x0,y0,z0,x1,y1,z1,col,top,mat
+  this.lights = [];      // static local lights {x,y,z,r,g,b,rad,inner}: baked into the arena, sampled for characters
+  this.meshes = [];
   this.pads = [];
   this.spawns = { a: [], b: [] };
   this.half = 22;
@@ -4172,7 +5409,6 @@ function World() {
   this.radius = 36;
   this.tmp = [];
   this.hitN = [0, 1, 0];
-  this.meshData = null;
   this.name = '';
   this.glowLights = [];  // {x,y,z,col,size} soft halo sprites
 }
@@ -4185,15 +5421,40 @@ World.prototype._col = function (x, y0, z, sx, sy, sz) {
   this.cols.push(x - sx / 2, y0, z - sz / 2, x + sx / 2, y0 + sy, z + sz / 2);
 };
 
+World.prototype._vis = function (x, y0, z, sx, sy, sz, col, top, mat) {
+  if (mat === GLOW) { this.b.box(x, y0 + sy / 2, z, sx, sy, sz, col, { mat: GLOW }); return; }
+  this.vis.push({ mn: [x - sx / 2, y0, z - sz / 2], mx: [x + sx / 2, y0 + sy, z + sz / 2], col: col, top: top || col, mat: mat });
+};
+
+/** A static local light. It is baked into the arena surfaces and sampled as ambient light for characters. */
+World.prototype.light = function (x, y, z, col, rad, inner, k) {
+  var c = hx(col); k = k === undefined ? 1 : k;
+  this.lights.push({ x: x, y: y, z: z, r: c[0] * k, g: c[1] * k, b: c[2] * k, rad: rad, inner: inner || 0 });
+  return this;
+};
+
 /** Visible, solid box standing on y0. */
 World.prototype.solid = function (x, y0, z, sx, sy, sz, col, o) {
   o = o || {};
   var mat = o.mat === undefined ? TILE : o.mat;
-  this.b.box(x, y0 + sy / 2, z, sx, sy, sz, hx(col), { mat: mat, top: o.top !== undefined ? hx(o.top) : undefined, ao: o.ao });
+  this._vis(x, y0, z, sx, sy, sz, hx(col), o.top !== undefined ? hx(o.top) : null, mat);
   this._col(x, y0, z, sx, sy, sz);
   if (o.trim !== undefined) {
     // glowing strip around the top edge
-    var t = o.trimH || 0.07, c = hx(o.trim);
+    var t = o.trimH || 0.07, c = hx(o.trim), n, q;
+    // the strip lights the surfaces around it
+    n = Math.max(1, Math.round(sx / 2.6));
+    for (q = 0; q < n; q++) {
+      var lx = x - sx / 2 + sx * (q + 0.5) / n;
+      this.light(lx, y0 + sy + 0.2, z + sz / 2 + 0.18, c, 2.7, 0, 0.3);
+      this.light(lx, y0 + sy + 0.2, z - sz / 2 - 0.18, c, 2.7, 0, 0.3);
+    }
+    n = Math.max(1, Math.round(sz / 2.6));
+    for (q = 0; q < n; q++) {
+      var lz = z - sz / 2 + sz * (q + 0.5) / n;
+      this.light(x + sx / 2 + 0.18, y0 + sy + 0.2, lz, c, 2.7, 0, 0.3);
+      this.light(x - sx / 2 - 0.18, y0 + sy + 0.2, lz, c, 2.7, 0, 0.3);
+    }
     this.b.box(x, y0 + sy + t / 2, z + sz / 2 - 0.05, sx, t, 0.1, c, { mat: GLOW });
     this.b.box(x, y0 + sy + t / 2, z - sz / 2 + 0.05, sx, t, 0.1, c, { mat: GLOW });
     this.b.box(x + sx / 2 - 0.05, y0 + sy + t / 2, z, 0.1, t, sz - 0.2, c, { mat: GLOW });
@@ -4205,12 +5466,20 @@ World.prototype.solid = function (x, y0, z, sx, sy, sz, col, o) {
 /** Visible only. */
 World.prototype.deco = function (x, y0, z, sx, sy, sz, col, o) {
   o = o || {};
-  this.b.box(x, y0 + sy / 2, z, sx, sy, sz, hx(col), { mat: o.mat === undefined ? 0 : o.mat, top: o.top !== undefined ? hx(o.top) : undefined, ao: o.ao });
+  this._vis(x, y0, z, sx, sy, sz, hx(col), o.top !== undefined ? hx(o.top) : null, o.mat === undefined ? 0 : o.mat);
   return this;
 };
 
 World.prototype.glow = function (x, y0, z, sx, sy, sz, col) {
   this.b.box(x, y0 + sy / 2, z, sx, sy, sz, hx(col), { mat: GLOW });
+  // long strips cast a soft band of their colour
+  var len = Math.max(sx, sz), n = Math.max(1, Math.round(len / 2.4));
+  if (len > 1.5 && sy < 0.6) {
+    for (var q = 0; q < n; q++) {
+      var f = (q + 0.5) / n - 0.5;
+      this.light(x + (sx >= sz ? sx * f : 0), y0 + sy + 0.35, z + (sx >= sz ? 0 : sz * f), col, 2.6, 0, 0.32);
+    }
+  }
   return this;
 };
 
@@ -4229,7 +5498,7 @@ World.prototype.stairs = function (x, y0, z, dir, width, height, col, o) {
   for (var i = 0; i < steps; i++) {
     var d = (i + 0.5) * 0.5, h = 0.25 * (i + 1);
     var sx = dx ? 0.5 : width, sz = dz ? 0.5 : width;
-    this.b.box(x + dx * d, y0 + h / 2, z + dz * d, sx, h, sz, c, { mat: 0, top: top, ao: 0.9 });
+    this._vis(x + dx * d, y0, z + dz * d, sx, h, sz, c, top, 0);
     this._col(x + dx * d, y0, z + dz * d, sx, h, sz);
   }
   return this;
@@ -4238,6 +5507,7 @@ World.prototype.stairs = function (x, y0, z, dir, width, height, col, o) {
 /** Jump pad that launches actors with the given velocity. */
 World.prototype.pad = function (x, y, z, vx, vy, vz) {
   this.pads.push({ x: x, y: y, z: z, vx: vx, vy: vy, vz: vz, t: 0 });
+  this.light(x, y + 0.7, z, [0.3, 1, 0.75], 3.6, 0, 0.55);
   return this;
 };
 
@@ -4245,7 +5515,10 @@ World.prototype.crystal = function (x, y, z, r, h, col, o) {
   o = o || {};
   this.b.crystal(x, y, z, r, h, hx(col), { seg: o.seg || 6, twist: o.twist || 0, base: o.base || 0, tip: o.tip });
   if (o.solid) this._col(x, y, z, r * 1.5, h * 0.75, r * 1.5);
-  if (o.light !== false) this.glowLights.push({ x: x, y: y + h * 0.55, z: z, col: hx(col), size: Math.max(r * 4, h * 0.9) });
+  if (o.light !== false) {
+    this.glowLights.push({ x: x, y: y + h * 0.55, z: z, col: hx(col), size: Math.max(r * 4, h * 0.9) });
+    this.light(x, y + Math.min(h * 0.5, 2.6), z, col, Math.max(5.5, h * 1.5 + r * 2), r * 1.5 + 0.8, 0.5 + Math.min(0.5, h * 0.07));
+  }
   return this;
 };
 
@@ -4294,9 +5567,149 @@ World.prototype.finish = function () {
   this.c = new Float32Array(this.cols);
   this.n = this.cols.length / 6;
   this.cols = null;
-  this.meshData = this.b.finish();
+  this._bake();
+  if (this.b.n) this.meshes.push(this.b.finish());
   this.b = null;
+  this.vis = null;
   return this;
+};
+
+/* ---------------------------------------------------------- lighting bake */
+
+// hemisphere sample directions in face space (u, v, normal) with a reach in metres
+var AO_S = (function () {
+  var out = [], i, a;
+  for (i = 0; i < 4; i++) { a = i * Math.PI / 2 + 0.4; out.push(Math.cos(a) * 0.94, Math.sin(a) * 0.94, 0.34, 0.24); }
+  for (i = 0; i < 6; i++) { a = i * Math.PI / 3; out.push(Math.cos(a) * 0.9, Math.sin(a) * 0.9, 0.43, 0.56); }
+  for (i = 0; i < 4; i++) { a = i * Math.PI / 2 + 0.9; out.push(Math.cos(a) * 0.57, Math.sin(a) * 0.57, 0.82, 0.88); }
+  out.push(0, 0, 1, 1.1);
+  return out;
+})();
+var AO_N = AO_S.length / 4;
+var CUT_OFF = [-0.62, -0.22, 0, 0, 0.22, 0.62];
+
+function cutList(lo, hi, near, occ, axis, fine) {
+  var c = [lo, hi], i, k, v;
+  for (i = 0; i < near.length; i++) {
+    var o = near[i] * 6;
+    for (k = fine ? 0 : 2; k < (fine ? 6 : 4); k++) {
+      v = (k < 3 ? occ[o + axis] : occ[o + 3 + axis]) + CUT_OFF[k];
+      if (v > lo + 0.06 && v < hi - 0.06) c.push(v);
+    }
+  }
+  c.sort(function (a, b) { return a - b; });
+  var out = [c[0]];
+  for (i = 1; i < c.length; i++) {
+    var prev = out[out.length - 1], gap = c[i] - prev;
+    if (gap < 0.07 && i < c.length - 1) continue;
+    if (gap < 0.07) { out[out.length - 1] = c[i]; continue; }
+    var n = Math.ceil(gap / 2.4);
+    for (k = 1; k < n; k++) out.push(prev + gap * k / n);
+    out.push(c[i]);
+  }
+  return out;
+}
+
+/**
+ * Turn the visible boxes into lit geometry. Every face is cut into a grid whose lines follow the boxes
+ * that touch it, and each grid point gets ambient occlusion (how much nearby geometry hides the sky)
+ * and the light of nearby crystals and pads, shadowed by the arena. Faces hidden inside other boxes are dropped.
+ */
+World.prototype._bake = function () {
+  var vis = this.vis, nb = vis.length, occ = new Float32Array(nb * 6), i, j, k, f;
+  for (i = 0; i < nb; i++) { for (k = 0; k < 3; k++) { occ[i * 6 + k] = vis[i].mn[k]; occ[i * 6 + 3 + k] = vis[i].mx[k]; } }
+  var L = this.lights, nl = L.length, lk = (this.env && this.env.bakeK) || 0.6;
+  var P3 = [0, 0, 0], N3 = [0, 0, 0], S3 = [0, 0, 0], REACH = 1.15;
+  var near = [], b = this.b, self = this;
+
+  function inside(px, py, pz) {
+    for (var q = 0; q < near.length; q++) {
+      var o = near[q] * 6;
+      if (px > occ[o] + 0.004 && px < occ[o + 3] - 0.004 && py > occ[o + 1] + 0.004 && py < occ[o + 4] - 0.004 && pz > occ[o + 2] + 0.004 && pz < occ[o + 5] - 0.004) return true;
+    }
+    return false;
+  }
+
+  for (i = 0; i < nb; i++) {
+    var box = vis[i];
+    for (f = 0; f < 6; f++) {
+      var a = f >> 1, sg = (f & 1) ? -1 : 1, u = (a + 1) % 3, v = (a + 2) % 3;
+      var pc = sg > 0 ? box.mx[a] : box.mn[a];
+      var u0 = box.mn[u], u1 = box.mx[u], v0 = box.mn[v], v1 = box.mx[v];
+      // boxes with volume just in front of this face
+      near.length = 0;
+      for (j = 0; j < nb; j++) {
+        if (j === i) continue;
+        var o = j * 6;
+        if (sg > 0) { if (!(occ[o + 3 + a] > pc + 0.002 && occ[o + a] < pc + REACH)) continue; }
+        else if (!(occ[o + a] < pc - 0.002 && occ[o + 3 + a] > pc - REACH)) continue;
+        if (occ[o + 3 + u] < u0 - REACH || occ[o + u] > u1 + REACH || occ[o + 3 + v] < v0 - REACH || occ[o + v] > v1 + REACH) continue;
+        near.push(j);
+      }
+      var fine = (u1 - u0) * (v1 - v0) < 400 || near.length < 24;
+      var cu = cutList(u0, u1, near, occ, u, fine), cv = cutList(v0, v1, near, occ, v, fine);
+      var nu = cu.length, nv = cv.length;
+      var isTop = a === 1 && sg > 0, col = isTop ? box.top : box.col, shade = (a === 1 && sg < 0) ? 0.72 : 1;
+      N3[0] = 0; N3[1] = 0; N3[2] = 0; N3[a] = sg;
+      var map = new Int32Array(nu * nv), gi, gj;
+      for (k = 0; k < map.length; k++) map[k] = -1;
+      for (gj = 0; gj < nv - 1; gj++) {
+        for (gi = 0; gi < nu - 1; gi++) {
+          // skip cells buried inside a neighbour
+          P3[a] = pc + sg * 0.012; P3[u] = (cu[gi] + cu[gi + 1]) * 0.5; P3[v] = (cv[gj] + cv[gj + 1]) * 0.5;
+          if (near.length && inside(P3[0], P3[1], P3[2])) continue;
+          var id = [0, 0, 0, 0];
+          for (k = 0; k < 4; k++) {
+            var ci = gi + ((k === 1 || k === 2) ? 1 : 0), cj = gj + (k >= 2 ? 1 : 0), key = cj * nu + ci;
+            if (map[key] < 0) {
+              P3[a] = pc; P3[u] = cu[ci]; P3[v] = cv[cj];
+              // ambient occlusion
+              var hit = 0, s;
+              if (near.length) {
+                for (s = 0; s < AO_N; s++) {
+                  var so = s * 4, rr = AO_S[so + 3];
+                  S3[a] = pc + sg * (0.04 + AO_S[so + 2] * rr); S3[u] = cu[ci] + AO_S[so] * rr; S3[v] = cv[cj] + AO_S[so + 1] * rr;
+                  if (inside(S3[0], S3[1], S3[2])) hit++;
+                }
+              }
+              var ao = Math.max(0.36, 1 - 0.95 * Math.pow(hit / AO_N, 0.85));
+              // local lights
+              var lr = 0, lg = 0, lb = 0, ox = P3[0] + N3[0] * 0.06, oy = P3[1] + N3[1] * 0.06, oz = P3[2] + N3[2] * 0.06;
+              for (s = 0; s < nl; s++) {
+                var li = L[s], dx = li.x - ox, dy = li.y - oy, dz = li.z - oz, d2 = dx * dx + dy * dy + dz * dz;
+                if (d2 >= li.rad * li.rad) continue;
+                var d = Math.sqrt(d2) || 0.001, att = 1 - d2 / (li.rad * li.rad);
+                var w = (dx * N3[0] + dy * N3[1] + dz * N3[2]) / d * 0.8 + 0.2;
+                att = att * att * (w > 1 ? 1 : w);
+                if (att < 0.012) continue;
+                var reach = d - li.inner;
+                if (reach > 0.05 && self.raycast(ox, oy, oz, dx / d, dy / d, dz / d, reach) >= 0) continue;
+                lr += li.r * att; lg += li.g * att; lb += li.b * att;
+              }
+              map[key] = b.vb(P3[0], P3[1], P3[2], N3[0], N3[1], N3[2], col, isTop && box.topMat !== undefined ? box.topMat : box.mat, shade, lr * lk, lg * lk, lb * lk, ao);
+            }
+            id[k] = map[key];
+          }
+          if (sg > 0) b.idx.push(id[0], id[1], id[2], id[0], id[2], id[3]);
+          else b.idx.push(id[0], id[2], id[1], id[0], id[3], id[2]);
+        }
+      }
+      if (b.n > 52000) { this.meshes.push(b.finish()); b = this.b = new G.MeshBuilder(true); }
+    }
+  }
+};
+
+/** Local light arriving at a point (no shadowing): used as ambient light for characters and props. */
+World.prototype.probe = function (out, x, y, z) {
+  var L = this.lights, r = 0, g = 0, b = 0, k = (this.env && this.env.bakeK) || 0.6;
+  for (var i = 0; i < L.length; i++) {
+    var l = L[i], dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, rr = l.rad * l.rad;
+    if (d2 >= rr) continue;
+    var a = 1 - d2 / rr; a = a * a * 0.6 * k;
+    r += l.r * a; g += l.g * a; b += l.b * a;
+  }
+  out[0] = r; out[1] = g; out[2] = b;
+  return out;
 };
 
 /* ------------------------------------------------------------- collisions */
@@ -4383,27 +5796,30 @@ World.prototype.groundY = function (x, y, z, r, tol) {
 function envDay() {
   return {
     sunDir: [0.42, 0.8, 0.36], sunCol: [1.0, 0.92, 0.78], skyCol: [0.52, 0.6, 0.76], groundCol: [0.34, 0.32, 0.36],
-    fogCol: [0.74, 0.85, 0.97], fogDensity: 0.00005, fogMax: 0.9,
+    fogCol: [0.74, 0.85, 0.97], fogSun: [1.0, 0.95, 0.84], fogDensity: 0.00005, fogHeight: 0.12, fogMax: 0.9,
     zenith: [0.17, 0.4, 0.86], horizon: [0.76, 0.88, 0.98], below: [0.6, 0.72, 0.9],
-    sunDisc: [1.0, 0.93, 0.76], cloudCol: [1, 1, 1], clouds: 0.9, stars: 0
+    sunDisc: [1.0, 0.93, 0.76], cloudCol: [1, 1, 1], clouds: 0.9, stars: 0,
+    bakeK: 0.5, grade: { sat: 1.12, contrast: 1.08, tint: [1.0, 0.995, 0.985], vignette: 0.26, grain: 0.018, bloom: 0.55 }
   };
 }
 
 function envSunset() {
   return {
     sunDir: [-0.62, 0.34, 0.5], sunCol: [1.15, 0.62, 0.34], skyCol: [0.5, 0.44, 0.62], groundCol: [0.36, 0.26, 0.26],
-    fogCol: [0.98, 0.66, 0.5], fogDensity: 0.00009, fogMax: 0.9,
+    fogCol: [0.98, 0.66, 0.5], fogSun: [1.0, 0.78, 0.46], fogDensity: 0.00009, fogHeight: 0.16, fogMax: 0.9,
     zenith: [0.2, 0.2, 0.52], horizon: [1.0, 0.62, 0.42], below: [0.72, 0.44, 0.46],
-    sunDisc: [1.0, 0.72, 0.4], cloudCol: [1.0, 0.72, 0.62], clouds: 0.8, stars: 0.25
+    sunDisc: [1.0, 0.72, 0.4], cloudCol: [1.0, 0.72, 0.62], clouds: 0.8, stars: 0.25,
+    bakeK: 0.9, grade: { sat: 1.12, contrast: 1.08, tint: [1.03, 0.985, 0.95], vignette: 0.34, grain: 0.022, bloom: 1.0 }
   };
 }
 
 function envNight() {
   return {
     sunDir: [0.3, 0.74, -0.52], sunCol: [0.42, 0.5, 0.82], skyCol: [0.4, 0.42, 0.66], groundCol: [0.3, 0.24, 0.42],
-    fogCol: [0.09, 0.08, 0.2], fogDensity: 0.00012, fogMax: 0.88,
+    fogCol: [0.09, 0.08, 0.2], fogSun: [0.2, 0.2, 0.42], fogDensity: 0.00012, fogHeight: 0.2, fogMax: 0.88,
     zenith: [0.02, 0.02, 0.07], horizon: [0.16, 0.1, 0.32], below: [0.06, 0.05, 0.16],
-    sunDisc: [0.75, 0.82, 1.0], cloudCol: [0.24, 0.2, 0.42], clouds: 0.5, stars: 1
+    sunDisc: [0.75, 0.82, 1.0], cloudCol: [0.24, 0.2, 0.42], clouds: 0.5, stars: 1,
+    bakeK: 2.2, grade: { sat: 1.16, contrast: 1.1, tint: [0.97, 0.99, 1.05], vignette: 0.4, grain: 0.026, bloom: 1.25 }
   };
 }
 
@@ -4959,6 +6375,8 @@ Actor.prototype.reset = function (x, y, z, yaw) {
   this.eye = H_STAND - 0.18;
   this.onGround = true;
   this.airT = 0;
+  this.airJumps = 1; this.jumpWas = false; this.djumpT = 0;
+  this.overT = 0;
   this.crouching = false;
   this.sliding = false; this.slideT = 0; this.slideCd = 0;
   this.hp = D.MAX_HP; this.alive = true;
@@ -5044,6 +6462,10 @@ Actor.prototype.updateMove = function (dt, w, game) {
   var inp = this.input, i;
   var def = this.slots[this.slot].def;
   var wasGround = this.onGround, jumped = false;
+  // match rules (mutators) and the Overdrive buff scale gravity and speed
+  var gk = (game && game.gravK) || 1, sk = ((game && game.speedK) || 1) * (this.overT > 0 ? D.OVERDRIVE.speed : 1);
+  if (this.overT > 0) this.overT -= dt;
+  if (this.djumpT > 0) this.djumpT -= dt;
   if (this.padCd > 0) this.padCd -= dt;
   if (this.slideCd > 0) this.slideCd -= dt;
   if (this.spawnT < 10) this.spawnT += dt;
@@ -5087,7 +6509,7 @@ Actor.prototype.updateMove = function (dt, w, game) {
   } else {
     var sprint = ml > 0.86 && !inp.fire && this.ads < 0.3 && !this.crouching;
     maxSp = this.crouching ? CROUCH_SPEED : (sprint ? SPRINT : WALK);
-    maxSp *= (def.mob || 1);
+    maxSp *= (def.mob || 1) * sk;
     if (this.ads > 0.3) maxSp *= 0.62;
     if (this.stun > 0) maxSp *= 0.5;
     var tx = mx * maxSp, tz = mz * maxSp;
@@ -5106,17 +6528,29 @@ Actor.prototype.updateMove = function (dt, w, game) {
     }
   }
 
-  // jump
-  if (inp.jump && (this.onGround || this.airT < 0.1) && this.vy <= 0.1 && this.stun <= 0) {
+  // jump, plus one more in mid-air that can change direction
+  var wantJump = inp.jump;
+  if (wantJump && (this.onGround || this.airT < 0.1) && this.vy <= 0.1 && this.stun <= 0) {
     this.vy = JUMP_V;
     this.onGround = false; this.airT = 1;
+    this.airJumps = 1;
     jumped = true;
     if (this.sliding) { this.sliding = false; this.slideCd = 0.3; }
     if (game) game.onActorEvent(this, 'jump');
+  } else if (wantJump && !this.jumpWas && !this.onGround && this.airJumps > 0 && this.airT > 0.12 && this.stun <= 0 && this.dashT <= 0) {
+    this.airJumps--;
+    this.vy = JUMP_V * 0.95;
+    if (ml > 0.3) {
+      var keep = Math.max(hs, WALK * sk);
+      this.vx = M.lerp(this.vx, mx / ml * keep, 0.75); this.vz = M.lerp(this.vz, mz / ml * keep, 0.75);
+    }
+    this.djumpT = 0.35;
+    if (game) game.onActorEvent(this, 'djump');
   }
+  this.jumpWas = wantJump;
   inp.jump = false;
 
-  this.vy -= GRAV * dt;
+  this.vy -= GRAV * gk * dt;
   if (this.vy < -40) this.vy = -40;
 
   // move + collide, axis by axis
@@ -5133,7 +6567,7 @@ Actor.prototype.updateMove = function (dt, w, game) {
         var fall = -this.vy;
         if (fall > 5) { this.landDip = Math.min(0.28, fall * 0.016); if (game) game.onActorEvent(this, 'land', fall); }
       }
-      this.y = ground; this.vy = 0; this.onGround = true;
+      this.y = ground; this.vy = 0; this.onGround = true; this.airJumps = 1;
     } else { this.y = ny; this.onGround = false; }
   } else {
     n = w.overlaps(this.x - RAD, this.y + this.h, this.z - RAD, this.x + RAD, ny + this.h + 0.02, this.z + RAD);
@@ -5150,7 +6584,7 @@ Actor.prototype.updateMove = function (dt, w, game) {
     var g = w.groundY(this.x, this.y, this.z, RAD, 0.04);
     if (g > -999 && this.y - g <= STEP) {
       this.stepUp -= this.y - g;
-      this.y = g; this.vy = 0; this.onGround = true;
+      this.y = g; this.vy = 0; this.onGround = true; this.airJumps = 1;
     }
   }
   if (this.onGround) this.airT = 0; else this.airT += dt;
@@ -5165,6 +6599,7 @@ Actor.prototype.updateMove = function (dt, w, game) {
       if (px * px + pz * pz < 1.0 && Math.abs(this.y - p.y) < 0.4) {
         this.vx = p.vx; this.vy = p.vy; this.vz = p.vz;
         this.onGround = false; this.airT = 1; this.padCd = 0.6;
+        this.airJumps = 1;
         this.sliding = false;
         p.t = 1;
         if (game) game.onActorEvent(this, 'pad');
@@ -5194,7 +6629,7 @@ Actor.prototype.startReload = function (game) {
   var s = this.slots[this.slot];
   if (this.reloading || !s.def.mag || s.ammo >= s.def.mag || this.swapT > 0) return;
   this.reloading = true;
-  this.reloadT = s.def.reload;
+  this.reloadT = s.def.reload * ((game && game.reloadK) || 1);
   this.burstLeft = 0;
   if (game) game.onActorEvent(this, 'reload');
 };
@@ -5360,12 +6795,14 @@ Actor.prototype.draw = function (r, time, opts) {
   var hip = 0.86, lean = -0.1 * sp, legL = swing, legR = -swing, bodyPitch = 0;
   if (this.sliding) { hip = 0.42; lean = 0.55; legL = 1.35; legR = 1.1; }
   else if (this.crouching) { hip = 0.56; lean = -0.3; legL = 1.0 + swing * 0.4; legR = 0.55 - swing * 0.4; }
-  else if (air) { legL = 0.5; legR = -0.25; }
+  else if (air) { legL = 0.5; legR = -0.25; if (this.djumpT > 0) { legL = 1.25; legR = 1.05; } }
   var breathe = Math.sin(time * 2.2 + this.id) * 0.012;
   var emote = opts.emote || 0, emT = time * 6;
   var flash = this.hitFlash > 0 ? [1, 1, 1, Math.min(0.75, this.hitFlash * 6)] : null;
   var spawnGlow = this.spawnT < 0.5 ? [this.glowRGB[0], this.glowRGB[1], this.glowRGB[2], (0.5 - this.spawnT) * 1.6] : null;
   if (!flash) flash = spawnGlow;
+  // Overdrive: a pulsing golden charge over the whole frame
+  if (!flash && this.overT > 0) flash = [1, 0.82, 0.36, (0.2 + 0.12 * Math.sin(time * 14)) * Math.min(1, this.overT * 2)];
   var yOff = this.stepUp ? -this.stepUp * 0.5 : 0;
   var hop = emote === 1 ? Math.abs(Math.sin(emT)) * 0.22 : 0;
 
@@ -5512,6 +6949,7 @@ Bot.prototype.reset = function () {
   this.calmT = 0;
   this.liveT = 0;
   this.utilT = 1 + Math.random() * 3;
+  this.shardId = 0; this.shardWant = false; this.shardT = 0;
 };
 
 Bot.prototype.onHurt = function (attacker) {
@@ -5688,7 +7126,26 @@ Bot.prototype.update = function (dt) {
   this.moveT -= dt;
   if (this.noSmoothT > 0) this.noSmoothT -= dt;
   var cur = nav.nearest(a.x, a.y, a.z);
-  if (t && this.visible && def.kind !== 'melee') {
+  // the star shard: decide once per drop whether to go for it, then break off to grab it when it is safe enough
+  var sh = m.shard, chase = false, sdx = 0, sdz = 0, sd = 0;
+  if (sh && sh.state !== 'taken') {
+    if (sh.id !== this.shardId) { this.shardId = sh.id; this.shardT = 0; this.shardWant = Math.random() < 0.35 + this.skill * 0.55; }
+    // a shard that has been lying there for a while is not worth dying for: give up on it
+    if (this.shardWant && sh.state === 'idle') { this.shardT += dt; if (this.shardT > 7) this.shardWant = false; }
+    if (this.shardWant) {
+      sdx = sh.x - a.x; sdz = sh.z - a.z; sd = Math.sqrt(sdx * sdx + sdz * sdz);
+      chase = !(t && this.visible) || (sd < 9 && a.hp > 45);
+    }
+  }
+  if (chase) {
+    if (this.repathT <= 0 || this.pi >= this.path.length) {
+      this.repathT = 0.5 + Math.random() * 0.3;
+      var sg = nav.nearest(sh.x, sh.y, sh.z);
+      if (sg >= 0 && sg !== cur) this._setPath(sg);
+    }
+    var sn = nav.nearest(sh.x, sh.y, sh.z);
+    if (sd < 2.6 && sd > 0.2 && Math.abs(a.y - sh.y) < 1 && sn >= 0 && nav.lineWalk(a.x, a.y, a.z, sn)) { this.path.length = 0; this.pi = 0; inp.mx = sdx / sd; inp.mz = sdz / sd; }
+  } else if (t && this.visible && def.kind !== 'melee') {
     // combat footwork: hop between nearby spots that keep the preferred range
     if (this.moveT <= 0 || this.pi >= this.path.length) {
       this.moveT = 0.55 + Math.random() * 0.9;
@@ -5713,6 +7170,8 @@ Bot.prototype.update = function (dt) {
       if (bestN >= 0) this._setPath(bestN);
     }
     if (a.onGround && Math.random() < this.jumpiness * dt * 2 && dist < 18) inp.jump = true;
+    // a second hop in mid-air throws off the other side's aim
+    else if (!a.onGround && a.airJumps > 0 && a.vy < 1 && a.airT > 0.25 && Math.random() < this.jumpiness * dt * 5) inp.jump = true;
   } else if (t) {
     if (this.repathT <= 0 || this.pi >= this.path.length) {
       this.repathT = 0.5 + Math.random() * 0.3;
@@ -5741,8 +7200,9 @@ Bot.prototype.update = function (dt) {
       this.pi++;
     } else {
       inp.mx = tx / (td || 1); inp.mz = tz / (td || 1);
-      // jump when the next node needs it
+      // jump when the next node needs it, and hop again if the first one is falling short
       if (a.onGround && hy > 0.6 && hy < 1.3 && td < 1.5) inp.jump = true;
+      else if (!a.onGround && a.airJumps > 0 && a.vy < -1 && hy > 0.4 && td < 2.5) inp.jump = true;
     }
     if (td < 0.42 && this.pi < this.path.length) {
       var nn = this.path[this.pi];
@@ -6022,6 +7482,8 @@ function HUD(match, ui) {
   this.hurtA = 0;
   this.nums = [];
   this.banner = null;
+  this.medalQ = [];     // medal pills waiting on screen
+  this.ann = null;      // big event call-out: shard incoming, Overdrive
   this.combo = 0; this.comboT = 0;
   this.goT = 0;
   this.roundMsg = null;
@@ -6200,8 +7662,13 @@ HUD.prototype.killBanner = function (target, head) {
   this.comboT = 5;
   this.banner = { name: target.name, head: head, t: 0, combo: this.combo };
 };
+HUD.prototype.medal = function (def) {
+  if (this.medalQ.length > 5) this.medalQ.shift();
+  this.medalQ.push({ def: def, t: -0.18 * this.medalQ.length });
+};
+HUD.prototype.announce = function (kind, actor) { this.ann = { kind: kind, name: actor ? actor.name : '', t: 0 }; };
 HUD.prototype.onRoundStart = function () {
-  this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0;
+  this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0; this.ann = null;
   this.crouchOn = false; this.adsOn = false; this.death = null; this.roundMsg = null; this.banner = null;
   this.combo = 0; this.comboT = 0;
   this.releaseAll();
@@ -6230,6 +7697,8 @@ HUD.prototype.update = function (dt) {
   for (i = this.hurts.length - 1; i >= 0; i--) { this.hurts[i].t -= dt; if (this.hurts[i].t <= 0) this.hurts.splice(i, 1); }
   for (i = this.nums.length - 1; i >= 0; i--) { this.nums[i].t += dt; if (this.nums[i].t > 0.9) this.nums.splice(i, 1); }
   if (this.banner) { this.banner.t += dt; if (this.banner.t > 2.4) this.banner = null; }
+  for (i = this.medalQ.length - 1; i >= 0; i--) { this.medalQ[i].t += dt; if (this.medalQ[i].t > 2.6) this.medalQ.splice(i, 1); }
+  if (this.ann) { this.ann.t += dt; if (this.ann.t > 2.3) this.ann = null; }
   if (this.roundMsg) this.roundMsg.t += dt;
   if (this.death) this.death.t += dt;
   if (this.victory) this.victory.t += dt;
@@ -6248,7 +7717,8 @@ HUD.prototype.update = function (dt) {
     if (tu.step === 0 && (tu.moved > 1.2 || tu.t > 7)) { tu.step = 1; tu.t = 0; }
     else if (tu.step === 1 && (tu.looked > 260 || tu.t > 7)) { tu.step = 2; tu.t = 0; }
     else if (tu.step === 2 && tu.t > 6) { tu.step = 3; tu.t = 0; }
-    else if (tu.step === 3 && tu.t > 6) { tu.step = 99; }
+    else if (tu.step === 3 && tu.t > 6) { tu.step = 4; tu.t = 0; }
+    else if (tu.step === 4 && (tu.t > 7 || p.djumpT > 0)) { tu.step = 99; }
   }
 };
 
@@ -6290,6 +7760,7 @@ HUD.prototype.draw = function () {
 
   if (play) {
     this._scoreboard();
+    this._events();
     this._feed();
     if (p.alive) { this._status(); if (!P.mouse.locked) this._controls(); }
     else this._deathPanel();
@@ -6417,6 +7888,78 @@ HUD.prototype._scoreboard = function () {
   }
   ui.text(T('YOU'), cx - w / 2 - 6, y + 14, 8, C.ally, { al: 'r', st: 1, sh: 0.6, a: 0.9 });
   ui.text(T('AI'), cx + w / 2 + 6, y + 14, 8, C.enemy, { al: 'l', st: 1, sh: 0.6, a: 0.9 });
+};
+
+/** Medal pills, event call-outs, the shard marker, the Overdrive timer and the active rule twist. */
+HUD.prototype._events = function () {
+  var ui = this.ui, m = this.m, p = m.player, W = ui.W, H = ui.H, cx = W / 2, i;
+  // medals stack up under the pause button, clear of the banners in the middle
+  var y = 52, mx = ui.safeL + 10;
+  for (i = 0; i < this.medalQ.length && i < 4; i++) {
+    var q = this.medalQ[i], d = q.def, t = q.t;
+    if (t < 0) continue;
+    var al = t < 0.15 ? t / 0.15 : (t > 2.2 ? 1 - (t - 2.2) / 0.4 : 1), sc = t < 0.2 ? M.lerp(1.6, 1, t / 0.2) : 1;
+    var label = T(d.name).toUpperCase(), tw = ui.measure(label, 11, 2) + 62, ox = (1 - M.easeOut(M.clamp01(t / 0.2))) * -40;
+    ui.alpha = M.clamp01(al);
+    ui.rect(mx + ox, y, tw, 20, 0x0a1020, { r: 10, a: 0.74 });
+    ui.rect(mx + ox, y, tw, 20, d.col, { r: 10, a: 0.95, stroke: 1.4 });
+    ui.icon(d.icon, mx + ox + 14, y + 10, 12 * sc, d.col);
+    ui.text(label, mx + ox + 26, y + 10, 11, 0xffffff, { st: 2, ls: 0.5 });
+    ui.text('+' + d.xp, mx + ox + tw - 9, y + 10, 10, C.gold, { al: 'r', st: 2 });
+    ui.alpha = 1;
+    y += 24;
+  }
+
+  var an = this.ann;
+  if (an && m.phase === 'live') {
+    var e = M.easeOut(M.clamp01(an.t / 0.3)), out = an.t > 1.9 ? 1 - (an.t - 1.9) / 0.4 : 1, title, sub, col;
+    if (an.kind === 'shard') { title = T('SHARD INCOMING'); sub = T('Grab it for Overdrive'); col = 0x9ff4ff; }
+    else if (an.kind === 'over') { title = T('OVERDRIVE'); sub = T('More damage, more speed'); col = C.gold; }
+    else if (an.kind === 'overEnemy') { title = T('RIVAL OVERDRIVE'); sub = an.name; col = C.red; }
+    else { title = T('ALLY OVERDRIVE'); sub = an.name; col = C.ally; }
+    var yy = H * 0.3;
+    ui.alpha = M.clamp01(out) * M.clamp01(an.t / 0.12);
+    ui.rect(cx - 150 * e, yy - 15, 300 * e, 30, 0x05080f, { a: 0.5, skew: -12 });
+    ui.rect(cx - 150 * e, yy - 15, 300 * e, 2, col, { skew: -1 });
+    var tw2 = ui.measure(title, 17, 2) + title.length * 2;
+    ui.icon(an.kind === 'shard' ? 'shard' : 'star', cx - tw2 / 2 - 4, yy - 1, 15, col);
+    ui.text(title, cx + 12, yy - 1, 17, col, { al: 'c', st: 2, sh: 0.8, ls: 2, sc: M.lerp(1.25, 1, e) });
+    ui.text(sub, cx, yy + 25, 9.5, 0xffffff, { al: 'c', st: 1, sh: 0.8, a: 0.9 });
+    ui.alpha = 1;
+  }
+
+  // where is the shard? a marker that sticks to the screen edge when it is out of view
+  var sh = m.shard;
+  var ddx = sh ? sh.x - p.x : 0, ddz = sh ? sh.z - p.z : 0, dist = Math.sqrt(ddx * ddx + ddz * ddz);
+  if (sh && sh.state !== 'taken' && m.phase === 'live' && p.alive && m.fpView && dist > 5) {
+    var vis = m.cam.project(_p, sh.x, sh.y + 2.4, sh.z), sx = _p[0] * W, sy = _p[1] * H;
+    if (!vis) { sx = M.angleDiff(p.yaw, M.yawTo(ddx, ddz)) > 0 ? 0 : W; sy = H * 0.45; }
+    sx = M.clamp(sx, ui.safeL + 70, W - ui.safeR - 70); sy = M.clamp(sy, 70, H - 120);
+    // keep clear of the event banner while it is up
+    if (an && m.phase === 'live' && Math.abs(sx - cx) < 172 && sy > H * 0.3 - 36 && sy < H * 0.3 + 50) sy = H * 0.3 + 62;
+    var pl = 0.75 + 0.25 * Math.sin(this.time * 7);
+    ui.circle(sx, sy, 13, 0x05080f, 0.55);
+    ui.circle(sx, sy, 13, 0x9ff4ff, 0.9 * pl, 1.6);
+    ui.icon('shard', sx, sy, 13, 0x9ff4ff, 1);
+    ui.text(Math.round(dist) + 'm', sx, sy + 21, 9, 0xffffff, { al: 'c', st: 2, sh: 0.8 });
+  }
+
+  if (p.alive && p.overT > 0) {
+    var s0 = this.slotR[0], s2 = this.slotR[2], ox = s0.x, ow = s2.x + s2.w - s0.x, oy = s0.y - 36;
+    var k = M.clamp01(p.overT / D.OVERDRIVE.time);
+    ui.rect(ox, oy, ow, 12, 0x05080f, { r: 3, a: 0.55, skew: -3 });
+    ui.rect(ox, oy, ow * k, 12, C.gold, { r: 3, c2: 0xff8a2b, skew: -3 });
+    ui.icon('star', ox + 9, oy + 6, 9, 0x241400, 1);
+    ui.text(T('OVERDRIVE'), ox + 18, oy + 6.5, 8, 0x241400, { st: 2, ls: 1 });
+    ui.text(p.overT.toFixed(1), ox + ow - 6, oy + 6.5, 8, 0xffffff, { al: 'r', st: 2, sh: 0.7 });
+  }
+
+  if (m.mutId) {
+    var md = D.MUTATORS[m.mutId], pr = this.pauseR, name = T(md.name).toUpperCase(), cw = ui.measure(name, 8.5, 2) + 30;
+    ui.rect(pr.x + pr.w + 8, pr.y + 7, cw, 20, 0x0a1020, { r: 10, a: 0.55 });
+    ui.icon(md.icon, pr.x + pr.w + 21, pr.y + 17, 10, C.gold, 0.95);
+    ui.text(name, pr.x + pr.w + 31, pr.y + 17, 8.5, C.gold, { st: 2, ls: 0.5 });
+  }
 };
 
 HUD.prototype._feed = function () {
@@ -6592,32 +8135,49 @@ HUD.prototype._teamCard = function (x, y, w, list, right, k) {
     var tier = D.tierOf(a.rating);
     var tx = right ? xx + w - 14 : xx + 14, al = right ? 'r' : 'l';
     ui.text(a.name, tx, yy + 11, 13, 0xffffff, { al: al, st: 2, maxW: w - 80 });
-    ui.text(a.isPlayer ? T('YOU') : T('AI'), tx, yy + 23, 8, col, { al: al, st: 1, ls: 1 });
-    ui.text(tier.label, right ? xx + 14 : xx + w - 14, yy + 15, 9, tier.col, { al: right ? 'l' : 'r', st: 1 });
+    ui.text(a.isPlayer ? T('YOU') : (a.title ? T(a.title).toUpperCase() : T('AI')), tx, yy + 23, 8, col, { al: al, st: 1, ls: 1 });
+    ui.text(T(tier.name) + tier.roman, right ? xx + 14 : xx + w - 14, yy + 15, 9, tier.col, { al: right ? 'l' : 'r', st: 1 });
   }
 };
 
 HUD.prototype._intro = function () {
-  var ui = this.ui, m = this.m, W = ui.W, H = ui.H, t = m.introT, vs = t - (m.introLen - 2.6);
+  var ui = this.ui, m = this.m, W = ui.W, H = ui.H, t = m.introT, vs = t - (m.introLen - m.vsLen);
+  var mut = m.mutId ? D.MUTATORS[m.mutId] : null, st = m.story;
+  var modeLine = st ? T('THE ASCENT') + '  ·  ' + T('CHAPTER {n}', st.index + 1) + '  ·  ' + T(st.chapter.name).toUpperCase()
+    : (m.modeId === 'arcade' ? T('ARCADE') + '  ·  ' + m.mode.tag : T(m.ranked ? 'RANKED' : 'CASUAL') + ' ' + T(m.mode.name).toUpperCase() + '  ·  ' + m.mode.tag);
   this._letterbox(M.easeOut(t / 0.5));
   var map = D.MAPS[m.mapId];
   if (vs < 0) {
     var a = M.clamp01(t / 0.5) * M.clamp01(-vs / 0.3), x = ui.safeL + 28 + (1 - M.easeOut(t / 0.7)) * -40;
     ui.alpha = a;
     ui.rect(x, H - 104, 3, 46, C.cyan);
-    ui.text(T(m.ranked ? 'RANKED' : 'CASUAL') + ' ' + T(m.mode.name).toUpperCase() + '  ·  ' + m.mode.tag, x + 12, H - 98, 10, C.cyan, { st: 1, ls: 2, sh: 0.7 });
+    ui.text(modeLine, x + 12, H - 98, 10, C.cyan, { st: 1, ls: 2, sh: 0.7 });
     ui.text(T(map.name).toUpperCase(), x + 12, H - 78, 28, 0xffffff, { st: 2, sh: 0.7, ls: 1 });
     ui.text(T(map.desc), x + 12, H - 60, 10, C.dim, { st: 0, sh: 0.7 });
     ui.alpha = 1;
   } else {
     var k = M.clamp01(vs / 0.8), cw = Math.min(240, W * 0.34), n = m.teams.a.length;
     var y0 = H / 2 - (n * 35 - 5) / 2;
-    ui.rect(0, 0, W, H, 0x05080f, { a: 0.28 * M.clamp01(vs / 0.3) });
+    ui.rect(0, 0, W, H, 0x05080f, { a: (st ? 0.55 : 0.28) * M.clamp01(vs / 0.3) });
     this._teamCard(W / 2 - 36 - cw, y0, cw, m.teams.a, false, k);
     this._teamCard(W / 2 + 36, y0, cw, m.teams.b, true, k);
     var s = M.easeOutBack(M.clamp01(vs / 0.45));
     ui.text('VS', W / 2, H / 2, 34, C.gold, { al: 'c', st: 2, sh: 0.8, sc: s });
-    ui.text(T('FIRST TO {n}', m.mode.target) + '  ·  ' + T('Opponents are AI rivals'), W / 2, y0 + n * 35 + 16, 9, C.dim, { al: 'c', st: 1, a: k });
+    var ly = y0 + n * 35 + 16;
+    if (st) {
+      // the Warden has something to say
+      var qa = M.clamp01((vs - 0.7) / 0.5);
+      ui.text(T(st.chapter.warden).toUpperCase() + '  ·  ' + T(st.chapter.title).toUpperCase(), W / 2, ly, 9, C.enemy, { al: 'c', st: 1, ls: 1.5, a: qa });
+      ui.textWrap('\u201c' + T(st.chapter.intro) + '\u201d', W / 2, ly + 17, 12, 0xffffff, Math.min(430, W - 120), 15, { al: 'c', st: 1, sh: 0.8, a: qa });
+      ly += 52;
+    }
+    if (mut) {
+      ui.icon(mut.icon, W / 2 - ui.measure(T(mut.name).toUpperCase(), 11, 2) / 2 - 20, ly, 12, C.gold, k);
+      ui.text(T(mut.name).toUpperCase(), W / 2, ly, 11, C.gold, { al: 'c', st: 2, ls: 1.5, a: k });
+      ui.text(T(mut.desc), W / 2, ly + 14, 9, 0xffffff, { al: 'c', st: 0, a: k * 0.85, sh: 0.7 });
+      ly += 30;
+    }
+    ui.text(T('FIRST TO {n}', m.mode.target) + '  ·  ' + T('Opponents are AI rivals'), W / 2, ly, 9, C.dim, { al: 'c', st: 1, a: k });
   }
   ui.text(T('TAP TO SKIP'), W - ui.safeR - 20, H - 15, 8, 0xffffff, { al: 'r', st: 1, a: 0.5 + 0.3 * Math.sin(this.time * 4), ls: 1 });
 };
@@ -6640,7 +8200,8 @@ HUD.prototype._victory = function () {
 HUD.prototype._tutorial = function () {
   var ui = this.ui, tu = this.tut, W = ui.W, msg;
   var kb = P.hasKeyboard;
-  if (tu.step === 0) msg = kb ? T('Move with W A S D') : T('Drag the LEFT side of the screen to move');
+  if (tu.step === 4) msg = T('Tap JUMP again in mid-air for a second hop');
+  else if (tu.step === 0) msg = kb ? T('Move with W A S D') : T('Drag the LEFT side of the screen to move');
   else if (tu.step === 1) msg = kb ? T('Click the game to aim with the mouse') : T('Drag the RIGHT side to look around');
   else if (tu.step === 2) msg = this.m.settings.autoFire && !P.mouse.locked ? T('Auto-fire is on: rest the crosshair on a rival') : T('Hold FIRE to shoot. Headshots hit harder');
   else msg = T('Slide while sprinting, and ride launch pads to high ground');
@@ -6782,6 +8343,7 @@ module.exports = function (Match) {
     }
 
     // muzzle flash + sound
+    fx.light(muz[0], muz[1], muz[2], def.kind === 'sniper' || def.kind === 'shotgun' ? 7.5 : 5.5, tr, 1.5, 0.09);
     if (isP) {
       this.view.fire(def);
       Audio.play(def.snd, 0.85, 0.96 + Math.random() * 0.08);
@@ -6964,7 +8526,14 @@ module.exports = function (Match) {
     if (!target.alive || this.phase !== 'live') return;
     var self = target === attacker;
     if (target.team === attacker.team && !self) return;
+    // rule mutators and the Overdrive buff
+    if (!self) {
+      if (this.mut.dmg) amount *= this.mut.dmg;
+      if (info.head && this.mut.hs) amount *= this.mut.hs;
+      if (attacker.overT > 0) amount *= D.OVERDRIVE.dmg;
+    }
     amount = Math.max(1, Math.round(amount));
+    if (this.mut.leech && !self && attacker.alive) attacker.hp = Math.min(D.MAX_HP, attacker.hp + Math.min(amount, Math.max(0, target.hp)) * this.mut.leech);
     target.hp -= amount;
     target.hitFlash = 0.14;
     target.lastHurtBy = attacker; target.lastHurtT = 0;
@@ -7000,6 +8569,7 @@ module.exports = function (Match) {
       attacker.stats.bySlot[def.slot] = (attacker.stats.bySlot[def.slot] || 0) + 1;
       attacker.stats.byWeapon[def.id] = (attacker.stats.byWeapon[def.id] || 0) + 1;
     }
+    this.roundKills++;
     this.feed.unshift({ killer: self ? null : attacker, victim: target, weapon: def.id, head: !!info.head, t: 0 });
     if (this.feed.length > 5) this.feed.pop();
     var dx = info.dx || 0, dz = info.dz || 0;
@@ -7012,6 +8582,7 @@ module.exports = function (Match) {
     } else if (attacker === this.player && !self) {
       Audio.play('kill', 0.7);
       this.hud.killBanner(target, !!info.head);
+      this._killMedals(target, info);
       if (this.settings.haptics) P.vibrate('heavy');
     }
     this.lastKill = { victim: target, killer: attacker, t: this.time };
@@ -7022,6 +8593,10 @@ module.exports = function (Match) {
     var isP = a === this.player;
     switch (ev) {
       case 'jump': if (isP) Audio.play('jump', 0.5); else Audio.play3d('jump', a.x, a.y, a.z, 0.6); break;
+      case 'djump':
+        if (isP) { Audio.play('djump', 0.55); this.view.fovKick = Math.max(this.view.fovKick || 0, 3); } else Audio.play3d('djump', a.x, a.y, a.z, 0.7);
+        this.fx.pulse(a.x, a.y + 0.1, a.z, 0.7, a.glowRGB, 8);
+        break;
       case 'land':
         if (isP) { Audio.play('land', Math.min(1, arg / 12)); } else Audio.play3d('land', a.x, a.y, a.z, 0.8);
         this.fx.dust(a.x, a.y, a.z, arg > 9 ? 6 : 3);
@@ -7059,6 +8634,267 @@ module.exports = function (Match) {
 };
 
 }, {"./math":"js/math.js","./data":"js/data.js","./actor":"js/actor.js","./assets":"js/assets.js","./audio":"js/audio.js","./platform":"js/platform.js"}];
+defs["js/events.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Match events layered on top of the duel rules:
+ *  - the Shardfall: once a round a star shard drops on the centre line; whoever grabs it gets Overdrive
+ *  - medals for feats, paid out as bonus XP
+ *  - mutators that bend the rules (Arcade and some story chapters)
+ *  - the screen effects and music tension that follow the action
+ */
+var M = require('./math');
+var m4 = M.m4;
+var D = require('./data');
+var P = require('./platform');
+var Assets = require('./assets');
+var Audio = require('./audio');
+
+var _m = m4.create();
+var GOLD = [1, 0.84, 0.42], ICE = [0.62, 0.96, 1], WHITE = [1, 1, 1];
+var FALL_T = 0.55, FALL_H = 46;
+
+module.exports = function (Match) {
+
+  /** Called once from the constructor, after the world, nav and actors exist. */
+  Match.prototype._initEvents = function () {
+    var mut = this.cfg.mut ? D.MUTATORS[this.cfg.mut] : null;
+    this.mutId = mut ? this.cfg.mut : '';
+    this.mut = mut || {};
+    this.gravK = this.mut.gravity || 1;
+    this.speedK = this.mut.speed || 1;
+    this.reloadK = this.mut.reload || 1;
+    this.story = this.cfg.story || null;      // { index, chapter } for a story duel
+    this.shard = null; this.shardSeq = 0; this.shardT = 1e9; this.shardsTaken = 0;
+    this.shardSpots = this._findShardSpots();
+    this.medals = {}; this.medalXp = 0; this.medalSnd = 0;
+    this.roundKills = 0;        // eliminations by anyone this round
+    this.pRoundKills = 0;       // by the player this round
+    this.pKills = [];           // times of the player's recent eliminations (multi-kill window)
+    this.pStreak = 0;           // player's eliminations since they last went down
+    this.nemesis = null;        // who last eliminated the player
+    this.maxBehind = 0;
+    this.tension = 0;
+    this.overFx = 0;
+    this.rushFx = 0;
+    this._pOver = false;
+  };
+
+  /** Open, walkable spots on the centre line: equally far from both spawns. */
+  Match.prototype._findShardSpots = function () {
+    var w = this.world, nav = this.nav, out = [], xs = [0, 4, -4, 8, -8, 11.5, -11.5, 14, -14];
+    for (var i = 0; i < xs.length; i++) {
+      var x = xs[i], gy = w.groundY(x, 3, 0, 0.6, 0);
+      if (gy < -0.5 || gy > 3) continue;
+      if (w.hits(x - 0.75, gy + 0.15, -0.75, x + 0.75, gy + 2.6, 0.75)) continue;
+      var n = nav.nearest(x, gy, 0);
+      if (n < 0 || n === undefined) continue;
+      var dx = nav.px[n] - x, dz = nav.pz[n], dy = nav.py[n] - gy;
+      if (dx * dx + dz * dz > 1.6 || Math.abs(dy) > 0.6) continue;
+      out.push({ x: x, y: gy, z: 0 });
+    }
+    if (!out.length) out.push({ x: 6, y: 0, z: 0 });
+    return out;
+  };
+
+  /** From startRound. */
+  Match.prototype._roundEvents = function () {
+    this.shard = null;
+    this.roundKills = 0; this.pRoundKills = 0; this.pKills.length = 0;
+    // the very first round of a new player's first match stays simple
+    var calm = this.firstMatch && this.round === 1;
+    this.shardT = calm ? 1e9 : (this.mut.shardEvery ? 1.5 : M.rand(3.5, 6));
+  };
+
+  Match.prototype._spawnShard = function () {
+    var spots = this.shardSpots, s = spots[Math.floor(Math.random() * spots.length)];
+    this.shard = { id: ++this.shardSeq, state: 'warn', t: 2.2, x: s.x, y: s.y, z: s.z, spin: Math.random() * 6 };
+    Audio.play('shardwarn', 0.75);
+    this.hud.announce('shard');
+  };
+
+  Match.prototype._shardLand = function () {
+    var sh = this.shard, fx = this.fx;
+    sh.state = 'idle'; sh.t = 0;
+    fx.pulse(sh.x, sh.y + 0.25, sh.z, 3.4, ICE, 30);
+    fx.light(sh.x, sh.y + 1.4, sh.z, 16, ICE, 2.0, 0.45);
+    fx.dust(sh.x, sh.y, sh.z, 10);
+    for (var i = 0; i < 16; i++) {
+      var a = Math.random() * M.TAU, sp = M.rand(5, 13);
+      fx.spawn(sh.x, sh.y + 0.3, sh.z, Math.cos(a) * sp, M.rand(3, 10), Math.sin(a) * sp, M.rand(0.4, 0.9), 0.1, 0.02, 0.8, 1, 1, 1, 18, 0.8, 3);
+    }
+    Audio.play3d('shardland', sh.x, sh.y + 1, sh.z, 1.6);
+    this.shake(sh.x, sh.y, sh.z, 0.9);
+  };
+
+  Match.prototype._takeShard = function (a) {
+    var sh = this.shard, fx = this.fx, O = D.OVERDRIVE;
+    sh.state = 'taken';
+    this.shardsTaken++;
+    a.overT = O.time;
+    a.hp = Math.min(D.MAX_HP, a.hp + O.heal);
+    fx.pulse(a.x, a.y + 1, a.z, 2.4, GOLD, 26);
+    fx.light(a.x, a.y + 1.2, a.z, 12, GOLD, 2.6, 0.6);
+    if (a === this.player) {
+      Audio.play('shardget', 0.9);
+      this.hud.announce('over');
+      this.hud.flash(0xffe9a8, 0.3);
+      this.view.fovKick = 8;
+      this.rushFx = 1;
+      this.medal('shard');
+      if (this.settings.haptics) P.vibrate('heavy');
+    } else {
+      Audio.play3d('shardget', a.x, a.y + 1, a.z, 1.4);
+      this.hud.announce(a.team === 'a' ? 'overAlly' : 'overEnemy', a);
+    }
+    if (this.mut.shardEvery) { this.shard = null; this.shardT = this.mut.shardEvery; }
+  };
+
+  /** Per-frame logic. dt is scaled game time, rawDt real time. */
+  Match.prototype._updateEvents = function (dt, rawDt) {
+    var sh = this.shard, fx = this.fx, i, a, p = this.player;
+    if (this.phase === 'live') {
+      if (!sh) {
+        this.shardT -= dt;
+        if (this.shardT <= 0) this._spawnShard();
+      } else if (sh.state === 'warn') {
+        sh.t -= dt;
+        if (Math.random() < dt * 24) fx.spawn(sh.x + M.rand(-0.9, 0.9), sh.y + M.rand(0, 0.3), sh.z + M.rand(-0.9, 0.9), 0, M.rand(3, 8), 0, 0.7, 0.09, 0.01, ICE[0], ICE[1], ICE[2], 0.9, 0, 0, 1);
+        if (sh.t <= 0) { sh.state = 'fall'; sh.t = FALL_T; }
+      } else if (sh.state === 'fall') {
+        sh.t -= dt;
+        var hy = sh.y + 1.1 + Math.max(0, sh.t / FALL_T) * FALL_H;
+        fx.spawn(sh.x + M.rand(-0.2, 0.2), hy + 1, sh.z + M.rand(-0.2, 0.2), M.rand(-1, 1), M.rand(2, 6), M.rand(-1, 1), 0.45, 0.7, 0.08, 0.85, 1, 1, 0.9, 0, 0, 1);
+        if (sh.t <= 0) this._shardLand();
+      } else if (sh.state === 'idle') {
+        sh.t += dt;
+        if (Math.random() < dt * 10) fx.spawn(sh.x + M.rand(-0.7, 0.7), sh.y + M.rand(0.2, 1.8), sh.z + M.rand(-0.7, 0.7), 0, M.rand(0.5, 1.6), 0, 0.8, 0.07, 0.01, ICE[0], ICE[1], ICE[2], 0.85, 0, 0, 1);
+        for (i = 0; i < this.actors.length; i++) {
+          a = this.actors[i];
+          if (!a.alive) continue;
+          var dx = a.x - sh.x, dz = a.z - sh.z;
+          if (dx * dx + dz * dz < 2.2 && Math.abs(a.y - sh.y) < 2.4) { this._takeShard(a); break; }
+        }
+      }
+    }
+    // Overdrive aura
+    for (i = 0; i < this.actors.length; i++) {
+      a = this.actors[i];
+      if (a.alive && a.overT > 0 && Math.random() < dt * 28) {
+        fx.spawn(a.x + M.rand(-0.35, 0.35), a.y + M.rand(0.1, 1.7), a.z + M.rand(-0.35, 0.35), 0, M.rand(0.8, 2.4), 0, 0.5, 0.07, 0.01, GOLD[0], GOLD[1], GOLD[2], 0.9, 0, 0, 1);
+      }
+    }
+    var on = p.alive && p.overT > 0;
+    if (this._pOver && !on && this.phase === 'live') Audio.play('overend', 0.55);
+    this._pOver = on;
+    this.overFx = M.damp(this.overFx, on ? 1 : 0, 6, rawDt);
+    this.rushFx = Math.max(0, this.rushFx - rawDt * 2.4);
+    if (this.medalSnd > 0) { Audio.play('medal' + this.medalSnd, 0.7); this.medalSnd = 0; }
+
+    // how tense is the moment? drives the music's second layer
+    var tens = 0;
+    if (this.phase === 'live') {
+      tens = 0.25;
+      if (p.alive && p.hp < 60) tens += 0.3;
+      if (this.roundTime < 20) tens += 0.2;
+      if (this.score.a === this.mode.target - 1 || this.score.b === this.mode.target - 1) tens += 0.25;
+      if (sh && sh.state !== 'taken') tens += 0.2;
+      if (on) tens += 0.3;
+    } else if (this.phase === 'countdown') tens = 0.15;
+    this.tension = M.damp(this.tension, Math.min(1, tens), 1.5, rawDt);
+    Audio.setIntensity(this.tension);
+  };
+
+  /** Queue the shard, its beam and the event lights. Call before fx.build. */
+  Match.prototype._drawEvents = function (r) {
+    var sh = this.shard, t = this.time, fx = this.fx, i;
+    if (sh && sh.state !== 'taken') {
+      var warn = sh.state === 'warn';
+      // a pillar of light marks the spot from anywhere in the arena
+      var pulse = warn ? 0.35 + 0.3 * Math.abs(Math.sin(t * 9)) : 0.5 + 0.1 * Math.sin(t * 3);
+      fx.column(sh.x, sh.y, sh.y + 38, sh.z, warn ? 0.45 : 0.6, ICE, pulse * 0.3);
+      fx.column(sh.x, sh.y, sh.y + 38, sh.z, 0.12, WHITE, pulse * 0.3);
+      fx.sprite(sh.x, sh.y + 0.15, sh.z, warn ? 1.4 : 1.8, ICE, 0.18 * pulse);
+      if (!warn) {
+        var y = sh.state === 'fall' ? sh.y + 1.1 + Math.max(0, sh.t / FALL_T) * FALL_H : sh.y + 1.15 + Math.sin(t * 2.2) * 0.14;
+        m4.fromTranslation(_m, sh.x, y, sh.z);
+        m4.rotateY(_m, _m, sh.spin + t * 1.8);
+        m4.rotateZ(_m, _m, 0.28);
+        r.draw(Assets.props.starShard, _m, 1, null, 0.9);
+        fx.sprite(sh.x, y, sh.z, 1.3 + 0.12 * Math.sin(t * 5), ICE, 0.16);
+        r.addLight(sh.x, y + 0.2, sh.z, 8, 0.45, 0.8, 0.95);
+      } else r.addLight(sh.x, sh.y + 1, sh.z, 7, 0.35 * pulse, 0.6 * pulse, 0.7 * pulse);
+    }
+    for (i = 0; i < this.actors.length; i++) {
+      var a = this.actors[i];
+      if (a.alive && a.overT > 0) r.addLight(a.x, a.y + 1.1, a.z, 5.5, 1.2, 0.9, 0.35);
+    }
+  };
+
+  /* ---------------------------------------------------------------- medals */
+
+  Match.prototype.medal = function (id) {
+    var def = D.MEDALS[id];
+    if (!def) return;
+    this.medals[id] = (this.medals[id] || 0) + 1;
+    this.medalXp += def.xp;
+    this.hud.medal(def);
+    if (def.tier > this.medalSnd) this.medalSnd = def.tier;
+  };
+
+  /** The player eliminated `target`. */
+  Match.prototype._killMedals = function (target, info) {
+    var p = this.player, def = info.def, now = this.time;
+    var teams = this.teams.b.length > 1;       // in a duel these two would be handed out every round
+    if (teams && this.roundKills === 1) this.medal('first');
+    if (info.head) this.medal('head');
+    if (info.splash) this.medal('boom');
+    else if (def.kind === 'melee') this.medal('blade');
+    if (!p.onGround && p.airT > 0.3) this.medal('sky');
+    var dx = target.x - p.x, dz = target.z - p.z;
+    if (!info.splash && def.kind !== 'melee' && dx * dx + dz * dz > 26 * 26) this.medal('long');
+    if (p.alive && p.hp <= 30) this.medal('close');
+    if (p.overT > 0) this.medal('surge');
+    if (this.nemesis === target) { if (teams) this.medal('payback'); this.nemesis = null; }
+    this.pKills.push(now);
+    while (this.pKills.length && now - this.pKills[0] > 4.5) this.pKills.shift();
+    if (this.pKills.length === 2) this.medal('double');
+    else if (this.pKills.length >= 3) { this.medal('triple'); this.pKills.length = 0; }
+    this.pStreak++;
+    if (this.pStreak === 3) this.medal('fire'); else if (this.pStreak === 5) this.medal('unstop');
+    this.pRoundKills++;
+  };
+
+  /** From endRound, after the score changed. */
+  Match.prototype._roundMedals = function (winner) {
+    var p = this.player, team = this.teams.a;
+    this.maxBehind = Math.max(this.maxBehind, this.score.b - this.score.a);
+    if (winner !== 'a') return;
+    if (p.alive && !p.damagedThisRound) this.medal('flawless');
+    if (team.length > 1 && p.alive) {
+      if (this.aliveCount('a') === 1 && this.pRoundKills > 0) this.medal('clutch');
+      if (this.pRoundKills >= this.teams.b.length) this.medal('ace');
+    }
+    if (this.matchWinner === 'a' && this.maxBehind >= Math.ceil(this.mode.target / 2)) this.medal('comeback');
+  };
+
+  /* ---------------------------------------------------------- screen effects */
+
+  Match.prototype._screenFx = function () {
+    var fx = this.r.screenFx, p = this.player, h = this.hud, t = fx.tint;
+    var play = this.phase === 'live' || this.phase === 'countdown' || this.phase === 'roundEnd';
+    var hurt = play ? Math.min(1, h.hurtA * 1.4) : 0;
+    var low = (play && p.alive && p.hp < 50) ? 1 - p.hp / 50 : 0;
+    fx.chroma = Math.min(1, hurt * 0.9 + this.view.shake * 0.45 + this.overFx * 0.1 + (play && p.alive && p.stun > 0 ? 0.6 : 0));
+    fx.desat = (play && !p.alive) ? 0.7 : low * 0.4;
+    var fast = (this.fpView && play) ? Math.max(0, (p.speed - 10.5) / 9) : 0;
+    fx.blur = Math.min(1, this.rushFx * 0.8 + fast * 0.7);
+    if (this.overFx > 0.01 && play) { t[0] = 1; t[1] = 0.76; t[2] = 0.28; t[3] = this.overFx * (0.2 + 0.05 * Math.sin(this.time * 9)); }
+    else t[3] = 0;
+  };
+};
+
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./assets":"js/assets.js","./audio":"js/audio.js"}];
 defs["js/match.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -7079,8 +8915,9 @@ var HUD = require('./hud');
 var Assets = require('./assets');
 var Audio = require('./audio');
 
+var T = require('./i18n');
 var ROUND_TIME = 90;
-var _m = m4.create(), _f = [0, 0, 0];
+var _m = m4.create(), _f = [0, 0, 0], _pr = [0, 0, 0];
 
 function Match(game, cfg) {
   this.g = game;
@@ -7097,9 +8934,10 @@ function Match(game, cfg) {
 
   this.world = WorldMod.buildMap(cfg.map);
   this.nav = new Nav(this.world);
-  this.worldMesh = this.r.createMesh(this.world.meshData);
-  this.world.meshData = null;
-  this.r.setScene({ statics: [this.worldMesh], env: this.world.env, center: this.world.center, radius: this.world.radius });
+  this.worldMeshes = [];
+  for (var wm = 0; wm < this.world.meshes.length; wm++) this.worldMeshes.push(this.r.createMesh(this.world.meshes[wm]));
+  this.world.meshes = null;
+  this.r.setScene({ statics: this.worldMeshes, env: this.world.env, center: this.world.center, radius: this.world.radius });
   this.fx.clear();
   this.fx.halos = this.world.glowLights;
 
@@ -7114,6 +8952,7 @@ function Match(game, cfg) {
       var o = list[i];
       a = new Actor({ id: id++, name: o.name, team: team, isPlayer: !!o.isPlayer, rating: o.rating, friendly: team === 'a', palette: o.palette, loadout: o.loadout, finishes: o.finishes });
       a.ai = !o.isPlayer;
+      a.title = o.title || '';
       this.actors.push(a);
       this.teams[team].push(a);
       if (o.isPlayer) this.player = a; else new Bot(a, this, o.skill);
@@ -7155,18 +8994,25 @@ function Match(game, cfg) {
   this._drawFx = function (r) { self.fx.draw(r); };
   this._drawVm = function (r) { self.fx.drawVm(r); };
 
+  this._initEvents();
   this._placeAll();
   this.introLen = 0;
   for (i = 0; i < this.world.shots.length; i++) this.introLen += this.world.shots[i].dur;
-  this.introLen += 2.6;
-  Audio.music('battle');
+  this.introLen += this.story ? 4.2 : 2.6;
+  this.vsLen = this.story ? 4.2 : 2.6;
+  Audio.setIntensity(0);
+  Audio.music(this.story ? 'boss' : 'battle');
+  if (this.story) Audio.play('story', 0.8);
 }
 require('./combat')(Match);
+require('./events')(Match);
 
 /* ------------------------------------------------------------------ setup */
 
 /** Build both teams. The player's side is always team "a". Every other fighter is an AI. */
-Match.makeRoster = function (profile, modeId, ranked) {
+Match.makeRoster = function (profile, modeId, ranked, opts) {
+  opts = opts || {};
+  var mutDef = opts.mut ? D.MUTATORS[opts.mut] : null, force = mutDef && mutDef.primary;
   var mode = D.MODES[modeId], names = D.BOT_NAMES.slice(), roster = { a: [], b: [] };
   var base;
   if (profile.matches < 1) base = 0.05;
@@ -7176,6 +9022,7 @@ Match.makeRoster = function (profile, modeId, ranked) {
   if (!ranked) base -= 0.05;
   base = M.clamp(base, 0.04, 0.95);
 
+  var openPalettes = D.PALETTE_IDS.filter(function (id) { return !D.PALETTES[id].excl; });
   function pickName() { return names.splice(Math.floor(Math.random() * names.length), 1)[0]; }
   function pickWeapon(slot, skill) {
     var pool = [];
@@ -7188,16 +9035,16 @@ Match.makeRoster = function (profile, modeId, ranked) {
     return M.pick(pool);
   }
   function bot(skill) {
-    var lo = { primary: pickWeapon('primary', skill), secondary: pickWeapon('secondary', skill), melee: pickWeapon('melee', skill), utility: pickWeapon('utility', skill) };
+    var lo = { primary: force || pickWeapon('primary', skill), secondary: pickWeapon('secondary', skill), melee: pickWeapon('melee', skill), utility: pickWeapon('utility', skill) };
     var fin = {};
     if (Math.random() < 0.25 + skill * 0.6) {
       var f = M.pick(D.FINISH_IDS);
-      if (D.FINISHES[f].rarity <= 1 + Math.round(skill * 2)) { fin[lo.primary] = f; fin[lo.melee] = f; }
+      if (!D.FINISHES[f].excl && D.FINISHES[f].rarity <= 1 + Math.round(skill * 2)) { fin[lo.primary] = f; fin[lo.melee] = f; }
     }
     return {
       name: pickName(), isPlayer: false, skill: M.clamp(skill + M.rand(-0.05, 0.05), 0.03, 0.97),
       rating: Math.max(0, Math.round(profile.rating + M.rand(-70, 70))),
-      palette: M.pick(D.PALETTE_IDS), loadout: lo, finishes: fin
+      palette: M.pick(openPalettes), loadout: lo, finishes: fin
     };
   }
   var fin = {};
@@ -7207,9 +9054,20 @@ Match.makeRoster = function (profile, modeId, ranked) {
   }
   roster.a.push({
     name: profile.name, isPlayer: true, rating: profile.rating, palette: profile.palette,
-    loadout: { primary: profile.loadout.primary, secondary: profile.loadout.secondary, melee: profile.loadout.melee, utility: profile.loadout.utility }, finishes: fin
+    loadout: { primary: force || profile.loadout.primary, secondary: profile.loadout.secondary, melee: profile.loadout.melee, utility: profile.loadout.utility }, finishes: fin
   });
   var i;
+  if (opts.chapter) {
+    // a story duel: one named Warden with a fixed kit
+    var ch = opts.chapter, wl = ch.loadout, wf = {};
+    wf[wl.primary] = 'warden'; wf[wl.melee] = 'warden';
+    roster.b.push({
+      name: T(ch.warden), title: ch.title, isPlayer: false, skill: ch.skill, rating: 300 + opts.index * 260, palette: ch.palette,
+      loadout: { primary: force || wl.primary, secondary: wl.secondary, melee: wl.melee, utility: wl.utility }, finishes: wf
+    });
+    roster.skill = ch.skill;
+    return roster;
+  }
   for (i = 1; i < mode.team; i++) roster.a.push(bot(base - 0.04));
   for (i = 0; i < mode.team; i++) roster.b.push(bot(base));
   roster.skill = base;
@@ -7229,7 +9087,7 @@ Match.prototype._placeAll = function () {
 };
 
 Match.prototype.dispose = function () {
-  this.r.deleteMesh(this.worldMesh);
+  for (var i = 0; i < this.worldMeshes.length; i++) this.r.deleteMesh(this.worldMeshes[i]);
   this.fx.clear();
   this.fx.halos = [];
   P.exitPointerLock();
@@ -7251,6 +9109,7 @@ Match.prototype.startRound = function () {
   this.lastBeep = -1;
   this.view.reset(this.player);
   this.hud.onRoundStart();
+  this._roundEvents();
   for (var i = 0; i < this.actors.length; i++) this.actors[i].damagedThisRound = false;
 };
 
@@ -7276,6 +9135,7 @@ Match.prototype.endRound = function (winner) {
     if (winner === 'a' && this.player.alive && !this.player.damagedThisRound) this.flawless++;
     if (this.score[winner] >= this.mode.target) this.matchWinner = winner;
   }
+  this._roundMedals(winner);
   this.phaseT = this.matchWinner ? 3.6 : 3.2;
   this.timeScale = 0.25; this.slowT = this.matchWinner ? 1.1 : 0.7;
   this.hud.onRoundEnd(winner);
@@ -7293,6 +9153,8 @@ Match.prototype._timeout = function () {
 
 Match.prototype.onPlayerDeath = function (attacker) {
   this.killer = attacker && attacker !== this.player ? attacker : null;
+  this.nemesis = this.killer;
+  this.pStreak = 0;
   this.specTarget = null;
   this.hud.onDeath(this.killer);
   P.exitPointerLock();
@@ -7336,7 +9198,9 @@ Match.prototype._buildResult = function (quit) {
   return {
     mode: this.modeId, ranked: this.ranked, map: this.mapId, won: won, quit: !!quit,
     roundsWon: this.score.a, roundsLost: this.score.b, kills: st.kills, deaths: st.deaths, headshots: st.headshots, damage: st.damage,
-    bySlot: st.bySlot, byWeapon: st.byWeapon, utilityUsed: st.utility, flawless: this.flawless, board: board
+    bySlot: st.bySlot, byWeapon: st.byWeapon, utilityUsed: st.utility, flawless: this.flawless, board: board,
+    medals: this.medals, medalXp: this.medalXp, shards: this.shardsTaken, mut: this.mutId,
+    story: this.story ? this.story.index : -1
   };
 };
 
@@ -7425,6 +9289,7 @@ Match.prototype.update = function (rawDt) {
   }
   for (i = this.feed.length - 1; i >= 0; i--) { this.feed[i].t += rawDt; if (this.feed[i].t > 6) this.feed.splice(i, 1); }
 
+  this._updateEvents(dt, rawDt);
   this.fx.update(dt);
   this.view.update(dt, p);
   hud.update(rawDt);
@@ -7542,7 +9407,7 @@ Match.prototype._setupCamera = function () {
   this.fpView = false;
   if (this.phase === 'intro') {
     this.camMode = 'intro';
-    var t = this.introT, shot = null, k = 0, vs = t - (this.introLen - 2.6);
+    var t = this.introT, shot = null, k = 0, vs = t - (this.introLen - this.vsLen);
     if (vs >= 0) {
       // versus card: slow low-angle orbit around the player's Striker
       this._orbitCam(p.x, p.y + 1.25, p.z, p.yaw + Math.PI - 0.75 + vs * 0.22, 0.06, 3.3 - vs * 0.15, 50);
@@ -7600,34 +9465,290 @@ Match.prototype.render = function () {
   var r = this.r, cam = this.cam, p = this.player, w = this.world, i;
   this._setupCamera();
   cam.update(P.W / P.H);
-  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2]);
+  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2], cam.yaw);
 
   r.begin();
   var emote = this.phase === 'victory';
   for (i = 0; i < this.actors.length; i++) {
     var a = this.actors[i];
     if (!a.alive) continue;
+    // nearby crystals, strips and pads tint whoever stands in their glow
+    r.setProbe(w.probe(a.probe || (a.probe = [0, 0, 0]), a.x, a.y + 1, a.z));
     if (a === p && this.fpView) { a.draw(r, this.time, { shadowOnly: true }); continue; }
     // a teammate brushing past the lens would fill the whole screen: keep only their shadow
     var cdx = a.x - cam.pos[0], cdz = a.z - cam.pos[2];
     if (this.fpView && a.team === p.team && cdx * cdx + cdz * cdz < 1.1 && Math.abs(a.y - p.y) < 2) a.draw(r, this.time, { shadowOnly: true });
     else a.draw(r, this.time, emote ? { emote: 1 } : null);
   }
+  r.setProbe(null);
   for (i = 0; i < w.pads.length; i++) {
     var pd = w.pads[i];
     m4.fromTranslation(_m, pd.x, pd.y, pd.z);
     r.draw(Assets.props.pad, _m, 0, null, 0.3, pd.t > 0 ? [0.4, 1, 0.8, pd.t * 0.8] : null);
+    if (pd.t > 0.05) r.addLight(pd.x, pd.y + 0.8, pd.z, 6, 0.4 * pd.t, 1.4 * pd.t, 1.1 * pd.t);
   }
   this.fx.drawSolids(r);
   this.drawProjectiles(r);
-  if (this.fpView) this.view.drawViewmodel(r, cam, p, this.fx);
+  this._drawEvents(r);
+  if (this.fpView) { r.setProbe(w.probe(_pr, cam.pos[0], cam.pos[1], cam.pos[2])); this.view.drawViewmodel(r, cam, p, this.fx); r.setProbe(null); }
+  this.fx.pushLights(r);
+  this._screenFx();
   this.fx.build(cam, this.time);
   r.render(cam, { vmProj: this.view.vmProj, particles: this._drawFx, vmParticles: this._drawVm });
 };
 
 module.exports = Match;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./world":"js/world.js","./nav":"js/nav.js","./actor":"js/actor.js","./bot":"js/bot.js","./view":"js/view.js","./hud":"js/hud.js","./assets":"js/assets.js","./audio":"js/audio.js","./combat":"js/combat.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./world":"js/world.js","./nav":"js/nav.js","./actor":"js/actor.js","./bot":"js/bot.js","./view":"js/view.js","./hud":"js/hud.js","./assets":"js/assets.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./combat":"js/combat.js","./events":"js/events.js"}];
+defs["js/screens2.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Menu screens added on top of the core set: the Ascent (story), the Season Road,
+ * the Arcade tile in the lobby and the story cards (prologue / epilogue).
+ */
+var M = require('./math');
+var D = require('./data');
+var UI = require('./ui');
+var S = require('./save');
+var Audio = require('./audio');
+var T = require('./i18n');
+
+var C = UI.COL, fmt = UI.fmt;
+var ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+var PER_PAGE = 6;
+
+/** Icon, colour and label for the one thing a reward is mostly about. */
+function rewardFace(r) {
+  if (r.finish) return ['paint', D.RARITY[D.FINISHES[r.finish].rarity].col, T(D.FINISHES[r.finish].name), T('Weapon finish')];
+  if (r.palette) return ['user', C.gold, T(D.PALETTES[r.palette].name), T('Striker colours')];
+  if (r.capsules) return ['capsule', C.gold, 'x' + r.capsules, T('Capsule')];
+  if (r.cores) return ['core', C.violet, 'x' + r.cores, T('Cores')];
+  return ['shard', C.cyan, fmt(r.shards || 0), T('Shards')];
+}
+
+module.exports = function (Screens) {
+
+  /* ---------------------------------------------------------- story cards */
+
+  Screens.prototype.startCards = function (lines, kind) {
+    this.cards = { lines: lines, i: 0, t: 0, kind: kind };
+    Audio.play('story', 0.7);
+  };
+
+  Screens.prototype._cards = function () {
+    var ui = this.ui, c = this.cards, W = ui.W, H = ui.H, n = c.lines.length, i;
+    var a = M.clamp01(c.t / 0.45), rise = (1 - M.easeOut(M.clamp01(c.t / 0.5))) * 10;
+    ui.rect(0, 0, W, H, 0x03050c, { a: 0.72 });
+    ui.rect(0, 0, W, 34, 0x000000, {});
+    ui.rect(0, H - 34, W, 34, 0x000000, {});
+    ui.circle(W / 2, H / 2 - 10, 170, 0x3fe0ff, 0.07, 0, 90);
+    for (i = 0; i < 5; i++) {
+      var an = i * 1.3 + this.time * 0.2;
+      ui.icon('shard', W / 2 + Math.cos(an) * 250, H / 2 + Math.sin(an * 1.4) * 70, 9 + (i % 3) * 4, i % 2 ? 0x9b7bff : 0x3fe0ff, 0.22, an);
+    }
+    ui.icon('shard', W / 2, H / 2 - 78, 26, C.cyan, 0.95, Math.sin(this.time * 1.2) * 0.15);
+    ui.text(T(c.kind === 'epilogue' ? 'EPILOGUE' : 'THE ASCENT'), W / 2, H / 2 - 50, 9, C.cyan, { al: 'c', st: 1, ls: 4 });
+    ui.textWrap(T(c.lines[c.i]), W / 2, H / 2 - 20 + rise, 15, 0xffffff, Math.min(470, W - 150), 22, { al: 'c', st: 1, sh: 0.8, a: a });
+    for (i = 0; i < n; i++) ui.circle(W / 2 + (i - (n - 1) / 2) * 13, H / 2 + 70, 3, i === c.i ? C.cyan : 0x30384f, 1);
+    ui.text(T('TAP TO CONTINUE'), W / 2, H - 17, 8, 0xffffff, { al: 'c', st: 1, a: 0.5 + 0.3 * Math.sin(this.time * 4), ls: 1 });
+    var done = false;
+    if (ui.ghost(W - ui.safeR - 84, H - 29, 70, 22, { label: T('SKIP'), size: 9, a: 0.45, snd: 'back' })) done = true;
+    else if (c.t > 0.3 && ui.tapped(0, 0, W, H)) {
+      c.i++; c.t = 0;
+      if (c.i >= n) done = true; else Audio.play('page', 0.6);
+    }
+    if (done) {
+      if (c.kind === 'prologue') S.storySeen();
+      this.cards = null;
+    }
+  };
+
+  /* ---------------------------------------------------------------- arcade */
+
+  /** The daily Arcade tile in the lobby's right column. */
+  Screens.prototype._arcadeTile = function (x, y, w, h) {
+    var ui = this.ui, d = S.d, mut = D.MUTATORS[D.arcadeOf(S.dayNumber())];
+    var held = ui.held(x, y, w, h), bonus = d.arcade.date !== S.today();
+    ui.rect(x, y, w, h, held ? 0x3a2a66 : 0x241a4a, { r: 8, a: 0.92, c2: held ? 0x2a1f52 : 0x151030 });
+    ui.rect(x, y, w, h, C.violet, { r: 8, stroke: 1.4, a: 0.7 + 0.2 * Math.sin(this.time * 3) });
+    ui.circle(x + 24, y + h / 2, 15, 0x0a0f20, 0.85);
+    ui.icon(mut.icon, x + 24, y + h / 2, 17, C.gold);
+    ui.text(T('ARCADE') + '  ·  2v2', x + 46, y + 11, 8, C.violet, { st: 1, ls: 1.5 });
+    ui.text(T(mut.name).toUpperCase(), x + 46, y + h / 2 + 1, 12.5, 0xffffff, { st: 2, maxW: w - 96 });
+    ui.text(T(mut.desc), x + 46, y + h - 10, 7.5, C.dim, { st: 0, maxW: w - 96 });
+    ui.circle(x + w - 22, y + h / 2, 13, C.violet, 1);
+    ui.icon('play', x + w - 21, y + h / 2, 12, 0xffffff);
+    if (bonus) {
+      ui.rect(x + w - 62, y - 7, 58, 14, C.gold, { r: 7 });
+      ui.text('+150 XP', x + w - 33, y, 8, 0x241400, { al: 'c', st: 2 });
+    }
+    if (ui.tapped(x, y, w, h)) { Audio.play('go', 0.8); this.g.startMatch({ arcade: true }); }
+  };
+
+  /* ----------------------------------------------------------------- story */
+
+  Screens.prototype._story = function () {
+    var ui = this.ui, d = S.d, W = ui.W, H = ui.H, i;
+    this._header('THE ASCENT');
+    var done = d.story.done, n = D.STORY.length;
+    if (this.storySel === undefined || this.storySel < 0) this.storySel = Math.min(done, n - 1);
+    var x = ui.safeL + 12, y0 = 52, gw = Math.min(250, Math.max(214, W * 0.32)), lw = W - ui.safeR - 12 - x - gw - 10, h = H - y0 - 10;
+
+    ui.text(T('{n} of 8 Wardens beaten', done), x + 2, y0 + 8, 10, C.cyan, { st: 1, ls: 1 });
+    ui.bar(x + lw - 132, y0 + 4, 104, 7, done / n, C.gold);
+    if (ui.ghost(x + lw - 22, y0 - 3, 22, 20, { icon: 'info', isz: 11, a: 0.5 })) this.startCards(D.PROLOGUE, 'replay');
+
+    var cols = 4, cw = (lw - (cols - 1) * 6) / cols, chh = (h - 22 - 6) / 2;
+    for (i = 0; i < n; i++) {
+      var ch = D.STORY[i], pal = D.PALETTES[ch.palette] || D.PALETTES.glacier;
+      var cx = x + (i % cols) * (cw + 6), cy = y0 + 22 + Math.floor(i / cols) * (chh + 6);
+      var cleared = i < done, open = i === done, sel = this.storySel === i;
+      ui.rect(cx, cy, cw, chh, sel ? 0x16305a : 0x0d1326, { r: 8, a: 0.92, c2: sel ? 0x0e2040 : 0x090d1c });
+      ui.rect(cx, cy, cw, chh, sel ? C.cyan : (cleared ? C.gold : (open ? 0xffffff : C.line)), { r: 8, stroke: sel ? 1.8 : 1.1, a: sel ? 1 : (cleared ? 0.75 : (open ? 0.55 : 0.8)) });
+      var la = cleared || open ? 1 : 0.42;
+      ui.text(ROMAN[i], cx + 9, cy + 13, 13, cleared ? C.gold : 0xffffff, { st: 2, a: la });
+      // the Warden's colours
+      var py = cy + chh * 0.46;
+      ui.circle(cx + cw / 2, py, 17, 0x05080f, 0.6);
+      ui.circle(cx + cw / 2, py, 14, pal.body, la);
+      ui.icon('user', cx + cw / 2, py, 16, pal.trim, la);
+      ui.circle(cx + cw / 2, py, 14.5, cleared ? C.gold : 0xffffff, la * 0.8, 1.4);
+      ui.text(T(ch.warden), cx + cw / 2, cy + chh - 25, 11, 0xffffff, { al: 'c', st: 2, a: la, maxW: cw - 8 });
+      ui.text(T(ch.title), cx + cw / 2, cy + chh - 11, 7.5, C.dim, { al: 'c', st: 0, a: la, maxW: cw - 8 });
+      if (cleared) ui.icon('check', cx + cw - 13, cy + 13, 12, C.green);
+      else if (!open) ui.icon('lock', cx + cw - 13, cy + 13, 11, 0xffffff, 0.6);
+      else ui.circle(cx + cw - 13, cy + 13, 4 + Math.sin(this.time * 5), C.gold, 1);
+      if (ui.tapped(cx, cy, cw, chh) && !sel) { this.storySel = i; Audio.play('tap', 0.6); }
+    }
+
+    // the selected chapter
+    var s = this.storySel, c = D.STORY[s], gx = W - ui.safeR - 12 - gw, locked = s > done, beaten = s < done;
+    ui.panel(gx, y0, gw, h, { a: 0.88, line: beaten ? C.gold : C.line });
+    ui.text(T('CHAPTER {n}', s + 1), gx + 12, y0 + 14, 9, C.cyan, { st: 1, ls: 1.5 });
+    ui.text(T(D.MAPS[c.map].name), gx + gw - 12, y0 + 14, 8.5, C.dim, { al: 'r', st: 1 });
+    ui.text(T(c.name).toUpperCase(), gx + 12, y0 + 34, 17, 0xffffff, { st: 2, ls: 1, maxW: gw - 24 });
+    ui.text(T(c.warden) + '  ·  ' + T(c.title), gx + 12, y0 + 53, 9.5, C.enemy, { st: 1, maxW: gw - 24 });
+    var ty = y0 + 72;
+    var lines = ui.textWrap('\u201c' + T(beaten ? c.win : c.intro) + '\u201d', gx + 12, ty, 9.5, 0xdfe6ff, gw - 24, 13, { st: 0 });
+    ty += lines * 13 + 8;
+    if (c.mut) {
+      var mut = D.MUTATORS[c.mut];
+      ui.rect(gx + 12, ty - 8, gw - 24, 28, 0x0a0f20, { r: 6, a: 0.85 });
+      ui.icon(mut.icon, gx + 26, ty + 6, 13, C.gold);
+      ui.text(T(mut.name).toUpperCase(), gx + 40, ty + 1, 8.5, C.gold, { st: 2, ls: 0.5 });
+      ui.text(T(mut.desc), gx + 40, ty + 12, 7.5, C.dim, { st: 0, maxW: gw - 58 });
+      ty += 32;
+    }
+    var by = y0 + h - 46;
+    ui.text(T(beaten ? 'CLEARED' : 'FIRST CLEAR REWARD'), gx + 12, by - 34, 8, beaten ? C.green : C.dim, { st: 1, ls: 1 });
+    if (!beaten) this._rewardRow(c.reward, gx + gw / 2, by - 17, 10);
+    else ui.text(T('Rematch any time. Rating is safe.'), gx + 12, by - 18, 8.5, C.dim, { st: 0, maxW: gw - 24 });
+    if (locked) ui.button(gx + 12, by, gw - 24, 36, { label: T('Beat chapter {n} first', s), icon: 'lock', dis: true, size: 11 });
+    else if (ui.button(gx + 12, by, gw - 24, 36, { label: T(beaten ? 'REMATCH' : 'CHALLENGE'), col: beaten ? C.cyan : C.gold, c2: beaten ? undefined : 0xff8a2b, glow: !beaten, skew: -6, snd: 'go', sub: T('First to 3 rounds') })) {
+      this.g.startMatch({ story: s });
+    }
+  };
+
+  /* ---------------------------------------------------------------- season */
+
+  Screens.prototype._claimSeason = function (all) {
+    var sum = { shards: 0, cores: 0, capsules: 0 }, got = 0, items = [], rs, last = 0;
+    do {
+      rs = S.claimSeason();
+      if (!rs) break;
+      got++; last = rs.tier;
+      var r = rs.reward;
+      sum.shards += r.shards || 0; sum.cores += r.cores || 0; sum.capsules += r.capsules || 0;
+      if (r.finish) items.push({ finish: r.finish });
+      if (r.palette) items.push({ palette: r.palette });
+    } while (all);
+    if (!got) return;
+    if (sum.shards || sum.cores || sum.capsules) this.pushReward(got > 1 ? T('SEASON REWARDS') : T('TIER {n}', last), sum);
+    for (var i = 0; i < items.length; i++) this.pushReward(T('NEW STYLE UNLOCKED'), items[i]);
+    this.seasonPage = -1;
+  };
+
+  Screens.prototype._season = function () {
+    var ui = this.ui, W = ui.W, H = ui.H, i;
+    this._header('SEASON ROAD');
+    var st = S.seasonState(), tiers = D.SEASON.tiers, pages = Math.ceil(tiers.length / PER_PAGE);
+    if (this.seasonPage === undefined || this.seasonPage < 0) this.seasonPage = Math.min(pages - 1, Math.floor(Math.min(st.claimed, tiers.length - 1) / PER_PAGE));
+    var x = ui.safeL + 12, y0 = 52, w = W - ui.safeR - 12 - x, th = 58;
+
+    ui.panel(x, y0, w, th, { a: 0.86 });
+    ui.icon('star', x + 26, y0 + th / 2, 26, C.gold);
+    ui.text(T('SEASON 1') + '  ·  ' + T(D.SEASON.name).toUpperCase(), x + 50, y0 + 14, 9, C.cyan, { st: 1, ls: 1.5 });
+    ui.text(T('TIER {n}', st.tier) + ' / ' + st.max, x + 50, y0 + 31, 15, 0xffffff, { st: 2 });
+    var bx = x + 150, bw = w - 150 - 150;
+    ui.bar(bx, y0 + 26, bw, 9, st.tier >= st.max ? 1 : st.into / st.per, C.gold);
+    ui.text(st.tier >= st.max ? T('Road complete') : fmt(st.into) + ' / ' + fmt(st.per) + ' XP', bx + bw, y0 + 15, 8.5, C.dim, { al: 'r', st: 1 });
+    ui.text(T('Earn XP in any mode. No deadline: rewards wait for you.'), bx, y0 + 46, 8, C.dim, { st: 0, maxW: bw });
+    if (ui.button(x + w - 138, y0 + 12, 126, 34, { label: T('CLAIM ALL') + (st.claimable ? ' (' + st.claimable + ')' : ''), col: C.green, dis: st.claimable <= 0, glow: st.claimable > 0, size: 11.5, snd: 'claim' })) this._claimSeason(true);
+
+    // one page of tier cards
+    var cy = y0 + th + 10, chh = H - cy - 34, aw = 30, gx = x + aw + 6, gw = w - (aw + 6) * 2, cw = (gw - (PER_PAGE - 1) * 6) / PER_PAGE, pg = this.seasonPage;
+    if (ui.ghost(x, cy + chh / 2 - 24, aw, 48, { icon: 'back', isz: 13, a: pg > 0 ? 0.85 : 0.3, snd: 'page' }) && pg > 0) this.seasonPage--;
+    if (ui.ghost(x + w - aw, cy + chh / 2 - 24, aw, 48, { icon: 'next', isz: 13, a: pg < pages - 1 ? 0.85 : 0.3, snd: 'page' }) && pg < pages - 1) this.seasonPage++;
+    for (i = 0; i < PER_PAGE; i++) {
+      var ti = pg * PER_PAGE + i;
+      if (ti >= tiers.length) break;
+      var r = tiers[ti], face = rewardFace(r), cx = gx + i * (cw + 6);
+      var claimed = ti < st.claimed, ready = !claimed && ti < st.tier, big = !!(r.finish || r.palette);
+      var line = ready ? C.green : (big ? C.gold : C.line);
+      ui.rect(cx, cy, cw, chh, ready ? 0x12331f : (big ? 0x2a2210 : 0x0d1326), { r: 8, a: 0.92, c2: 0x090d1c });
+      ui.rect(cx, cy, cw, chh, line, { r: 8, stroke: ready ? 1.8 : 1.2, a: claimed ? 0.4 : 0.95 });
+      ui.text(T('TIER {n}', ti + 1), cx + cw / 2, cy + 14, 8.5, claimed ? C.mute : (big ? C.gold : C.cyan), { al: 'c', st: 1, ls: 1 });
+      var iy = cy + chh * 0.4, al = claimed ? 0.35 : 1;
+      ui.circle(cx + cw / 2, iy, 24, face[1], 0.12 * al, 0, 10);
+      if (r.finish) {
+        var f = D.FINISHES[r.finish];
+        ui.rect(cx + cw / 2 - 20, iy - 10, 40, 20, f.body, { r: 5, a: al });
+        ui.rect(cx + cw / 2 - 20, iy + 3, 40, 7, f.accent, { r: 3, a: al });
+        ui.circle(cx + cw / 2 + 12, iy - 3, 3.5, f.glow, al);
+      } else if (r.palette) {
+        var p = D.PALETTES[r.palette];
+        ui.circle(cx + cw / 2 - 7, iy, 13, p.body, al);
+        ui.circle(cx + cw / 2 + 11, iy, 9, p.trim, al);
+        ui.circle(cx + cw / 2 - 7, iy, 13, 0xffffff, 0.5 * al, 1);
+      } else ui.icon(face[0], cx + cw / 2, iy, 30, face[1], al);
+      ui.text(face[2], cx + cw / 2, cy + chh * 0.66, 12, 0xffffff, { al: 'c', st: 2, a: al, maxW: cw - 6 });
+      ui.text(face[3], cx + cw / 2, cy + chh * 0.66 + 14, 7.5, C.dim, { al: 'c', st: 0, a: al, maxW: cw - 6 });
+      if (r.capsules && r.cores) ui.text('+ ' + r.cores + ' ' + T('Cores'), cx + cw / 2, cy + chh * 0.66 + 25, 7.5, C.violet, { al: 'c', st: 1, a: al, maxW: cw - 6 });
+      var sy = cy + chh - 15;
+      if (claimed) ui.icon('check', cx + cw / 2, sy, 13, C.green, 0.8);
+      else if (ready) {
+        ui.rect(cx + 8, sy - 10, cw - 16, 20, C.green, { r: 6, c2: 0x2bbf8a });
+        ui.text(T('CLAIM'), cx + cw / 2, sy, 10, 0x06101f, { al: 'c', st: 2 });
+      } else ui.icon('lock', cx + cw / 2, sy, 11, 0xffffff, 0.5);
+      if (ready && ui.tapped(cx, cy, cw, chh)) { Audio.play('claim', 0.7); this._claimSeason(false); }
+    }
+    for (i = 0; i < pages; i++) ui.circle(W / 2 + (i - (pages - 1) / 2) * 12, H - 17, 3, i === pg ? C.cyan : 0x30384f, 1);
+  };
+
+  /* ---------------------------------------------------- results additions */
+
+  /** Medals earned this match, drawn in the free space under the scoreboard. Returns the height used. */
+  Screens.prototype._medalStrip = function (x, y, w, res) {
+    var ui = this.ui, ids = [], i, t = this.result.t;
+    for (i = 0; i < D.MEDAL_IDS.length; i++) if (res.medals && res.medals[D.MEDAL_IDS[i]]) ids.push(D.MEDAL_IDS[i]);
+    if (!ids.length) return 0;
+    ids.sort(function (a, b) { return D.MEDALS[b].tier - D.MEDALS[a].tier; });
+    ui.text(T('MEDALS'), x, y + 6, 9, C.cyan, { st: 1, ls: 1.5 });
+    ui.text('+' + (res.medalXp || 0) + ' XP', x + w, y + 6, 9, C.gold, { al: 'r', st: 1 });
+    var per = Math.max(1, Math.floor(w / 34)), n = Math.min(ids.length, per);
+    for (i = 0; i < n; i++) {
+      var d = D.MEDALS[ids[i]], cx = x + 15 + i * 34, cy = y + 32, k = M.easeOutBack(M.clamp01((t - 0.5 - i * 0.1) / 0.3));
+      if (k <= 0) continue;
+      ui.circle(cx, cy, 14 * k, 0x0a0f20, 0.9);
+      ui.circle(cx, cy, 14 * k, d.col, 0.95, d.tier > 2 ? 2.2 : 1.4);
+      ui.icon(d.icon, cx, cy, 15 * k, d.col);
+      if (res.medals[ids[i]] > 1) ui.text('x' + res.medals[ids[i]], cx + 13, cy + 11, 8, 0xffffff, { al: 'r', st: 2, sh: 0.8 });
+    }
+    return 56;
+  };
+};
+
+}, {"./math":"js/math.js","./data":"js/data.js","./ui":"js/ui.js","./save":"js/save.js","./audio":"js/audio.js","./i18n":"js/i18n.js"}];
 defs["js/screens.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -7661,8 +9782,13 @@ var TIPS = [
   'Swap to your secondary instead of reloading mid-fight.',
   'Win streaks boost the Shards you earn.',
   'Daily missions refresh at midnight. Finish all three for a free Capsule.',
-  'Your utility recharges on a cooldown. Use it every round.'
+  'Your utility recharges on a cooldown. Use it every round.',
+  'A star shard falls every round. Grab it for Overdrive.',
+  'Tap JUMP in mid-air for a second hop.',
+  'Medals pay bonus XP. Try an elimination in mid-air.',
+  'The Season Road never expires. Play at your own pace.'
 ];
+var AGE_NOTE = 'SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of stylised robots with no realistic violence. There is no chat with strangers and nothing to buy. Minors should play in moderation, with a guardian\'s guidance.';
 var _m = m4.create(), _cw = m4.create();
 
 function Screens(g) {
@@ -7671,8 +9797,9 @@ function Screens(g) {
   this.fade = 0;
   this.time = 0;
   this.world = WorldMod.buildMap('lobby');
-  this.mesh = this.r.createMesh(this.world.meshData);
-  this.world.meshData = null;
+  this.meshes = [];
+  for (var wm = 0; wm < this.world.meshes.length; wm++) this.meshes.push(this.r.createMesh(this.world.meshes[wm]));
+  this.world.meshes = null;
   this.cam = new R.Camera();
   this.cam.pos = [1.0, 1.6, 4.6];
   this.avatar = null; this.avatarKey = '';
@@ -7688,15 +9815,19 @@ function Screens(g) {
   this.tip = Math.floor(Math.random() * TIPS.length);
   this.preview = null;        // { id, finish, x, y, w } weapon floating in front of the camera
   this.moteT = 0;
+  this.cards = null;          // story cards on screen: { lines, i, t, kind }
+  this.storySel = -1;
+  this.seasonPage = -1;
 }
 
 Screens.prototype.enter = function (screen) {
   var w = this.world;
-  this.r.setScene({ statics: [this.mesh], env: w.env, center: w.center, radius: w.radius });
+  this.r.setScene({ statics: this.meshes, env: w.env, center: w.center, radius: w.radius });
   this.fx.clear();
   this.fx.halos = w.glowLights;
   Audio.music('menu');
   this.avatarKey = '';
+  this.cards = null;
   this.go(screen || 'lobby');
 };
 
@@ -7706,6 +9837,8 @@ Screens.prototype.go = function (screen) {
   this.confirmReset = false;
   if (screen === 'loadout') this.sel = { slot: this.sel.slot, id: S.d.loadout[this.sel.slot] };
   if (screen === 'lobby') { this.tip = (this.tip + 1) % TIPS.length; S.refreshDaily(); }
+  if (screen === 'story') this.storySel = -1;
+  if (screen === 'season') this.seasonPage = -1;
 };
 
 Screens.prototype.say = function (text, col) { this.toast = { text: text, col: col || 0xffffff, t: 0 }; };
@@ -7722,6 +9855,10 @@ Screens.prototype.pushReward = function (title, reward, sub) {
 Screens.prototype.showResults = function (res, out) {
   this.result = { res: res, out: out, t: 0 };
   this.enter('results');
+  if (out.story && out.story.first) {
+    this.pushReward(T('WARDEN BEATEN'), out.story.reward);
+    if (out.story.finale) this.startCards(D.EPILOGUE, 'epilogue');
+  }
   if (out.ups.length) this.pushLevelUps(out.ups);
 };
 
@@ -7745,6 +9882,7 @@ Screens.prototype.update = function (dt) {
   if (this.toast) { this.toast.t += dt; if (this.toast.t > 2.2) this.toast = null; }
   if (this.popups.length) this.popups[0].t += dt;
   if (this.capAnim) this.capAnim.t += dt;
+  if (this.cards) this.cards.t += dt;
   if (this.result) this.result.t += dt;
   this._refreshAvatar();
   var a = this.avatar;
@@ -7780,7 +9918,7 @@ Screens.prototype.render = function () {
   cam.fovY = 44 * M.DEG; cam.roll = 0;
   cam.lookAt(this._lx || 0, this._ly || 1, 0);
   cam.update(P.W / P.H);
-  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2]);
+  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2], cam.yaw);
   r.begin();
   var won = this.screen === 'results' && this.result && this.result.res.won;
   var showAvatar = (this.screen === 'lobby' || this.screen === 'style') && !this.capAnim;
@@ -7816,8 +9954,8 @@ Screens.prototype.render = function () {
 Screens.prototype.draw = function () {
   var ui = this.ui, W = ui.W, H = ui.H;
   this.preview = null;
-  var modal = this.popups.length > 0 || !!this.capAnim;
-  var revealed = !!this.capAnim && this.capAnim.t >= 1.0;   // the opened capsule owns the whole screen
+  var modal = this.popups.length > 0 || !!this.capAnim || !!this.cards;
+  var revealed = (!!this.capAnim && this.capAnim.t >= 1.0) || !!this.cards;   // the opened capsule / story card owns the whole screen
   if (!revealed) {
     if (this.screen !== 'lobby' && this.screen !== 'style' && this.screen !== 'loadout') ui.rect(0, 0, W, H, 0x060a18, { a: 0.5 * this.fade });
     ui.inputOn = !modal;
@@ -7830,11 +9968,14 @@ Screens.prototype.draw = function () {
       case 'style': this._style(); break;
       case 'settings': this._settings(); break;
       case 'results': this._results(); break;
+      case 'story': this._story(); break;
+      case 'season': this._season(); break;
     }
   }
   ui.alpha = 1;
   ui.inputOn = true;
-  if (this.capAnim) this._capsuleReveal();
+  if (this.cards) this._cards();
+  else if (this.capAnim) this._capsuleReveal();
   else if (this.popups.length) this._popup();
   if (this.toast) {
     var t = this.toast, a = Math.min(1, t.t / 0.15) * Math.min(1, (2.2 - t.t) / 0.3), tw = ui.measure(t.text, 12, 1) + 36;
@@ -7876,6 +10017,8 @@ function rewardItems(r) {
   if (r.shards) out.push(['shard', C.cyan, '+' + fmt(r.shards)]);
   if (r.cores) out.push(['core', C.violet, '+' + r.cores]);
   if (r.capsules) out.push(['capsule', C.gold, '+' + r.capsules]);
+  if (r.finish && D.FINISHES[r.finish]) out.push(['paint', D.RARITY[D.FINISHES[r.finish].rarity].col, T(D.FINISHES[r.finish].name) + ' ' + T('finish')]);
+  if (r.palette && D.PALETTES[r.palette]) out.push(['user', C.gold, T(D.PALETTES[r.palette].name) + ' ' + T('colours')]);
   return out;
 }
 
@@ -7906,16 +10049,22 @@ Screens.prototype._lobby = function () {
   ui.text(T('LV') + ' ' + d.lvl, x + 178, 19, 10, C.gold, { al: 'r', st: 2 });
   ui.bar(x + 40, 31, 138, 6, d.xp / D.xpForLevel(d.lvl), C.green);
   this._currencies();
+  if (T.lang === 'zh') {
+    ui.ageBadge(x + 194, 8, D.AGE_RATING);
+    if (ui.tapped(x + 190, 4, 38, 44)) { Audio.play('tap', 0.6); this.popups.push({ type: 'info', title: T('Age rating') + ' ' + D.AGE_RATING, text: T(AGE_NOTE), t: 0 }); }
+  }
 
   // left navigation
   var claim = S.claimable(), login = S.loginState();
+  var nextCh = d.story.done < D.STORY.length;
   var nav = [
+    ['story', 'crown', 'ASCENT', nextCh && d.story.done === 0 && d.matches > 0 ? true : 0], ['season', 'star', 'SEASON', S.seasonState().claimable],
     ['loadout', 'gun', 'LOADOUT', 0], ['missions', 'list', 'MISSIONS', claim + (login.canClaim ? 1 : 0)],
     ['capsules', 'capsule', 'CAPSULES', d.capsules], ['style', 'paint', 'STYLE', 0], ['settings', 'gear', 'SETTINGS', 0]
   ];
-  var ny = 58, nh = Math.min(42, (H - ny - 16) / nav.length - 6);
+  var ny = 54, nh = Math.min(40, (H - ny - 12) / nav.length - 5);
   for (i = 0; i < nav.length; i++) {
-    if (ui.ghost(x, ny + i * (nh + 6), 128, nh, { icon: nav[i][1], label: T(nav[i][2]), size: 12, badge: nav[i][3] || 0, a: 0.78 })) this.go(nav[i][0]);
+    if (ui.ghost(x, ny + i * (nh + 5), 128, nh, { icon: nav[i][1], label: T(nav[i][2]), size: 11.5, badge: nav[i][3] || 0, a: 0.78, icol: i === 0 ? C.gold : (i === 1 ? C.gold : undefined) })) this.go(nav[i][0]);
   }
 
   // right column: rank, mode, play
@@ -7923,7 +10072,7 @@ Screens.prototype._lobby = function () {
   var tier = D.tierOf(d.rating);
   ui.panel(px, py, pw, 66, { a: 0.8 });
   ui.icon('trophy', px + 26, py + 28, 30, tier.col);
-  ui.text(tier.label.toUpperCase(), px + 52, py + 18, 15, tier.col, { st: 2, ls: 1 });
+  ui.text((T(tier.name) + tier.roman).toUpperCase(), px + 52, py + 18, 15, tier.col, { st: 2, ls: 1 });
   ui.text(fmt(d.rating) + ' ' + T('RP'), px + pw - 12, py + 18, 11, 0xffffff, { al: 'r', st: 1 });
   ui.bar(px + 52, py + 31, pw - 64, 7, tier.prog, tier.col);
   ui.text(tier.next ? T('Next rank at {n}', fmt(Math.ceil(tier.next))) : T('Top tier reached'), px + 52, py + 49, 8.5, C.dim, { st: 0 });
@@ -7949,6 +10098,8 @@ Screens.prototype._lobby = function () {
   if (nr !== d.ranked) { d.ranked = nr; S.save(); }
 
   var ph = 54, pby = H - Math.min(ui.safeB, 10) - ph - 12;
+  var ay = ry + 42, ah = Math.min(52, pby - ay - 10);
+  if (ah >= 40) this._arcadeTile(px, ay, pw, ah);
   if (ui.button(px, pby, pw, ph, { label: T('PLAY'), size: 26, col: C.gold, c2: 0xff8a2b, skew: -10, glow: true, sub: T(D.MODES[d.mode].name) + ' · ' + T('vs AI rivals'), snd: 'go' })) g.startMatch();
 
   // centre: name plate + rotating tip
@@ -7963,7 +10114,8 @@ Screens.prototype._lobby = function () {
   // tap the Striker for a cheer
   if (ui.tapped(cx - 70, 70, 140, H - 140)) { this.emoteT = 1.6; Audio.play('claim', 0.5); }
 
-  if (!this.loginSeen && login.canClaim && d.tutorial > 0 && !this.popups.length) { this.loginSeen = true; this.popups.push({ type: 'login', t: 0 }); }
+  if (!d.story.seen && !this.cards && this.fade >= 1) this.startCards(D.PROLOGUE, 'prologue');
+  else if (!this.loginSeen && login.canClaim && d.tutorial > 0 && !this.popups.length && !this.cards) { this.loginSeen = true; this.popups.push({ type: 'login', t: 0 }); }
 };
 
 /* ---------------------------------------------------------------- loadout */
@@ -8187,13 +10339,13 @@ Screens.prototype._capsules = function () {
     ui.text(Math.round(ra.odds * 100) + '%', ox + (ow - 5) / 2, y0 + 47, 9.5, 0xffffff, { al: 'c', st: 2 });
   }
   var owned = 0, total = 0;
-  for (i = 0; i < D.FINISH_IDS.length; i++) { if (D.FINISH_IDS[i] !== 'stock') { total++; if (d.finishes[D.FINISH_IDS[i]]) owned++; } }
+  for (i = 0; i < D.FINISH_IDS.length; i++) { if (D.FINISH_IDS[i] !== 'stock' && !D.FINISHES[D.FINISH_IDS[i]].excl) { total++; if (d.finishes[D.FINISH_IDS[i]]) owned++; } }
   ui.text(T('COLLECTION'), rx + 12, y0 + 70, 9, C.cyan, { st: 1, ls: 1.5 });
   ui.text(owned + ' / ' + total, rx + rw - 12, y0 + 70, 9, 0xffffff, { al: 'r', st: 1 });
   var cols = rw > 330 ? 7 : 5, cw = (rw - 24 - (cols - 1) * 5) / cols, n = 0, rows = Math.ceil(total / cols), chh = Math.min(48, (h - 92) / rows - 5);
   for (i = 0; i < D.FINISH_IDS.length; i++) {
     var fid = D.FINISH_IDS[i], f = D.FINISHES[fid];
-    if (fid === 'stock') continue;
+    if (fid === 'stock' || f.excl) continue;
     var gx = rx + 12 + (n % cols) * (cw + 5), gy = y0 + 80 + Math.floor(n / cols) * (chh + 5), has = !!d.finishes[fid], rc = D.RARITY[f.rarity].col;
     n++;
     ui.rect(gx, gy, cw, chh, 0x0d1326, { r: 6, a: 0.92 });
@@ -8267,21 +10419,23 @@ Screens.prototype._style = function () {
   var pw = Math.min(300, W * 0.42), x = W - ui.safeR - 12 - pw, y0 = 52, h = H - y0 - 10;
   ui.panel(x, y0, pw, h, { a: 0.84 });
   ui.text(T('STRIKER COLOURS'), x + 12, y0 + 14, 9, C.cyan, { st: 1, ls: 1.5 });
-  var cols = 3, cw = (pw - 24 - (cols - 1) * 6) / cols, chh = Math.min(64, (h - 112) / 2 - 6);
+  var cols = 4, cw = (pw - 24 - (cols - 1) * 6) / cols, chh = Math.min(64, (h - 112) / 2 - 6);
   for (i = 0; i < D.PALETTE_IDS.length; i++) {
     var id = D.PALETTE_IDS[i], pal = D.PALETTES[id], own = !!d.palettes[id], on = d.palette === id;
     var cx = x + 12 + (i % cols) * (cw + 6), cy = y0 + 24 + Math.floor(i / cols) * (chh + 6);
     ui.rect(cx, cy, cw, chh, on ? 0x16305a : 0x0d1326, { r: 8, a: 0.92 });
     ui.rect(cx, cy, cw, chh, on ? C.cyan : C.line, { r: 8, stroke: on ? 1.8 : 1.1 });
-    ui.circle(cx + cw / 2 - 7, cy + chh * 0.36, 10, pal.body, 1);
-    ui.circle(cx + cw / 2 + 8, cy + chh * 0.36, 7, pal.trim, 1);
-    ui.circle(cx + cw / 2 - 7, cy + chh * 0.36, 10, 0xffffff, 0.5, 1);
-    ui.text(T(pal.name), cx + cw / 2, cy + chh - 20, 9, 0xffffff, { al: 'c', st: 1 });
+    ui.circle(cx + cw / 2 - 6, cy + chh * 0.36, 9, pal.body, 1);
+    ui.circle(cx + cw / 2 + 7, cy + chh * 0.36, 6, pal.trim, 1);
+    ui.circle(cx + cw / 2 - 6, cy + chh * 0.36, 9, 0xffffff, 0.5, 1);
+    ui.text(T(pal.name), cx + cw / 2, cy + chh - 20, 8.5, 0xffffff, { al: 'c', st: 1, maxW: cw - 4 });
     if (on) ui.text(T('EQUIPPED'), cx + cw / 2, cy + chh - 8, 7, C.green, { al: 'c', st: 1 });
     else if (own) ui.text(T('OWNED'), cx + cw / 2, cy + chh - 8, 7, C.dim, { al: 'c', st: 1 });
+    else if (pal.excl) { ui.icon('lock', cx + cw / 2 - 16, cy + chh - 8, 8, C.gold); ui.text(T(pal.excl === 'story' ? 'ASCENT' : 'SEASON'), cx + cw / 2 - 9, cy + chh - 8, 7, C.gold, { st: 1 }); }
     else { ui.icon('shard', cx + cw / 2 - 14, cy + chh - 8, 9, C.cyan); ui.text(String(pal.cost), cx + cw / 2 - 6, cy + chh - 8, 8.5, d.shards >= pal.cost ? 0xffffff : C.red, { st: 1 }); }
     if (ui.tapped(cx, cy, cw, chh) && !on) {
-      if (S.buyPalette(id)) { Audio.play(own ? 'equip' : 'unlock', 0.7); this.emoteT = 1.2; if (!own) this.say(T(pal.name) + ' ' + T('unlocked!'), C.green); }
+      if (pal.excl && !own) { this.say(T(pal.excl === 'story' ? 'Earned by finishing the Ascent' : 'Earned on the Season Road'), C.gold); Audio.play('error', 0.5); }
+      else if (S.buyPalette(id)) { Audio.play(own ? 'equip' : 'unlock', 0.7); this.emoteT = 1.2; if (!own) this.say(T(pal.name) + ' ' + T('unlocked!'), C.green); }
       else { this.say(T('Not enough Shards'), C.red); Audio.play('error', 0.6); }
     }
   }
@@ -8353,14 +10507,16 @@ Screens.prototype._results = function () {
   var res = rs.res, out = rs.out, t = rs.t, won = res.won;
   var col = won ? C.gold : C.red;
   ui.text(res.quit ? T('MATCH LEFT') : (won ? T('VICTORY') : T('DEFEAT')), W / 2, 26, 30, col, { al: 'c', st: 2, ls: 4, sh: 0.7, c2: won ? 0xff9a3d : 0x9a1f3a, sc: M.lerp(1.4, 1, M.easeOut(t / 0.3)) });
-  ui.text(T(D.MODES[res.mode].name) + '  ·  ' + T(D.MAPS[res.map].name) + '  ·  ' + res.roundsWon + ' – ' + res.roundsLost, W / 2, 50, 10, C.dim, { al: 'c', st: 1, ls: 1 });
+  var chap = res.story >= 0 ? D.STORY[res.story] : null;
+  var what = chap ? T('CHAPTER {n}', res.story + 1) + ' ' + T(chap.name) : (res.mut && D.MUTATORS[res.mut] ? T('Arcade') + ' ' + T(D.MUTATORS[res.mut].name) : T(D.MODES[res.mode].name));
+  ui.text(what + '  ·  ' + T(D.MAPS[res.map].name) + '  ·  ' + res.roundsWon + ' – ' + res.roundsLost, W / 2, 50, 10, C.dim, { al: 'c', st: 1, ls: 1 });
 
   var x = ui.safeL + 12, y0 = 64, gap = 10, pw = (W - ui.safeR - 12 - x - gap) / 2, ph = H - y0 - 62;
   // scoreboard
   ui.panel(x, y0, pw, ph, { a: 0.86 });
   ui.text(T('SCOREBOARD'), x + 12, y0 + 14, 9, C.cyan, { st: 1, ls: 1.5 });
   var c1 = x + pw - 110, c2 = x + pw - 74, c3 = x + pw - 14;
-  ui.text('K', c1, y0 + 14, 8, C.dim, { al: 'r', st: 1 }); ui.text('D', c2, y0 + 14, 8, C.dim, { al: 'r', st: 1 }); ui.text(T('DMG'), c3, y0 + 14, 8, C.dim, { al: 'r', st: 1 });
+  ui.text(T('K'), c1, y0 + 14, 8, C.dim, { al: 'r', st: 1 }); ui.text(T('D'), c2, y0 + 14, 8, C.dim, { al: 'r', st: 1 }); ui.text(T('DMG'), c3, y0 + 14, 8, C.dim, { al: 'r', st: 1 });
   var rh = Math.min(24, (ph - 34) / res.board.length), ry = y0 + 26;
   for (i = 0; i < res.board.length; i++) {
     var b = res.board[i], tc = b.team === 'a' ? C.ally : C.enemy;
@@ -8374,12 +10530,20 @@ Screens.prototype._results = function () {
     ui.text(fmt(b.damage), c3, ry + (rh - 3) / 2, 10.5, 0xffffff, { al: 'r', st: 1 });
     ry += rh;
   }
+  // free space under the scoreboard: medals, then what the Warden had to say
+  var fy = ry + 6;
+  if (y0 + ph - fy >= 56) fy += this._medalStrip(x + 12, fy, pw - 24, res);
+  if (chap && y0 + ph - fy >= 44) {
+    ui.rect(x + 8, fy, pw - 16, Math.min(62, y0 + ph - fy - 8), 0x0a0f20, { r: 6, a: 0.8 });
+    ui.text(T(chap.warden) + '  ·  ' + T(chap.title), x + 18, fy + 12, 8.5, C.enemy, { st: 1 });
+    ui.textWrap('\u201c' + T(won ? chap.win : chap.intro) + '\u201d', x + 18, fy + 27, 9, 0xdfe6ff, pw - 36, 12, { st: 0 });
+  }
 
   // rewards
   var rx = x + pw + gap;
   ui.panel(rx, y0, pw, ph, { a: 0.86 });
   ui.text(T('REWARDS'), rx + 12, y0 + 14, 9, C.cyan, { st: 1, ls: 1.5 });
-  var ly = y0 + 28, lh = Math.min(13, (ph - 120) / Math.max(1, out.xpParts.length));
+  var ly = y0 + 28, lh = Math.min(13, (ph - 146) / Math.max(1, out.xpParts.length));
   for (i = 0; i < out.xpParts.length; i++) {
     var la = M.clamp01((t - 0.3 - i * 0.12) / 0.2);
     ui.text(T(out.xpParts[i][0]), rx + 14, ly, 9, 0xffffff, { st: 0, a: la * 0.9 });
@@ -8399,10 +10563,17 @@ Screens.prototype._results = function () {
   if (out.streak > 1) { ui.icon('flame', rx + pw - 62, ly, 12, C.orange); ui.text(T('Streak') + ' x' + out.streak, rx + pw - 14, ly, 9, C.orange, { al: 'r', st: 1 }); }
   else if (out.firstWin) ui.text(T('First win of the day'), rx + pw - 14, ly, 9, C.gold, { al: 'r', st: 1 });
   ly += 22;
+  // Season Road progress
+  var ss = S.seasonState();
+  ui.icon('star', rx + 22, ly, 13, C.gold);
+  ui.text(T('SEASON') + ' ' + T('TIER {n}', ss.tier), rx + 34, ly, 9.5, C.gold, { st: 2 });
+  if (ss.claimable > 0) ui.text(T('{n} rewards ready', ss.claimable), rx + pw - 14, ly, 8.5, C.green, { al: 'r', st: 1 });
+  ui.bar(rx + 14, ly + 9, pw - 28, 5, ss.tier >= ss.max ? 1 : ss.into / ss.per, C.gold);
+  ly += 24;
   if (res.ranked) {
     var rt = Math.round(M.lerp(out.ratingBefore, out.ratingAfter, k)), tier = D.tierOf(rt), dl = out.ratingAfter - out.ratingBefore;
     ui.icon('trophy', rx + 22, ly, 16, tier.col);
-    ui.text(tier.label, rx + 34, ly, 11, tier.col, { st: 2 });
+    ui.text(T(tier.name) + tier.roman, rx + 34, ly, 11, tier.col, { st: 2 });
     ui.text((dl >= 0 ? '+' : '') + dl + ' ' + T('RP'), rx + pw - 14, ly, 11, dl >= 0 ? C.green : C.red, { al: 'r', st: 2 });
     ui.bar(rx + 14, ly + 10, pw - 28, 6, tier.prog, tier.col);
     ly += 26;
@@ -8419,8 +10590,12 @@ Screens.prototype._results = function () {
   }
 
   var by = H - 50, ready = t > 0.8;
-  if (ui.ghost(W / 2 - 176, by, 150, 38, { label: T('LOBBY'), icon: 'back', size: 13 }) && ready) { this.result = null; this.go('lobby'); }
-  if (ui.button(W / 2 - 16, by, 192, 38, { label: T('PLAY AGAIN'), col: C.gold, c2: 0xff8a2b, glow: true, skew: -8, snd: 'go' }) && ready) { this.result = null; this.g.startMatch(); }
+  var nextUp = chap && won && res.story + 1 < D.STORY.length && res.story + 1 <= S.d.story.done;
+  if (ui.ghost(W / 2 - 176, by, 150, 38, { label: T(chap ? 'ASCENT' : 'LOBBY'), icon: 'back', size: 13 }) && ready) { this.result = null; this.go(chap ? 'story' : 'lobby'); }
+  if (ui.button(W / 2 - 16, by, 192, 38, { label: T(nextUp ? 'NEXT CHAPTER' : (chap ? 'REMATCH' : 'PLAY AGAIN')), col: C.gold, c2: 0xff8a2b, glow: true, skew: -8, snd: 'go' }) && ready) {
+    this.result = null;
+    this.g.startMatch(nextUp ? { story: res.story + 1 } : { again: true });
+  }
 };
 
 /* ----------------------------------------------------------------- popups */
@@ -8432,6 +10607,15 @@ Screens.prototype._popup = function () {
     var lw = Math.min(360, W - 40), lh = Math.min(250, H - 40), lx = W / 2 - lw / 2, ly = H / 2 - lh / 2;
     this._loginCalendar(lx, ly, lw, lh, true);
     if (ui.ghost(lx + lw - 34, ly + 6, 28, 24, { icon: 'close', snd: 'back', a: 0.5 })) this.popups.shift();
+    return;
+  }
+  if (p.type === 'info') {
+    var iw = Math.min(420, W - 60), ih = 232, ix = W / 2 - iw / 2, iy = H / 2 - ih / 2;
+    ui.panel(ix, iy, iw, ih, { a: 0.97, line: C.cyan });
+    ui.text(p.title, W / 2, iy + 22, 14, 0xffffff, { al: 'c', st: 2, ls: 1 });
+    ui.textWrap(p.text, ix + 18, iy + 46, 9.5, 0xdfe6ff, iw - 36, 14, { st: 0 });
+    ui.text(T.ADVICE[0] + T.ADVICE[1], W / 2, iy + ih - 54, 7, C.dim, { al: 'c', st: 0, maxW: iw - 24 });
+    if (ui.button(W / 2 - 70, iy + ih - 42, 140, 30, { label: T('GOT IT'), col: C.cyan, size: 12 }) || (t > 0.4 && ui.tapped(0, 0, W, H))) this.popups.shift();
     return;
   }
   var e = M.easeOutBack(M.clamp01(t / 0.35)), w = 300, h = 178, x = W / 2 - w / 2, y = H / 2 - h / 2 + (1 - e) * 30;
@@ -8452,9 +10636,11 @@ Screens.prototype._popup = function () {
   if (ui.button(W / 2 - 80, y + h - 46, 160, 34, { label: T('COLLECT'), col: col, snd: 'tap' }) || (t > 0.4 && ui.tapped(0, 0, W, H))) this.popups.shift();
 };
 
+require('./screens2')(Screens);
+
 module.exports = Screens;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./renderer":"js/renderer.js","./save":"js/save.js","./world":"js/world.js","./actor":"js/actor.js","./assets":"js/assets.js","./audio":"js/audio.js","./i18n":"js/i18n.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./renderer":"js/renderer.js","./save":"js/save.js","./world":"js/world.js","./actor":"js/actor.js","./assets":"js/assets.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./screens2":"js/screens2.js"}];
 defs["game.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -8475,10 +10661,12 @@ var Match = require('./js/match');
 var Screens = require('./js/screens');
 
 var C = UI.COL;
+// Low keeps the canvas's own anti-aliasing and skips every extra pass. Medium and High render through the
+// post-processing chain (bloom, colour grade, anti-aliasing filter) and add dynamic lights and softer shadows.
 var QUALITY = [
-  { scale: 1.25, shadow: 0, sky: false },
-  { scale: 1.6, shadow: 1024, sky: true },
-  { scale: 2, shadow: 2048, sky: true }
+  { scale: 1.25, shadow: 0, sky: false, feat: { lights: false, pcf9: false, post: false, fxaa: false, wide: false } },
+  { scale: 1.6, shadow: 1024, sky: true, feat: { lights: true, pcf9: false, post: true, fxaa: true, wide: false } },
+  { scale: 2, shadow: 2048, sky: true, feat: { lights: true, pcf9: true, post: true, fxaa: true, wide: true } }
 ];
 
 var G = {
@@ -8504,6 +10692,7 @@ function applyQuality(level) {
   var q = QUALITY[level];
   P.setResolution(q.scale);
   G.r.setShadowQuality(q.shadow);
+  G.r.setFeatures(q.feat);
   G.r.hqSky = q.sky;
   G.ui.resize();
 }
@@ -8538,13 +10727,28 @@ G.saveSettings = function () {
 
 /* ------------------------------------------------------------- match flow */
 
-G.startMatch = function () {
+/**
+ * opts: none for the mode picked in the lobby, { arcade: true } for today's Arcade twist,
+ * { story: n } for chapter n of the Ascent, { again: true } to replay whatever was played last.
+ */
+G.startMatch = function (opts) {
   if (G.state !== 'menu') return;
-  var d = S.d, map;
+  var d = S.d, map, mode = d.mode, ranked = d.ranked, mut = '', story = null;
+  if (opts && opts.again) opts = G.lastOpts;
+  G.lastOpts = opts || null;
   do { map = M.pick(D.MAP_IDS); } while (map === G.lastMap && D.MAP_IDS.length > 1);
   if (d.matches === 0) map = 'court';
+  if (opts && opts.arcade) { mode = 'arcade'; ranked = false; mut = D.arcadeOf(S.dayNumber()); }
+  else if (opts && opts.story >= 0 && D.STORY[opts.story]) {
+    story = { index: opts.story, chapter: D.STORY[opts.story] };
+    mode = 'story'; ranked = false; mut = story.chapter.mut; map = story.chapter.map;
+  }
   G.lastMap = map;
-  G.pending = { mode: d.mode, ranked: d.ranked, map: map, roster: Match.makeRoster(d, d.mode, d.ranked), settings: d.settings, firstMatch: d.tutorial === 0 };
+  G.pending = {
+    mode: mode, ranked: ranked, map: map, mut: mut, story: story,
+    roster: Match.makeRoster(d, mode, ranked, { mut: mut, chapter: story && story.chapter, index: story ? story.index : 0 }),
+    settings: d.settings, firstMatch: d.tutorial === 0
+  };
   G.state = 'load';
   G.loadT = 0;
 };
@@ -8576,12 +10780,19 @@ function drawBoot(dt, prog) {
     var a = i * 0.9 + t * 0.25, rr = 120 + i * 14;
     ui.icon('shard', W / 2 + Math.cos(a) * rr * 1.7, H * 0.42 + Math.sin(a * 1.3) * 60, 10 + (i % 3) * 5, i % 2 ? 0x9b7bff : 0x3fe0ff, 0.25, a);
   }
-  ui.icon('shard', W / 2, H * 0.27, 40, C.cyan, 1, Math.sin(t * 1.5) * 0.1);
-  ui.text('SHARDFALL', W / 2, H * 0.47, 44, 0xffffff, { al: 'c', st: 2, ls: 6, c2: 0x3fe0ff, sh: 0.5 });
-  ui.text(T('SKY ARENA DUELS'), W / 2, H * 0.47 + 32, 11, C.cyan, { al: 'c', st: 1, ls: 6 });
+  var zh = T.lang === 'zh';
+  ui.icon('shard', W / 2, H * 0.25, 40, C.cyan, 1, Math.sin(t * 1.5) * 0.1);
+  ui.text(T('SHARDFALL'), W / 2, H * 0.45, 44, 0xffffff, { al: 'c', st: 2, ls: zh ? 12 : 6, c2: 0x3fe0ff, sh: 0.5 });
+  ui.text(T('SKY ARENA DUELS'), W / 2, H * 0.45 + 32, 11, C.cyan, { al: 'c', st: 1, ls: 6 });
   var bw = Math.min(280, W * 0.5);
-  ui.bar(W / 2 - bw / 2, H * 0.72, bw, 6, prog, C.cyan);
-  ui.text(prog < 1 ? T('Tuning the arena...') : T('Ready'), W / 2, H * 0.72 + 20, 9, C.dim, { al: 'c', st: 1 });
+  ui.bar(W / 2 - bw / 2, H * 0.68, bw, 6, prog, C.cyan);
+  ui.text(prog < 1 ? T('Tuning the arena...') : T('Ready'), W / 2, H * 0.68 + 18, 9, C.dim, { al: 'c', st: 1 });
+  if (zh) {
+    // title-screen notices for players in mainland China: age rating and the healthy-gaming advice
+    ui.ageBadge(ui.safeL + 16, 14, D.AGE_RATING);
+    ui.text(T.ADVICE[0], W / 2, H - 32, 9, 0xffffff, { al: 'c', st: 0, a: 0.8, ls: 1 });
+    ui.text(T.ADVICE[1], W / 2, H - 17, 9, 0xffffff, { al: 'c', st: 0, a: 0.8, ls: 1 });
+  }
   ui.end();
 }
 
@@ -8601,7 +10812,7 @@ function step(dt) {
     G.bootT += dt;
     var prog = Audio.genStep(11);
     drawBoot(dt, prog);
-    if (prog >= 1 && G.bootT > 0.9) {
+    if (prog >= 1 && G.bootT > (T.lang === 'zh' ? 2.4 : 0.9)) {
       G.screens = new Screens(G);
       G.screens.enter('lobby');
       G.state = 'menu';
@@ -8622,7 +10833,7 @@ function step(dt) {
       var map = D.MAPS[G.pending.map];
       ui.alpha = G.fade;
       ui.text(T(map.name).toUpperCase(), ui.W / 2, ui.H / 2 - 6, 24, 0xffffff, { al: 'c', st: 2, ls: 4 });
-      ui.text(T('Matching you with AI rivals...'), ui.W / 2, ui.H / 2 + 18, 10, C.cyan, { al: 'c', st: 1, ls: 1 });
+      ui.text(G.pending.story ? T('The Warden is waiting...') : T('Matching you with AI rivals...'), ui.W / 2, ui.H / 2 + 18, 10, C.cyan, { al: 'c', st: 1, ls: 1 });
       ui.alpha = 1;
     }
     ui.end();
@@ -8659,7 +10870,7 @@ function recover(e) {
   try {
     if (G.match) { var m = G.match; G.match = null; m.dispose(); }
     G.pending = null;
-    if (G.screens) { G.state = 'menu'; G.screens.result = null; G.screens.popups.length = 0; G.screens.capAnim = null; G.screens.enter('lobby'); G.screens.say(T('Something went wrong. Back to the lobby.'), C.red); }
+    if (G.screens) { G.state = 'menu'; G.screens.result = null; G.screens.popups.length = 0; G.screens.capAnim = null; G.screens.cards = null; G.screens.enter('lobby'); G.screens.say(T('Something went wrong. Back to the lobby.'), C.red); }
   } catch (e2) { G.fatal = e2; }
 }
 
@@ -8685,6 +10896,7 @@ function boot() {
   S.load();
   var s = S.d.settings;
   T.setLang(s.lang || (P.language.indexOf('zh') === 0 ? 'zh' : 'en'));
+  P.shareTitle = T('SHARDFALL') + ' · ' + T('Sky arena duels you can play right inside WeChat');
   P.setResolution(QUALITY[1].scale);
   G.r = new R.Renderer(P.gl, P);
   G.ui = new UI(P.gl, P, G.r);

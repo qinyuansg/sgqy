@@ -17,10 +17,12 @@ var Match = require('./js/match');
 var Screens = require('./js/screens');
 
 var C = UI.COL;
+// Low keeps the canvas's own anti-aliasing and skips every extra pass. Medium and High render through the
+// post-processing chain (bloom, colour grade, anti-aliasing filter) and add dynamic lights and softer shadows.
 var QUALITY = [
-  { scale: 1.25, shadow: 0, sky: false },
-  { scale: 1.6, shadow: 1024, sky: true },
-  { scale: 2, shadow: 2048, sky: true }
+  { scale: 1.25, shadow: 0, sky: false, feat: { lights: false, pcf9: false, post: false, fxaa: false, wide: false } },
+  { scale: 1.6, shadow: 1024, sky: true, feat: { lights: true, pcf9: false, post: true, fxaa: true, wide: false } },
+  { scale: 2, shadow: 2048, sky: true, feat: { lights: true, pcf9: true, post: true, fxaa: true, wide: true } }
 ];
 
 var G = {
@@ -46,6 +48,7 @@ function applyQuality(level) {
   var q = QUALITY[level];
   P.setResolution(q.scale);
   G.r.setShadowQuality(q.shadow);
+  G.r.setFeatures(q.feat);
   G.r.hqSky = q.sky;
   G.ui.resize();
 }
@@ -80,13 +83,28 @@ G.saveSettings = function () {
 
 /* ------------------------------------------------------------- match flow */
 
-G.startMatch = function () {
+/**
+ * opts: none for the mode picked in the lobby, { arcade: true } for today's Arcade twist,
+ * { story: n } for chapter n of the Ascent, { again: true } to replay whatever was played last.
+ */
+G.startMatch = function (opts) {
   if (G.state !== 'menu') return;
-  var d = S.d, map;
+  var d = S.d, map, mode = d.mode, ranked = d.ranked, mut = '', story = null;
+  if (opts && opts.again) opts = G.lastOpts;
+  G.lastOpts = opts || null;
   do { map = M.pick(D.MAP_IDS); } while (map === G.lastMap && D.MAP_IDS.length > 1);
   if (d.matches === 0) map = 'court';
+  if (opts && opts.arcade) { mode = 'arcade'; ranked = false; mut = D.arcadeOf(S.dayNumber()); }
+  else if (opts && opts.story >= 0 && D.STORY[opts.story]) {
+    story = { index: opts.story, chapter: D.STORY[opts.story] };
+    mode = 'story'; ranked = false; mut = story.chapter.mut; map = story.chapter.map;
+  }
   G.lastMap = map;
-  G.pending = { mode: d.mode, ranked: d.ranked, map: map, roster: Match.makeRoster(d, d.mode, d.ranked), settings: d.settings, firstMatch: d.tutorial === 0 };
+  G.pending = {
+    mode: mode, ranked: ranked, map: map, mut: mut, story: story,
+    roster: Match.makeRoster(d, mode, ranked, { mut: mut, chapter: story && story.chapter, index: story ? story.index : 0 }),
+    settings: d.settings, firstMatch: d.tutorial === 0
+  };
   G.state = 'load';
   G.loadT = 0;
 };
@@ -118,12 +136,19 @@ function drawBoot(dt, prog) {
     var a = i * 0.9 + t * 0.25, rr = 120 + i * 14;
     ui.icon('shard', W / 2 + Math.cos(a) * rr * 1.7, H * 0.42 + Math.sin(a * 1.3) * 60, 10 + (i % 3) * 5, i % 2 ? 0x9b7bff : 0x3fe0ff, 0.25, a);
   }
-  ui.icon('shard', W / 2, H * 0.27, 40, C.cyan, 1, Math.sin(t * 1.5) * 0.1);
-  ui.text('SHARDFALL', W / 2, H * 0.47, 44, 0xffffff, { al: 'c', st: 2, ls: 6, c2: 0x3fe0ff, sh: 0.5 });
-  ui.text(T('SKY ARENA DUELS'), W / 2, H * 0.47 + 32, 11, C.cyan, { al: 'c', st: 1, ls: 6 });
+  var zh = T.lang === 'zh';
+  ui.icon('shard', W / 2, H * 0.25, 40, C.cyan, 1, Math.sin(t * 1.5) * 0.1);
+  ui.text(T('SHARDFALL'), W / 2, H * 0.45, 44, 0xffffff, { al: 'c', st: 2, ls: zh ? 12 : 6, c2: 0x3fe0ff, sh: 0.5 });
+  ui.text(T('SKY ARENA DUELS'), W / 2, H * 0.45 + 32, 11, C.cyan, { al: 'c', st: 1, ls: 6 });
   var bw = Math.min(280, W * 0.5);
-  ui.bar(W / 2 - bw / 2, H * 0.72, bw, 6, prog, C.cyan);
-  ui.text(prog < 1 ? T('Tuning the arena...') : T('Ready'), W / 2, H * 0.72 + 20, 9, C.dim, { al: 'c', st: 1 });
+  ui.bar(W / 2 - bw / 2, H * 0.68, bw, 6, prog, C.cyan);
+  ui.text(prog < 1 ? T('Tuning the arena...') : T('Ready'), W / 2, H * 0.68 + 18, 9, C.dim, { al: 'c', st: 1 });
+  if (zh) {
+    // title-screen notices for players in mainland China: age rating and the healthy-gaming advice
+    ui.ageBadge(ui.safeL + 16, 14, D.AGE_RATING);
+    ui.text(T.ADVICE[0], W / 2, H - 32, 9, 0xffffff, { al: 'c', st: 0, a: 0.8, ls: 1 });
+    ui.text(T.ADVICE[1], W / 2, H - 17, 9, 0xffffff, { al: 'c', st: 0, a: 0.8, ls: 1 });
+  }
   ui.end();
 }
 
@@ -143,7 +168,7 @@ function step(dt) {
     G.bootT += dt;
     var prog = Audio.genStep(11);
     drawBoot(dt, prog);
-    if (prog >= 1 && G.bootT > 0.9) {
+    if (prog >= 1 && G.bootT > (T.lang === 'zh' ? 2.4 : 0.9)) {
       G.screens = new Screens(G);
       G.screens.enter('lobby');
       G.state = 'menu';
@@ -164,7 +189,7 @@ function step(dt) {
       var map = D.MAPS[G.pending.map];
       ui.alpha = G.fade;
       ui.text(T(map.name).toUpperCase(), ui.W / 2, ui.H / 2 - 6, 24, 0xffffff, { al: 'c', st: 2, ls: 4 });
-      ui.text(T('Matching you with AI rivals...'), ui.W / 2, ui.H / 2 + 18, 10, C.cyan, { al: 'c', st: 1, ls: 1 });
+      ui.text(G.pending.story ? T('The Warden is waiting...') : T('Matching you with AI rivals...'), ui.W / 2, ui.H / 2 + 18, 10, C.cyan, { al: 'c', st: 1, ls: 1 });
       ui.alpha = 1;
     }
     ui.end();
@@ -201,7 +226,7 @@ function recover(e) {
   try {
     if (G.match) { var m = G.match; G.match = null; m.dispose(); }
     G.pending = null;
-    if (G.screens) { G.state = 'menu'; G.screens.result = null; G.screens.popups.length = 0; G.screens.capAnim = null; G.screens.enter('lobby'); G.screens.say(T('Something went wrong. Back to the lobby.'), C.red); }
+    if (G.screens) { G.state = 'menu'; G.screens.result = null; G.screens.popups.length = 0; G.screens.capAnim = null; G.screens.cards = null; G.screens.enter('lobby'); G.screens.say(T('Something went wrong. Back to the lobby.'), C.red); }
   } catch (e2) { G.fatal = e2; }
 }
 
@@ -227,6 +252,7 @@ function boot() {
   S.load();
   var s = S.d.settings;
   T.setLang(s.lang || (P.language.indexOf('zh') === 0 ? 'zh' : 'en'));
+  P.shareTitle = T('SHARDFALL') + ' · ' + T('Sky arena duels you can play right inside WeChat');
   P.setResolution(QUALITY[1].scale);
   G.r = new R.Renderer(P.gl, P);
   G.ui = new UI(P.gl, P, G.r);

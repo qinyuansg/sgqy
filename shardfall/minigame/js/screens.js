@@ -30,8 +30,13 @@ var TIPS = [
   'Swap to your secondary instead of reloading mid-fight.',
   'Win streaks boost the Shards you earn.',
   'Daily missions refresh at midnight. Finish all three for a free Capsule.',
-  'Your utility recharges on a cooldown. Use it every round.'
+  'Your utility recharges on a cooldown. Use it every round.',
+  'A star shard falls every round. Grab it for Overdrive.',
+  'Tap JUMP in mid-air for a second hop.',
+  'Medals pay bonus XP. Try an elimination in mid-air.',
+  'The Season Road never expires. Play at your own pace.'
 ];
+var AGE_NOTE = 'SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of stylised robots with no realistic violence. There is no chat with strangers and nothing to buy. Minors should play in moderation, with a guardian\'s guidance.';
 var _m = m4.create(), _cw = m4.create();
 
 function Screens(g) {
@@ -40,8 +45,9 @@ function Screens(g) {
   this.fade = 0;
   this.time = 0;
   this.world = WorldMod.buildMap('lobby');
-  this.mesh = this.r.createMesh(this.world.meshData);
-  this.world.meshData = null;
+  this.meshes = [];
+  for (var wm = 0; wm < this.world.meshes.length; wm++) this.meshes.push(this.r.createMesh(this.world.meshes[wm]));
+  this.world.meshes = null;
   this.cam = new R.Camera();
   this.cam.pos = [1.0, 1.6, 4.6];
   this.avatar = null; this.avatarKey = '';
@@ -57,15 +63,19 @@ function Screens(g) {
   this.tip = Math.floor(Math.random() * TIPS.length);
   this.preview = null;        // { id, finish, x, y, w } weapon floating in front of the camera
   this.moteT = 0;
+  this.cards = null;          // story cards on screen: { lines, i, t, kind }
+  this.storySel = -1;
+  this.seasonPage = -1;
 }
 
 Screens.prototype.enter = function (screen) {
   var w = this.world;
-  this.r.setScene({ statics: [this.mesh], env: w.env, center: w.center, radius: w.radius });
+  this.r.setScene({ statics: this.meshes, env: w.env, center: w.center, radius: w.radius });
   this.fx.clear();
   this.fx.halos = w.glowLights;
   Audio.music('menu');
   this.avatarKey = '';
+  this.cards = null;
   this.go(screen || 'lobby');
 };
 
@@ -75,6 +85,8 @@ Screens.prototype.go = function (screen) {
   this.confirmReset = false;
   if (screen === 'loadout') this.sel = { slot: this.sel.slot, id: S.d.loadout[this.sel.slot] };
   if (screen === 'lobby') { this.tip = (this.tip + 1) % TIPS.length; S.refreshDaily(); }
+  if (screen === 'story') this.storySel = -1;
+  if (screen === 'season') this.seasonPage = -1;
 };
 
 Screens.prototype.say = function (text, col) { this.toast = { text: text, col: col || 0xffffff, t: 0 }; };
@@ -91,6 +103,10 @@ Screens.prototype.pushReward = function (title, reward, sub) {
 Screens.prototype.showResults = function (res, out) {
   this.result = { res: res, out: out, t: 0 };
   this.enter('results');
+  if (out.story && out.story.first) {
+    this.pushReward(T('WARDEN BEATEN'), out.story.reward);
+    if (out.story.finale) this.startCards(D.EPILOGUE, 'epilogue');
+  }
   if (out.ups.length) this.pushLevelUps(out.ups);
 };
 
@@ -114,6 +130,7 @@ Screens.prototype.update = function (dt) {
   if (this.toast) { this.toast.t += dt; if (this.toast.t > 2.2) this.toast = null; }
   if (this.popups.length) this.popups[0].t += dt;
   if (this.capAnim) this.capAnim.t += dt;
+  if (this.cards) this.cards.t += dt;
   if (this.result) this.result.t += dt;
   this._refreshAvatar();
   var a = this.avatar;
@@ -149,7 +166,7 @@ Screens.prototype.render = function () {
   cam.fovY = 44 * M.DEG; cam.roll = 0;
   cam.lookAt(this._lx || 0, this._ly || 1, 0);
   cam.update(P.W / P.H);
-  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2]);
+  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2], cam.yaw);
   r.begin();
   var won = this.screen === 'results' && this.result && this.result.res.won;
   var showAvatar = (this.screen === 'lobby' || this.screen === 'style') && !this.capAnim;
@@ -185,8 +202,8 @@ Screens.prototype.render = function () {
 Screens.prototype.draw = function () {
   var ui = this.ui, W = ui.W, H = ui.H;
   this.preview = null;
-  var modal = this.popups.length > 0 || !!this.capAnim;
-  var revealed = !!this.capAnim && this.capAnim.t >= 1.0;   // the opened capsule owns the whole screen
+  var modal = this.popups.length > 0 || !!this.capAnim || !!this.cards;
+  var revealed = (!!this.capAnim && this.capAnim.t >= 1.0) || !!this.cards;   // the opened capsule / story card owns the whole screen
   if (!revealed) {
     if (this.screen !== 'lobby' && this.screen !== 'style' && this.screen !== 'loadout') ui.rect(0, 0, W, H, 0x060a18, { a: 0.5 * this.fade });
     ui.inputOn = !modal;
@@ -199,11 +216,14 @@ Screens.prototype.draw = function () {
       case 'style': this._style(); break;
       case 'settings': this._settings(); break;
       case 'results': this._results(); break;
+      case 'story': this._story(); break;
+      case 'season': this._season(); break;
     }
   }
   ui.alpha = 1;
   ui.inputOn = true;
-  if (this.capAnim) this._capsuleReveal();
+  if (this.cards) this._cards();
+  else if (this.capAnim) this._capsuleReveal();
   else if (this.popups.length) this._popup();
   if (this.toast) {
     var t = this.toast, a = Math.min(1, t.t / 0.15) * Math.min(1, (2.2 - t.t) / 0.3), tw = ui.measure(t.text, 12, 1) + 36;
@@ -245,6 +265,8 @@ function rewardItems(r) {
   if (r.shards) out.push(['shard', C.cyan, '+' + fmt(r.shards)]);
   if (r.cores) out.push(['core', C.violet, '+' + r.cores]);
   if (r.capsules) out.push(['capsule', C.gold, '+' + r.capsules]);
+  if (r.finish && D.FINISHES[r.finish]) out.push(['paint', D.RARITY[D.FINISHES[r.finish].rarity].col, T(D.FINISHES[r.finish].name) + ' ' + T('finish')]);
+  if (r.palette && D.PALETTES[r.palette]) out.push(['user', C.gold, T(D.PALETTES[r.palette].name) + ' ' + T('colours')]);
   return out;
 }
 
@@ -275,16 +297,22 @@ Screens.prototype._lobby = function () {
   ui.text(T('LV') + ' ' + d.lvl, x + 178, 19, 10, C.gold, { al: 'r', st: 2 });
   ui.bar(x + 40, 31, 138, 6, d.xp / D.xpForLevel(d.lvl), C.green);
   this._currencies();
+  if (T.lang === 'zh') {
+    ui.ageBadge(x + 194, 8, D.AGE_RATING);
+    if (ui.tapped(x + 190, 4, 38, 44)) { Audio.play('tap', 0.6); this.popups.push({ type: 'info', title: T('Age rating') + ' ' + D.AGE_RATING, text: T(AGE_NOTE), t: 0 }); }
+  }
 
   // left navigation
   var claim = S.claimable(), login = S.loginState();
+  var nextCh = d.story.done < D.STORY.length;
   var nav = [
+    ['story', 'crown', 'ASCENT', nextCh && d.story.done === 0 && d.matches > 0 ? true : 0], ['season', 'star', 'SEASON', S.seasonState().claimable],
     ['loadout', 'gun', 'LOADOUT', 0], ['missions', 'list', 'MISSIONS', claim + (login.canClaim ? 1 : 0)],
     ['capsules', 'capsule', 'CAPSULES', d.capsules], ['style', 'paint', 'STYLE', 0], ['settings', 'gear', 'SETTINGS', 0]
   ];
-  var ny = 58, nh = Math.min(42, (H - ny - 16) / nav.length - 6);
+  var ny = 54, nh = Math.min(40, (H - ny - 12) / nav.length - 5);
   for (i = 0; i < nav.length; i++) {
-    if (ui.ghost(x, ny + i * (nh + 6), 128, nh, { icon: nav[i][1], label: T(nav[i][2]), size: 12, badge: nav[i][3] || 0, a: 0.78 })) this.go(nav[i][0]);
+    if (ui.ghost(x, ny + i * (nh + 5), 128, nh, { icon: nav[i][1], label: T(nav[i][2]), size: 11.5, badge: nav[i][3] || 0, a: 0.78, icol: i === 0 ? C.gold : (i === 1 ? C.gold : undefined) })) this.go(nav[i][0]);
   }
 
   // right column: rank, mode, play
@@ -292,7 +320,7 @@ Screens.prototype._lobby = function () {
   var tier = D.tierOf(d.rating);
   ui.panel(px, py, pw, 66, { a: 0.8 });
   ui.icon('trophy', px + 26, py + 28, 30, tier.col);
-  ui.text(tier.label.toUpperCase(), px + 52, py + 18, 15, tier.col, { st: 2, ls: 1 });
+  ui.text((T(tier.name) + tier.roman).toUpperCase(), px + 52, py + 18, 15, tier.col, { st: 2, ls: 1 });
   ui.text(fmt(d.rating) + ' ' + T('RP'), px + pw - 12, py + 18, 11, 0xffffff, { al: 'r', st: 1 });
   ui.bar(px + 52, py + 31, pw - 64, 7, tier.prog, tier.col);
   ui.text(tier.next ? T('Next rank at {n}', fmt(Math.ceil(tier.next))) : T('Top tier reached'), px + 52, py + 49, 8.5, C.dim, { st: 0 });
@@ -318,6 +346,8 @@ Screens.prototype._lobby = function () {
   if (nr !== d.ranked) { d.ranked = nr; S.save(); }
 
   var ph = 54, pby = H - Math.min(ui.safeB, 10) - ph - 12;
+  var ay = ry + 42, ah = Math.min(52, pby - ay - 10);
+  if (ah >= 40) this._arcadeTile(px, ay, pw, ah);
   if (ui.button(px, pby, pw, ph, { label: T('PLAY'), size: 26, col: C.gold, c2: 0xff8a2b, skew: -10, glow: true, sub: T(D.MODES[d.mode].name) + ' · ' + T('vs AI rivals'), snd: 'go' })) g.startMatch();
 
   // centre: name plate + rotating tip
@@ -332,7 +362,8 @@ Screens.prototype._lobby = function () {
   // tap the Striker for a cheer
   if (ui.tapped(cx - 70, 70, 140, H - 140)) { this.emoteT = 1.6; Audio.play('claim', 0.5); }
 
-  if (!this.loginSeen && login.canClaim && d.tutorial > 0 && !this.popups.length) { this.loginSeen = true; this.popups.push({ type: 'login', t: 0 }); }
+  if (!d.story.seen && !this.cards && this.fade >= 1) this.startCards(D.PROLOGUE, 'prologue');
+  else if (!this.loginSeen && login.canClaim && d.tutorial > 0 && !this.popups.length && !this.cards) { this.loginSeen = true; this.popups.push({ type: 'login', t: 0 }); }
 };
 
 /* ---------------------------------------------------------------- loadout */
@@ -556,13 +587,13 @@ Screens.prototype._capsules = function () {
     ui.text(Math.round(ra.odds * 100) + '%', ox + (ow - 5) / 2, y0 + 47, 9.5, 0xffffff, { al: 'c', st: 2 });
   }
   var owned = 0, total = 0;
-  for (i = 0; i < D.FINISH_IDS.length; i++) { if (D.FINISH_IDS[i] !== 'stock') { total++; if (d.finishes[D.FINISH_IDS[i]]) owned++; } }
+  for (i = 0; i < D.FINISH_IDS.length; i++) { if (D.FINISH_IDS[i] !== 'stock' && !D.FINISHES[D.FINISH_IDS[i]].excl) { total++; if (d.finishes[D.FINISH_IDS[i]]) owned++; } }
   ui.text(T('COLLECTION'), rx + 12, y0 + 70, 9, C.cyan, { st: 1, ls: 1.5 });
   ui.text(owned + ' / ' + total, rx + rw - 12, y0 + 70, 9, 0xffffff, { al: 'r', st: 1 });
   var cols = rw > 330 ? 7 : 5, cw = (rw - 24 - (cols - 1) * 5) / cols, n = 0, rows = Math.ceil(total / cols), chh = Math.min(48, (h - 92) / rows - 5);
   for (i = 0; i < D.FINISH_IDS.length; i++) {
     var fid = D.FINISH_IDS[i], f = D.FINISHES[fid];
-    if (fid === 'stock') continue;
+    if (fid === 'stock' || f.excl) continue;
     var gx = rx + 12 + (n % cols) * (cw + 5), gy = y0 + 80 + Math.floor(n / cols) * (chh + 5), has = !!d.finishes[fid], rc = D.RARITY[f.rarity].col;
     n++;
     ui.rect(gx, gy, cw, chh, 0x0d1326, { r: 6, a: 0.92 });
@@ -636,21 +667,23 @@ Screens.prototype._style = function () {
   var pw = Math.min(300, W * 0.42), x = W - ui.safeR - 12 - pw, y0 = 52, h = H - y0 - 10;
   ui.panel(x, y0, pw, h, { a: 0.84 });
   ui.text(T('STRIKER COLOURS'), x + 12, y0 + 14, 9, C.cyan, { st: 1, ls: 1.5 });
-  var cols = 3, cw = (pw - 24 - (cols - 1) * 6) / cols, chh = Math.min(64, (h - 112) / 2 - 6);
+  var cols = 4, cw = (pw - 24 - (cols - 1) * 6) / cols, chh = Math.min(64, (h - 112) / 2 - 6);
   for (i = 0; i < D.PALETTE_IDS.length; i++) {
     var id = D.PALETTE_IDS[i], pal = D.PALETTES[id], own = !!d.palettes[id], on = d.palette === id;
     var cx = x + 12 + (i % cols) * (cw + 6), cy = y0 + 24 + Math.floor(i / cols) * (chh + 6);
     ui.rect(cx, cy, cw, chh, on ? 0x16305a : 0x0d1326, { r: 8, a: 0.92 });
     ui.rect(cx, cy, cw, chh, on ? C.cyan : C.line, { r: 8, stroke: on ? 1.8 : 1.1 });
-    ui.circle(cx + cw / 2 - 7, cy + chh * 0.36, 10, pal.body, 1);
-    ui.circle(cx + cw / 2 + 8, cy + chh * 0.36, 7, pal.trim, 1);
-    ui.circle(cx + cw / 2 - 7, cy + chh * 0.36, 10, 0xffffff, 0.5, 1);
-    ui.text(T(pal.name), cx + cw / 2, cy + chh - 20, 9, 0xffffff, { al: 'c', st: 1 });
+    ui.circle(cx + cw / 2 - 6, cy + chh * 0.36, 9, pal.body, 1);
+    ui.circle(cx + cw / 2 + 7, cy + chh * 0.36, 6, pal.trim, 1);
+    ui.circle(cx + cw / 2 - 6, cy + chh * 0.36, 9, 0xffffff, 0.5, 1);
+    ui.text(T(pal.name), cx + cw / 2, cy + chh - 20, 8.5, 0xffffff, { al: 'c', st: 1, maxW: cw - 4 });
     if (on) ui.text(T('EQUIPPED'), cx + cw / 2, cy + chh - 8, 7, C.green, { al: 'c', st: 1 });
     else if (own) ui.text(T('OWNED'), cx + cw / 2, cy + chh - 8, 7, C.dim, { al: 'c', st: 1 });
+    else if (pal.excl) { ui.icon('lock', cx + cw / 2 - 16, cy + chh - 8, 8, C.gold); ui.text(T(pal.excl === 'story' ? 'ASCENT' : 'SEASON'), cx + cw / 2 - 9, cy + chh - 8, 7, C.gold, { st: 1 }); }
     else { ui.icon('shard', cx + cw / 2 - 14, cy + chh - 8, 9, C.cyan); ui.text(String(pal.cost), cx + cw / 2 - 6, cy + chh - 8, 8.5, d.shards >= pal.cost ? 0xffffff : C.red, { st: 1 }); }
     if (ui.tapped(cx, cy, cw, chh) && !on) {
-      if (S.buyPalette(id)) { Audio.play(own ? 'equip' : 'unlock', 0.7); this.emoteT = 1.2; if (!own) this.say(T(pal.name) + ' ' + T('unlocked!'), C.green); }
+      if (pal.excl && !own) { this.say(T(pal.excl === 'story' ? 'Earned by finishing the Ascent' : 'Earned on the Season Road'), C.gold); Audio.play('error', 0.5); }
+      else if (S.buyPalette(id)) { Audio.play(own ? 'equip' : 'unlock', 0.7); this.emoteT = 1.2; if (!own) this.say(T(pal.name) + ' ' + T('unlocked!'), C.green); }
       else { this.say(T('Not enough Shards'), C.red); Audio.play('error', 0.6); }
     }
   }
@@ -722,14 +755,16 @@ Screens.prototype._results = function () {
   var res = rs.res, out = rs.out, t = rs.t, won = res.won;
   var col = won ? C.gold : C.red;
   ui.text(res.quit ? T('MATCH LEFT') : (won ? T('VICTORY') : T('DEFEAT')), W / 2, 26, 30, col, { al: 'c', st: 2, ls: 4, sh: 0.7, c2: won ? 0xff9a3d : 0x9a1f3a, sc: M.lerp(1.4, 1, M.easeOut(t / 0.3)) });
-  ui.text(T(D.MODES[res.mode].name) + '  ·  ' + T(D.MAPS[res.map].name) + '  ·  ' + res.roundsWon + ' – ' + res.roundsLost, W / 2, 50, 10, C.dim, { al: 'c', st: 1, ls: 1 });
+  var chap = res.story >= 0 ? D.STORY[res.story] : null;
+  var what = chap ? T('CHAPTER {n}', res.story + 1) + ' ' + T(chap.name) : (res.mut && D.MUTATORS[res.mut] ? T('Arcade') + ' ' + T(D.MUTATORS[res.mut].name) : T(D.MODES[res.mode].name));
+  ui.text(what + '  ·  ' + T(D.MAPS[res.map].name) + '  ·  ' + res.roundsWon + ' – ' + res.roundsLost, W / 2, 50, 10, C.dim, { al: 'c', st: 1, ls: 1 });
 
   var x = ui.safeL + 12, y0 = 64, gap = 10, pw = (W - ui.safeR - 12 - x - gap) / 2, ph = H - y0 - 62;
   // scoreboard
   ui.panel(x, y0, pw, ph, { a: 0.86 });
   ui.text(T('SCOREBOARD'), x + 12, y0 + 14, 9, C.cyan, { st: 1, ls: 1.5 });
   var c1 = x + pw - 110, c2 = x + pw - 74, c3 = x + pw - 14;
-  ui.text('K', c1, y0 + 14, 8, C.dim, { al: 'r', st: 1 }); ui.text('D', c2, y0 + 14, 8, C.dim, { al: 'r', st: 1 }); ui.text(T('DMG'), c3, y0 + 14, 8, C.dim, { al: 'r', st: 1 });
+  ui.text(T('K'), c1, y0 + 14, 8, C.dim, { al: 'r', st: 1 }); ui.text(T('D'), c2, y0 + 14, 8, C.dim, { al: 'r', st: 1 }); ui.text(T('DMG'), c3, y0 + 14, 8, C.dim, { al: 'r', st: 1 });
   var rh = Math.min(24, (ph - 34) / res.board.length), ry = y0 + 26;
   for (i = 0; i < res.board.length; i++) {
     var b = res.board[i], tc = b.team === 'a' ? C.ally : C.enemy;
@@ -743,12 +778,20 @@ Screens.prototype._results = function () {
     ui.text(fmt(b.damage), c3, ry + (rh - 3) / 2, 10.5, 0xffffff, { al: 'r', st: 1 });
     ry += rh;
   }
+  // free space under the scoreboard: medals, then what the Warden had to say
+  var fy = ry + 6;
+  if (y0 + ph - fy >= 56) fy += this._medalStrip(x + 12, fy, pw - 24, res);
+  if (chap && y0 + ph - fy >= 44) {
+    ui.rect(x + 8, fy, pw - 16, Math.min(62, y0 + ph - fy - 8), 0x0a0f20, { r: 6, a: 0.8 });
+    ui.text(T(chap.warden) + '  ·  ' + T(chap.title), x + 18, fy + 12, 8.5, C.enemy, { st: 1 });
+    ui.textWrap('\u201c' + T(won ? chap.win : chap.intro) + '\u201d', x + 18, fy + 27, 9, 0xdfe6ff, pw - 36, 12, { st: 0 });
+  }
 
   // rewards
   var rx = x + pw + gap;
   ui.panel(rx, y0, pw, ph, { a: 0.86 });
   ui.text(T('REWARDS'), rx + 12, y0 + 14, 9, C.cyan, { st: 1, ls: 1.5 });
-  var ly = y0 + 28, lh = Math.min(13, (ph - 120) / Math.max(1, out.xpParts.length));
+  var ly = y0 + 28, lh = Math.min(13, (ph - 146) / Math.max(1, out.xpParts.length));
   for (i = 0; i < out.xpParts.length; i++) {
     var la = M.clamp01((t - 0.3 - i * 0.12) / 0.2);
     ui.text(T(out.xpParts[i][0]), rx + 14, ly, 9, 0xffffff, { st: 0, a: la * 0.9 });
@@ -768,10 +811,17 @@ Screens.prototype._results = function () {
   if (out.streak > 1) { ui.icon('flame', rx + pw - 62, ly, 12, C.orange); ui.text(T('Streak') + ' x' + out.streak, rx + pw - 14, ly, 9, C.orange, { al: 'r', st: 1 }); }
   else if (out.firstWin) ui.text(T('First win of the day'), rx + pw - 14, ly, 9, C.gold, { al: 'r', st: 1 });
   ly += 22;
+  // Season Road progress
+  var ss = S.seasonState();
+  ui.icon('star', rx + 22, ly, 13, C.gold);
+  ui.text(T('SEASON') + ' ' + T('TIER {n}', ss.tier), rx + 34, ly, 9.5, C.gold, { st: 2 });
+  if (ss.claimable > 0) ui.text(T('{n} rewards ready', ss.claimable), rx + pw - 14, ly, 8.5, C.green, { al: 'r', st: 1 });
+  ui.bar(rx + 14, ly + 9, pw - 28, 5, ss.tier >= ss.max ? 1 : ss.into / ss.per, C.gold);
+  ly += 24;
   if (res.ranked) {
     var rt = Math.round(M.lerp(out.ratingBefore, out.ratingAfter, k)), tier = D.tierOf(rt), dl = out.ratingAfter - out.ratingBefore;
     ui.icon('trophy', rx + 22, ly, 16, tier.col);
-    ui.text(tier.label, rx + 34, ly, 11, tier.col, { st: 2 });
+    ui.text(T(tier.name) + tier.roman, rx + 34, ly, 11, tier.col, { st: 2 });
     ui.text((dl >= 0 ? '+' : '') + dl + ' ' + T('RP'), rx + pw - 14, ly, 11, dl >= 0 ? C.green : C.red, { al: 'r', st: 2 });
     ui.bar(rx + 14, ly + 10, pw - 28, 6, tier.prog, tier.col);
     ly += 26;
@@ -788,8 +838,12 @@ Screens.prototype._results = function () {
   }
 
   var by = H - 50, ready = t > 0.8;
-  if (ui.ghost(W / 2 - 176, by, 150, 38, { label: T('LOBBY'), icon: 'back', size: 13 }) && ready) { this.result = null; this.go('lobby'); }
-  if (ui.button(W / 2 - 16, by, 192, 38, { label: T('PLAY AGAIN'), col: C.gold, c2: 0xff8a2b, glow: true, skew: -8, snd: 'go' }) && ready) { this.result = null; this.g.startMatch(); }
+  var nextUp = chap && won && res.story + 1 < D.STORY.length && res.story + 1 <= S.d.story.done;
+  if (ui.ghost(W / 2 - 176, by, 150, 38, { label: T(chap ? 'ASCENT' : 'LOBBY'), icon: 'back', size: 13 }) && ready) { this.result = null; this.go(chap ? 'story' : 'lobby'); }
+  if (ui.button(W / 2 - 16, by, 192, 38, { label: T(nextUp ? 'NEXT CHAPTER' : (chap ? 'REMATCH' : 'PLAY AGAIN')), col: C.gold, c2: 0xff8a2b, glow: true, skew: -8, snd: 'go' }) && ready) {
+    this.result = null;
+    this.g.startMatch(nextUp ? { story: res.story + 1 } : { again: true });
+  }
 };
 
 /* ----------------------------------------------------------------- popups */
@@ -801,6 +855,15 @@ Screens.prototype._popup = function () {
     var lw = Math.min(360, W - 40), lh = Math.min(250, H - 40), lx = W / 2 - lw / 2, ly = H / 2 - lh / 2;
     this._loginCalendar(lx, ly, lw, lh, true);
     if (ui.ghost(lx + lw - 34, ly + 6, 28, 24, { icon: 'close', snd: 'back', a: 0.5 })) this.popups.shift();
+    return;
+  }
+  if (p.type === 'info') {
+    var iw = Math.min(420, W - 60), ih = 232, ix = W / 2 - iw / 2, iy = H / 2 - ih / 2;
+    ui.panel(ix, iy, iw, ih, { a: 0.97, line: C.cyan });
+    ui.text(p.title, W / 2, iy + 22, 14, 0xffffff, { al: 'c', st: 2, ls: 1 });
+    ui.textWrap(p.text, ix + 18, iy + 46, 9.5, 0xdfe6ff, iw - 36, 14, { st: 0 });
+    ui.text(T.ADVICE[0] + T.ADVICE[1], W / 2, iy + ih - 54, 7, C.dim, { al: 'c', st: 0, maxW: iw - 24 });
+    if (ui.button(W / 2 - 70, iy + ih - 42, 140, 30, { label: T('GOT IT'), col: C.cyan, size: 12 }) || (t > 0.4 && ui.tapped(0, 0, W, H))) this.popups.shift();
     return;
   }
   var e = M.easeOutBack(M.clamp01(t / 0.35)), w = 300, h = 178, x = W / 2 - w / 2, y = H / 2 - h / 2 + (1 - e) * 30;
@@ -820,5 +883,7 @@ Screens.prototype._popup = function () {
   ui.alpha = 1;
   if (ui.button(W / 2 - 80, y + h - 46, 160, 34, { label: T('COLLECT'), col: col, snd: 'tap' }) || (t > 0.4 && ui.tapped(0, 0, W, H))) this.popups.shift();
 };
+
+require('./screens2')(Screens);
 
 module.exports = Screens;

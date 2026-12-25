@@ -135,7 +135,7 @@ P.init = function () {
   if (wx.showShareMenu) tryCall(function () { wx.showShareMenu({ withShareTicket: false }); });
   if (wx.onShareAppMessage) {
     tryCall(function () {
-      wx.onShareAppMessage(function () { return { title: 'SHARDFALL — sky arena duels. Can you beat my rank?' }; });
+      wx.onShareAppMessage(function () { return { title: P.shareTitle || 'SHARDFALL' }; });
     });
   }
   return !!P.gl;

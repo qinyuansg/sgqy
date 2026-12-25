@@ -50,6 +50,7 @@ Bot.prototype.reset = function () {
   this.calmT = 0;
   this.liveT = 0;
   this.utilT = 1 + Math.random() * 3;
+  this.shardId = 0; this.shardWant = false; this.shardT = 0;
 };
 
 Bot.prototype.onHurt = function (attacker) {
@@ -226,7 +227,26 @@ Bot.prototype.update = function (dt) {
   this.moveT -= dt;
   if (this.noSmoothT > 0) this.noSmoothT -= dt;
   var cur = nav.nearest(a.x, a.y, a.z);
-  if (t && this.visible && def.kind !== 'melee') {
+  // the star shard: decide once per drop whether to go for it, then break off to grab it when it is safe enough
+  var sh = m.shard, chase = false, sdx = 0, sdz = 0, sd = 0;
+  if (sh && sh.state !== 'taken') {
+    if (sh.id !== this.shardId) { this.shardId = sh.id; this.shardT = 0; this.shardWant = Math.random() < 0.35 + this.skill * 0.55; }
+    // a shard that has been lying there for a while is not worth dying for: give up on it
+    if (this.shardWant && sh.state === 'idle') { this.shardT += dt; if (this.shardT > 7) this.shardWant = false; }
+    if (this.shardWant) {
+      sdx = sh.x - a.x; sdz = sh.z - a.z; sd = Math.sqrt(sdx * sdx + sdz * sdz);
+      chase = !(t && this.visible) || (sd < 9 && a.hp > 45);
+    }
+  }
+  if (chase) {
+    if (this.repathT <= 0 || this.pi >= this.path.length) {
+      this.repathT = 0.5 + Math.random() * 0.3;
+      var sg = nav.nearest(sh.x, sh.y, sh.z);
+      if (sg >= 0 && sg !== cur) this._setPath(sg);
+    }
+    var sn = nav.nearest(sh.x, sh.y, sh.z);
+    if (sd < 2.6 && sd > 0.2 && Math.abs(a.y - sh.y) < 1 && sn >= 0 && nav.lineWalk(a.x, a.y, a.z, sn)) { this.path.length = 0; this.pi = 0; inp.mx = sdx / sd; inp.mz = sdz / sd; }
+  } else if (t && this.visible && def.kind !== 'melee') {
     // combat footwork: hop between nearby spots that keep the preferred range
     if (this.moveT <= 0 || this.pi >= this.path.length) {
       this.moveT = 0.55 + Math.random() * 0.9;
@@ -251,6 +271,8 @@ Bot.prototype.update = function (dt) {
       if (bestN >= 0) this._setPath(bestN);
     }
     if (a.onGround && Math.random() < this.jumpiness * dt * 2 && dist < 18) inp.jump = true;
+    // a second hop in mid-air throws off the other side's aim
+    else if (!a.onGround && a.airJumps > 0 && a.vy < 1 && a.airT > 0.25 && Math.random() < this.jumpiness * dt * 5) inp.jump = true;
   } else if (t) {
     if (this.repathT <= 0 || this.pi >= this.path.length) {
       this.repathT = 0.5 + Math.random() * 0.3;
@@ -279,8 +301,9 @@ Bot.prototype.update = function (dt) {
       this.pi++;
     } else {
       inp.mx = tx / (td || 1); inp.mz = tz / (td || 1);
-      // jump when the next node needs it
+      // jump when the next node needs it, and hop again if the first one is falling short
       if (a.onGround && hy > 0.6 && hy < 1.3 && td < 1.5) inp.jump = true;
+      else if (!a.onGround && a.airJumps > 0 && a.vy < -1 && hy > 0.4 && td < 2.5) inp.jump = true;
     }
     if (td < 0.42 && this.pi < this.path.length) {
       var nn = this.path[this.pi];

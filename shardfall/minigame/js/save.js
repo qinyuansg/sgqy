@@ -41,6 +41,11 @@ function defaults() {
     login: { last: '', day: 0, claimed: '' },
     firstWin: '',
     tutorial: 0,
+    story: { done: 0, seen: 0 },          // Wardens beaten so far, prologue watched
+    season: { xp: 0, claimed: 0 },        // Season Road progress and tiers collected
+    medals: {},                           // lifetime medal counts
+    arcade: { date: '' },                 // last day the Arcade win bonus was paid
+    shardsTaken: 0,
     settings: { sens: 0.5, autoFire: true, aimAssist: true, sfx: 0.8, music: 0.5, haptics: true, quality: -1, lang: '' }
   };
 }
@@ -67,7 +72,10 @@ S.load = function () {
     if (!D.WEAPONS[id] || D.WEAPONS[id].slot !== slot || !d.owned[id]) d.loadout[slot] = defaults().loadout[slot];
   }
   if (!D.PALETTES[d.palette]) d.palette = 'glacier';
-  if (!D.MODES[d.mode]) d.mode = 'duel';
+  if (!D.MODES[d.mode] || D.MODES[d.mode].special) d.mode = 'duel';
+  d.story.done = Math.max(0, Math.min(D.STORY.length, Math.floor(d.story.done) || 0));
+  d.season.xp = Math.max(0, Math.floor(d.season.xp) || 0);
+  d.season.claimed = Math.max(0, Math.min(D.SEASON.tiers.length, Math.floor(d.season.claimed) || 0));
   d.lvl = Math.max(1, Math.floor(d.lvl) || 1);
   S.d = d;
   S.refreshDaily();
@@ -88,20 +96,24 @@ S.reset = function () {
 
 /* ---------------------------------------------------------------- currency */
 
-/** Apply a reward bundle { shards, cores, capsules, xp }. Returns level-ups caused by xp. */
+/** Apply a reward bundle { shards, cores, capsules, xp, finish, palette }. Returns level-ups caused by xp. */
 S.grant = function (r) {
   var d = S.d, ups = [];
   if (!r) return ups;
   if (r.shards) d.shards += r.shards;
   if (r.cores) d.cores += r.cores;
   if (r.capsules) d.capsules += r.capsules;
+  if (r.finish && D.FINISHES[r.finish]) d.finishes[r.finish] = 1;
+  if (r.palette && D.PALETTES[r.palette]) d.palettes[r.palette] = 1;
   if (r.xp) ups = S.addXp(r.xp);
   return ups;
 };
 
 S.addXp = function (n) {
   var d = S.d, ups = [];
-  d.xp += Math.max(0, Math.round(n));
+  n = Math.max(0, Math.round(n));
+  d.xp += n;
+  d.season.xp += n;            // every bit of XP also moves the Season Road
   var guard = 0;
   while (d.xp >= D.xpForLevel(d.lvl) && guard++ < 50) {
     d.xp -= D.xpForLevel(d.lvl);
@@ -150,7 +162,7 @@ S.buyPalette = function (id) {
   var p = D.PALETTES[id], d = S.d;
   if (!p) return false;
   if (!d.palettes[id]) {
-    if (d.shards < p.cost) return false;
+    if (p.excl || d.shards < p.cost) return false;      // earned palettes are never sold
     d.shards -= p.cost;
     d.palettes[id] = 1;
   }
@@ -186,7 +198,7 @@ S.openCapsule = function () {
   var pool = [];
   for (var k = 0; k < D.FINISH_IDS.length; k++) {
     var f = D.FINISHES[D.FINISH_IDS[k]];
-    if (f.rarity === rar && f.id !== 'stock') pool.push(f.id);
+    if (f.rarity === rar && f.id !== 'stock' && !f.excl) pool.push(f.id);
   }
   // prefer something new within the rolled rarity
   var fresh = pool.filter(function (id) { return !d.finishes[id]; });
@@ -285,6 +297,28 @@ S.claimLogin = function () {
   return rw;
 };
 
+/* ------------------------------------------------------- season + story */
+
+/** { tier (reached), into, per, claimed, claimable, max } */
+S.seasonState = function () {
+  var s = S.d.season, per = D.SEASON.per, n = D.SEASON.tiers.length;
+  var tier = Math.min(n, Math.floor(s.xp / per));
+  return { tier: tier, into: tier >= n ? per : s.xp - tier * per, per: per, claimed: s.claimed, claimable: Math.max(0, tier - s.claimed), max: n };
+};
+
+/** Collect the next waiting Season Road tier. Returns { tier, reward } or null. */
+S.claimSeason = function () {
+  var st = S.seasonState(), d = S.d;
+  if (st.claimable <= 0) return null;
+  var idx = d.season.claimed, rw = D.SEASON.tiers[idx];
+  d.season.claimed = idx + 1;
+  S.grant(rw);
+  S.save();
+  return { tier: idx + 1, reward: rw };
+};
+
+S.storySeen = function () { S.d.story.seen = 1; S.save(); };
+
 /* ------------------------------------------------------------ match results */
 
 /**
@@ -302,12 +336,35 @@ S.applyMatch = function (res) {
   xp('Eliminations', res.kills * 18);
   xp('Headshots', res.headshots * 8);
   if (res.won) xp('Victory', 120);
+  xp('Medals', res.medalXp || 0);
+  if (res.mode === 'arcade' && res.won && d.arcade.date !== t) { xp('Arcade win of the day', 150); d.arcade.date = t; }
+  var mid, nMedals = 0;
+  for (mid in (res.medals || {})) {
+    if (!D.MEDALS[mid]) continue;
+    d.medals[mid] = (d.medals[mid] || 0) + res.medals[mid];
+    nMedals += res.medals[mid];
+  }
+  d.shardsTaken += res.shards || 0;
+  // story duels: the first win over each Warden pays out and opens the next chapter
+  if (res.story >= 0 && D.STORY[res.story]) {
+    out.story = { index: res.story, first: false, reward: null, finale: false };
+    if (res.won && res.story === d.story.done) {
+      d.story.done++;
+      out.story.first = true;
+      out.story.reward = D.STORY[res.story].reward;
+      out.story.finale = d.story.done >= D.STORY.length;
+      S.grant(out.story.reward);
+    }
+  }
   if (res.won && d.firstWin !== t) { xp('First win of the day', 200); d.firstWin = t; out.firstWin = true; }
 
   d.matches++;
   d.kills += res.kills; d.deaths += res.deaths; d.headshots += res.headshots;
-  if (res.won) { d.wins++; d.streak++; if (d.streak > d.bestStreak) d.bestStreak = d.streak; }
-  else d.streak = 0;
+  if (res.won) d.wins++;
+  if (!(res.story >= 0)) {       // a Warden is meant to be retried: it never breaks a win streak
+    if (res.won) { d.streak++; if (d.streak > d.bestStreak) d.bestStreak = d.streak; }
+    else d.streak = 0;
+  }
   out.streak = d.streak;
 
   var sh = 30 + res.roundsWon * 8 + res.kills * 4 + (res.won ? 50 : 0);
@@ -334,7 +391,7 @@ S.applyMatch = function (res) {
   var stat = {
     wins: res.won ? 1 : 0, matches: 1, rounds: res.roundsWon, kills: res.kills, headshots: res.headshots, damage: Math.round(res.damage),
     kills_primary: res.bySlot.primary || 0, kills_secondary: res.bySlot.secondary || 0, kills_melee: res.bySlot.melee || 0,
-    utility: res.utilityUsed || 0, flawless: res.flawless || 0
+    utility: res.utilityUsed || 0, flawless: res.flawless || 0, shards: res.shards || 0, medals: nMedals
   };
   for (var i = 0; i < d.daily.list.length; i++) {
     var m = d.daily.list[i], def = S.missionDef(m.id);
@@ -352,5 +409,7 @@ S.applyMatch = function (res) {
 };
 
 S.today = today;
+/** Days since 1970 in local time: what the daily rotations key on. */
+S.dayNumber = function () { return dayNumber(today()); };
 
 module.exports = S;

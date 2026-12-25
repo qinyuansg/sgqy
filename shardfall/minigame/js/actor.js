@@ -54,6 +54,8 @@ Actor.prototype.reset = function (x, y, z, yaw) {
   this.eye = H_STAND - 0.18;
   this.onGround = true;
   this.airT = 0;
+  this.airJumps = 1; this.jumpWas = false; this.djumpT = 0;
+  this.overT = 0;
   this.crouching = false;
   this.sliding = false; this.slideT = 0; this.slideCd = 0;
   this.hp = D.MAX_HP; this.alive = true;
@@ -139,6 +141,10 @@ Actor.prototype.updateMove = function (dt, w, game) {
   var inp = this.input, i;
   var def = this.slots[this.slot].def;
   var wasGround = this.onGround, jumped = false;
+  // match rules (mutators) and the Overdrive buff scale gravity and speed
+  var gk = (game && game.gravK) || 1, sk = ((game && game.speedK) || 1) * (this.overT > 0 ? D.OVERDRIVE.speed : 1);
+  if (this.overT > 0) this.overT -= dt;
+  if (this.djumpT > 0) this.djumpT -= dt;
   if (this.padCd > 0) this.padCd -= dt;
   if (this.slideCd > 0) this.slideCd -= dt;
   if (this.spawnT < 10) this.spawnT += dt;
@@ -182,7 +188,7 @@ Actor.prototype.updateMove = function (dt, w, game) {
   } else {
     var sprint = ml > 0.86 && !inp.fire && this.ads < 0.3 && !this.crouching;
     maxSp = this.crouching ? CROUCH_SPEED : (sprint ? SPRINT : WALK);
-    maxSp *= (def.mob || 1);
+    maxSp *= (def.mob || 1) * sk;
     if (this.ads > 0.3) maxSp *= 0.62;
     if (this.stun > 0) maxSp *= 0.5;
     var tx = mx * maxSp, tz = mz * maxSp;
@@ -201,17 +207,29 @@ Actor.prototype.updateMove = function (dt, w, game) {
     }
   }
 
-  // jump
-  if (inp.jump && (this.onGround || this.airT < 0.1) && this.vy <= 0.1 && this.stun <= 0) {
+  // jump, plus one more in mid-air that can change direction
+  var wantJump = inp.jump;
+  if (wantJump && (this.onGround || this.airT < 0.1) && this.vy <= 0.1 && this.stun <= 0) {
     this.vy = JUMP_V;
     this.onGround = false; this.airT = 1;
+    this.airJumps = 1;
     jumped = true;
     if (this.sliding) { this.sliding = false; this.slideCd = 0.3; }
     if (game) game.onActorEvent(this, 'jump');
+  } else if (wantJump && !this.jumpWas && !this.onGround && this.airJumps > 0 && this.airT > 0.12 && this.stun <= 0 && this.dashT <= 0) {
+    this.airJumps--;
+    this.vy = JUMP_V * 0.95;
+    if (ml > 0.3) {
+      var keep = Math.max(hs, WALK * sk);
+      this.vx = M.lerp(this.vx, mx / ml * keep, 0.75); this.vz = M.lerp(this.vz, mz / ml * keep, 0.75);
+    }
+    this.djumpT = 0.35;
+    if (game) game.onActorEvent(this, 'djump');
   }
+  this.jumpWas = wantJump;
   inp.jump = false;
 
-  this.vy -= GRAV * dt;
+  this.vy -= GRAV * gk * dt;
   if (this.vy < -40) this.vy = -40;
 
   // move + collide, axis by axis
@@ -228,7 +246,7 @@ Actor.prototype.updateMove = function (dt, w, game) {
         var fall = -this.vy;
         if (fall > 5) { this.landDip = Math.min(0.28, fall * 0.016); if (game) game.onActorEvent(this, 'land', fall); }
       }
-      this.y = ground; this.vy = 0; this.onGround = true;
+      this.y = ground; this.vy = 0; this.onGround = true; this.airJumps = 1;
     } else { this.y = ny; this.onGround = false; }
   } else {
     n = w.overlaps(this.x - RAD, this.y + this.h, this.z - RAD, this.x + RAD, ny + this.h + 0.02, this.z + RAD);
@@ -245,7 +263,7 @@ Actor.prototype.updateMove = function (dt, w, game) {
     var g = w.groundY(this.x, this.y, this.z, RAD, 0.04);
     if (g > -999 && this.y - g <= STEP) {
       this.stepUp -= this.y - g;
-      this.y = g; this.vy = 0; this.onGround = true;
+      this.y = g; this.vy = 0; this.onGround = true; this.airJumps = 1;
     }
   }
   if (this.onGround) this.airT = 0; else this.airT += dt;
@@ -260,6 +278,7 @@ Actor.prototype.updateMove = function (dt, w, game) {
       if (px * px + pz * pz < 1.0 && Math.abs(this.y - p.y) < 0.4) {
         this.vx = p.vx; this.vy = p.vy; this.vz = p.vz;
         this.onGround = false; this.airT = 1; this.padCd = 0.6;
+        this.airJumps = 1;
         this.sliding = false;
         p.t = 1;
         if (game) game.onActorEvent(this, 'pad');
@@ -289,7 +308,7 @@ Actor.prototype.startReload = function (game) {
   var s = this.slots[this.slot];
   if (this.reloading || !s.def.mag || s.ammo >= s.def.mag || this.swapT > 0) return;
   this.reloading = true;
-  this.reloadT = s.def.reload;
+  this.reloadT = s.def.reload * ((game && game.reloadK) || 1);
   this.burstLeft = 0;
   if (game) game.onActorEvent(this, 'reload');
 };
@@ -455,12 +474,14 @@ Actor.prototype.draw = function (r, time, opts) {
   var hip = 0.86, lean = -0.1 * sp, legL = swing, legR = -swing, bodyPitch = 0;
   if (this.sliding) { hip = 0.42; lean = 0.55; legL = 1.35; legR = 1.1; }
   else if (this.crouching) { hip = 0.56; lean = -0.3; legL = 1.0 + swing * 0.4; legR = 0.55 - swing * 0.4; }
-  else if (air) { legL = 0.5; legR = -0.25; }
+  else if (air) { legL = 0.5; legR = -0.25; if (this.djumpT > 0) { legL = 1.25; legR = 1.05; } }
   var breathe = Math.sin(time * 2.2 + this.id) * 0.012;
   var emote = opts.emote || 0, emT = time * 6;
   var flash = this.hitFlash > 0 ? [1, 1, 1, Math.min(0.75, this.hitFlash * 6)] : null;
   var spawnGlow = this.spawnT < 0.5 ? [this.glowRGB[0], this.glowRGB[1], this.glowRGB[2], (0.5 - this.spawnT) * 1.6] : null;
   if (!flash) flash = spawnGlow;
+  // Overdrive: a pulsing golden charge over the whole frame
+  if (!flash && this.overT > 0) flash = [1, 0.82, 0.36, (0.2 + 0.12 * Math.sin(time * 14)) * Math.min(1, this.overT * 2)];
   var yOff = this.stepUp ? -this.stepUp * 0.5 : 0;
   var hop = emote === 1 ? Math.abs(Math.sin(emT)) * 0.22 : 0;
 

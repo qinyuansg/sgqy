@@ -12,7 +12,10 @@ function World() {
   this.cols = [];        // flat list while building: minx,miny,minz,maxx,maxy,maxz
   this.c = null;         // Float32Array after finish()
   this.n = 0;
-  this.b = new G.MeshBuilder();
+  this.b = new G.MeshBuilder(true);
+  this.vis = [];         // visible boxes waiting for the lighting bake: x0,y0,z0,x1,y1,z1,col,top,mat
+  this.lights = [];      // static local lights {x,y,z,r,g,b,rad,inner}: baked into the arena, sampled for characters
+  this.meshes = [];
   this.pads = [];
   this.spawns = { a: [], b: [] };
   this.half = 22;
@@ -22,7 +25,6 @@ function World() {
   this.radius = 36;
   this.tmp = [];
   this.hitN = [0, 1, 0];
-  this.meshData = null;
   this.name = '';
   this.glowLights = [];  // {x,y,z,col,size} soft halo sprites
 }
@@ -35,15 +37,40 @@ World.prototype._col = function (x, y0, z, sx, sy, sz) {
   this.cols.push(x - sx / 2, y0, z - sz / 2, x + sx / 2, y0 + sy, z + sz / 2);
 };
 
+World.prototype._vis = function (x, y0, z, sx, sy, sz, col, top, mat) {
+  if (mat === GLOW) { this.b.box(x, y0 + sy / 2, z, sx, sy, sz, col, { mat: GLOW }); return; }
+  this.vis.push({ mn: [x - sx / 2, y0, z - sz / 2], mx: [x + sx / 2, y0 + sy, z + sz / 2], col: col, top: top || col, mat: mat });
+};
+
+/** A static local light. It is baked into the arena surfaces and sampled as ambient light for characters. */
+World.prototype.light = function (x, y, z, col, rad, inner, k) {
+  var c = hx(col); k = k === undefined ? 1 : k;
+  this.lights.push({ x: x, y: y, z: z, r: c[0] * k, g: c[1] * k, b: c[2] * k, rad: rad, inner: inner || 0 });
+  return this;
+};
+
 /** Visible, solid box standing on y0. */
 World.prototype.solid = function (x, y0, z, sx, sy, sz, col, o) {
   o = o || {};
   var mat = o.mat === undefined ? TILE : o.mat;
-  this.b.box(x, y0 + sy / 2, z, sx, sy, sz, hx(col), { mat: mat, top: o.top !== undefined ? hx(o.top) : undefined, ao: o.ao });
+  this._vis(x, y0, z, sx, sy, sz, hx(col), o.top !== undefined ? hx(o.top) : null, mat);
   this._col(x, y0, z, sx, sy, sz);
   if (o.trim !== undefined) {
     // glowing strip around the top edge
-    var t = o.trimH || 0.07, c = hx(o.trim);
+    var t = o.trimH || 0.07, c = hx(o.trim), n, q;
+    // the strip lights the surfaces around it
+    n = Math.max(1, Math.round(sx / 2.6));
+    for (q = 0; q < n; q++) {
+      var lx = x - sx / 2 + sx * (q + 0.5) / n;
+      this.light(lx, y0 + sy + 0.2, z + sz / 2 + 0.18, c, 2.7, 0, 0.3);
+      this.light(lx, y0 + sy + 0.2, z - sz / 2 - 0.18, c, 2.7, 0, 0.3);
+    }
+    n = Math.max(1, Math.round(sz / 2.6));
+    for (q = 0; q < n; q++) {
+      var lz = z - sz / 2 + sz * (q + 0.5) / n;
+      this.light(x + sx / 2 + 0.18, y0 + sy + 0.2, lz, c, 2.7, 0, 0.3);
+      this.light(x - sx / 2 - 0.18, y0 + sy + 0.2, lz, c, 2.7, 0, 0.3);
+    }
     this.b.box(x, y0 + sy + t / 2, z + sz / 2 - 0.05, sx, t, 0.1, c, { mat: GLOW });
     this.b.box(x, y0 + sy + t / 2, z - sz / 2 + 0.05, sx, t, 0.1, c, { mat: GLOW });
     this.b.box(x + sx / 2 - 0.05, y0 + sy + t / 2, z, 0.1, t, sz - 0.2, c, { mat: GLOW });
@@ -55,12 +82,20 @@ World.prototype.solid = function (x, y0, z, sx, sy, sz, col, o) {
 /** Visible only. */
 World.prototype.deco = function (x, y0, z, sx, sy, sz, col, o) {
   o = o || {};
-  this.b.box(x, y0 + sy / 2, z, sx, sy, sz, hx(col), { mat: o.mat === undefined ? 0 : o.mat, top: o.top !== undefined ? hx(o.top) : undefined, ao: o.ao });
+  this._vis(x, y0, z, sx, sy, sz, hx(col), o.top !== undefined ? hx(o.top) : null, o.mat === undefined ? 0 : o.mat);
   return this;
 };
 
 World.prototype.glow = function (x, y0, z, sx, sy, sz, col) {
   this.b.box(x, y0 + sy / 2, z, sx, sy, sz, hx(col), { mat: GLOW });
+  // long strips cast a soft band of their colour
+  var len = Math.max(sx, sz), n = Math.max(1, Math.round(len / 2.4));
+  if (len > 1.5 && sy < 0.6) {
+    for (var q = 0; q < n; q++) {
+      var f = (q + 0.5) / n - 0.5;
+      this.light(x + (sx >= sz ? sx * f : 0), y0 + sy + 0.35, z + (sx >= sz ? 0 : sz * f), col, 2.6, 0, 0.32);
+    }
+  }
   return this;
 };
 
@@ -79,7 +114,7 @@ World.prototype.stairs = function (x, y0, z, dir, width, height, col, o) {
   for (var i = 0; i < steps; i++) {
     var d = (i + 0.5) * 0.5, h = 0.25 * (i + 1);
     var sx = dx ? 0.5 : width, sz = dz ? 0.5 : width;
-    this.b.box(x + dx * d, y0 + h / 2, z + dz * d, sx, h, sz, c, { mat: 0, top: top, ao: 0.9 });
+    this._vis(x + dx * d, y0, z + dz * d, sx, h, sz, c, top, 0);
     this._col(x + dx * d, y0, z + dz * d, sx, h, sz);
   }
   return this;
@@ -88,6 +123,7 @@ World.prototype.stairs = function (x, y0, z, dir, width, height, col, o) {
 /** Jump pad that launches actors with the given velocity. */
 World.prototype.pad = function (x, y, z, vx, vy, vz) {
   this.pads.push({ x: x, y: y, z: z, vx: vx, vy: vy, vz: vz, t: 0 });
+  this.light(x, y + 0.7, z, [0.3, 1, 0.75], 3.6, 0, 0.55);
   return this;
 };
 
@@ -95,7 +131,10 @@ World.prototype.crystal = function (x, y, z, r, h, col, o) {
   o = o || {};
   this.b.crystal(x, y, z, r, h, hx(col), { seg: o.seg || 6, twist: o.twist || 0, base: o.base || 0, tip: o.tip });
   if (o.solid) this._col(x, y, z, r * 1.5, h * 0.75, r * 1.5);
-  if (o.light !== false) this.glowLights.push({ x: x, y: y + h * 0.55, z: z, col: hx(col), size: Math.max(r * 4, h * 0.9) });
+  if (o.light !== false) {
+    this.glowLights.push({ x: x, y: y + h * 0.55, z: z, col: hx(col), size: Math.max(r * 4, h * 0.9) });
+    this.light(x, y + Math.min(h * 0.5, 2.6), z, col, Math.max(5.5, h * 1.5 + r * 2), r * 1.5 + 0.8, 0.5 + Math.min(0.5, h * 0.07));
+  }
   return this;
 };
 
@@ -144,9 +183,149 @@ World.prototype.finish = function () {
   this.c = new Float32Array(this.cols);
   this.n = this.cols.length / 6;
   this.cols = null;
-  this.meshData = this.b.finish();
+  this._bake();
+  if (this.b.n) this.meshes.push(this.b.finish());
   this.b = null;
+  this.vis = null;
   return this;
+};
+
+/* ---------------------------------------------------------- lighting bake */
+
+// hemisphere sample directions in face space (u, v, normal) with a reach in metres
+var AO_S = (function () {
+  var out = [], i, a;
+  for (i = 0; i < 4; i++) { a = i * Math.PI / 2 + 0.4; out.push(Math.cos(a) * 0.94, Math.sin(a) * 0.94, 0.34, 0.24); }
+  for (i = 0; i < 6; i++) { a = i * Math.PI / 3; out.push(Math.cos(a) * 0.9, Math.sin(a) * 0.9, 0.43, 0.56); }
+  for (i = 0; i < 4; i++) { a = i * Math.PI / 2 + 0.9; out.push(Math.cos(a) * 0.57, Math.sin(a) * 0.57, 0.82, 0.88); }
+  out.push(0, 0, 1, 1.1);
+  return out;
+})();
+var AO_N = AO_S.length / 4;
+var CUT_OFF = [-0.62, -0.22, 0, 0, 0.22, 0.62];
+
+function cutList(lo, hi, near, occ, axis, fine) {
+  var c = [lo, hi], i, k, v;
+  for (i = 0; i < near.length; i++) {
+    var o = near[i] * 6;
+    for (k = fine ? 0 : 2; k < (fine ? 6 : 4); k++) {
+      v = (k < 3 ? occ[o + axis] : occ[o + 3 + axis]) + CUT_OFF[k];
+      if (v > lo + 0.06 && v < hi - 0.06) c.push(v);
+    }
+  }
+  c.sort(function (a, b) { return a - b; });
+  var out = [c[0]];
+  for (i = 1; i < c.length; i++) {
+    var prev = out[out.length - 1], gap = c[i] - prev;
+    if (gap < 0.07 && i < c.length - 1) continue;
+    if (gap < 0.07) { out[out.length - 1] = c[i]; continue; }
+    var n = Math.ceil(gap / 2.4);
+    for (k = 1; k < n; k++) out.push(prev + gap * k / n);
+    out.push(c[i]);
+  }
+  return out;
+}
+
+/**
+ * Turn the visible boxes into lit geometry. Every face is cut into a grid whose lines follow the boxes
+ * that touch it, and each grid point gets ambient occlusion (how much nearby geometry hides the sky)
+ * and the light of nearby crystals and pads, shadowed by the arena. Faces hidden inside other boxes are dropped.
+ */
+World.prototype._bake = function () {
+  var vis = this.vis, nb = vis.length, occ = new Float32Array(nb * 6), i, j, k, f;
+  for (i = 0; i < nb; i++) { for (k = 0; k < 3; k++) { occ[i * 6 + k] = vis[i].mn[k]; occ[i * 6 + 3 + k] = vis[i].mx[k]; } }
+  var L = this.lights, nl = L.length, lk = (this.env && this.env.bakeK) || 0.6;
+  var P3 = [0, 0, 0], N3 = [0, 0, 0], S3 = [0, 0, 0], REACH = 1.15;
+  var near = [], b = this.b, self = this;
+
+  function inside(px, py, pz) {
+    for (var q = 0; q < near.length; q++) {
+      var o = near[q] * 6;
+      if (px > occ[o] + 0.004 && px < occ[o + 3] - 0.004 && py > occ[o + 1] + 0.004 && py < occ[o + 4] - 0.004 && pz > occ[o + 2] + 0.004 && pz < occ[o + 5] - 0.004) return true;
+    }
+    return false;
+  }
+
+  for (i = 0; i < nb; i++) {
+    var box = vis[i];
+    for (f = 0; f < 6; f++) {
+      var a = f >> 1, sg = (f & 1) ? -1 : 1, u = (a + 1) % 3, v = (a + 2) % 3;
+      var pc = sg > 0 ? box.mx[a] : box.mn[a];
+      var u0 = box.mn[u], u1 = box.mx[u], v0 = box.mn[v], v1 = box.mx[v];
+      // boxes with volume just in front of this face
+      near.length = 0;
+      for (j = 0; j < nb; j++) {
+        if (j === i) continue;
+        var o = j * 6;
+        if (sg > 0) { if (!(occ[o + 3 + a] > pc + 0.002 && occ[o + a] < pc + REACH)) continue; }
+        else if (!(occ[o + a] < pc - 0.002 && occ[o + 3 + a] > pc - REACH)) continue;
+        if (occ[o + 3 + u] < u0 - REACH || occ[o + u] > u1 + REACH || occ[o + 3 + v] < v0 - REACH || occ[o + v] > v1 + REACH) continue;
+        near.push(j);
+      }
+      var fine = (u1 - u0) * (v1 - v0) < 400 || near.length < 24;
+      var cu = cutList(u0, u1, near, occ, u, fine), cv = cutList(v0, v1, near, occ, v, fine);
+      var nu = cu.length, nv = cv.length;
+      var isTop = a === 1 && sg > 0, col = isTop ? box.top : box.col, shade = (a === 1 && sg < 0) ? 0.72 : 1;
+      N3[0] = 0; N3[1] = 0; N3[2] = 0; N3[a] = sg;
+      var map = new Int32Array(nu * nv), gi, gj;
+      for (k = 0; k < map.length; k++) map[k] = -1;
+      for (gj = 0; gj < nv - 1; gj++) {
+        for (gi = 0; gi < nu - 1; gi++) {
+          // skip cells buried inside a neighbour
+          P3[a] = pc + sg * 0.012; P3[u] = (cu[gi] + cu[gi + 1]) * 0.5; P3[v] = (cv[gj] + cv[gj + 1]) * 0.5;
+          if (near.length && inside(P3[0], P3[1], P3[2])) continue;
+          var id = [0, 0, 0, 0];
+          for (k = 0; k < 4; k++) {
+            var ci = gi + ((k === 1 || k === 2) ? 1 : 0), cj = gj + (k >= 2 ? 1 : 0), key = cj * nu + ci;
+            if (map[key] < 0) {
+              P3[a] = pc; P3[u] = cu[ci]; P3[v] = cv[cj];
+              // ambient occlusion
+              var hit = 0, s;
+              if (near.length) {
+                for (s = 0; s < AO_N; s++) {
+                  var so = s * 4, rr = AO_S[so + 3];
+                  S3[a] = pc + sg * (0.04 + AO_S[so + 2] * rr); S3[u] = cu[ci] + AO_S[so] * rr; S3[v] = cv[cj] + AO_S[so + 1] * rr;
+                  if (inside(S3[0], S3[1], S3[2])) hit++;
+                }
+              }
+              var ao = Math.max(0.36, 1 - 0.95 * Math.pow(hit / AO_N, 0.85));
+              // local lights
+              var lr = 0, lg = 0, lb = 0, ox = P3[0] + N3[0] * 0.06, oy = P3[1] + N3[1] * 0.06, oz = P3[2] + N3[2] * 0.06;
+              for (s = 0; s < nl; s++) {
+                var li = L[s], dx = li.x - ox, dy = li.y - oy, dz = li.z - oz, d2 = dx * dx + dy * dy + dz * dz;
+                if (d2 >= li.rad * li.rad) continue;
+                var d = Math.sqrt(d2) || 0.001, att = 1 - d2 / (li.rad * li.rad);
+                var w = (dx * N3[0] + dy * N3[1] + dz * N3[2]) / d * 0.8 + 0.2;
+                att = att * att * (w > 1 ? 1 : w);
+                if (att < 0.012) continue;
+                var reach = d - li.inner;
+                if (reach > 0.05 && self.raycast(ox, oy, oz, dx / d, dy / d, dz / d, reach) >= 0) continue;
+                lr += li.r * att; lg += li.g * att; lb += li.b * att;
+              }
+              map[key] = b.vb(P3[0], P3[1], P3[2], N3[0], N3[1], N3[2], col, isTop && box.topMat !== undefined ? box.topMat : box.mat, shade, lr * lk, lg * lk, lb * lk, ao);
+            }
+            id[k] = map[key];
+          }
+          if (sg > 0) b.idx.push(id[0], id[1], id[2], id[0], id[2], id[3]);
+          else b.idx.push(id[0], id[2], id[1], id[0], id[3], id[2]);
+        }
+      }
+      if (b.n > 52000) { this.meshes.push(b.finish()); b = this.b = new G.MeshBuilder(true); }
+    }
+  }
+};
+
+/** Local light arriving at a point (no shadowing): used as ambient light for characters and props. */
+World.prototype.probe = function (out, x, y, z) {
+  var L = this.lights, r = 0, g = 0, b = 0, k = (this.env && this.env.bakeK) || 0.6;
+  for (var i = 0; i < L.length; i++) {
+    var l = L[i], dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, rr = l.rad * l.rad;
+    if (d2 >= rr) continue;
+    var a = 1 - d2 / rr; a = a * a * 0.6 * k;
+    r += l.r * a; g += l.g * a; b += l.b * a;
+  }
+  out[0] = r; out[1] = g; out[2] = b;
+  return out;
 };
 
 /* ------------------------------------------------------------- collisions */
@@ -233,27 +412,30 @@ World.prototype.groundY = function (x, y, z, r, tol) {
 function envDay() {
   return {
     sunDir: [0.42, 0.8, 0.36], sunCol: [1.0, 0.92, 0.78], skyCol: [0.52, 0.6, 0.76], groundCol: [0.34, 0.32, 0.36],
-    fogCol: [0.74, 0.85, 0.97], fogDensity: 0.00005, fogMax: 0.9,
+    fogCol: [0.74, 0.85, 0.97], fogSun: [1.0, 0.95, 0.84], fogDensity: 0.00005, fogHeight: 0.12, fogMax: 0.9,
     zenith: [0.17, 0.4, 0.86], horizon: [0.76, 0.88, 0.98], below: [0.6, 0.72, 0.9],
-    sunDisc: [1.0, 0.93, 0.76], cloudCol: [1, 1, 1], clouds: 0.9, stars: 0
+    sunDisc: [1.0, 0.93, 0.76], cloudCol: [1, 1, 1], clouds: 0.9, stars: 0,
+    bakeK: 0.5, grade: { sat: 1.12, contrast: 1.08, tint: [1.0, 0.995, 0.985], vignette: 0.26, grain: 0.018, bloom: 0.55 }
   };
 }
 
 function envSunset() {
   return {
     sunDir: [-0.62, 0.34, 0.5], sunCol: [1.15, 0.62, 0.34], skyCol: [0.5, 0.44, 0.62], groundCol: [0.36, 0.26, 0.26],
-    fogCol: [0.98, 0.66, 0.5], fogDensity: 0.00009, fogMax: 0.9,
+    fogCol: [0.98, 0.66, 0.5], fogSun: [1.0, 0.78, 0.46], fogDensity: 0.00009, fogHeight: 0.16, fogMax: 0.9,
     zenith: [0.2, 0.2, 0.52], horizon: [1.0, 0.62, 0.42], below: [0.72, 0.44, 0.46],
-    sunDisc: [1.0, 0.72, 0.4], cloudCol: [1.0, 0.72, 0.62], clouds: 0.8, stars: 0.25
+    sunDisc: [1.0, 0.72, 0.4], cloudCol: [1.0, 0.72, 0.62], clouds: 0.8, stars: 0.25,
+    bakeK: 0.9, grade: { sat: 1.12, contrast: 1.08, tint: [1.03, 0.985, 0.95], vignette: 0.34, grain: 0.022, bloom: 1.0 }
   };
 }
 
 function envNight() {
   return {
     sunDir: [0.3, 0.74, -0.52], sunCol: [0.42, 0.5, 0.82], skyCol: [0.4, 0.42, 0.66], groundCol: [0.3, 0.24, 0.42],
-    fogCol: [0.09, 0.08, 0.2], fogDensity: 0.00012, fogMax: 0.88,
+    fogCol: [0.09, 0.08, 0.2], fogSun: [0.2, 0.2, 0.42], fogDensity: 0.00012, fogHeight: 0.2, fogMax: 0.88,
     zenith: [0.02, 0.02, 0.07], horizon: [0.16, 0.1, 0.32], below: [0.06, 0.05, 0.16],
-    sunDisc: [0.75, 0.82, 1.0], cloudCol: [0.24, 0.2, 0.42], clouds: 0.5, stars: 1
+    sunDisc: [0.75, 0.82, 1.0], cloudCol: [0.24, 0.2, 0.42], clouds: 0.5, stars: 1,
+    bakeK: 2.2, grade: { sat: 1.16, contrast: 1.1, tint: [0.97, 0.99, 1.05], vignette: 0.4, grain: 0.026, bloom: 1.25 }
   };
 }
 

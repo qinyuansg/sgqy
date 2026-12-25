@@ -253,7 +253,15 @@ UI.prototype._buildIcons = function () {
   I('close', function (c) { c.lineWidth = 9; poly(c, [14, 14, 50, 50], false); c.stroke(); poly(c, [50, 14, 14, 50], false); c.stroke(); });
   I('star', function (c) { c.beginPath(); for (var i = 0; i < 10; i++) { var a = -PI / 2 + i * PI / 5, r = i % 2 ? 12 : 28; c[i ? 'lineTo' : 'moveTo'](32 + Math.cos(a) * r, 33 + Math.sin(a) * r); } c.closePath(); c.fill(); });
   I('crown', function (c) { poly(c, [8, 48, 6, 18, 21, 32, 32, 10, 43, 32, 58, 18, 56, 48]); c.fill(); c.fillRect(8, 51, 48, 6); });
-  I('skull', function (c) { c.beginPath(); c.arc(32, 27, 21, 0, PI * 2); c.fill(); c.fillRect(20, 40, 24, 16); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(23, 28, 6.5, 0, PI * 2); c.arc(41, 28, 6.5, 0, PI * 2); c.fill(); poly(c, [32, 35, 28, 42, 36, 42]); c.fill(); c.fillRect(26, 48, 3, 8); c.fillRect(35, 48, 3, 8); });
+  // knocked out: a Striker's head with crossed-out eyes (deliberately not a skull)
+  I('skull', function (c) {
+    c.fillRect(29, 3, 6, 11);
+    c.beginPath(); c.moveTo(19, 12); c.lineTo(45, 12); c.quadraticCurveTo(54, 12, 54, 21); c.lineTo(54, 45); c.quadraticCurveTo(54, 54, 45, 54);
+    c.lineTo(19, 54); c.quadraticCurveTo(10, 54, 10, 45); c.lineTo(10, 21); c.quadraticCurveTo(10, 12, 19, 12); c.fill();
+    c.globalCompositeOperation = 'destination-out'; c.lineWidth = 4.5; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(18, 23); c.lineTo(28, 33); c.moveTo(28, 23); c.lineTo(18, 33); c.moveTo(36, 23); c.lineTo(46, 33); c.moveTo(46, 23); c.lineTo(36, 33); c.stroke();
+    c.fillRect(22, 42, 20, 4);
+  });
   I('head', function (c) { c.lineWidth = 6; c.beginPath(); c.arc(32, 32, 22, 0, PI * 2); c.stroke(); c.beginPath(); c.arc(32, 32, 7, 0, PI * 2); c.fill(); poly(c, [32, 2, 32, 14], false); c.stroke(); poly(c, [32, 50, 32, 62], false); c.stroke(); poly(c, [2, 32, 14, 32], false); c.stroke(); poly(c, [50, 32, 62, 32], false); c.stroke(); });
   I('gear', function (c) { c.beginPath(); for (var i = 0; i < 16; i++) { var a = i * PI / 8 + PI / 16, r = (i % 2) ? 27 : 20; var a2 = a + PI / 8; c.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); c.lineTo(32 + Math.cos(a2) * r, 32 + Math.sin(a2) * r); } c.closePath(); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(32, 32, 9, 0, PI * 2); c.fill(); });
   I('pause', function (c) { c.fillRect(16, 12, 11, 40); c.fillRect(37, 12, 11, 40); });
@@ -671,6 +679,15 @@ UI.prototype.ghost = function (x, y, w, h, o) {
   if (o.badge) this.badge(x + w - 3, y + 3, o.badge);
   if (this.tapped(x, y, w, h)) { if (this.onClick) this.onClick(o.snd || 'tap'); return true; }
   return false;
+};
+
+/** The age-rating mark (适龄提示) with its top-left corner at x,y. */
+UI.prototype.ageBadge = function (x, y, label, a) {
+  a = a === undefined ? 1 : a;
+  this.rect(x, y, 30, 36, 0x2f7de1, { r: 5, a: a, c2: 0x1f5fc0 });
+  this.rect(x, y, 30, 36, 0xffffff, { r: 5, a: 0.9 * a, stroke: 1.2 });
+  this.text(label, x + 15, y + 13, 12.5, 0xffffff, { al: 'c', st: 2, a: a });
+  this.text('适龄提示', x + 15, y + 28, 6, 0xffffff, { al: 'c', st: 1, a: a });
 };
 
 UI.prototype.badge = function (x, y, n) {

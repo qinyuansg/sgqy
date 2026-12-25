@@ -95,6 +95,7 @@ module.exports = function (Match) {
     }
 
     // muzzle flash + sound
+    fx.light(muz[0], muz[1], muz[2], def.kind === 'sniper' || def.kind === 'shotgun' ? 7.5 : 5.5, tr, 1.5, 0.09);
     if (isP) {
       this.view.fire(def);
       Audio.play(def.snd, 0.85, 0.96 + Math.random() * 0.08);
@@ -277,7 +278,14 @@ module.exports = function (Match) {
     if (!target.alive || this.phase !== 'live') return;
     var self = target === attacker;
     if (target.team === attacker.team && !self) return;
+    // rule mutators and the Overdrive buff
+    if (!self) {
+      if (this.mut.dmg) amount *= this.mut.dmg;
+      if (info.head && this.mut.hs) amount *= this.mut.hs;
+      if (attacker.overT > 0) amount *= D.OVERDRIVE.dmg;
+    }
     amount = Math.max(1, Math.round(amount));
+    if (this.mut.leech && !self && attacker.alive) attacker.hp = Math.min(D.MAX_HP, attacker.hp + Math.min(amount, Math.max(0, target.hp)) * this.mut.leech);
     target.hp -= amount;
     target.hitFlash = 0.14;
     target.lastHurtBy = attacker; target.lastHurtT = 0;
@@ -313,6 +321,7 @@ module.exports = function (Match) {
       attacker.stats.bySlot[def.slot] = (attacker.stats.bySlot[def.slot] || 0) + 1;
       attacker.stats.byWeapon[def.id] = (attacker.stats.byWeapon[def.id] || 0) + 1;
     }
+    this.roundKills++;
     this.feed.unshift({ killer: self ? null : attacker, victim: target, weapon: def.id, head: !!info.head, t: 0 });
     if (this.feed.length > 5) this.feed.pop();
     var dx = info.dx || 0, dz = info.dz || 0;
@@ -325,6 +334,7 @@ module.exports = function (Match) {
     } else if (attacker === this.player && !self) {
       Audio.play('kill', 0.7);
       this.hud.killBanner(target, !!info.head);
+      this._killMedals(target, info);
       if (this.settings.haptics) P.vibrate('heavy');
     }
     this.lastKill = { victim: target, killer: attacker, t: this.time };
@@ -335,6 +345,10 @@ module.exports = function (Match) {
     var isP = a === this.player;
     switch (ev) {
       case 'jump': if (isP) Audio.play('jump', 0.5); else Audio.play3d('jump', a.x, a.y, a.z, 0.6); break;
+      case 'djump':
+        if (isP) { Audio.play('djump', 0.55); this.view.fovKick = Math.max(this.view.fovKick || 0, 3); } else Audio.play3d('djump', a.x, a.y, a.z, 0.7);
+        this.fx.pulse(a.x, a.y + 0.1, a.z, 0.7, a.glowRGB, 8);
+        break;
       case 'land':
         if (isP) { Audio.play('land', Math.min(1, arg / 12)); } else Audio.play3d('land', a.x, a.y, a.z, 0.8);
         this.fx.dust(a.x, a.y, a.z, arg > 9 ? 6 : 3);

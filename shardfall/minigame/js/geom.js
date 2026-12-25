@@ -3,14 +3,17 @@
  * MeshBuilder — builds flat-shaded, vertex-coloured low-poly geometry on the CPU.
  * Vertex layout (28 bytes): position f32 x3, normal f32 x3, colour u8 x4.
  * The colour alpha channel carries a material code: 0 = plain, 128 = tiled surface, 255 = emissive.
+ * A "baked" builder adds 4 more bytes per vertex (32 in total): rgb = baked local light at half range,
+ * a = ambient occlusion. The arenas use it; characters and weapons do not.
  */
 
 var MAT_PLAIN = 0, MAT_TILE = 128, MAT_GLOW = 255;
 
-function MeshBuilder() {
+function MeshBuilder(baked) {
   this.pos = [];
   this.nor = [];
   this.col = [];
+  this.bk = baked ? [] : null;
   this.idx = [];
   this.n = 0;
   this.m = null; // optional 4x4 transform applied to everything that is added
@@ -37,7 +40,18 @@ MeshBuilder.prototype._v = function (x, y, z, nx, ny, nz, c, a, shade) {
     Math.max(0, Math.min(255, Math.round(c[0] * s * 255))),
     Math.max(0, Math.min(255, Math.round(c[1] * s * 255))),
     Math.max(0, Math.min(255, Math.round(c[2] * s * 255))), a);
+  if (this.bk) this.bk.push(0, 0, 0, 255);
   return this.n++;
+};
+
+/** Vertex with baked lighting (only on a baked builder): light rgb in 0..2, ambient occlusion 0..1. */
+MeshBuilder.prototype.vb = function (x, y, z, nx, ny, nz, c, a, shade, lr, lg, lb, ao) {
+  var i = this._v(x, y, z, nx, ny, nz, c, a, shade), o = i * 4, b = this.bk;
+  b[o] = Math.max(0, Math.min(255, Math.round(lr * 127.5)));
+  b[o + 1] = Math.max(0, Math.min(255, Math.round(lg * 127.5)));
+  b[o + 2] = Math.max(0, Math.min(255, Math.round(lb * 127.5)));
+  b[o + 3] = Math.max(0, Math.min(255, Math.round(ao * 255)));
+  return i;
 };
 
 /** quad with corners a,b,c,d (counter-clockwise seen from the front) */
@@ -222,23 +236,24 @@ MeshBuilder.prototype.wedge = function (cx, y0, cz, sx, h, sz, col, opt) {
 
 /** Returns raw buffers; the renderer uploads them. */
 MeshBuilder.prototype.finish = function () {
-  var n = this.n;
-  var buf = new ArrayBuffer(n * 28);
+  var n = this.n, bk = this.bk, stride = bk ? 32 : 28, fs = stride / 4;
+  var buf = new ArrayBuffer(n * stride);
   var f = new Float32Array(buf), u = new Uint8Array(buf);
   var minx = 1e9, miny = 1e9, minz = 1e9, maxx = -1e9, maxy = -1e9, maxz = -1e9;
   for (var i = 0; i < n; i++) {
-    var o = i * 7;
+    var o = i * fs;
     var x = this.pos[i * 3], y = this.pos[i * 3 + 1], z = this.pos[i * 3 + 2];
     f[o] = x; f[o + 1] = y; f[o + 2] = z;
     f[o + 3] = this.nor[i * 3]; f[o + 4] = this.nor[i * 3 + 1]; f[o + 5] = this.nor[i * 3 + 2];
-    var b = i * 28 + 24;
+    var b = i * stride + 24;
     u[b] = this.col[i * 4]; u[b + 1] = this.col[i * 4 + 1]; u[b + 2] = this.col[i * 4 + 2]; u[b + 3] = this.col[i * 4 + 3];
+    if (bk) { u[b + 4] = bk[i * 4]; u[b + 5] = bk[i * 4 + 1]; u[b + 6] = bk[i * 4 + 2]; u[b + 7] = bk[i * 4 + 3]; }
     if (x < minx) minx = x; if (y < miny) miny = y; if (z < minz) minz = z;
     if (x > maxx) maxx = x; if (y > maxy) maxy = y; if (z > maxz) maxz = z;
   }
   if (n > 65535) throw new Error('mesh too large: ' + n + ' vertices');
   return {
-    vertices: buf, indices: new Uint16Array(this.idx), vcount: n,
+    vertices: buf, indices: new Uint16Array(this.idx), vcount: n, stride: stride,
     bounds: n ? [minx, miny, minz, maxx, maxy, maxz] : [0, 0, 0, 0, 0, 0]
   };
 };

@@ -349,6 +349,13 @@ function buildProps() {
   b.cyl(0, 0.21, 0, 1.5, 0.03, 20, [0.25, 0.85, 1], { mat: GLOW });
   b.cyl(0, 0.23, 0, 1.36, 0.02, 20, [0.14, 0.16, 0.24]);
   out.podium = b.finish();
+
+  // the star shard that falls mid-round: a large double-pointed crystal with two splinters
+  b = new MeshBuilder();
+  b.crystal(0, -0.28, 0, 0.3, 1.0, [0.72, 0.97, 1], { seg: 6, base: 0.42, tip: 0.46 });
+  b.crystal(0.3, -0.05, 0.1, 0.1, 0.42, [1, 1, 1], { seg: 4, base: 0.14, tip: 0.5, twist: 0.6 });
+  b.crystal(-0.26, 0.12, -0.16, 0.08, 0.34, [0.86, 0.8, 1], { seg: 4, base: 0.12, tip: 0.5, twist: 1.7 });
+  out.starShard = b.finish();
   return out;
 }
 
