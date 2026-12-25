@@ -37,6 +37,15 @@ export class Sparks {
       size: 0.42, map: puffTexture(), vertexColors: true, transparent: true,
       blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
     }));
+    // spray that reaches the lens would fill the screen with white discs: fade it out up close
+    this.points.material.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader
+        .replace('void main() {', 'varying float vNear;\nvoid main() {')
+        .replace('#include <fog_vertex>', '#include <fog_vertex>\n  vNear = smoothstep(1.6, 6.0, -mvPosition.z);\n  gl_PointSize = min(gl_PointSize, 110.0);');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('void main() {', 'varying float vNear;\nvoid main() {')
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb *= vNear;');
+    };
     this.points.frustumCulled = false;
     scene.add(this.points);
   }
@@ -140,5 +149,76 @@ export class SpeedLines {
       pos.setXYZ(i * 2 + 1, o.x, o.y, o.z);
     }
     pos.needsUpdate = true;
+  }
+}
+
+// the line the board leaves in the snow — a fading ribbon laid on the ground
+export class Trail {
+  constructor(scene, sections = 150) {
+    this.n = sections;
+    this.pos = new Float32Array(sections * 2 * 3);
+    this.col = new Float32Array(sections * 2 * 4);
+    this.alpha = new Float32Array(sections);     // per-section strength before age fade
+    const idx = [];
+    for (let i = 0; i < sections - 1; i++) {
+      const a = i * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.col, 4));
+    geo.setIndex(idx);
+    this.mat = new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    });
+    this.mesh = new THREE.Mesh(geo, this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -1;
+    scene.add(this.mesh);
+    this.reset();
+  }
+
+  reset() {
+    this.pos.fill(0); this.col.fill(0); this.alpha.fill(0);
+    this.lastX = 0; this.lastZ = 1e9; this.down = false;
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+    this.mesh.geometry.attributes.color.needsUpdate = true;
+  }
+
+  // newest section goes at the end; everything else shifts one place towards the tail
+  _push(x, y, z, hx, hz, half, a) {
+    this.pos.copyWithin(0, 6);
+    this.alpha.copyWithin(0, 1);
+    const o = (this.n - 1) * 6;
+    this.pos[o] = x - hx * half; this.pos[o + 1] = y; this.pos[o + 2] = z - hz * half;
+    this.pos[o + 3] = x + hx * half; this.pos[o + 4] = y; this.pos[o + 5] = z + hz * half;
+    this.alpha[this.n - 1] = a;
+    for (let i = 0; i < this.n; i++) {
+      const f = this.alpha[i] * Math.min(1, i / (this.n * 0.5));
+      for (const v of [i * 8, i * 8 + 4]) {
+        this.col[v] = 0.5; this.col[v + 1] = 0.62; this.col[v + 2] = 0.86; this.col[v + 3] = f;
+      }
+    }
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+    this.mesh.geometry.attributes.color.needsUpdate = true;
+  }
+
+  // on = board is on the snow; (rx, rz) is the board's right-hand direction
+  update(on, x, y, z, rx, rz, width, strength) {
+    if (!on) {
+      // lift-off: close the ribbon so it does not bridge the gap to the landing
+      if (this.down) { this._push(this.lastX, this.lastY, this.lastZ, 0, 0, 0, 0); this.down = false; }
+      return;
+    }
+    if (!this.down) {
+      this._push(x, y, z, rx, rz, width, 0);
+      this.down = true;
+    } else if ((x - this.lastX) ** 2 + (z - this.lastZ) ** 2 < 0.5) {
+      return;
+    } else {
+      this._push(x, y, z, rx, rz, width, strength);
+    }
+    this.lastX = x; this.lastY = y; this.lastZ = z;
   }
 }

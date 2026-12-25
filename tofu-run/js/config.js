@@ -17,10 +17,24 @@ export const CFG = {
   accel: 10.5,          // downhill pull along slope
   drag: 0.0069,         // quadratic drag  (vmax ≈ 39 m/s ≈ 140 km/h)
   carveScrub: 0.30,     // speed scrubbed per rad/s of turning
-  powderDrag: 0.085,    // linear drag multiplier in deep powder
+  powderDrag: 0.07,     // linear drag multiplier in deep powder
   turnRate: 2.15,       // max heading rate at speed (rad/s)
   leanResponse: 4.4,    // how fast lean follows input (momentum feel)
   maxHeading: 1.32,     // rad, soft clamp so you never ride uphill
+
+  // tuck + ollie
+  tuckDrag: 0.8,        // drag multiplier while tucked
+  tuckTurn: 0.6,        // turn-rate multiplier while tucked
+  ollieMin: 0.1,        // seconds of crouch before a release pops
+  ollieBase: 4.0,       // pop speed (m/s) for a quick tap
+  ollieCharge: 3.6,     // extra pop for a fully loaded crouch
+  ollieMaxT: 0.45,
+
+  // air
+  spinMax: 9.4,         // rad/s (≈ 540°/s: a 360 off any kicker, a 1080 off a perfectly timed pop)
+  spinAccel: 8,
+  landClean: 0.62,      // rad off-axis that still counts as clean
+  landSketchy: 1.1,     // beyond this the edge catches
 
   // boost
   boostThrust: 15,
@@ -29,6 +43,11 @@ export const CFG = {
   boostCost: 25,
   meterMax: 100,
   orbFill: 9,
+
+  // style
+  comboWindow: 3.0,
+  comboStep: 0.25,
+  comboMaxMult: 6,
 
   // rival
   rivalStartGap: 55,

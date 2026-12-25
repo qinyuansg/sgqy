@@ -4,13 +4,18 @@
 import * as THREE from 'three';
 import { CFG, clamp, damp } from './config.js';
 import { heightAt, slopeAlong } from './world.js';
-import { buildRider } from './player.js';
+import { buildRider, shadowTexture, blobShadow } from './player.js';
 
 export class Rival {
   constructor(scene) {
-    const r = buildRider({ suit: 0x30090e, accent: 0xff3b4e, board: 0x1a0508, boardTop: 0xff3b4e, tofu: false });
+    const r = buildRider({ suit: 0x30090e, accent: 0xff3b4e, board: 0x1a0508, top: 0xff3b4e, tofu: false });
     this.group = r.group;
     this.rig = r.rig;
+    r.mats.accent.color.multiplyScalar(1.6);   // the red trim glows
+    r.mats.top.color.multiplyScalar(1.8);
+    const sh = blobShadow(shadowTexture(), 2.3);
+    sh.position.y = 0.06;
+    this.group.add(sh);
     scene.add(this.group);
     this.trail = [];       // {z, x} — player's recorded line (z descending)
     this.reset();
@@ -18,6 +23,7 @@ export class Rival {
 
   reset() {
     this.gap = CFG.rivalStartGap;   // meters behind the player (in z)
+    this.pace = 1;                  // rises with the zones
     this.trail.length = 0;
     this.surgeT = 26;               // seconds until first surge
     this.surging = 0;
@@ -49,14 +55,15 @@ export class Rival {
     if (this.surging > 0) this.surging -= dt;
 
     // rubber-band: far away → faster; player boosting → falls back
-    let rivalSpeed = 28.5 + clamp(this.gap - 40, -30, 60) * 0.055;
+    // Rook gets quicker with every zone: sooner or later you have to earn your lead
+    let rivalSpeed = 29 + (this.pace - 1) * 15 + clamp(this.gap - 40, -30, 60) * 0.055;
     if (this.surging > 0) rivalSpeed += 7;
     if (boosting) rivalSpeed -= 4;
     // grace period: the rival needs ~12 s to get up to full pace
     rivalSpeed *= clamp(this.time / 12, 0.25, 1);
     const playerDownhill = player.speed * Math.cos(player.heading);
     let closing = playerDownhill - rivalSpeed;
-    if (closing < -3.2) closing = -3.2;   // it can never dive-bomb you
+    if (closing < -4) closing = -4;       // it can never dive-bomb you
     this.gap += closing * dt;
     this.gap = clamp(this.gap, 0, 110);
 

@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="theme-color" content="#0a1220"/>
 <title>TOFU RUN — Alpine Delivery</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='16' width='44' height='36' rx='8' fill='white' stroke='%2359e6ff' stroke-width='4'/%3E%3C/svg%3E"/>
 <script>if (matchMedia('(hover: none) and (pointer: coarse)').matches) document.documentElement.classList.add('touch');</script>
@@ -14,45 +16,62 @@
 
 <!-- in-run HUD -->
 <div id="hud" class="hidden">
-  <div id="timer" class="glass mono">00:00.0</div>
+  <div id="scoreChip" class="glass"><span id="score" class="mono">0</span><span id="mult" class="mono">×1</span></div>
   <div id="statsTop" class="glass">
     <span id="dist" class="mono">0 m</span>
     <span class="sep"></span>
     <span id="tofu" class="mono">◻ 0</span>
   </div>
-  <button id="pauseBtn" class="glass touch-only" aria-label="Pause"><i></i><i></i></button>
-  <div id="rival" class="glass"><i class="dot"></i>RIVAL&nbsp;<span id="rivalGap" class="mono">55 m</span></div>
+  <button id="pauseBtn" class="glass" aria-label="Pause"><i></i><i></i></button>
+  <div id="zoneBar"><span id="zoneName">SUMMIT RIDGE</span><div class="zone-track"><i id="zoneFill"></i></div></div>
+  <div id="rival" class="glass"><i class="dot"></i>ROOK&nbsp;<span id="rivalGap" class="mono">55 m</span></div>
   <div id="speedo">
     <div id="speedVal">0</div>
     <div class="unit">KM/H</div>
   </div>
-  <div id="boostWrap">
+  <button id="boostWrap" aria-label="Boost">
     <div id="boostTrack"><div id="boostBar"></div></div>
     <div id="boostHint">COLLECT ORBS</div>
-  </div>
+  </button>
+  <div id="trick"></div>
   <div id="announce"></div>
+  <div id="hint" class="glass hidden"></div>
+  <div id="radio" class="glass hidden"><b id="radioWho"></b><span id="radioTxt"></span></div>
   <div id="vignette"></div>
   <div id="flash"></div>
 </div>
 
 <!-- start menu -->
 <div id="menu" class="screen">
-  <div class="menu-inner">
-    <div class="kicker-line">ALPINE DELIVERY SERVICE</div>
-    <h1 class="title"><span>TOFU</span> RUN</h1>
-    <div id="menuBest" class="best mono">FIRST RUN — MAKE IT COUNT</div>
-    <button id="startBtn" class="cta">START RUN<span class="cta-sub kbd-only">or press SPACE</span><span class="cta-sub touch-only">or tap anywhere</span></button>
-    <div class="controls glass touch-only">
-      <div class="ctrl"><span class="key wide">HOLD LEFT</span><span class="key wide">HOLD RIGHT</span><span class="lbl">carve</span></div>
-      <div class="ctrl"><span class="key wide">DOUBLE-TAP</span><span class="lbl">boost</span></div>
+  <div class="menu-inner menu-grid">
+    <div class="m-head">
+      <div class="kicker-line">ALPINE DELIVERY SERVICE</div>
+      <h1 class="title"><span>TOFU</span> RUN</h1>
     </div>
-    <div class="controls glass kbd-only">
-      <div class="ctrl"><span class="key">◀ A</span><span class="key">D ▶</span><span class="lbl">carve heel / toe</span></div>
-      <div class="ctrl"><span class="key wide">SPACE ×2</span><span class="lbl">boost</span></div>
-      <div class="ctrl"><span class="key">R</span><span class="lbl">restart</span><span class="key">P</span><span class="lbl">pause</span><span class="key">M</span><span class="lbl">mute</span></div>
+    <div class="m-rank">
+      <div class="glass card">
+        <div class="rank-top">
+          <span id="rankLv" class="lv mono">LV 1</span>
+          <span id="rankTitle" class="rank-title">TRAINEE</span>
+          <span id="coins" class="coins mono">◈ 0</span>
+        </div>
+        <div class="pips" id="rankPips"><i></i><i></i><i></i></div>
+        <div id="menuBest" class="best mono">FIRST RUN — MAKE IT COUNT</div>
+      </div>
+      <div class="glass card">
+        <div class="card-h">MISSIONS · COMPLETE ALL 3 TO RANK UP</div>
+        <div id="menuMissions" class="missions"></div>
+      </div>
     </div>
-    <div class="brief">Deliver the tofu down the mountain. Ride the gates, chain the orbs, <br/>dodge trees &amp; skiers — and never let the rival catch you.</div>
-    <button id="privacyBtn" class="link-btn">PRIVACY POLICY</button>
+    <div class="m-go">
+      <button id="startBtn" class="cta">START RUN<span class="cta-sub kbd-only">or press SPACE</span></button>
+      <div class="nav-row">
+        <button id="gearBtn" class="chip-btn">GEAR<i id="gearDot" class="badge hidden"></i></button>
+        <button id="storyBtn" class="chip-btn">STORY</button>
+        <button id="settingsBtn" class="chip-btn">SETTINGS</button>
+      </div>
+      <button id="privacyBtn" class="link-btn">PRIVACY POLICY</button>
+    </div>
   </div>
 </div>
 
@@ -61,14 +80,32 @@
   <div id="countNum"></div>
 </div>
 
-<!-- game over -->
+<!-- results -->
 <div id="gameover" class="screen hidden">
-  <div class="menu-inner">
-    <div class="kicker-line fail">RUN TERMINATED</div>
-    <div id="goReason" class="reason">YOU HIT A PINE TREE</div>
-    <div id="goRecord" class="record hidden">◆ NEW PERSONAL BEST ◆</div>
-    <div id="goStats" class="stats-grid"></div>
-    <button class="cta" onclick="window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyR'}))">RETRY<span class="cta-sub kbd-only">or press R</span><span class="cta-sub touch-only">or tap anywhere</span></button>
+  <div class="menu-inner res-grid">
+    <div class="r-head">
+      <div class="kicker-line fail">RUN OVER</div>
+      <div id="goReason" class="reason">YOU HIT A PINE TREE</div>
+      <div id="goRecord" class="record hidden">◆ NEW BEST SCORE ◆</div>
+      <div id="goScore" class="score-big mono">0</div>
+      <div id="goCoins" class="earn mono">+0 ◈</div>
+      <div id="goEarn" class="earn-list"></div>
+    </div>
+    <div class="r-body">
+      <div id="goStats" class="stats-grid"></div>
+      <div class="glass card">
+        <div class="card-h" id="goMissionH">MISSIONS</div>
+        <div id="goMissions" class="missions"></div>
+      </div>
+    </div>
+    <div class="r-go">
+      <button id="retryBtn" class="cta">RETRY<span class="cta-sub kbd-only">or press R</span></button>
+      <div class="nav-row">
+        <button id="menuBtn" class="chip-btn">MENU</button>
+        <button id="gearBtn2" class="chip-btn">GEAR<i id="gearDot2" class="badge hidden"></i></button>
+        <button id="shareBtn" class="chip-btn hidden">SHARE</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -76,19 +113,93 @@
 <div id="paused" class="screen hidden">
   <div class="menu-inner">
     <div class="kicker-line">PAUSED</div>
-    <div class="brief kbd-only">Press P or SPACE to resume</div>
-    <div class="brief touch-only">Tap to resume</div>
+    <div class="glass card">
+      <div class="card-h">MISSIONS</div>
+      <div id="pauseMissions" class="missions"></div>
+    </div>
+    <button id="resumeBtn" class="cta">RESUME<span class="cta-sub kbd-only">or press P</span></button>
+    <div class="nav-row">
+      <button id="restartBtn" class="chip-btn">RESTART</button>
+      <button id="quitBtn" class="chip-btn">END RUN</button>
+    </div>
+  </div>
+</div>
+
+<!-- rank up -->
+<div id="levelup" class="screen sheet hidden">
+  <div class="menu-inner">
+    <div class="kicker-line gold">RANK UP</div>
+    <div id="luLv" class="lvl-big mono">LV 2</div>
+    <div id="luTitle" class="reason">TRAINEE</div>
+    <div id="luRewards" class="rewards"></div>
+    <div id="luStory" class="story glass hidden">
+      <div id="luChapter" class="card-h"></div>
+      <p id="luText"></p>
+      <div id="luWho" class="who"></div>
+    </div>
+    <button id="luClose" class="cta">CONTINUE</button>
+  </div>
+</div>
+
+<!-- gear shop -->
+<div id="gear" class="screen sheet hidden">
+  <div class="menu-inner">
+    <div class="kicker-line">GEAR SHOP</div>
+    <div id="gearCoins" class="coins-big mono">◈ 0</div>
+    <div class="glass card">
+      <div class="card-h">BOARD · A NEW ONE EVERY CHAPTER</div>
+      <div id="boardRow" class="board-row"></div>
+    </div>
+    <div id="upgList" class="upg-list"></div>
+    <button id="gearClose" class="cta slim">DONE</button>
+  </div>
+</div>
+
+<!-- story log -->
+<div id="story" class="screen sheet hidden">
+  <div class="menu-inner">
+    <div class="kicker-line">STORY</div>
+    <div id="storyList" class="story-list"></div>
+    <button id="storyClose" class="cta slim">CLOSE</button>
+  </div>
+</div>
+
+<!-- settings -->
+<div id="settings" class="screen sheet hidden">
+  <div class="menu-inner">
+    <div class="kicker-line">SETTINGS</div>
+    <div class="glass card toggles">
+      <button id="setSfx" class="toggle" role="switch">SOUND EFFECTS<i></i></button>
+      <button id="setMusic" class="toggle" role="switch">MUSIC<i></i></button>
+      <button id="setHaptics" class="toggle" role="switch">VIBRATION<i></i></button>
+    </div>
+    <div class="glass card">
+      <div class="card-h">HOW TO RIDE</div>
+      <div class="controls touch-only">
+        <div class="ctrl"><span class="key wide">HOLD LEFT / RIGHT</span><span class="lbl">carve · spin in the air</span></div>
+        <div class="ctrl"><span class="key wide">HOLD BOTH</span><span class="lbl">tuck · release to ollie · grab in the air</span></div>
+        <div class="ctrl"><span class="key wide">DOUBLE-TAP</span><span class="lbl">boost (or tap the meter)</span></div>
+      </div>
+      <div class="controls kbd-only">
+        <div class="ctrl"><span class="key">◀ A</span><span class="key">D ▶</span><span class="lbl">carve · spin in the air</span></div>
+        <div class="ctrl"><span class="key">S ▼</span><span class="lbl">tuck · release to ollie · grab in the air</span></div>
+        <div class="ctrl"><span class="key wide">SPACE ×2</span><span class="key">SHIFT</span><span class="lbl">boost</span></div>
+        <div class="ctrl"><span class="key">R</span><span class="lbl">restart</span><span class="key">P</span><span class="lbl">pause</span><span class="key">M</span><span class="lbl">mute</span></div>
+      </div>
+    </div>
+    <button id="resetBtn" class="link-btn danger">RESET ALL PROGRESS</button>
+    <button id="settingsClose" class="cta slim">DONE</button>
   </div>
 </div>
 
 <!-- privacy policy -->
-<div id="privacy" class="screen hidden">
+<div id="privacy" class="screen sheet hidden">
   <div class="menu-inner policy">
     <div class="kicker-line">PRIVACY POLICY</div>
     <p>TOFU RUN does not collect, store, or share any personal data.</p>
     <p>The game runs entirely on your device and does not connect to any server.</p>
-    <p>Your best distance is saved only on your device. It is removed when you delete the app or clear your browser data.</p>
-    <p>There are no ads, no analytics, and no third-party SDKs that collect data.</p>
+    <p>Your progress, scores and settings are saved only on your device. They are removed when you delete the app or clear your browser data.</p>
+    <p>There are no ads, no analytics, and no third-party SDKs that collect data. The share button only opens your device's own share sheet.</p>
     <button id="privacyClose" class="cta">CLOSE</button>
   </div>
 </div>
