@@ -100,6 +100,7 @@ export const EXTRA_TEX = ['bark', 'metal', 'concrete'];
 function loadImage(url) {
   return new Promise((res) => {
     const im = new Image();
+    im.crossOrigin = 'anonymous';
     im.onload = () => res(im); im.onerror = () => res(null);
     im.src = url;
   });
@@ -109,7 +110,7 @@ function pixels(img, size, fallback) {
   const ctx = c.getContext('2d', { willReadFrequently: true });
   if (img) ctx.drawImage(img, 0, 0, size, size);
   else { ctx.fillStyle = fallback; ctx.fillRect(0, 0, size, size); }
-  return ctx.getImageData(0, 0, size, size).data;
+  try { return ctx.getImageData(0, 0, size, size).data; } catch { return pixels(null, size, fallback); }   // unreadable image: flat colour
 }
 const FALLBACK = { grass: '#5d7a3a', forest: '#5a4a2a', sand: '#c9b88e', rock: '#8a8782', snow: '#e8eef5', mesa: '#a3603a', dry: '#c2a078', basalt: '#2a2624', mud: '#4d3f2a', moon: '#8d8a84', moss: '#4a5a22' };
 
