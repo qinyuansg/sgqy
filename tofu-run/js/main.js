@@ -41,7 +41,7 @@ const TIERS = [
 ];
 const Q = {
   i: clamp(parseInt(params.get('q') ?? '0', 10) || 0, 0, TIERS.length - 1),
-  pinned: params.has('q'), post: false, acc: 0, n: 0,
+  pinned: params.has('q'), post: false, slow: 0, n: 0,
 };
 const _size = new THREE.Vector2();
 let fovK = 1;
@@ -189,6 +189,7 @@ function openStory() {
   const list = CHAPTERS.map((c, i) => chapterCard(i));
   list.push({ head: FINALE.name, open: prog.s.finale, text: FINALE.text, who: FINALE.who, lock: 'Finish the last chapter.' });
   hud.story(list);
+  $('storyClose').textContent = 'CLOSE';
   openSheet('story');
 }
 
@@ -347,6 +348,7 @@ function startRun() {
     // very first run: Oma Greta sets the scene, then the countdown starts
     prog.s.intro = true; prog.save();
     hud.story([chapterCard(0)]);
+    $('storyClose').textContent = 'DROP IN';
     afterSheet = startCountdown;
     openSheet('story');
     return;
@@ -931,11 +933,14 @@ function frame(now) {
   if (G.state === 'paused') { render(); return; }
 
   // step the picture quality down when the device cannot keep up
-  if (!Q.pinned && G.state === 'run' && Q.i < TIERS.length - 1) {
-    Q.acc += raw; Q.n += 1;
-    if (Q.n >= 90) {
-      if (Q.acc / Q.n > 1 / 43) { Q.i += 1; applyQuality(); }
-      Q.acc = 0; Q.n = 0;
+  // (below ~26 fps for a good part of two seconds; a phone capped at 30 fps
+  // by low-power mode is left alone, and so are the first seconds of a run)
+  if (!Q.pinned && G.state === 'run' && G.time > 2 && Q.i < TIERS.length - 1) {
+    Q.n += 1;
+    if (raw > 0.038) Q.slow += 1;
+    if (Q.n >= 120) {
+      if (Q.slow > 48) { Q.i += 1; applyQuality(); }
+      Q.n = 0; Q.slow = 0;
     }
   }
 
