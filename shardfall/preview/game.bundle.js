@@ -441,6 +441,86 @@ var M = {
 module.exports = M;
 
 }, {}];
+defs["js/arms.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Gameplay numbers of every weapon and utility: damage, handling and ballistics.
+ * Names, texts and prices live in data.js, which merges both tables into D.WEAPONS.
+ *  kind: auto | semi | burst | shotgun | sniper | launcher | melee | throw | heal | dash
+ *  spread values are half-angles in degrees, range = [falloff start, falloff end] in metres.
+ */
+module.exports = {
+  // ---------------- primaries ----------------
+  pulsar: {
+    kind: 'auto', dmg: 16, hs: 1.5, rpm: 600, mag: 30, reload: 1.9, pellets: 1, spread: 0.5, moveSpread: 1.1, bloom: 0.2,
+    bloomMax: 2, adsMul: 0.4, recoil: 0.5, range: [20, 48], minMul: 0.6, zoom: 1.3, mob: 1, snd: 'rifle', tracer: 0x66e6ff
+  },
+  hornet: {
+    kind: 'auto', dmg: 11.5, hs: 1.4, rpm: 900, mag: 34, reload: 1.7, pellets: 1, spread: 1, moveSpread: 0.8, bloom: 0.17,
+    bloomMax: 2.6, adsMul: 0.55, recoil: 0.35, range: [10, 26], minMul: 0.45, zoom: 1.2, mob: 1.06, snd: 'smg',
+    tracer: 0xffe066
+  },
+  breaker: {
+    kind: 'shotgun', dmg: 9.5, hs: 1.25, rpm: 78, mag: 6, reload: 2.3, pellets: 9, spread: 4, moveSpread: 0.4, bloom: 0,
+    bloomMax: 0, adsMul: 0.8, recoil: 2.6, range: [7, 18], minMul: 0.25, zoom: 1.15, mob: 0.98, snd: 'shotgun',
+    tracer: 0xffb066
+  },
+  tricore: {
+    kind: 'burst', dmg: 19, hs: 1.5, rpm: 900, burst: 3, burstGap: 0.34, mag: 27, reload: 2, pellets: 1, spread: 0.35,
+    moveSpread: 1.2, bloom: 0.14, bloomMax: 1.2, adsMul: 0.35, recoil: 0.55, range: [24, 55], minMul: 0.65, zoom: 1.45, mob: 1,
+    snd: 'burst', tracer: 0x8cff9a
+  },
+  farsight: {
+    kind: 'sniper', dmg: 90, hs: 2, rpm: 46, mag: 5, reload: 2.6, pellets: 1, spread: 3.4, moveSpread: 2.4, bloom: 0,
+    bloomMax: 0, adsMul: 0, recoil: 3.2, range: [60, 120], minMul: 0.85, zoom: 3.6, scope: true, mob: 0.94, snd: 'sniper',
+    tracer: 0xff7de6
+  },
+  comet: {
+    kind: 'launcher', dmg: 70, splash: 80, radius: 4.5, hs: 1, rpm: 55, mag: 3, reload: 2.8, pellets: 1, spread: 0.4,
+    moveSpread: 0.5, bloom: 0, bloomMax: 0, adsMul: 0.6, recoil: 2.8, range: [100, 200], minMul: 1, zoom: 1.2, mob: 0.93,
+    snd: 'launch', tracer: 0xff9a3d, projSpeed: 42, projGravity: 4
+  },
+  // ---------------- secondaries ----------------
+  sidekick: {
+    kind: 'semi', dmg: 24, hs: 1.6, rpm: 330, mag: 12, reload: 1.3, pellets: 1, spread: 0.7, moveSpread: 0.7, bloom: 0.5,
+    bloomMax: 2.4, adsMul: 0.5, recoil: 0.9, range: [14, 34], minMul: 0.55, zoom: 1.2, mob: 1.08, snd: 'pistol',
+    tracer: 0x9fe8ff
+  },
+  zip: {
+    kind: 'auto', dmg: 10, hs: 1.35, rpm: 1050, mag: 22, reload: 1.35, pellets: 1, spread: 1.6, moveSpread: 0.7, bloom: 0.2,
+    bloomMax: 3, adsMul: 0.6, recoil: 0.4, range: [7, 20], minMul: 0.4, zoom: 1.15, mob: 1.1, snd: 'smg2', tracer: 0xfff09a
+  },
+  verdict: {
+    kind: 'semi', dmg: 56, hs: 1.75, rpm: 115, mag: 6, reload: 2.2, pellets: 1, spread: 0.5, moveSpread: 1, bloom: 1.6,
+    bloomMax: 3.2, adsMul: 0.4, recoil: 2.4, range: [22, 50], minMul: 0.6, zoom: 1.3, mob: 1.04, snd: 'heavy',
+    tracer: 0xffc266
+  },
+  // ---------------- melee ----------------
+  shiv: {
+    kind: 'melee', dmg: 50, rate: 0.36, reach: 2.6, windup: 0.08, mob: 1.16, snd: 'slash'
+  },
+  arcblade: {
+    kind: 'melee', dmg: 75, rate: 0.62, reach: 3, windup: 0.12, lunge: 6, mob: 1.1, snd: 'slash2'
+  },
+  quake: {
+    kind: 'melee', dmg: 110, rate: 1.1, reach: 3.2, windup: 0.28, aoe: 3.2, mob: 1.02, snd: 'smash'
+  },
+  // ---------------- utility ----------------
+  frag: {
+    kind: 'throw', dmg: 120, radius: 5.5, fuse: 1.7, cd: 14, snd: 'throw'
+  },
+  stun: {
+    kind: 'throw', dmg: 12, radius: 6.5, fuse: 1.2, stunTime: 2.4, cd: 16, snd: 'throw'
+  },
+  medi: {
+    kind: 'heal', heal: 60, healTime: 2.2, cd: 20, snd: 'heal'
+  },
+  dash: {
+    kind: 'dash', cd: 7, snd: 'dash'
+  }
+};
+
+}, {}];
 defs["js/data.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -448,115 +528,89 @@ defs["js/data.js"] = [function (require, module, exports) {
  * Everything here is original to this game.
  */
 
+var ARMS = require('./arms');
+
 var MAX_HP = 150;
 
-/**
- * Weapon definitions.
- *  kind: auto | semi | burst | shotgun | sniper | launcher | melee | throw | heal | dash
- *  spread values are half-angles in degrees. range = [falloff start, falloff end] in metres.
- */
+/** What players read about each weapon; stats = display bars [damage, fire rate, range, mobility]. Numbers are in arms.js. */
 var WEAPONS = {
   // ---------------- primaries ----------------
   pulsar: {
-    slot: 'primary', name: 'Pulsar', kind: 'auto', desc: 'Balanced pulse rifle. Reliable at every range and easy to control.',
-    dmg: 16, hs: 1.5, rpm: 600, mag: 30, reload: 1.9, pellets: 1,
-    spread: 0.5, moveSpread: 1.1, bloom: 0.2, bloomMax: 2.0, adsMul: 0.4, recoil: 0.5,
-    range: [20, 48], minMul: 0.6, zoom: 1.3, mob: 1.0, cost: 0, snd: 'rifle', tracer: 0x66e6ff,
-    stats: [48, 62, 68, 60]
+    slot: 'primary', name: 'Pulsar', cost: 0, stats: [48, 62, 68, 60],
+    desc: 'Balanced pulse rifle. Reliable at every range and easy to control.'
   },
   hornet: {
-    slot: 'primary', name: 'Hornet', kind: 'auto', desc: 'Compact SMG with a furious fire rate. Shreds up close, fades at range.',
-    dmg: 11.5, hs: 1.4, rpm: 900, mag: 34, reload: 1.7, pellets: 1,
-    spread: 1.0, moveSpread: 0.8, bloom: 0.17, bloomMax: 2.6, adsMul: 0.55, recoil: 0.35,
-    range: [10, 26], minMul: 0.45, zoom: 1.2, mob: 1.06, cost: 2, snd: 'smg', tracer: 0xffe066,
-    stats: [36, 86, 40, 78]
+    slot: 'primary', name: 'Hornet', cost: 2, stats: [36, 86, 40, 78],
+    desc: 'Compact SMG with a furious fire rate. Shreds up close, fades at range.'
   },
   breaker: {
-    slot: 'primary', name: 'Breaker', kind: 'shotgun', desc: 'Pump scattergun. Nine pellets of bad news for anyone within arm\'s reach.',
-    dmg: 9.5, hs: 1.25, rpm: 78, mag: 6, reload: 2.3, pellets: 9,
-    spread: 4.0, moveSpread: 0.4, bloom: 0, bloomMax: 0, adsMul: 0.8, recoil: 2.6,
-    range: [7, 18], minMul: 0.25, zoom: 1.15, mob: 0.98, cost: 2, snd: 'shotgun', tracer: 0xffb066,
-    stats: [88, 22, 24, 56]
+    slot: 'primary', name: 'Breaker', cost: 2, stats: [88, 22, 24, 56],
+    desc: 'Pump scattergun. Nine pellets of bad news for anyone within arm\'s reach.'
   },
   tricore: {
-    slot: 'primary', name: 'Tricore', kind: 'burst', desc: 'Three-round burst rifle. Land the whole burst and the duel is nearly over.',
-    dmg: 19, hs: 1.5, rpm: 900, burst: 3, burstGap: 0.34, mag: 27, reload: 2.0, pellets: 1,
-    spread: 0.35, moveSpread: 1.2, bloom: 0.14, bloomMax: 1.2, adsMul: 0.35, recoil: 0.55,
-    range: [24, 55], minMul: 0.65, zoom: 1.45, mob: 1.0, cost: 3, snd: 'burst', tracer: 0x8cff9a,
-    stats: [58, 55, 76, 58]
+    slot: 'primary', name: 'Tricore', cost: 3, stats: [58, 55, 76, 58],
+    desc: 'Three-round burst rifle. Land the whole burst and the duel is nearly over.'
   },
   farsight: {
-    slot: 'primary', name: 'Farsight', kind: 'sniper', desc: 'Scoped rail rifle. One clean headshot ends the round. Miss and you are exposed.',
-    dmg: 90, hs: 2.0, rpm: 46, mag: 5, reload: 2.6, pellets: 1,
-    spread: 3.4, moveSpread: 2.4, bloom: 0, bloomMax: 0, adsMul: 0, recoil: 3.2,
-    range: [60, 120], minMul: 0.85, zoom: 3.6, scope: true, mob: 0.94, cost: 4, snd: 'sniper', tracer: 0xff7de6,
-    stats: [96, 12, 100, 44]
+    slot: 'primary', name: 'Farsight', cost: 4, stats: [96, 12, 100, 44],
+    desc: 'Scoped rail rifle. One clean headshot ends the round. Miss and you are exposed.'
   },
   comet: {
-    slot: 'primary', name: 'Comet', kind: 'launcher', desc: 'Plasma launcher. Slow shots, big splash. Aim at their feet.',
-    dmg: 70, splash: 80, radius: 4.5, hs: 1, rpm: 55, mag: 3, reload: 2.8, pellets: 1,
-    spread: 0.4, moveSpread: 0.5, bloom: 0, bloomMax: 0, adsMul: 0.6, recoil: 2.8,
-    range: [100, 200], minMul: 1, zoom: 1.2, mob: 0.93, cost: 5, snd: 'launch', tracer: 0xff9a3d,
-    projSpeed: 42, projGravity: 4,
-    stats: [92, 16, 60, 42]
+    slot: 'primary', name: 'Comet', cost: 5, stats: [92, 16, 60, 42],
+    desc: 'Plasma launcher. Slow shots, big splash. Aim at their feet.'
   },
   // ---------------- secondaries ----------------
   sidekick: {
-    slot: 'secondary', name: 'Sidekick', kind: 'semi', desc: 'Trusty sidearm. Quick to draw and accurate when you pace your shots.',
-    dmg: 24, hs: 1.6, rpm: 330, mag: 12, reload: 1.3, pellets: 1,
-    spread: 0.7, moveSpread: 0.7, bloom: 0.5, bloomMax: 2.4, adsMul: 0.5, recoil: 0.9,
-    range: [14, 34], minMul: 0.55, zoom: 1.2, mob: 1.08, cost: 0, snd: 'pistol', tracer: 0x9fe8ff,
-    stats: [52, 44, 50, 84]
+    slot: 'secondary', name: 'Sidekick', cost: 0, stats: [52, 44, 50, 84],
+    desc: 'Trusty sidearm. Quick to draw and accurate when you pace your shots.'
   },
   zip: {
-    slot: 'secondary', name: 'Zip', kind: 'auto', desc: 'Pocket machine pistol. Empties its mag in a blink — make it count.',
-    dmg: 10, hs: 1.35, rpm: 1050, mag: 22, reload: 1.35, pellets: 1,
-    spread: 1.6, moveSpread: 0.7, bloom: 0.2, bloomMax: 3.0, adsMul: 0.6, recoil: 0.4,
-    range: [7, 20], minMul: 0.4, zoom: 1.15, mob: 1.1, cost: 2, snd: 'smg2', tracer: 0xfff09a,
-    stats: [32, 94, 30, 88]
+    slot: 'secondary', name: 'Zip', cost: 2, stats: [32, 94, 30, 88],
+    desc: 'Pocket machine pistol. Empties its mag in a blink — make it count.'
   },
   verdict: {
-    slot: 'secondary', name: 'Verdict', kind: 'semi', desc: 'Heavy hand cannon. Slow, loud and final.',
-    dmg: 56, hs: 1.75, rpm: 115, mag: 6, reload: 2.2, pellets: 1,
-    spread: 0.5, moveSpread: 1.0, bloom: 1.6, bloomMax: 3.2, adsMul: 0.4, recoil: 2.4,
-    range: [22, 50], minMul: 0.6, zoom: 1.3, mob: 1.04, cost: 3, snd: 'heavy', tracer: 0xffc266,
-    stats: [82, 26, 70, 70]
+    slot: 'secondary', name: 'Verdict', cost: 3, stats: [82, 26, 70, 70],
+    desc: 'Heavy hand cannon. Slow, loud and final.'
   },
   // ---------------- melee ----------------
   shiv: {
-    slot: 'melee', name: 'Shiv', kind: 'melee', desc: 'Light combat knife. Fast slashes, and you sprint faster with it drawn.',
-    dmg: 50, rate: 0.36, reach: 2.6, windup: 0.08, mob: 1.16, cost: 0, snd: 'slash', stats: [40, 90, 8, 100]
+    slot: 'melee', name: 'Shiv', cost: 0, stats: [40, 90, 8, 100],
+    desc: 'Light combat knife. Fast slashes, and you sprint faster with it drawn.'
   },
   arcblade: {
-    slot: 'melee', name: 'Arcblade', kind: 'melee', desc: 'Energy sabre that lunges at your target. Two cuts decide most fights.',
-    dmg: 75, rate: 0.62, reach: 3.0, windup: 0.12, lunge: 6, mob: 1.1, cost: 3, snd: 'slash2', stats: [66, 58, 12, 86]
+    slot: 'melee', name: 'Arcblade', cost: 3, stats: [66, 58, 12, 86],
+    desc: 'Energy sabre that lunges at your target. Two cuts decide most fights.'
   },
   quake: {
-    slot: 'melee', name: 'Quake Hammer', kind: 'melee', desc: 'Two-handed hammer. Slow wind-up, shockwave finish that hits everything in front.',
-    dmg: 110, rate: 1.1, reach: 3.2, windup: 0.28, aoe: 3.2, mob: 1.02, cost: 4, snd: 'smash', stats: [96, 22, 14, 60]
+    slot: 'melee', name: 'Quake Hammer', cost: 4, stats: [96, 22, 14, 60],
+    desc: 'Two-handed hammer. Slow wind-up, shockwave finish that hits everything in front.'
   },
   // ---------------- utility ----------------
   frag: {
-    slot: 'utility', name: 'Frag Orb', kind: 'throw', desc: 'Bouncing explosive. Flush enemies out of cover.',
-    dmg: 120, radius: 5.5, fuse: 1.7, cd: 14, cost: 0, snd: 'throw', stats: [90, 20, 50, 0]
+    slot: 'utility', name: 'Frag Orb', cost: 0, stats: [90, 20, 50, 0],
+    desc: 'Bouncing explosive. Flush enemies out of cover.'
   },
   stun: {
-    slot: 'utility', name: 'Stun Orb', kind: 'throw', desc: 'Dazzles and slows everyone caught in the pulse. Follow up fast.',
-    dmg: 12, radius: 6.5, fuse: 1.2, stunTime: 2.4, cd: 16, cost: 2, snd: 'throw', stats: [12, 20, 60, 0]
+    slot: 'utility', name: 'Stun Orb', cost: 2, stats: [12, 20, 60, 0],
+    desc: 'Dazzles and slows everyone caught in the pulse. Follow up fast.'
   },
   medi: {
-    slot: 'utility', name: 'Medi-Cell', kind: 'heal', desc: 'Restores 60 health over two seconds. Break line of sight first.',
-    heal: 60, healTime: 2.2, cd: 20, cost: 3, snd: 'heal', stats: [0, 15, 0, 0]
+    slot: 'utility', name: 'Medi-Cell', cost: 3, stats: [0, 15, 0, 0],
+    desc: 'Restores 60 health over two seconds. Break line of sight first.'
   },
   dash: {
-    slot: 'utility', name: 'Dash Core', kind: 'dash', desc: 'Instant burst of speed in the direction you are moving.',
-    cd: 7, cost: 3, snd: 'dash', stats: [0, 60, 0, 100]
+    slot: 'utility', name: 'Dash Core', cost: 3, stats: [0, 60, 0, 100],
+    desc: 'Instant burst of speed in the direction you are moving.'
   }
 };
 
 var SLOTS = ['primary', 'secondary', 'melee', 'utility'];
 var WEAPON_IDS = Object.keys(WEAPONS);
-for (var wi = 0; wi < WEAPON_IDS.length; wi++) WEAPONS[WEAPON_IDS[wi]].id = WEAPON_IDS[wi];
+for (var wi = 0; wi < WEAPON_IDS.length; wi++) {
+  var ww = WEAPONS[WEAPON_IDS[wi]], arm = ARMS[WEAPON_IDS[wi]];
+  ww.id = WEAPON_IDS[wi];
+  for (var ak in arm) ww[ak] = arm[ak];
+}
 
 /** Finishes recolour any weapon. rarity: 0 common, 1 rare, 2 epic, 3 legendary. */
 var FINISHES = {
@@ -808,7 +862,7 @@ module.exports = {
   BOT_NAMES: BOT_NAMES, MAPS: MAPS, MAP_IDS: MAP_IDS
 };
 
-}, {}];
+}, {"./arms":"js/arms.js"}];
 defs["js/save.js"] = [function (require, module, exports) {
 'use strict';
 /**
