@@ -37,10 +37,12 @@ export const SKY_GLSL = /* glsl */`
   vec3 skyRad(vec3 d, vec3 sunW) {
     float h = max(d.y, 0.0), s = max(dot(d, sunW), 0.0);
     vec3 c = uZen + (uLow - uZen) * exp(-2.2 * h) + (uHor - uLow) * exp(-16.0 * h);
-    float side = 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), normalize(sunW.xz + 1e-4));
+    float side = clamp(0.5 + 0.5 * dot(d.xz, sunW.xz) / max(length(d.xz) * length(sunW.xz), 1e-5), 0.0, 1.0);    // rounding must not make it negative: pow() breaks
     c = mix(c, uGlow, 0.75 * pow(side, 6.0) * exp(-9.0 * h) * (1.0 - smoothstep(0.1, 0.5, sunW.y)));
     return c + uGlow * (0.10 * pow(s, 9.0) + 0.42 * pow(s, 90.0));
-  }`;
+  }
+  // what a shiny thing sees of it in direction r
+  vec3 skyIn(vec3 r) { vec3 d = vec3(r.x, max(r.y, 0.0), r.z); return skyRad(d / max(length(d), 1e-4), uSunW); }`;
 
 // ---------- floodlights as a formula ----------
 export const FLOOD_GLSL = /* glsl */`
@@ -102,7 +104,7 @@ const LIGHT_BODY = /* glsl */`
     float nv = max( dot( wN, wV ), 0.0 );
     vec3 F = mix( GLOSS_TINT, vec3( 1.0 ), pow( max( 1.0 - nv, 0.0 ), 5.0 ) * GLOSS );
     vec3 under = mix( uGndE * 0.318, uHor, smoothstep( -0.25, 0.0, R.y ) );
-    vec3 env = mix( under, skyRad( normalize( vec3( R.x, max( R.y, 0.0 ), R.z ) ), uSunW ), smoothstep( -0.02, 0.05, R.y ) );
+    vec3 env = mix( under, skyIn( R ), smoothstep( -0.02, 0.05, R.y ) );
     float hl = pow( max( dot( normalize( uSunW + wV ), wN ), 0.0 ), GLOSS_POW ) * ( GLOSS_POW + 8.0 ) * 0.04;
     totalEmissiveRadiance += F * ( env * skyVis + uSunE * hl * sunFace * sunVis * ( uFloodE.x > 0.0 ? 1.0 : keyShadow ) );
     if ( uFloodE.x > 0.0 ) totalEmissiveRadiance += F * floodAt( wP, R, 1.0 ) * 0.5;
@@ -174,11 +176,21 @@ const FOG_BODY = /* glsl */`
 // the shade texture is drawn by shade.js; materials take it from here
 export const SHADE = { value: null };
 
+// With multisampling a pixel is worked out at its middle even if the triangle covers only its rim. For a sliver of a
+// triangle that means reading colour, normal and place far outside it: wild numbers, a flashing dot, on some graphics
+// chips a broken one that the glow then blows up. So solid things are read at a point inside the triangle. (Not the
+// snow: there it would leave a faint dotted line along the edges of the mesh.)
+function centroid(glsl) {
+  const open = t => t.replace(/^[ \t]*#include +<([\w./]+)>/gm, (all, name) => THREE.ShaderChunk[name] === undefined ? all : open(THREE.ShaderChunk[name]));
+  return open(glsl).replace(/(^|[;{\n])([ \t]*)varying /g, '$1$2centroid varying ');
+}
+
 // The one lit material. Options besides MeshLambertMaterial's own:
 //   shade: true            it stands on or near the piste and gets the trees' shade
 //   gloss: [f0, power]     it is polished: reflectance head-on (number or [r, g, b]) and tightness of the highlight
 //   patch(shader)          further changes to the shader; needs `key`, a name for them
-export function lit({ shade = false, gloss = null, patch = null, key = '', ...opts } = {}) {
+//   solid: true            a thing made of many small triangles: read safely at their rims (see centroid)
+export function lit({ shade = false, gloss = null, patch = null, key = '', solid = false, ...opts } = {}) {
   const m = new THREE.MeshLambertMaterial(opts);
   m.defines = {};
   if (shade) m.defines.SHADE_TEX = '';
@@ -195,8 +207,9 @@ export function lit({ shade = false, gloss = null, patch = null, key = '', ...op
         .replace('#include <lights_fragment_begin>', LIGHT_BODY.replace('#include <shade_hook>', SHADE_HOOK));
     }
     patch?.(sh);
+    if (solid) { sh.vertexShader = centroid(sh.vertexShader); sh.fragmentShader = centroid(sh.fragmentShader); }
   };
-  m.customProgramCacheKey = () => `${shade ? 'S' : ''}${key}`;
+  m.customProgramCacheKey = () => `${shade ? 'S' : ''}${solid ? 'C' : ''}${key}`;
   return m;
 }
 export { LIGHT_BODY };

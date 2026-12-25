@@ -138,7 +138,7 @@ export class Sky {
 
           if (uStars > 0.01) {
             // about one star to every four square degrees, few of them bright
-            vec2 q = vec2(degrees(atan(d.x, -d.z)), degrees(asin(d.y))) * 0.62, id = floor(q);
+            vec2 q = vec2(degrees(atan(d.x, -d.z)), degrees(asin(clamp(d.y, -1.0, 1.0)))) * 0.62, id = floor(q);
             vec3 r = vec3(h21(id), h21(id + 7.1), h21(id + 3.7));
             float off = length((fract(q) - 0.15 - 0.7 * r.xy) * vec2(max(cos(radians(id.y / 0.62)), 0.1), 1.0)) / 0.62;
             float size = max(0.045, px * 0.75), mag = pow(r.z, 7.0);

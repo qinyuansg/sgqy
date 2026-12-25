@@ -199,7 +199,7 @@ const SHEEN = LIGHT_BODY + /* glsl */`
     vec3 eyeW = normalize( cameraPosition - wP ), Rw = reflect( - eyeW, wN );
     float F = f0 + ( 1.0 - f0 ) * pow( clamp( 1.0 - dot( wN, eyeW ), 0.0, 1.0 ), 5.0 ) * ( glass ? 1.0 : 0.6 );
     vec3 under = mix( uGndE * 0.318, uHor, smoothstep( -0.25, 0.0, Rw.y ) );
-    vec3 env = mix( under, skyRad( normalize( vec3( Rw.x, max( Rw.y, 0.0 ), Rw.z ) ), uSunW ), smoothstep( -0.02, 0.05, Rw.y ) );
+    vec3 env = mix( under, skyIn( Rw ), smoothstep( -0.02, 0.05, Rw.y ) );
     float hl = pow( max( dot( normalize( uSunW + eyeW ), wN ), 0.0 ), 70.0 ) * 3.0;
     totalEmissiveRadiance += F * ( env * skyVis + uSunE * hl * sunFace * sunVis );
   }`;
@@ -208,7 +208,7 @@ const SHEEN = LIGHT_BODY + /* glsl */`
 export function builtMaterial({ bare = false, ...opts } = {}) {
   facadeReady();
   const m = lit({
-    vertexColors: true, key: `built${bare ? 'B' : ''}`, ...opts,
+    vertexColors: true, solid: true, key: `built${bare ? 'B' : ''}`, ...opts,
     patch: sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader

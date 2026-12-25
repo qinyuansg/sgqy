@@ -78,6 +78,13 @@ function applyQuality() {
 }
 applyQuality();
 window.addEventListener('resize', () => { applyQuality(); frameMenu(); });
+// A phone may take the graphics away from an app in the background and give them back later. three.js then loads
+// everything again by itself, except for what was drawn here: the shade that trees and houses throw on the snow.
+canvas.addEventListener('webglcontextrestored', () => {
+  world.reset();
+  world.update(0, player, camera);
+  for (const g of [...world.course.gates, ...world.course.drops]) if (g.z > player.z) g.done = true;      // ridden past already
+});
 
 // taps you can feel: the native plugin inside the app, the web API elsewhere
 function haptic(kind) {
@@ -1030,6 +1037,12 @@ async function open() {
   const pictures = Promise.race([world.ready, new Promise(r => setTimeout(r, 12000))]).then(() => { here = true; });
   while (!here && !audio.prepare(8)) await new Promise(r => setTimeout(r));
   await pictures;
+  // Not every graphics driver does what it promises. Draw one picture and look at it: if nothing arrives,
+  // go on without multisampling, and if that does not help, without the film pipeline.
+  while (Q.post && !post.works(scene, camera)) {
+    if (post.most) post.most = 0; else post.supported = false;
+    applyQuality();
+  }
   ready = true;
   lastT = performance.now();
   root.classList.add('ready');

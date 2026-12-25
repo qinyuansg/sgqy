@@ -17,8 +17,9 @@ const BRIGHT = `
   void main(){
     vec3 c = (texture2D(tSrc, vUv + uTexel * vec2(-1.0, -1.0)).rgb + texture2D(tSrc, vUv + uTexel * vec2(1.0, -1.0)).rgb
             + texture2D(tSrc, vUv + uTexel * vec2(-1.0, 1.0)).rgb + texture2D(tSrc, vUv + uTexel * vec2(1.0, 1.0)).rgb) * 0.25;
+    c = max(c, vec3(0.0));                              // one broken pixel must not become a glowing blot
+    if (!(c.r + c.g + c.b >= 0.0)) c = vec3(0.0);
     c = min(c, vec3(24.0));
-    if (!(c.r + c.g + c.b >= 0.0)) c = vec3(0.0);       // one broken pixel must not become a glowing blot
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     gl_FragColor = vec4(c * smoothstep(uThreshold, uThreshold + 0.9, l), 1.0);
   }`;
@@ -62,11 +63,12 @@ const COMPOSITE = `
         for (int i = 0; i < 6; i++) {
           vec4 s = texture2D(tScene, vUv + v * ((float(i) + j) / 6.0));
           float w = smoothstep(0.3, 0.7, s.a);
-          c += s.rgb * w; n += w;
+          c += max(s.rgb, vec3(0.0)) * w; n += w;
         }
         c /= n;
       }
     }
+    c = max(c, vec3(0.0));
     if (!(c.r + c.g + c.b >= 0.0)) c = vec3(0.0);
     c += (texture2D(tBloomA, vUv).rgb * 0.55 + texture2D(tBloomB, vUv).rgb * 0.75) * uBloom;
     c = aces(c);
@@ -107,11 +109,28 @@ export class Post {
     this.quad.frustumCulled = false;
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.samples = 4;
+    this.most = 4;                      // multisampling the device can be trusted with
+  }
+
+  // Draws one picture and reads a few points of it back. False: the driver threw an error, or it is black.
+  works(scene, camera) {
+    const gl = this.r.getContext(), px = new Uint16Array(4), { w, h } = this.size;
+    for (let i = 0; i < 9 && gl.getError(); i++);
+    try {
+      this.render(scene, camera);
+      let light = 0;
+      for (const [x, y] of [[0.5, 0.95], [0.1, 0.8], [0.9, 0.8], [0.1, 0.1], [0.9, 0.1]]) {
+        this.r.readRenderTargetPixels(this.scene, Math.floor(w * x), Math.floor(h * y), 1, 1, px);
+        if (px[0] || px[1] || px[2]) light++;
+      }
+      return light > 0 && !gl.getError();
+    } catch { return false; }
   }
 
   // w, h in device pixels
   setSize(w, h, samples = 4) {
     if (!this.supported) return;
+    samples = Math.min(samples, this.most);
     if (samples !== this.samples) {
       this.scene.depthTexture.dispose(); this.scene.dispose();
       this.scene = this.mkScene(samples);

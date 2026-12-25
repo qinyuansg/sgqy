@@ -115,7 +115,7 @@ export class Course {
     for (const b of [0, 1]) for (let i = 0; i < N; i++) { const a = b * (N + 1) * 2 + i * 2, q = b ? [a, a + 1, a + 2, a + 1, a + 3, a + 2] : [a, a + 2, a + 1, a + 1, a + 2, a + 3]; I.push(...q); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
-    this.banners = new Flock(scene, g, lit({ key: 'banner', shade: true, map: bannerPicture() }), 6);
+    this.banners = new Flock(scene, g, lit({ key: 'banner', shade: true, solid: true, map: bannerPicture() }), 6);
     this.bent = [];                     // gates that are swinging
   }
 

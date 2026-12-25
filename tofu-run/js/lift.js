@@ -52,7 +52,7 @@ export class Lift {
     this.rings = rings;
     this.pxU = { value: 0.001 };
     this.rope = new THREE.Mesh(g, lit({
-      color: 0x33373c, side: THREE.DoubleSide, key: 'rope',
+      color: 0x33373c, side: THREE.DoubleSide, solid: true, key: 'rope',
       patch: sh => {
         sh.uniforms.uPx = this.pxU;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPx;')

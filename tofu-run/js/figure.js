@@ -339,10 +339,14 @@ const FIG = /* glsl */`
       diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.017, 0.015, 0.016 ), ink * 0.9 );
     }
     vec3 qx = dFdx( rest ), qy = dFdy( rest );
-    float h = crease( rest ), amp = vMat.x * ( 1.0 - smoothstep( 0.006, 0.022, length( qx ) + length( qy ) ) );
-    vec3 dpx = dFdx( - vViewPosition ), dpy = dFdy( - vViewPosition ), r1 = cross( dpy, normal ), r2 = cross( normal, dpx );
-    float det = dot( dpx, r1 );
-    normal = normalize( abs( det ) * normal - sign( det ) * amp * ( ( crease( rest + qx ) - h ) * r1 + ( crease( rest + qy ) - h ) * r2 ) );
+    float h = crease( rest ), grain = length( qx ) + length( qy );
+    if ( grain < 0.022 ) {                                                    // farther off one cannot see them; at the rim of a sliver the differences run wild
+      vec3 dpx = dFdx( - vViewPosition ), dpy = dFdy( - vViewPosition ), r1 = cross( dpy, normal ), r2 = cross( normal, dpx );
+      float det = dot( dpx, r1 ), amp = vMat.x * ( 1.0 - smoothstep( 0.006, 0.022, grain ) );
+      vec3 bent = abs( det ) * normal - sign( det ) * amp * ( ( crease( rest + qx ) - h ) * r1 + ( crease( rest + qy ) - h ) * r2 );
+      float l2 = dot( bent, bent );
+      if ( l2 > 1e-26 && l2 < 1e6 ) normal = bent * inversesqrt( l2 );
+    }
     diffuseColor.rgb *= 0.80 + 0.26 * smoothstep( 0.1, 1.1, h );
   }`;
 const FIG_SHEEN = /* glsl */`
@@ -351,7 +355,7 @@ const FIG_SHEEN = /* glsl */`
     float metal = step( 0.5, vMat.y ), hard = step( 0.04, vMat.y ), fr = pow( clamp( 1.0 - dot( wN, eyeW ), 0.0, 1.0 ), 5.0 );
     vec3 F = metal > 0.5 ? diffuseColor.rgb : vec3( vMat.y + fr * mix( 0.06, 0.40, hard ) );
     vec3 under = mix( uGndE * 0.318, uHor, smoothstep( -0.25, 0.0, Rw.y ) );
-    vec3 env = mix( under, skyRad( normalize( vec3( Rw.x, max( Rw.y, 0.0 ), Rw.z ) ), uSunW ), smoothstep( -0.02, 0.05, Rw.y ) );
+    vec3 env = mix( under, skyIn( Rw ), smoothstep( -0.02, 0.05, Rw.y ) );
     float tight = metal > 0.5 ? 180.0 : mix( 9.0, 50.0, hard ), hl = pow( max( dot( normalize( uSunW + eyeW ), wN ), 0.0 ), tight ) * ( tight + 8.0 ) * 0.04;
     float key = sunFace * sunVis * ( uFloodE.x > 0.0 ? 1.0 : keyShadow );
     totalEmissiveRadiance += F * ( env * skyVis * ( metal > 0.5 ? 0.9 : 0.6 ) + uSunE * hl * key );
@@ -363,7 +367,7 @@ function material(o) {
   const U = { uNoise: { value: noiseTexture() }, uPrint: { value: o.print ?? null }, uTrim: { value: new THREE.Color(o.trim) }, uBand: { value: new THREE.Vector4(0, 0, 0, 0) }, uBend: { value: new THREE.Vector2() }, uNoHead: { value: 0 }, uWorld: { value: 1 } };
   if (o.band) { const c = new THREE.Color(o.band); U.uBand.value.set(c.r, c.g, c.b, 1); }
   const m = lit({
-    vertexColors: true, shade: true, key: 'figure',
+    vertexColors: true, shade: true, solid: true, key: 'figure',
     patch: sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMat; attribute vec3 aRest; uniform vec2 uBend; varying vec4 vMat; varying vec3 vRest; varying float vHead;')
