@@ -223,6 +223,53 @@ P.writeUserFile = function (name, arrayBuffer) {
   }, null);
 };
 
+/* ------------------------------------------------------------ package files */
+
+/**
+ * Make a sub-package available. cb(ok), onProgress(0..1). Clients without sub-package support ship
+ * everything in one package, so a missing API counts as success.
+ */
+P.loadPackage = function (name, cb, onProgress) {
+  if (!wx.loadSubpackage) { cb(true); return; }
+  var task = tryCall(function () {
+    return wx.loadSubpackage({ name: name, success: function () { cb(true); }, fail: function () { cb(false); } });
+  }, null);
+  if (task && task.onProgressUpdate && onProgress) task.onProgressUpdate(function (e) { onProgress(Math.min(1, (e.progress || 0) / 100)); });
+};
+
+/** Read a file of the package as an ArrayBuffer. path is relative to the package root ("sub/core/x.bin"). cb(buffer | null) */
+P.readFile = function (path, cb) {
+  var ok = tryCall(function () {
+    wx.getFileSystemManager().readFile({
+      filePath: path,
+      success: function (res) { cb(res.data); },
+      fail: function () { cb(null); }
+    });
+    return true;
+  }, false);
+  if (!ok) cb(null);
+};
+
+/** Decode an image of the package. cb(image | null); the image can go straight to texImage2D. */
+P.loadImage = function (path, cb) {
+  var img = tryCall(function () { return wx.createImage(); }, null);
+  if (!img) { cb(null); return; }
+  img.onload = function () { cb(img); };
+  img.onerror = function () { cb(null); };
+  img.src = path;
+};
+
+/** Decode compressed audio. ok(audioBuffer), fail(). */
+P.decodeAudio = function (ctx, buf, ok, fail) {
+  var done = false;
+  function yes(b) { if (!done) { done = true; if (b) ok(b); else fail(); } }
+  function no() { if (!done) { done = true; fail(); } }
+  try {
+    var p = ctx.decodeAudioData(buf, yes, no);
+    if (p && p.then) p.then(yes, no);
+  } catch (e) { no(); }
+};
+
 module.exports = P;
 
 }, {}];
@@ -1292,6 +1339,7 @@ var ZH = {
   // boot / generic
   'SKY ARENA DUELS': '天空竞技场对决', 'Tuning the arena...': '正在布置竞技场…', 'Ready': '准备就绪',
   'Matching you with AI rivals...': '正在为你匹配电脑对手…', 'Something went wrong. Back to the lobby.': '出了点问题，已返回大厅。',
+  'Could not load the arena. Check your connection and try again.': '竞技场加载失败，请检查网络后重试。',
   'AI': '电脑', 'YOU': '你', 'LV': '等级', 'RP': '分',
   // lobby
   'LOADOUT': '武器配置', 'MISSIONS': '任务', 'CAPSULES': '补给舱', 'STYLE': '外观', 'SETTINGS': '设置',
@@ -10879,6 +10927,406 @@ Splash.loading = function (ui, t, prog, cfg, a) {
 module.exports = Splash;
 
 }, {"./platform":"js/platform.js","./data":"js/data.js","./ui":"js/ui.js","./i18n":"js/i18n.js"}];
+defs["js/sfa.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Reader for the packed asset format written by tools/art/ff/sfa.py (see there for the layout).
+ * Pure ES5: inflates, undoes the delta filters and builds interleaved vertex buffers.
+ */
+
+var LBASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+var LEXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+var DBASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+var DEXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+var ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+
+/** Build a full lookup table: entry = symbol << 4 | length, indexed by `bits` reversed input bits. */
+function huff(lens, off, n) {
+  var count = new Uint16Array(16), next = new Uint16Array(16), i, max = 0;
+  for (i = 0; i < n; i++) { count[lens[off + i]]++; if (lens[off + i] > max) max = lens[off + i]; }
+  count[0] = 0;
+  var code = 0;
+  for (i = 1; i < 16; i++) { code = (code + count[i - 1]) << 1; next[i] = code; }
+  var size = 1 << max, t = new Uint16Array(size);
+  for (i = 0; i < n; i++) {
+    var l = lens[off + i];
+    if (!l) continue;
+    var c = next[l]++, r = 0, k;
+    for (k = 0; k < l; k++) { r = (r << 1) | (c & 1); c >>= 1; }
+    for (k = r; k < size; k += (1 << l)) t[k] = (i << 4) | l;
+  }
+  return { t: t, m: size - 1, b: max };
+}
+
+var fixedL = null, fixedD = null;
+
+/**
+ * Incremental inflater. step(ms) returns true once the whole output has been written, so a big
+ * file can be unpacked over several frames without freezing the loading screen.
+ */
+function Inflater(src, pos, outLen) {
+  this.s = src; this.p = pos; this.out = new Uint8Array(outLen); this.o = 0;
+  this.bits = 0; this.nb = 0; this.last = false; this.mode = 0; this.lt = null; this.dt = null; this.left = 0;
+}
+
+Inflater.prototype.step = function (ms) {
+  var t0 = Date.now();
+  while (this.mode !== 3) {
+    if (this.mode === 0) this._head();
+    else if (this.mode === 1) this._copy();
+    else this._codes(60000);
+    if (ms && Date.now() - t0 >= ms) break;
+  }
+  return this.mode === 3;
+};
+
+Inflater.prototype._get = function (n) {
+  while (this.nb < n) { this.bits |= (this.s[this.p++] || 0) << this.nb; this.nb += 8; }
+  var v = this.bits & ((1 << n) - 1);
+  this.bits >>>= n; this.nb -= n;
+  return v;
+};
+
+Inflater.prototype._sym = function (h) {
+  while (this.nb < h.b) { this.bits |= (this.s[this.p++] || 0) << this.nb; this.nb += 8; }
+  var e = h.t[this.bits & h.m], l = e & 15;
+  if (!l) throw new Error('sfa: bad code');
+  this.bits >>>= l; this.nb -= l;
+  return e >> 4;
+};
+
+Inflater.prototype._head = function () {
+  if (this.last) { this.mode = 3; return; }
+  this.last = !!this._get(1);
+  var type = this._get(2), i;
+  if (type === 0) {
+    this.p -= this.nb >> 3; this.bits = 0; this.nb = 0;
+    this.left = this.s[this.p] | (this.s[this.p + 1] << 8);
+    this.p += 4; this.mode = 1;
+    return;
+  }
+  if (type === 1) {
+    if (!fixedL) {
+      var fl = new Uint8Array(288), fd = new Uint8Array(30);
+      for (i = 0; i < 288; i++) fl[i] = i < 144 ? 8 : (i < 256 ? 9 : (i < 280 ? 7 : 8));
+      for (i = 0; i < 30; i++) fd[i] = 5;
+      fixedL = huff(fl, 0, 288); fixedD = huff(fd, 0, 30);
+    }
+    this.lt = fixedL; this.dt = fixedD;
+  } else if (type === 2) {
+    var nl = this._get(5) + 257, nd = this._get(5) + 1, nc = this._get(4) + 4;
+    var cl = new Uint8Array(19);
+    for (i = 0; i < nc; i++) cl[ORDER[i]] = this._get(3);
+    var ch = huff(cl, 0, 19), lens = new Uint8Array(nl + nd);
+    for (i = 0; i < nl + nd;) {
+      var s = this._sym(ch), rep, v = 0;
+      if (s < 16) { lens[i++] = s; continue; }
+      if (s === 16) { v = lens[i - 1]; rep = 3 + this._get(2); }
+      else if (s === 17) rep = 3 + this._get(3);
+      else rep = 11 + this._get(7);
+      while (rep--) lens[i++] = v;
+    }
+    this.lt = huff(lens, 0, nl); this.dt = huff(lens, nl, nd);
+  } else throw new Error('sfa: bad block');
+  this.mode = 2;
+};
+
+Inflater.prototype._copy = function () {
+  var n = Math.min(this.left, this.out.length - this.o);
+  this.out.set(this.s.subarray(this.p, this.p + n), this.o);
+  this.p += this.left; this.o += n; this.mode = 0;
+};
+
+Inflater.prototype._codes = function (budget) {
+  var s = this.s, out = this.out, lt = this.lt.t, lm = this.lt.m, lb = this.lt.b, dt = this.dt.t, dm = this.dt.m, db = this.dt.b;
+  var p = this.p, o = this.o, bits = this.bits, nb = this.nb, end = o + budget, e, l, sym, len, dist, x;
+  while (o < end) {
+    while (nb < lb) { bits |= (s[p++] || 0) << nb; nb += 8; }
+    e = lt[bits & lm]; l = e & 15;
+    if (!l) throw new Error('sfa: bad code');
+    bits >>>= l; nb -= l; sym = e >> 4;
+    if (sym < 256) { out[o++] = sym; continue; }
+    if (sym === 256) { this.mode = 0; break; }
+    sym -= 257;
+    x = LEXT[sym];
+    while (nb < x) { bits |= (s[p++] || 0) << nb; nb += 8; }
+    len = LBASE[sym] + (bits & ((1 << x) - 1)); bits >>>= x; nb -= x;
+    while (nb < db) { bits |= (s[p++] || 0) << nb; nb += 8; }
+    e = dt[bits & dm]; l = e & 15;
+    if (!l) throw new Error('sfa: bad distance');
+    bits >>>= l; nb -= l; sym = e >> 4;
+    x = DEXT[sym];
+    while (nb < x) { bits |= (s[p++] || 0) << nb; nb += 8; }
+    dist = DBASE[sym] + (bits & ((1 << x) - 1)); bits >>>= x; nb -= x;
+    for (l = o - dist, len += o; o < len;) out[o++] = out[l++];
+  }
+  this.p = p; this.o = o; this.bits = bits; this.nb = nb;
+};
+
+/** Start reading a file: call .step(ms) until true, then use .doc and SFA.mesh()/SFA.stream(). */
+function File(buffer) {
+  var u = new Uint8Array(buffer);
+  if (u.length < 8 || u[0] !== 83 || u[1] !== 70 || u[2] !== 65 || u[3] !== 49) throw new Error('sfa: not an asset file');
+  this.inf = new Inflater(u, 8, (u[4] | (u[5] << 8) | (u[6] << 16) | (u[7] << 24)) >>> 0);
+  this.doc = null; this.raw = null; this.base = 0;
+}
+
+File.prototype.step = function (ms) {
+  if (this.doc) return true;
+  if (!this.inf.step(ms)) return false;
+  var raw = this.inf.out, n = (raw[0] | (raw[1] << 8) | (raw[2] << 16) | (raw[3] << 24)) >>> 0, s = [], i;
+  for (i = 0; i < n; i += 8192) s.push(String.fromCharCode.apply(null, raw.subarray(4 + i, 4 + Math.min(n, i + 8192))));
+  this.doc = JSON.parse(s.join(''));
+  this.raw = raw; this.base = 4 + n; this.inf = null;
+  return true;
+};
+
+var CTOR = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, f32: Float32Array };
+var SIZE = { u8: 1, i8: 1, u16: 2, i16: 2, f32: 4 };
+
+/** Decode a stream into a new typed array (interleaved components). */
+function stream(file, s) {
+  var out = new CTOR[s.t](s.n * s.d);
+  into(file, s, out, s.d, 0, s.d);
+  return out;
+}
+
+/** Decode a stream into `out` with the given element stride and offset. */
+function into(file, s, out, stride, off, comps) {
+  var raw = file.raw, b = file.base + s.o, n = s.n, d = s.d, c, i, k, z, acc, size = SIZE[s.t];
+  if (!s.f) {
+    var src = new CTOR[s.t](raw.buffer.slice(raw.byteOffset + b, raw.byteOffset + b + n * d * size));
+    for (i = 0; i < n; i++) for (c = 0; c < d; c++) out[i * stride + off + c] = src[i * d + c];
+    return;
+  }
+  for (c = 0; c < comps; c++) {
+    acc = 0; k = off + c;
+    if (size === 2) {
+      var lo = b + c * 2 * n, hi = lo + n;
+      for (i = 0; i < n; i++, k += stride) {
+        z = raw[lo + i] | (raw[hi + i] << 8);
+        acc = (acc + ((z >>> 1) ^ -(z & 1))) & 65535;
+        out[k] = acc;
+      }
+    } else {
+      var p = b + c * n;
+      for (i = 0; i < n; i++, k += stride) {
+        z = raw[p + i];
+        acc = (acc + ((z >>> 1) ^ -(z & 1))) & 255;
+        out[k] = acc;
+      }
+    }
+  }
+}
+
+/** Octahedral pairs in out[k], out[k+1] -> unit vector bytes in out[k..k+2]. */
+function unoct(out, stride, off, n) {
+  for (var i = 0, k = off; i < n; i++, k += stride) {
+    var x = out[k] / 127, y = out[k + 1] / 127, z = 1 - Math.abs(x) - Math.abs(y);
+    if (z < 0) {
+      var t = x;
+      x = (1 - Math.abs(y)) * (x >= 0 ? 1 : -1);
+      y = (1 - Math.abs(t)) * (y >= 0 ? 1 : -1);
+    }
+    var s = 127 / Math.sqrt(x * x + y * y + z * z);
+    out[k] = Math.round(x * s); out[k + 1] = Math.round(y * s); out[k + 2] = Math.round(z * s);
+  }
+}
+
+/** Byte offsets of the two vertex layouts. */
+var LAYOUT = {
+  rigid: { stride: 28, pos: 0, nrm: 8, tan: 12, uv: 16, luv: 20, col: 24 },
+  skin: { stride: 32, pos: 0, nrm: 8, tan: 12, uv: 16, col: 20, joints: 24, weights: 28 }
+};
+
+/**
+ * Build the interleaved vertex buffer for a mesh descriptor.
+ *   pos u16x4 (xyz * q[3] + q[0..2] = metres, w = extra 0..65535), nrm i8x4n, tan i8x4n (w = +-1),
+ *   uv i16x2n (* us + uo), luv u16x2n | joints u8x4 + weights u8x4n, col u8x4n.
+ */
+function mesh(file, d) {
+  var skin = !!d.j, L = skin ? LAYOUT.skin : LAYOUT.rigid, st = L.stride, n = d.nv, i, k;
+  var buf = new ArrayBuffer(n * st), u16 = new Uint16Array(buf), i16 = new Int16Array(buf), u8 = new Uint8Array(buf), i8 = new Int8Array(buf);
+  into(file, d.p, u16, st >> 1, L.pos >> 1, 3);
+  if (d.e) into(file, d.e, u16, st >> 1, (L.pos >> 1) + 3, 1);
+  into(file, d.nr, i8, st, L.nrm, 2); unoct(i8, st, L.nrm, n);
+  into(file, d.tn, i8, st, L.tan, 2);
+  var sg = stream(file, d.tn);
+  unoct(i8, st, L.tan, n);
+  for (i = 0, k = L.tan + 3; i < n; i++, k += st) i8[k] = sg[i * 3 + 2] ? -127 : 127;
+  into(file, d.uv, i16, st >> 1, L.uv >> 1, 2);
+  into(file, d.c, u8, st, L.col, 4);
+  if (skin) { into(file, d.j, u8, st, L.joints, 4); into(file, d.w, u8, st, L.weights, 4); }
+  else if (d.lu) into(file, d.lu, u16, st >> 1, L.luv >> 1, 2);
+  return { vb: buf, ib: stream(file, d.i), nv: n, ni: d.ni, skin: skin, layout: L, q: d.q, us: d.us, uo: d.uo, bb: d.bb, mat: d.mat, fl: d.fl || 0, name: d.name || '' };
+}
+
+module.exports = { File: File, stream: stream, mesh: mesh, LAYOUT: LAYOUT, Inflater: Inflater };
+
+}, {}];
+defs["js/manifest.js"] = [function (require, module, exports) {
+'use strict';
+/** Asset files per package: [path, bytes]. Written by tools/build-manifest.js, do not edit. */
+module.exports = {
+  core: { files: [] },
+  court: { files: [] },
+  foundry: { files: [] },
+  hollow: { files: [] },
+  score: { files: [] }
+};
+
+}, {}];
+defs["js/loader.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Loader: brings groups of files (sub-packages) into memory without blocking a frame.
+ *
+ *   Loader.init(gl)
+ *   Loader.need('court')   start loading a group (safe to call again); returns its job { prog, done, error }.
+ *                          After an error the job stays failed until Loader.free(group) clears it.
+ *   Loader.step(4)         once per frame: unpack and upload for up to that many milliseconds
+ *   Loader.file(path)      unpacked SFA file (see sfa.js), Loader.raw(path) ArrayBuffer, Loader.tex(path) GL texture
+ *   Loader.free('court')   drop a group's files and textures
+ *
+ * Which files belong to a group is listed in manifest.js (written by tools/build-manifest.js).
+ */
+var P = require('./platform');
+var SFA = require('./sfa');
+var MANIFEST = require('./manifest');
+
+var PARALLEL = 3, RETRIES = 2;
+
+var gl = null, aniso = null;
+var jobs = {};            // group -> job
+var items = {};           // path -> { kind, buf, sfa, img, tex, w, h, ready }
+
+var Loader = { onError: null };
+
+Loader.init = function (g) {
+  gl = g;
+  aniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+};
+
+function kindOf(path) {
+  var e = path.slice(path.lastIndexOf('.') + 1);
+  return e === 'jpg' || e === 'png' ? 'img' : (e === 'bin' ? 'bin' : 'raw');
+}
+
+/** Screen-space and baked images are sampled once per texel and never tile; everything else repeats and has mipmaps. */
+function clamped(path) { return /\/(lm|sun|macro|sky|ui|key|icon)[^\/]*$/.test(path); }
+
+Loader.need = function (group) {
+  var j = jobs[group];
+  if (j) return j;
+  var list = (MANIFEST[group] || { files: [] }).files;
+  j = jobs[group] = { group: group, prog: 0, done: false, error: null, queue: list.slice(), all: list, busy: 0, pack: 0, total: 0, got: 0, ready: false };
+  for (var i = 0; i < list.length; i++) j.total += list[i][1];
+  if (MANIFEST[group] && MANIFEST[group].main) { j.ready = true; j.pack = 1; }
+  else {
+    P.loadPackage(group, function (ok) {
+      if (jobs[group] !== j) return;
+      if (ok) { j.ready = true; j.pack = 1; } else fail(j, 'package ' + group);
+    }, function (f) { j.pack = Math.max(j.pack, f); });
+  }
+  return j;
+};
+
+function fail(j, what) {
+  if (j.error) return;
+  j.error = what;
+  if (Loader.onError) Loader.onError(what);
+}
+
+function fetchNext(j) {
+  var f = j.queue.shift(), path = f[0], size = f[1], it = items[path];
+  if (it && it.ready) { j.got += size; return; }
+  it = items[path] = { kind: kindOf(path), group: j.group, size: size, tries: 0, buf: null, sfa: null, img: null, tex: null, w: 0, h: 0, loaded: false, ready: false };
+  j.busy++;
+  function finish(v) {
+    if (jobs[j.group] !== j) return;              // freed meanwhile
+    if (!v && it.tries++ < RETRIES) { start(); return; }
+    j.busy--;
+    if (!v) { fail(j, path); return; }
+    if (it.kind === 'img') { it.img = v; it.w = v.width; it.h = v.height; } else it.buf = v;
+    it.loaded = true;
+  }
+  function start() { if (it.kind === 'img') P.loadImage(path, finish); else P.readFile(path, finish); }
+  start();
+}
+
+function pot(n) { return (n & (n - 1)) === 0; }
+
+function upload(it, path) {
+  var t = gl.createTexture(), rep = !clamped(path) && pot(it.w) && pot(it.h);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  var fmt = /\.png$/.test(path) ? gl.RGBA : gl.RGB;
+  gl.texImage2D(gl.TEXTURE_2D, 0, fmt, fmt, gl.UNSIGNED_BYTE, it.img);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, rep ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, rep ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  if (rep) {
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  } else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  it.tex = t;
+  it.img = null;                                  // let the decoded picture go
+}
+
+/** Advance all jobs. Returns true while something is still pending. */
+Loader.step = function (ms) {
+  var t0 = P.now(), pending = false, g, j, i, it, path;
+  for (g in jobs) {
+    j = jobs[g];
+    if (!j || j.done || j.error) continue;
+    pending = true;
+    while (j.ready && j.busy < PARALLEL && j.queue.length) fetchNext(j);
+    var left = 0, got = 0;
+    for (i = 0; i < j.all.length; i++) {
+      path = j.all[i][0]; it = items[path];
+      if (it && it.loaded && !it.ready && P.now() - t0 < ms) {
+        if (it.kind === 'img') { upload(it, path); it.ready = true; }
+        else if (it.kind === 'bin') {
+          if (!it.sfa) it.sfa = new SFA.File(it.buf);
+          if (it.sfa.step(Math.max(1, ms - (P.now() - t0)))) { it.ready = true; it.buf = null; }
+        } else it.ready = true;
+      }
+      if (it && it.ready) got += j.all[i][1]; else left++;
+    }
+    j.got = got;
+    j.prog = Math.min(1, 0.55 * j.pack + 0.45 * (j.total ? got / j.total : 1));
+    if (j.ready && !left) { j.done = true; j.prog = 1; }
+  }
+  return pending;
+};
+
+Loader.done = function (group) { return !!(jobs[group] && jobs[group].done); };
+Loader.has = function (path) { return !!(items[path] && items[path].ready); };
+Loader.file = function (path) { return items[path] && items[path].ready ? items[path].sfa : null; };
+Loader.raw = function (path) { return items[path] && items[path].ready ? items[path].buf : null; };
+Loader.tex = function (path) { return items[path] ? items[path].tex : null; };
+Loader.size = function (path) { return items[path] ? [items[path].w, items[path].h] : null; };
+/** Audio and geometry are copied elsewhere after use; this gives the memory back. */
+Loader.drop = function (path) { var it = items[path]; if (it) { it.buf = null; it.sfa = null; } };
+
+Loader.free = function (group) {
+  if (!jobs[group]) return;
+  delete jobs[group];
+  for (var p in items) {
+    var it = items[p];
+    if (it.group !== group) continue;
+    if (it.tex) gl.deleteTexture(it.tex);
+    it.img = it.buf = it.sfa = it.tex = null;
+    delete items[p];
+  }
+};
+
+module.exports = Loader;
+
+}, {"./platform":"js/platform.js","./sfa":"js/sfa.js","./manifest":"js/manifest.js"}];
 defs["game.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -10898,6 +11346,7 @@ var Assets = require('./js/assets');
 var Match = require('./js/match');
 var Screens = require('./js/screens');
 var Splash = require('./js/splash');
+var Loader = require('./js/loader');
 
 var C = UI.COL;
 // Low keeps the canvas's own anti-aliasing and skips every extra pass. Medium and High render through the
@@ -10990,6 +11439,7 @@ G.startMatch = function (opts) {
   };
   G.state = 'load';
   G.loadT = 0;
+  for (var i = 0; i < D.MAP_IDS.length; i++) if (D.MAP_IDS[i] !== map) Loader.free(D.MAP_IDS[i]);   // one court in memory at a time
 };
 
 function endMatch() {
@@ -11018,7 +11468,10 @@ function step(dt) {
 
   if (G.state === 'boot') {
     G.bootT += dt;
-    var prog = Audio.genStep(11);
+    var core = Loader.need('core');
+    Loader.step(10);
+    if (core.error && G.bootT > (G.retryAt || 0)) { G.retryAt = G.bootT + 2; Loader.free('core'); }   // try a failed download again
+    var prog = Math.min(Audio.genStep(11), core.prog);
     Splash.boot(G.ui, dt, G.bootT, prog);
     if (prog >= 1 && G.bootT > (T.lang === 'zh' ? 2.4 : 0.9)) {
       G.screens = new Screens(G);
@@ -11029,7 +11482,17 @@ function step(dt) {
   } else if (G.state === 'menu' || G.state === 'load') {
     Assets.updateIcons(S.finishOf);
     var scr = G.screens;
-    if (G.state === 'load') { G.loadT += dt; G.fade = Math.min(1, G.loadT / 0.3); }
+    var job = null;
+    if (G.state === 'load') {
+      G.loadT += dt; G.fade = Math.min(1, G.loadT / 0.3);
+      job = Loader.need(G.pending.map);
+      Loader.step(8);
+      if (job.error && G.loadT > 1) {
+        Loader.free(G.pending.map);
+        G.pending = null; G.state = 'menu';
+        scr.say(T('Could not load the arena. Check your connection and try again.'), C.red);
+      }
+    }
     else G.fade = Math.max(0, G.fade - dt * 2.5);
     scr.update(dt);
     scr.render();
@@ -11037,9 +11500,9 @@ function step(dt) {
     if (G.state === 'load') ui.inputOn = false;
     scr.draw();
     drawFade();
-    if (G.state === 'load') Splash.loading(ui, G.loadT, 1, G.pending, G.fade);
+    if (job && G.state === 'load') Splash.loading(ui, G.loadT, job.prog, G.pending, G.fade);
     ui.end();
-    if (G.state === 'load' && G.loadT > 0.45) {
+    if (job && job.done && G.state === 'load' && G.loadT > 0.45) {
       G.match = new Match(G, G.pending);
       G.pending = null;
       G.state = 'match';
@@ -11106,6 +11569,7 @@ function boot() {
   G.ui.onClick = function (snd) { Audio.play(snd || 'tap', 0.6); if (S.d.settings.haptics && snd !== 'back') P.vibrate('light'); };
   var q = settingsQuality();
   applyQuality(q === -1 ? 1 : q);
+  Loader.init(P.gl);
   Audio.init(s.sfx, s.music);
   Assets.init(G.r);
   P.onResize = function () { applyQuality(G.quality); };
@@ -11120,7 +11584,7 @@ function boot() {
 
 boot();
 
-}, {"./js/platform":"js/platform.js","./js/math":"js/math.js","./js/data":"js/data.js","./js/save":"js/save.js","./js/i18n":"js/i18n.js","./js/renderer":"js/renderer.js","./js/ui":"js/ui.js","./js/fx":"js/fx.js","./js/audio":"js/audio.js","./js/assets":"js/assets.js","./js/match":"js/match.js","./js/screens":"js/screens.js","./js/splash":"js/splash.js"}];
+}, {"./js/platform":"js/platform.js","./js/math":"js/math.js","./js/data":"js/data.js","./js/save":"js/save.js","./js/i18n":"js/i18n.js","./js/renderer":"js/renderer.js","./js/ui":"js/ui.js","./js/fx":"js/fx.js","./js/audio":"js/audio.js","./js/assets":"js/assets.js","./js/match":"js/match.js","./js/screens":"js/screens.js","./js/splash":"js/splash.js","./js/loader":"js/loader.js"}];
 if (typeof window !== "undefined") window.__req = load;   // preview only: used by automated tests
 load("game.js");
 })();

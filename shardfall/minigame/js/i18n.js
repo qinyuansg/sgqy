@@ -8,6 +8,7 @@ var ZH = {
   // boot / generic
   'SKY ARENA DUELS': '天空竞技场对决', 'Tuning the arena...': '正在布置竞技场…', 'Ready': '准备就绪',
   'Matching you with AI rivals...': '正在为你匹配电脑对手…', 'Something went wrong. Back to the lobby.': '出了点问题，已返回大厅。',
+  'Could not load the arena. Check your connection and try again.': '竞技场加载失败，请检查网络后重试。',
   'AI': '电脑', 'YOU': '你', 'LV': '等级', 'RP': '分',
   // lobby
   'LOADOUT': '武器配置', 'MISSIONS': '任务', 'CAPSULES': '补给舱', 'STYLE': '外观', 'SETTINGS': '设置',

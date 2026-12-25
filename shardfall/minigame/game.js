@@ -16,6 +16,7 @@ var Assets = require('./js/assets');
 var Match = require('./js/match');
 var Screens = require('./js/screens');
 var Splash = require('./js/splash');
+var Loader = require('./js/loader');
 
 var C = UI.COL;
 // Low keeps the canvas's own anti-aliasing and skips every extra pass. Medium and High render through the
@@ -108,6 +109,7 @@ G.startMatch = function (opts) {
   };
   G.state = 'load';
   G.loadT = 0;
+  for (var i = 0; i < D.MAP_IDS.length; i++) if (D.MAP_IDS[i] !== map) Loader.free(D.MAP_IDS[i]);   // one court in memory at a time
 };
 
 function endMatch() {
@@ -136,7 +138,10 @@ function step(dt) {
 
   if (G.state === 'boot') {
     G.bootT += dt;
-    var prog = Audio.genStep(11);
+    var core = Loader.need('core');
+    Loader.step(10);
+    if (core.error && G.bootT > (G.retryAt || 0)) { G.retryAt = G.bootT + 2; Loader.free('core'); }   // try a failed download again
+    var prog = Math.min(Audio.genStep(11), core.prog);
     Splash.boot(G.ui, dt, G.bootT, prog);
     if (prog >= 1 && G.bootT > (T.lang === 'zh' ? 2.4 : 0.9)) {
       G.screens = new Screens(G);
@@ -147,7 +152,17 @@ function step(dt) {
   } else if (G.state === 'menu' || G.state === 'load') {
     Assets.updateIcons(S.finishOf);
     var scr = G.screens;
-    if (G.state === 'load') { G.loadT += dt; G.fade = Math.min(1, G.loadT / 0.3); }
+    var job = null;
+    if (G.state === 'load') {
+      G.loadT += dt; G.fade = Math.min(1, G.loadT / 0.3);
+      job = Loader.need(G.pending.map);
+      Loader.step(8);
+      if (job.error && G.loadT > 1) {
+        Loader.free(G.pending.map);
+        G.pending = null; G.state = 'menu';
+        scr.say(T('Could not load the arena. Check your connection and try again.'), C.red);
+      }
+    }
     else G.fade = Math.max(0, G.fade - dt * 2.5);
     scr.update(dt);
     scr.render();
@@ -155,9 +170,9 @@ function step(dt) {
     if (G.state === 'load') ui.inputOn = false;
     scr.draw();
     drawFade();
-    if (G.state === 'load') Splash.loading(ui, G.loadT, 1, G.pending, G.fade);
+    if (job && G.state === 'load') Splash.loading(ui, G.loadT, job.prog, G.pending, G.fade);
     ui.end();
-    if (G.state === 'load' && G.loadT > 0.45) {
+    if (job && job.done && G.state === 'load' && G.loadT > 0.45) {
       G.match = new Match(G, G.pending);
       G.pending = null;
       G.state = 'match';
@@ -224,6 +239,7 @@ function boot() {
   G.ui.onClick = function (snd) { Audio.play(snd || 'tap', 0.6); if (S.d.settings.haptics && snd !== 'back') P.vibrate('light'); };
   var q = settingsQuality();
   applyQuality(q === -1 ? 1 : q);
+  Loader.init(P.gl);
   Audio.init(s.sfx, s.music);
   Assets.init(G.r);
   P.onResize = function () { applyQuality(G.quality); };

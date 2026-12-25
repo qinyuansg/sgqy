@@ -212,4 +212,51 @@ P.writeUserFile = function (name, arrayBuffer) {
   }, null);
 };
 
+/* ------------------------------------------------------------ package files */
+
+/**
+ * Make a sub-package available. cb(ok), onProgress(0..1). Clients without sub-package support ship
+ * everything in one package, so a missing API counts as success.
+ */
+P.loadPackage = function (name, cb, onProgress) {
+  if (!wx.loadSubpackage) { cb(true); return; }
+  var task = tryCall(function () {
+    return wx.loadSubpackage({ name: name, success: function () { cb(true); }, fail: function () { cb(false); } });
+  }, null);
+  if (task && task.onProgressUpdate && onProgress) task.onProgressUpdate(function (e) { onProgress(Math.min(1, (e.progress || 0) / 100)); });
+};
+
+/** Read a file of the package as an ArrayBuffer. path is relative to the package root ("sub/core/x.bin"). cb(buffer | null) */
+P.readFile = function (path, cb) {
+  var ok = tryCall(function () {
+    wx.getFileSystemManager().readFile({
+      filePath: path,
+      success: function (res) { cb(res.data); },
+      fail: function () { cb(null); }
+    });
+    return true;
+  }, false);
+  if (!ok) cb(null);
+};
+
+/** Decode an image of the package. cb(image | null); the image can go straight to texImage2D. */
+P.loadImage = function (path, cb) {
+  var img = tryCall(function () { return wx.createImage(); }, null);
+  if (!img) { cb(null); return; }
+  img.onload = function () { cb(img); };
+  img.onerror = function () { cb(null); };
+  img.src = path;
+};
+
+/** Decode compressed audio. ok(audioBuffer), fail(). */
+P.decodeAudio = function (ctx, buf, ok, fail) {
+  var done = false;
+  function yes(b) { if (!done) { done = true; if (b) ok(b); else fail(); } }
+  function no() { if (!done) { done = true; fail(); } }
+  try {
+    var p = ctx.decodeAudioData(buf, yes, no);
+    if (p && p.then) p.then(yes, no);
+  } catch (e) { no(); }
+};
+
 module.exports = P;

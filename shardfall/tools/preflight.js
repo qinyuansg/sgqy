@@ -39,11 +39,38 @@ if (game.deviceOrientation === 'landscape') ok('deviceOrientation is landscape')
 if (/^wx[0-9a-f]{16}$/.test(cfg.appid || '') && cfg.appid !== 'wx0000000000000000') ok('AppID set: ' + cfg.appid);
 else warn('AppID is still the placeholder. Run: node tools/set-appid.js <your Mini Game AppID>');
 
-// 3. package size (main package limit is 4 MB)
-var files = walk(ROOT, []), total = 0;
-files.forEach(function (f) { total += f.size; });
-var kb = (total / 1024).toFixed(1);
-if (total <= 4 * 1024 * 1024) ok('package size ' + kb + ' KB (limit 4096 KB for the main package)'); else fail('package is ' + kb + ' KB, over the 4096 KB main-package limit');
+// 3. package sizes: every sub-package folder is uploaded separately, the rest is the main package
+var MB = 1024 * 1024, MAIN_LIMIT = 4 * MB, TOTAL_LIMIT = 20 * MB;
+var files = walk(ROOT, []), subs = (game.subpackages || game.subPackages || []), sizes = {}, mainSize = 0, total = 0;
+subs.forEach(function (p) {
+  sizes[p.name] = 0;
+  if (!fs.existsSync(path.join(ROOT, p.root, 'game.js'))) fail('sub-package "' + p.name + '" has no game.js in ' + p.root);
+});
+files.forEach(function (f) {
+  var rel = path.relative(ROOT, f.path).replace(/\\/g, '/'), sub = subs.filter(function (p) { return rel.indexOf(p.root.replace(/\/?$/, '/')) === 0; })[0];
+  total += f.size;
+  if (sub) sizes[sub.name] += f.size; else mainSize += f.size;
+});
+function mb(n) { return (n / MB).toFixed(2) + ' MB'; }
+if (mainSize <= MAIN_LIMIT) ok('main package ' + mb(mainSize) + ' (limit 4 MB)'); else fail('main package is ' + mb(mainSize) + ', over the 4 MB limit');
+subs.forEach(function (p) { console.log('        sub-package ' + p.name + ' ' + mb(sizes[p.name])); });
+if (total <= TOTAL_LIMIT) ok('all packages together ' + mb(total) + ' (our limit 20 MB)'); else fail('all packages together are ' + mb(total) + ', over 20 MB');
+
+// 3b. the asset list the loader uses must match the files on disk
+var manifest = {}, missing = 0, listed = {};
+try { manifest = require(path.join(ROOT, 'js', 'manifest.js')); } catch (e) { fail('js/manifest.js does not load: ' + e.message); }
+Object.keys(manifest).forEach(function (g) {
+  manifest[g].files.forEach(function (f) {
+    listed[f[0]] = 1;
+    var abs = path.join(ROOT, f[0]);
+    if (!fs.existsSync(abs) || fs.statSync(abs).size !== f[1]) { missing++; fail('manifest.js is out of date for ' + f[0] + ' (run node tools/build-manifest.js)'); }
+  });
+});
+files.forEach(function (f) {
+  var rel = path.relative(ROOT, f.path).replace(/\\/g, '/');
+  if (/^(sub|art)\//.test(rel) && /\.(bin|jpg|png|mp3|wav)$/.test(rel) && !listed[rel]) { missing++; fail('asset not in manifest.js: ' + rel + ' (run node tools/build-manifest.js)'); }
+});
+if (!missing) ok('asset list matches the files (' + Object.keys(listed).length + ' files)');
 
 // 4. every script parses, and uses only ES5 syntax
 var js = files.filter(function (f) { return /\.js$/.test(f.path); });

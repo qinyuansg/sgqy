@@ -118,6 +118,20 @@
     setKeepScreenOn: function () {},
     showShareMenu: function () {},
     onShareAppMessage: function () {},
+    createImage: function () { return new Image(); },
+    getFileSystemManager: function () {
+      return {
+        readFile: function (o) {
+          fetch(o.filePath).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
+            .then(function (b) { if (o.success) o.success({ data: b }); }, function (e) { if (o.fail) o.fail({ errMsg: String(e) }); });
+        }
+      };
+    },
+    // the preview keeps every package beside the page, so "loading" one only takes a moment
+    loadSubpackage: function (o) {
+      setTimeout(function () { if (qs.indexOf('failpack=' + o.name) >= 0) { if (o.fail) o.fail({}); } else if (o.success) o.success({}); }, 30);
+      return { onProgressUpdate: function (cb) { setTimeout(function () { cb({ progress: 100 }); }, 20); } };
+    },
     createWebAudioContext: function () {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
@@ -132,8 +146,9 @@
     window.__innerAudio = { files: files, plays: 0, created: 0 };
     window.wx.createWebAudioContext = undefined;
     window.wx.env.USER_DATA_PATH = 'wxfile://usr';
+    var fsm = window.wx.getFileSystemManager();
     window.wx.getFileSystemManager = function () {
-      return { writeFileSync: function (path, data) { files[path] = URL.createObjectURL(new Blob([data], { type: 'audio/wav' })); } };
+      return { readFile: fsm.readFile, writeFileSync: function (path, data) { files[path] = URL.createObjectURL(new Blob([data], { type: 'audio/wav' })); } };
     };
     window.wx.createInnerAudioContext = function () {
       var el = new Audio(), o = { loop: false, volume: 1 };
