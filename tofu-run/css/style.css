@@ -58,7 +58,9 @@ html.touch .kbd-only { display: none !important; }
 /* white figures have to be read against white snow */
 #hud::before {
   content: ""; position: absolute; inset: 0;
-  background: linear-gradient(180deg, rgba(14, 18, 28, 0.30), transparent 17%), linear-gradient(0deg, rgba(14, 18, 28, 0.46), transparent 25%);
+  background: linear-gradient(180deg, rgba(14, 18, 28, 0.28), transparent 15%),
+    radial-gradient(ellipse 330px 250px at 0% 100%, rgba(14, 18, 28, 0.52), transparent 72%),
+    radial-gradient(ellipse 330px 110px at var(--flowAt, 50%) 100%, rgba(14, 18, 28, 0.42), transparent 74%);
 }
 
 #scoreChip {
@@ -342,9 +344,12 @@ html.touch .kbd-only { display: none !important; }
   display: block; margin: 6px auto 0; padding: 12px 14px; /* always on its own line */
   font-size: 10.5px; font-weight: 600; letter-spacing: 0.24em; color: var(--dim);
   text-decoration: underline; text-underline-offset: 4px;
-  animation: riseIn 0.6s 0.3s both;
+  animation: riseIn 0.6s 0.3s both; position: relative;
 }
+/* a small line of text, but a full-sized place to touch */
+.link-btn::after { content: ''; position: absolute; inset: -2px -8px -14px; }
 .link-btn.danger { color: #ffb3ba; }
+.link-btn.danger::after { inset: -14px -8px -2px; }
 
 /* countdown */
 #countNum {
@@ -384,7 +389,7 @@ html.touch .kbd-only { display: none !important; }
   display: flex; flex-direction: column; gap: 4px;
 }
 .stat .v { font-size: 16px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.stat .l { font-size: 8.5px; font-weight: 700; letter-spacing: 0.18em; color: var(--dim); }
+.stat .l { font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em; color: var(--dim); }
 
 /* rank up */
 .lvl-big {
@@ -491,6 +496,7 @@ html.touch .kbd-only { display: none !important; }
 /* ---------- wide screens: the rival chip joins the top row ---------- */
 @media (min-width: 640px) {
   #rival { top: calc(var(--top) + 3px); }
+  #gateBar { top: calc(var(--top) + 76px); }
   #announce { top: max(19%, calc(var(--top) + 78px)); }
   #trick { top: max(36%, calc(19% + 124px), calc(var(--top) + 202px)); }
 }
@@ -529,8 +535,8 @@ html.touch .kbd-only { display: none !important; }
   #trick.show { transform: scale(1); }
   .t-name { font-size: 19px; }
   .t-pts { font-size: 14px; }
-  #announce { left: auto; right: var(--side); width: 40vw; top: calc(var(--top) + 62px); align-items: flex-end; }
-  .toast { max-width: 40vw; white-space: normal; text-align: right; border-radius: 20px; padding: 8px 16px; font-size: 12px; letter-spacing: 0.14em; }
+  #announce { left: auto; right: calc(var(--side) + 54px); width: 38vw; top: calc(var(--top) + 66px); align-items: flex-end; }   /* beside the camera button */
+  .toast { max-width: 38vw; white-space: normal; text-align: right; border-radius: 20px; padding: 8px 16px; font-size: 12px; letter-spacing: 0.14em; }
   .toast.zone, .toast.goal { text-align: right; }
 }
 @media (max-height: 480px) {

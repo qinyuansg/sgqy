@@ -54,6 +54,8 @@ static float fbm(float x, float y, int oct, unsigned s) {
   for (int i = 0; i < oct; i++) { t += a * gnoise(x, y, s + i); float nx = x * 1.6f + y * 1.2f, ny = -x * 1.2f + y * 1.6f; x = nx + 3.1f; y = ny + 1.7f; a *= .5f; }
   return t;
 }
+// rock lies in beds of uneven thickness: −1 … 1 along the height q through them
+static float beds(float q, unsigned s) { return clampf(1.25f * gnoise(q / 54, 3.7f, s) + .75f * gnoise(q / 20, 9.1f, s + 1) + .40f * gnoise(q / 7.5f, 1.3f, s + 2), -1, 1); }
 static float ridged(float x, float y, int oct, unsigned s) {  // 0..1, crests at 1
   float a = .5f, t = 0, w = 1, n = 0;
   for (int i = 0; i < oct; i++) {
@@ -470,14 +472,15 @@ int main(int argc, char **argv) {
           int roof = ztop > base + hs[hid].h - .1f; alb = roof ? .82f : .10f; forest = roof ? 0 : .0f; rock = roof ? 0 : 1;
           n[0] = roof ? .3f * cosf(hyaw) : -sa; n[1] = roof ? .3f * sinf(hyaw) : -ca; n[2] = roof ? .93f : .1f;
         } else {
-          // snow lies until the rock is too steep to hold it
-          float q = z + .44f * fabsf(x - MR * sinf(MB)) + 26 * fbm(x / 210, y / 210, 3, 107);
-          float ledge = sinf(q / 7.4f) * .6f + sinf(q / 3.1f + 1.3f) * .4f;                         // snow keeps to the ledges between the beds
-          float hold = 49 + 6 * sstep(2500, 2950, z) + 9 * fbm(x / 70, y / 70, 4, 101) + 8 * fbm(x / 21, z / 11, 3, 102) + 6.5f * ledge * sstep(1900, 2300, z);
+          // snow lies until the rock is too steep to hold it: on the ledges between the beds, where the beds
+          // show, and in the gullies that water has cut down the face
+          float q = z + .30f * fabsf(x - MR * sinf(MB)) + 60 * fbm(x / 420, y / 420, 3, 107) + 14 * fbm(x / 60, y / 60, 2, 109);
+          float show = sstep(-.12f, .28f, fbm(x / 430 + 3, z / 230, 3, 108)), bed = beds(q, 111);
+          float gully = ridged(x / 95 + .35f * fbm(x / 60, z / 90, 2, 113), z / 620, 3, 112) - .45f;
+          float hold = 49 + 6 * sstep(2500, 2950, z) + 8 * fbm(x / 70, y / 70, 4, 101) + 9 * fbm(x / 21, z / 13, 3, 102) + (1.5f + 6.5f * show) * bed * sstep(1900, 2300, z) + 11 * gully;
           float deg = atanf(slope) * 180 / PI; rock = sstep(hold - 1.8f, hold + 1.8f, deg);
           if (r > 11000) rock = sstep(hold - 14, hold + 2, deg + 6 * fbm(x / 260, y / 260, 3, 103));       // coarser map, gentler slopes
-          float band = .5f + .5f * sinf((z + .44f * fabsf(x - MR * sinf(MB))) / 9.5f + 3 * fbm(x / 160, y / 160, 3, 104));
-          float ra = .27f * (.76f + .34f * band + .55f * fbm(x / 23, z / 23, 3, 105));
+          float ra = .27f * (.93f + .20f * beds(q * .8f + 40, 121) + .55f * fbm(x / 23, z / 23, 3, 105));
           alb = mixf(.90f + .03f * fbm(x / 40, y / 40, 2, 106), ra, rock);
           if (F > .02f) { sky *= 1 - .38f * F; for (int s = 0; s < 3; s++) vis[s] *= 1 - .72f * F; }      // the ground between the trunks
         }

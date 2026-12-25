@@ -43,6 +43,7 @@ export class World {
     this.scene = scene;
     this.chunks = new Map();          // index → chunk
     this.spare = [];                  // chunk records waiting to be reused
+    this.half = null;                 // the one being built
     this.time = 0;
     // what the rest of the game reads about the current light
     this.env = { lamps: 0.3, night: 0, flood: 0 };
@@ -77,17 +78,29 @@ export class World {
   }
 
   // ---------- chunks ----------
-  _makeChunk(index) {
-    const chunk = this.spare.pop() || { index: 0, z0: 0, z1: 0, look: newLook(), shade: this.shade, keepOut: [] };
-    chunk.index = index;
-    chunk.z0 = -index * CFG.chunkLen;
-    chunk.z1 = chunk.z0 - CFG.chunkLen;
-    chunk.keepOut.length = 0;
-    lookAt((index + 0.5) * CFG.chunkLen, chunk.look);
-    this.shade.begin(index, !this.chunks.has(index - 1));
-    for (const m of this.modules) m.fill(chunk);
+  // Built module by module. On the way down that is one module a frame, far ahead
+  // of the rider, so that no single frame has to carry the whole of it.
+  _makeChunk(index, atOnce) {
+    if (this.half && this.half.chunk.index !== index) this._build(this.half, true);
+    if (!this.half) {
+      const chunk = this.spare.pop() || { index: 0, z0: 0, z1: 0, look: newLook(), shade: this.shade, keepOut: [] };
+      chunk.index = index;
+      chunk.z0 = -index * CFG.chunkLen;
+      chunk.z1 = chunk.z0 - CFG.chunkLen;
+      chunk.keepOut.length = 0;
+      lookAt((index + 0.5) * CFG.chunkLen, chunk.look);
+      this.shade.begin(index, !this.chunks.has(index - 1));
+      this.half = { chunk, next: 0 };
+    }
+    this._build(this.half, atOnce);
+  }
+
+  _build(h, atOnce) {
+    do this.modules[h.next++].fill(h.chunk); while (atOnce && h.next < this.modules.length);
+    if (h.next < this.modules.length) return;
+    this.half = null;
     this.shade.end();
-    this.chunks.set(index, chunk);
+    this.chunks.set(h.chunk.index, h.chunk);
   }
 
   _dropChunk(chunk) {
@@ -118,7 +131,7 @@ export class World {
     for (const chunk of this.chunks.values()) {
       if (chunk.index < lo || chunk.index > hi) this._dropChunk(chunk);
     }
-    for (let i = lo; i <= hi; i++) if (!this.chunks.has(i)) this._makeChunk(i);
+    for (let i = lo; i <= hi; i++) if (!this.chunks.has(i)) this._makeChunk(i, i < hi);
 
     this.applyZone(-pz);
 
@@ -129,6 +142,7 @@ export class World {
   }
 
   reset() {
+    if (this.half) this._build(this.half, true);
     for (const chunk of this.chunks.values()) this._dropChunk(chunk);
   }
 }

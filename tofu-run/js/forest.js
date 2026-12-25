@@ -151,7 +151,7 @@ export class Forest {
     this.live = new Map();            // chunk index → { mesh, trees }
     this.pool = [];
     this._near = [];                  // scratch list handed out by near()
-    this._at = 1e9;                   // where the real trees were last chosen
+    this._ax = this._at = 1e9;                   // where the real trees were last chosen
 
     // pictures
     const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
@@ -295,7 +295,7 @@ export class Forest {
     mesh.updateMatrixWorld();
     this.scene.add(mesh);
     this.live.set(ci, { mesh, trees });
-    this._at = 1e9;
+    this._ax = this._at = 1e9;
   }
 
   free(chunk) {
@@ -309,8 +309,8 @@ export class Forest {
   // choose the trees that are close enough to be made of boughs
   update(dt, ctx) {
     const c = ctx.camera.position;
-    if (Math.abs(c.z - this._at) < 2.5) return;
-    this._at = c.z;
+    if (Math.hypot(c.x - this._ax, c.z - this._at) < 2.5) return;
+    this._ax = c.x; this._at = c.z;
     const ci = Math.floor(-c.z / CFG.chunkLen), n = [0, 0, 0, 0], reach = NEAR[2] + 3;
     const picked = [];
     for (let j = ci - 1; j <= ci + 1; j++) {

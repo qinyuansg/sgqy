@@ -825,7 +825,7 @@ function render(dt = 0) {
       exposure: 1,
       bloom: 0.45 + world.env.lamps * 0.25,
       kick: G.kick * 0.35 * motion,
-      shutter: motion < 1 || G.state === 'menu' ? 0 : 1 / 75, dt,
+      shutter: motion < 1 || G.state === 'menu' ? 0 : 1 / world.look.shutter, dt,
     });
   } else {
     renderer.render(scene, camera);
