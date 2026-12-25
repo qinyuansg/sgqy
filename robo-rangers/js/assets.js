@@ -161,10 +161,24 @@ export function flatten(root) {
   return out;
 }
 
+// Some hosts serve .glb files only to signed-in visitors. The same models are kept as base64 in one JS module, loaded on demand.
+let packed = null;
+async function fromPack(base, name) {
+  packed = packed || import(new URL(`${base}models.pack.js`, document.baseURI).href).then((m) => m.default);
+  const b64 = (await packed)[name];
+  if (!b64) throw new Error(`${name} is not in models.pack.js`);
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
 async function loadModel(loader, base, name) {
-  const res = await fetch(`${base}models/${name}.glb`);
-  if (!res.ok) throw new Error(`${name}.glb ${res.status}`);
-  const buf = await res.arrayBuffer();
+  let buf;
+  try {
+    const res = await fetch(`${base}models/${name}.glb`);
+    if (!res.ok) throw new Error(`${name}.glb ${res.status}`);
+    buf = await res.arrayBuffer();
+    if (new DataView(buf).getUint32(0, true) !== 0x46546c67) throw new Error(`${name}.glb is not a glTF binary`);      // 'glTF': an error page, not the model
+  } catch { buf = await fromPack(base, name); }
   const gltf = await new Promise((ok, bad) => loader.parse(buf, '', ok, bad));
   const clips = {}; for (const c of gltf.animations) clips[c.name] = c;
   return { gltf, clips };

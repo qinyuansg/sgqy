@@ -83,7 +83,7 @@ The Sunwake pack supplies seven glTF 2.0 models (metres, +Y up, vertex-colour an
 
 The Bubble Caster is a new weapon every ranger starts with. Its bubbles lose speed to air drag, drift with the wind, and burst into a soaking: soaked monsters take 35% more Volt and Ice damage and 30% less Fire damage, and fires on them go out.
 
-If a model is missing the game falls back to its older built-in shape, so the page still runs without the pack.
+Some hosts will not serve `.glb` files to every visitor, so the same seven models are also kept as base64 in `assets/sunwake/models.pack.js`. The game fetches the `.glb` files first and loads that module only if a fetch fails. Regenerate it with `node tools/embed-models.mjs` after changing a model. If a model cannot be loaded either way, the game falls back to its older built-in shape.
 
 ## Real-world units
 
@@ -139,7 +139,8 @@ robo-rangers/
 ├── index.html          page shell and HUD markup
 ├── css/style.css       visor-style HUD, menus, touch layout
 ├── assets/tex/         CC0 PBR ground and surface textures
-├── assets/sunwake/     Sunwake pack: models/*.glb and audio/*.wav
+├── assets/sunwake/     Sunwake pack: models/*.glb, audio/*.wav, models.pack.js (embedded copy)
+├── tools/              embed-models.mjs, which writes models.pack.js
 └── js/
     ├── main.js         boot, game loop, cameras, cinematics, glue
     ├── config.js       every tuning number and content table
