@@ -13,9 +13,9 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { CFG, clamp, damp, lerp, smoothstep } from './config.js';
-import { heightAt, courseSlope } from './terrain.js';
+import { heightAt, courseSlope, wallOf } from './terrain.js';
 
-const _t = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _t = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _w = { x: 0, z: 0 };
 const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 export class Eye {
@@ -28,6 +28,7 @@ export class Eye {
     this.off = new THREE.Vector3(0, 3, 6); this.look = new THREE.Vector3(0, -1, -10);   // relative to the rider
     this.head = new THREE.Vector3();
     this.fov = CFG.fovBase; this.roll = 0; this.yaw = 0; this.shake = 0; this.t = 0; this.dip = 0; this.dipV = 0; this.pitch = -0.3;
+    this.room = 1;                       // the share of its distance to the rider that is free of houses
   }
 
   // a tall screen sees very little to the sides: widen the view to make up for it
@@ -42,7 +43,7 @@ export class Eye {
 
   // the place behind the rider, straight away (after a restart)
   reset(p) {
-    this.yaw = p.heading; this.roll = 0; this.shake = 0; this.dip = this.dipV = 0; this.fov = CFG.fovBase; this.fresh = true;
+    this.yaw = p.heading; this.roll = 0; this.shake = 0; this.dip = this.dipV = 0; this.room = 1; this.fov = CFG.fovBase; this.fresh = true;
     this._chase(1, p, false);
     this.pos.set(p.x, p.y, p.z).add(this.off); this.at.set(p.x, p.y, p.z).add(this.look);
   }
@@ -68,6 +69,28 @@ export class Eye {
     if (this.fresh) { this.look.copy(_u); this.fresh = false; } else this.look.lerp(_u, damp(6, dt));
   }
 
+  // a house in the way: come closer to the rider rather than film from inside a wall
+  _free(dt, p, solid) {
+    const c = this.c.position, at = (o, k) => wallOf(o, lerp(p.x, c.x, k), lerp(p.z, c.z, k), _w) < 0.25;
+    const by = o => o.w && c.y < o.top && Math.hypot(o.x - p.x, o.z - p.z) < o.r + 8;
+    let free = 1;
+    for (const o of solid) {
+      if (!by(o)) continue;
+      let lo = 0, hi = 0;
+      while (hi < free && !at(o, hi = Math.min(hi + 0.1, free))) lo = hi;
+      if (lo === hi) continue;
+      for (let i = 0; i < 6; i++) { const k = (lo + hi) / 2; if (at(o, k)) hi = k; else lo = k; }
+      free = lo;
+    }
+    this.room = Math.min(free, this.room + (1 - this.room) * damp(2.5, dt));
+    const k = Math.max(this.room, 0.25);
+    if (k > 0.999) return;
+    c.x = lerp(p.x, c.x, k); c.z = lerp(p.z, c.z, k);
+    // with her back to the wall there is no room behind her at all: then beside her
+    if (free < k) for (const o of solid) if (by(o)) { const l = wallOf(o, c.x, c.z, _w); if (l < 0.25) { c.x += _w.x * (0.25 - l); c.z += _w.z * (0.25 - l); } }
+    c.y = Math.max(c.y, heightAt(c.x, c.z) + 1.7) + (1 - k) * 0.8;
+  }
+
   _helmet(dt, p) {
     // where the eyes are, and where a skier looks: along the way the skis go, a little toward the next bend
     p.eye(this.head);
@@ -77,7 +100,8 @@ export class Eye {
     this.pitch += (clamp(fall, -0.75, 0.1) - (this.tall ? 0.20 : 0.36) - this.pitch) * damp(4, dt);
   }
 
-  // mode: 'menu' | 'countdown' | 'run' | 'fall' | 'caught'; k: how far through it we are (0 … 1); m: { flow, other }
+  // mode: 'menu' | 'countdown' | 'run' | 'fall' | 'caught'; k: how far through it we are (0 … 1);
+  // m: { flow, other: where Rook is, solid: what stands around (terrain.js, wallOf) }
   update(dt, mode, p, k = 0, m = {}) {
     const c = this.c;
     if (mode !== this.mode) { this.since = 0; this.mode = mode; }
@@ -144,6 +168,7 @@ export class Eye {
       c.position.x += Math.sin(t * 71) * s; c.position.y += Math.sin(t * 83 + 1) * s; this.roll += Math.sin(t * 61) * s * 0.06;
       this.shake *= 1 - damp(6, dt);
     }
+    if (m.solid && !inHead) this._free(dt, p, m.solid);
     c.up.set(0, 1, 0); c.lookAt(this.at);
     if (this.roll) c.quaternion.multiply(_q.setFromAxisAngle(_t.set(0, 0, 1), this.roll));
     c.fov = this.wide === 1 ? this.fov : 2 * Math.atan(Math.tan(this.fov * Math.PI / 360) * this.wide) * 180 / Math.PI;

@@ -5,12 +5,14 @@
 // Lamplight falls on the snow through the shade picture (shade.js).
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
-import { CFG, hash } from './config.js';
-import { courseX, pisteHalf, heightAt, LIFT, barrierAt } from './terrain.js';
+import { CFG, hash, clamp } from './config.js';
+import { courseX, pisteHalf, heightAt, LIFT, LOOP, barrierAt, wallOf } from './terrain.js';
 import { m4 } from './kit.js';
 import { Builder, builtMaterial, facadeReady, Flock, WOOD, STONE, LAMP } from './build.js';
 
 const SITE_MAX = 0.36;                  // steepest ground (rise per metre, about 20°) a building is put on
+const CHURCH = 35;                      // the village has one church: in the 100 m from s = 3500 of every descent
+const EAVES = 3.2;                      // metres between two walls: the eaves reach out 1.35 to 1.75 on either side
 const STOREY = 2.75, PITCH = Math.tan(22 * Math.PI / 180);
 const WALL = { c: 0x8f8a82, l: STONE }, SNOW = { c: 0xf1f4f8 };
 
@@ -18,15 +20,16 @@ export class Village {
   constructor(scene) {
     this.ready = facadeReady();
     this.live = new Map();
-    this.buildings = [];                // every building standing: { x, z, r, top, label }
+    this.buildings = [];                // every wall, post and rack standing, as wallOf() in terrain.js wants them
     const mat = builtMaterial({ shade: true });
-    // kinds of building: how many may stand at once, their footprint, and how common they are
-    const K = (geom, w, d, h, cap, share, label) => ({ flock: new Flock(scene, geom, mat, cap), w, d, h, r: Math.hypot(w, d) / 2, share, label });
+    // kinds of building: footprint and height, how many may stand at once, how common they are; and
+    // their walls, where those are not simply the footprint: [middle x, z, half width, depth, height]
+    const K = (geom, w, d, h, cap, share, label, walls = [[0, 0, w / 2, d / 2, h]]) => ({ flock: new Flock(scene, geom, mat, cap), w, d, h, r: Math.hypot(w, d) / 2, share, label, walls });
     this.kinds = [
-      K(chalet({ w: 10, d: 13, stone: 1, floors: 2, shutter: 0x33463c }), 10, 13, 9, 14, 0.36, 'a chalet'),
-      K(chalet({ w: 8.4, d: 10, stone: 1, floors: 2, shutter: 0x6b2a22, turned: true }), 8.4, 10, 8.4, 14, 0.36, 'a chalet'),
-      K(chalet({ w: 15, d: 19, stone: 1, floors: 3, shutter: 0x2f3b45, glass: true }), 15, 19, 12.5, 6, 0.18, 'the lodge'),
-      K(church(), 11, 27, 38, 2, 0.10, 'the village church'),
+      K(chalet({ w: 10, d: 13, stone: 1, floors: 2, shutter: 0x33463c }), 10, 13, 9, 14, 0.4, 'a chalet'),
+      K(chalet({ w: 8.4, d: 10, stone: 1, floors: 2, shutter: 0x6b2a22, turned: true }), 8.4, 10, 8.4, 14, 0.4, 'a chalet'),
+      K(chalet({ w: 15, d: 19, stone: 1, floors: 3, shutter: 0x2f3b45, glass: true }), 15, 19, 12.5, 6, 0.2, 'the lodge'),
+      K(church(), 11, 27, 38, 1, 0, 'the village church', [[0, -3, 5.15, 10.15, 12.4], [0, 9.2, 2.5, 2.6, 38]]),
     ];
     // iron lantern posts, 4 m; bollards, 1 m, their light in a slot under the cap; racks full of skis
     const iron = { c: 0x17191c, f: 0.05 };
@@ -44,14 +47,21 @@ export class Village {
   update() { }
 
   // How the ground lies under a building of radius r at (x, z): { g: gradient, x, z: uphill direction },
-  // or null where nothing may be built: under the lift, on steep ground, on top of another building.
+  // or null where nothing may be built: under the lift, on steep ground.
   _site(x, z, r) {
     if (Math.abs(x - LIFT.x) < r + 7) return null;
     const gx = (heightAt(x + r, z) - heightAt(x - r, z)) / (2 * r), gz = (heightAt(x, z + r) - heightAt(x, z - r)) / (2 * r);
     const g = Math.hypot(gx, gz);
     if (g > SITE_MAX) return null;
-    for (const b of this.buildings) if (Math.hypot(b.x - x, b.z - z) < b.r + r + 1.5) return null;
     return { g, x: gx, z: gz };
+  }
+
+  // is there room for these walls beside what stands already?
+  _room(all) {
+    for (const a of all) for (const b of this.buildings) {
+      if (Math.hypot(a.x - b.x, a.z - b.z) < a.r + b.r + EAVES && Math.min(gap(a, b), gap(b, a)) < EAVES) return false;
+    }
+    return true;
   }
 
   fill(chunk) {
@@ -59,33 +69,37 @@ export class Village {
     const put = (flock, m) => { const h = flock.add(m); if (h) rec.put.push([flock, h]); return h; };
 
     // buildings: here and there on the heights, a street in the village
-    const n = ci < 0 ? 0 : Math.floor(chunk.look.village * CFG.chunkLen / 100 + hash(ci * 3.7 + 0.5));
+    const parish = ci % (LOOP / CFG.chunkLen) === CHURCH;
+    const n = ci < 0 ? 0 : Math.max(parish ? 1 : 0, Math.floor(chunk.look.village * CFG.chunkLen / 100 + hash(ci * 3.7 + 0.5)));
     for (let b = 0; b < n; b++) {
       let seed = ci * 131 + b * 17;
       const rnd = () => hash(seed++ * 1.71);
       let pick = rnd(), k = 0;
-      while (k < 3 && (pick -= this.kinds[k].share) > 0) k++;
+      if (parish && b === 0) k = 3; else while (k < 2 && (pick -= this.kinds[k].share) > 0) k++;
       const z0 = chunk.z0 - (b + 0.15 + rnd() * 0.7) / n * CFG.chunkLen;
-      for (let t = 0; t < 12; t++) {
-        const kind = this.kinds[t < 6 ? k : 1];                 // a small one fits where a big one does not
-        const side = rnd() < 0.62 ? 1 : -1, e = kind.r + 5 + rnd() * rnd() * 26, z = z0 + (t ? (rnd() - 0.5) * 34 : 0);
+      for (let t = 0; t < (k === 3 ? 60 : 12); t++) {
+        const kind = this.kinds[t < 6 || k === 3 ? k : 1];                 // a small one fits where a big one does not
+        const side = rnd() < 0.62 ? 1 : -1, e = kind.r + 5 + rnd() * rnd() * 26, room = kind.r + 2.5;
+        const z = clamp(z0 + (t ? (rnd() - 0.5) * (k === 3 ? 160 : 34) : 0), chunk.z1 + room, chunk.z0 - room);   // whole within its chunk, or the trees of the next would not know of it
         const x = courseX(z) + side * (pisteHalf(z) + e), site = this._site(x, z, kind.r);
         if (!site) continue;
         // the front looks at the piste, a little down the valley
         const yaw = -side * Math.PI / 2 + side * (0.25 + rnd() * 0.5) * (rnd() < 0.8 ? 1 : -1), y = heightAt(x, z) - 0.15 + site.g * 1.2;
-        const m = m4(x, y, z, 1, 1, 1, yaw);
-        if (!put(kind.flock, m)) break;
-        const standing = { x, z, r: Math.min(kind.w, kind.d) * 0.58, top: y + kind.h, label: kind.label };
-        this.buildings.push(standing); rec.buildings.push(standing);
-        chunk.keepOut.push({ x, z, r: kind.r + 2.5 });
+        const c = Math.cos(yaw), s = Math.sin(yaw), all = [];
+        const solid = (ox, oz, w, d, h, label) => all.push({ x: x + ox * c + oz * s, z: z + oz * c - ox * s, w, d, c, s, r: Math.hypot(w, d), top: y + h, label, all });
+        for (const w of kind.walls) solid(...w, kind.label);
+        if (!this._room(all)) continue;
+        if (!put(kind.flock, m4(x, y, z, 1, 1, 1, yaw))) break;
+        chunk.keepOut.push({ x, z, r: room });
         chunk.shade.house(x, z, kind.h * 0.8, Math.min(kind.w, kind.d) * 0.62);
         // light falls out of the front windows
-        const fx = Math.sin(yaw), fz = Math.cos(yaw), out = kind.d / 2 + 2.6;
-        for (const s of [-0.28, 0.28]) chunk.shade.lamp(x + fx * out + fz * s * kind.w, z + fz * out - fx * s * kind.w, 7.5, 0.5);
+        const out = kind.d / 2 + 2.6;
+        for (const f of [-0.28, 0.28]) chunk.shade.lamp(x + s * out + c * f * kind.w, z + c * out - s * f * kind.w, 7.5, 0.5);
         if (k !== 3 && rnd() < 0.7) {
-          const rx = x + fx * (out - 1.4) + fz * kind.w * 0.3, rz = z + fz * (out - 1.4) - fx * kind.w * 0.3;
-          put(this.racks, m4(rx, heightAt(rx, rz), rz, 1, 1, 1, yaw));
+          const q = kind.w * 0.3, rx = x + s * (out - 1.4) + c * q, rz = z + c * (out - 1.4) - s * q, ry = heightAt(rx, rz);
+          if (put(this.racks, m4(rx, ry, rz, 1, 1, 1, yaw))) solid(q + 1.35, out - 1.35, 2.65, 0.3, ry - y + 1.5, 'a ski rack');
         }
+        this.buildings.push(...all); rec.buildings.push(...all);
         break;
       }
     }
@@ -117,7 +131,15 @@ export class Village {
     for (const b of this.buildings) if (Math.abs(b.z - z) < 30) out.push(b);
   }
 }
-const _m = new THREE.Matrix4();
+const _m = new THREE.Matrix4(), _o = { x: 0, z: 0 };
+
+// How near b comes to the wall of a: the points where two boxes are nearest include a corner of one of them.
+function gap(a, b) {
+  if (!b.w) return wallOf(a, b.x, b.z, _o) - b.r;
+  let l = wallOf(a, b.x, b.z, _o);
+  for (const i of [-b.w, b.w]) for (const k of [-b.d, b.d]) l = Math.min(l, wallOf(a, b.x + i * b.c + k * b.s, b.z + k * b.c - i * b.s, _o));
+  return l;
+}
 
 // ---------- buildings: the front looks toward +z, the origin is the floor in the middle ----------
 function roof(B, w, d, eave, over, gable) {

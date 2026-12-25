@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { CFG, hash, clamp, smoothstep, lerp } from './config.js';
-import { courseX, pisteHalf, heightAt, LIFT, BOUNDS, barrierAt } from './terrain.js';
+import { courseX, pisteHalf, heightAt, LIFT, BOUNDS, barrierAt, taken } from './terrain.js';
 import { lit, LIGHT_BODY } from './kit.js';
 
 const CAP = 760;                 // photographed trees per chunk
@@ -254,7 +254,7 @@ export class Forest {
           }
           if (Math.abs(x - LIFT.x) < 7.5) continue;                       // the lane under the lift is cut clear
           if (e < 6 && barrierAt(z, side) < 9) continue;                  // nor may one stand in a net
-          if (blocked(chunk.keepOut, x, z)) continue;
+          if (taken(chunk.keepOut, x, z)) continue;
           if (trees.length >= CAP) break;
           const r4 = hash(id + 1.9), r5 = hash(id + 2.7), r6 = hash(id + 3.3);
           let h = i === 0 ? 6 + r4 * 7 : lerp(9, 17, Math.min(i, 5) / 5) + r4 * 8;
@@ -355,7 +355,3 @@ export class Forest {
 }
 
 function loopDist(z) { const u = -z % 5000; return u < 0 ? 0 : u; }
-function blocked(list, x, z) {
-  for (const c of list) if ((c.x - x) ** 2 + (c.z - z) ** 2 < c.r * c.r) return true;
-  return false;
-}

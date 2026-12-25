@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { CFG, hash, clamp } from './config.js';
 import {
   courseX, courseCurv, pisteHalf, heightAt, knollInfo, knollNear, LIFT, MAST, hasMast, mastAt,
-  BARRIER, barrierSide, barrierKind, barrierOut, barrierAt,
+  BARRIER, barrierSide, barrierKind, barrierOut, barrierAt, taken,
 } from './terrain.js';
 import { lit, m4 } from './kit.js';
 import { Builder, builtMaterial, facadeReady, burn, Flock, WOOD, FLOOD } from './build.js';
@@ -236,13 +236,13 @@ export class Props {
   // then an outcrop breaks through the slope the piste was cut into.
   _rocks(chunk, rec, put) {
     const Z = chunk.look.zone.ia, many = [0.9, 1.5, 1.6, 0.35, 0.7][Z];
-    const n = Math.floor(many * 4 + hash(chunk.index * 5.3) * 2);
+    const n = Math.floor(many * 4 + hash(chunk.index * 5.3) * 2), built = chunk.keepOut.slice();
     for (let i = 0; i < n; i++) {
       const q = k => hash(chunk.index * 61.7 + i * 11.3 + k * 3.7);
       const big = q(1) < 0.16, z = chunk.z0 - q(2) * CFG.chunkLen, side = q(3) < 0.5 ? -1 : 1;
       const r = big ? 2.2 + q(4) * 1.8 : 0.45 + q(4) * q(5) * 1.7;
       const e = (big ? 5 : 3) + r * 1.4 + q(6) * q(6) * 34, x = courseX(z) + side * (pisteHalf(z) + e);
-      if (Math.abs(x - LIFT.x) < 5 || barrierAt(z, side) < 9 && e < 6) continue;
+      if (Math.abs(x - LIFT.x) < 5 || barrierAt(z, side) < 9 && e < 6 || taken(built, x, z, r)) continue;
       const y = heightAt(x, z), flat = 0.8 + 0.5 * q(8);
       put(this.rocks[big ? 3 : Math.floor(q(7) * 3)], m4(x, y - r * 0.28, z, r, r * flat, r, q(9) * 6.28, (q(10) - 0.5) * 0.3, (q(11) - 0.5) * 0.3));
       chunk.shade.house(x, z, r * 0.7, r * 0.95);

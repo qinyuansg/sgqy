@@ -504,9 +504,10 @@ function endRun(state, reason) {
 }
 
 const _n = { x: 0, y: 1, z: 0 };
-// reason: what it was; o: where it stands, if it stands anywhere
+// reason: what it was; o: where it stands, if it stands anywhere. False when she stays on her feet.
 function crash(reason, o = null) {
-  if (G.ghost || player.crashed || G.invuln > 0 || G.state !== 'run') return;
+  if (G.ghost || player.crashed || G.state !== 'run') return true;
+  if (G.invuln > 0) return false;
   const p = player;
   G.combo = 0;
   haptic('heavy');
@@ -522,7 +523,7 @@ function crash(reason, o = null) {
     hud.announce('HELMET SAVE', 'good', 1600);
     hud.radio(...RADIO.helmet);
     audio.helmet();
-    return;
+    return false;
   }
   // a trunk or a wall stops you nearly dead; another skier gives way
   p.fallDown(o, reason === 'child' ? 0.8 : reason === 'skier' ? 0.6 : 0.35);
@@ -533,6 +534,7 @@ function crash(reason, o = null) {
     : reason === 'bounds' ? 'YOU LEFT THE SKI AREA'
     : `YOU HIT ${reason.toUpperCase()}`);
   audio.crash(p.sk.speed, reason);
+  return true;
 }
 
 // A landing that cannot be held: a hand in the snow, most of the speed gone,
@@ -824,7 +826,16 @@ function share() {
     const file = new File([bytes], 'tofu-run.jpg', { type: 'image/jpeg' });
     if (navigator.canShare?.({ files: [file] })) data.files = [file];
   } catch { /* text only */ }
-  navigator.share(data).catch(() => { /* closed without sharing */ });
+  // where the browser keeps the share sheet shut, the words at least go onto the clipboard
+  navigator.share(data).catch(async e => {
+    if (e?.name === 'AbortError' || e?.name === 'InvalidStateError') return;      // closed without sharing, or already open
+    const btn = hud.el.shareBtn, say = btn.textContent;
+    let said = 'NOT POSSIBLE HERE';
+    btn.disabled = true;
+    try { await navigator.clipboard.writeText(data.text); said = 'TEXT COPIED'; } catch { /* nor that */ }
+    btn.textContent = said;
+    setTimeout(() => { btn.textContent = say; btn.disabled = false; }, 2200);
+  });
 }
 
 // ---------- main loop ----------
@@ -904,9 +915,12 @@ function film(dt) {
   const s = G.state, flow = G.boostT > 0;
   if (s === 'menu') eye.update(dt, 'menu', player);
   else if (s === 'countdown') eye.update(dt, 'countdown', player, clamp(G.countdownT / 3.1, 0, 1));
-  else if (player.crashed) eye.update(dt, 'fall', player);
-  else if (s === 'caught' || rival.caught) eye.update(dt, 'caught', player, 0, { other: rival.group.position });
-  else eye.update(dt, 'run', player, 0, { flow });
+  else {
+    const solid = world.sceneryCollidables(player.z);
+    if (player.crashed) eye.update(dt, 'fall', player, 0, { solid });
+    else if (s === 'caught' || rival.caught) eye.update(dt, 'caught', player, 0, { solid, other: rival.group.position });
+    else eye.update(dt, 'run', player, 0, { solid, flow });
+  }
 }
 
 let lastT = performance.now();

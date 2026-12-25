@@ -283,3 +283,23 @@ export function barrierAt(z, side) {
   const j = Math.floor(-z / BARRIER.gap);
   return barrierSide(j) === side ? barrierOut(j) : Infinity;
 }
+
+// ---------- solid things ----------
+// What one can run into is round, { x, z, r, top }, or a box, { x, z, w, d, c, s, r, top }:
+// half its width and depth, the cosine and sine of its yaw, r the circle round it.
+// How far (x, z) is from the wall of one, negative inside; `out` becomes the way away from it.
+export function wallOf(o, x, z, out) {
+  const dx = x - o.x, dz = z - o.z;
+  if (!o.w) { const l = Math.hypot(dx, dz); out.x = l ? dx / l : 1; out.z = l ? dz / l : 0; return l - o.r; }
+  const a = dx * o.c - dz * o.s, b = dx * o.s + dz * o.c, qa = Math.abs(a) - o.w, qb = Math.abs(b) - o.d;
+  const corner = qa > 0 && qb > 0, l = corner ? Math.hypot(qa, qb) : Math.max(qa, qb);
+  const na = Math.sign(a || 1) * (corner ? qa / l : qa > qb ? 1 : 0), nb = Math.sign(b || 1) * (corner ? qb / l : qa > qb ? 0 : 1);
+  out.x = na * o.c + nb * o.s; out.z = nb * o.c - na * o.s;
+  return l;
+}
+
+// is (x, z) within `more` metres of a place in `list`, circles { x, z, r }, that is taken?
+export function taken(list, x, z, more = 0) {
+  for (const c of list) if ((c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + more) ** 2) return true;
+  return false;
+}

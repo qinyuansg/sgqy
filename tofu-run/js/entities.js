@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { clamp, lerp, PHYS } from './config.js';
 import { difficulty } from './zones.js';
 import { People } from './people.js';
+import { wallOf } from './terrain.js';
 
 // how near the player came to (px, pz) during this frame, squared
 function swept(px, pz, player) {
@@ -18,6 +19,7 @@ function swept(px, pz, player) {
 const SHOULDER = 0.28;                 // half a skier's width, poles aside
 const REACH = 3.0;                     // a gate counts when passed this close, on the outside
 const GENTLE = 4.5;                    // m/s: below this one only bumps into things
+const _w = { x: 0, z: 0 };
 
 export class Entities {
   constructor(scene, world) {
@@ -105,25 +107,21 @@ export class Entities {
 
   _obstacles(p, world, cb) {
     for (const t of world.nearTrees(p.x, p.z)) {
-      const r = t.r + SHOULDER;
-      if (swept(t.x, t.z, p) < r * r && p.y < t.top) { if (this._bump(p, t, r)) { cb.crash('tree', t); return; } }
+      if (this._into(p, t, 'tree', cb)) return;
       if (!t.nm && p.z < t.z && p.z > t.z - 6) {
         t.nm = true;
         if (Math.abs(p.x - t.x) < t.r + 1.9 && p.speed > 13 && p.y < t.top) cb.nearMiss('tree', t.x - p.x); else cb.passed(t.x - p.x, 1);
       }
     }
-    for (const s of world.sceneryCollidables(p.z)) {
-      const r = s.r + SHOULDER;
-      if (swept(s.x, s.z, p) < r * r && p.y < s.top && this._bump(p, s, r)) { cb.crash(s.label, s); return; }
-    }
+    for (const s of world.sceneryCollidables(p.z)) if (this._into(p, s, s.label, cb)) return;
   }
 
-  // slow enough, one only runs up against it; true when it was not slow
-  _bump(p, o, r) {
-    if (p.speed > GENTLE) return true;
-    const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz) || 1, c = p.sk.c;
-    c.x = o.x + dx / l * (r + 0.05); c.z = o.z + dz / l * (r + 0.05);
-    p.stumble(0.2);
+  // Has she run into o? True when that was that. Slow enough, or saved by the helmet,
+  // she is still on her feet — in front of it, not in it.
+  _into(p, o, what, cb) {
+    if (p.y > o.top || (o.w ? wallOf(o, p.x, p.z, _w) > SHOULDER : swept(o.x, o.z, p) > (o.r + SHOULDER) ** 2)) return false;
+    if (p.speed > GENTLE && cb.crash(what, o)) return true;
+    p.holdOff(o, SHOULDER + 0.05);
     return false;
   }
 }

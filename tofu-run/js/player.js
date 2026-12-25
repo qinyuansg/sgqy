@@ -6,14 +6,14 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { CFG, PHYS, clamp, damp, lerp, smoothstep } from './config.js';
-import { heightAt, courseX, courseSlope, surfaceAt, knollInfo, knollNear, barrierAt, barrierKind, BARRIER } from './terrain.js';
+import { heightAt, courseX, courseSlope, surfaceAt, knollInfo, knollNear, barrierAt, barrierKind, BARRIER, wallOf } from './terrain.js';
 import { Skier } from './skier.js';
 import { Figure, print } from './figure.js';
 import { Stance } from './stance.js';
 
 const PI = Math.PI, TAU = PI * 2, wrap = a => a - TAU * Math.round(a / TAU);
 const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
-const ACROSS = new THREE.Vector3(), NONE = new THREE.Quaternion();
+const ACROSS = new THREE.Vector3(), NONE = new THREE.Quaternion(), _w = { x: 0, z: 0 };
 
 export class Player {
   constructor(scene) {
@@ -224,6 +224,18 @@ export class Player {
     this.speed = k.speed;
   }
 
+  // up against something solid and still standing: `gap` metres off it, and no longer going into it
+  holdOff(o, gap) {
+    const k = this.sk, l = wallOf(o, k.c.x, k.c.z, _w);
+    if (l >= gap) return;
+    k.c.x += _w.x * (gap - l); k.c.z += _w.z * (gap - l);
+    if (k.contact) k.c.y = heightAt(k.c.x, k.c.z) + k.leg / k.n.y;
+    const vn = -(k.v.x * _w.x + k.v.z * _w.z);
+    if (vn > 0) { k.v.x += _w.x * vn * 1.1; k.v.z += _w.z * vn * 1.1; }
+    if (vn > 1.2) this.stumble(0.5);
+    this.x = k.c.x; this.z = k.c.z; this.speed = k.speed;
+  }
+
   // ---------- the body ----------
   _pose(dt, boosting) {
     const k = this.sk, up = this.up, P = this.fig.P;
@@ -263,8 +275,9 @@ export class Player {
   fallDown(o = null, keep = 1) {
     const { v, c } = this.sk, body = this.group.quaternion;
     if (o) {
-      const dx = c.x - o.x, dz = c.z - o.z, l = Math.hypot(dx, dz) || 1, vn = (v.x * dx + v.z * dz) / l;
-      if (vn < 0) { v.x -= 1.15 * vn * dx / l; v.z -= 1.15 * vn * dz / l; }
+      wallOf(o, c.x, c.z, _w);
+      const vn = v.x * _w.x + v.z * _w.z;
+      if (vn < 0) { v.x -= 1.15 * vn * _w.x; v.z -= 1.15 * vn * _w.z; }
       v.x *= keep; v.y *= keep; v.z *= keep;
     }
     const sp = Math.max(this.sk.speed, 3);
@@ -274,7 +287,7 @@ export class Player {
       v: new THREE.Vector3(v.x, v.y, v.z).multiplyScalar(0.8 + 0.25 * Math.random()).add(_v.set((Math.random() - 0.5) * 4 + s * 1.5, 2 + Math.random() * 2.5, (Math.random() - 0.5) * 3)),
       w: new THREE.Vector3(Math.random() - 0.5, (Math.random() - 0.5) * 2, Math.random() - 0.5).normalize().multiplyScalar(7 + 7 * Math.random()),
     });
-    this.fall = { t: 0, q: body.clone(), w: Math.min(sp / 0.55, 12), L: ski(-1), R: ski(1), side: Math.random() < 0.5 ? -1 : 1 };
+    this.fall = { t: 0, solid: o?.r ? o.all ?? [o] : [], q: body.clone(), w: Math.min(sp / 0.55, 12), L: ski(-1), R: ski(1), side: Math.random() < 0.5 ? -1 : 1 };
     c.y = Math.max(c.y, heightAt(c.x, c.z) + 0.5); v.y += 1.6;
   }
 
@@ -291,7 +304,17 @@ export class Player {
       const s = Math.hypot(u.x, u.y, u.z), q = s > 0.01 ? Math.max(0, 1 - mu * g * dt / s) : 0; u.x *= q; u.y *= q; u.z *= q;
       return true;
     };
-    const down = slide(c, v, 0.30, 0.62), sp = Math.hypot(v.x, v.y, v.z);
+    // neither she nor her skis end up inside what she ran into
+    const keepOut = (p, u) => {
+      for (const o of F.solid) {
+        const l = p.y > o.top ? 1 : wallOf(o, p.x, p.z, _w) - 0.12, vn = u.x * _w.x + u.z * _w.z;
+        if (l > 0) continue;
+        p.x -= _w.x * l; p.z -= _w.z * l;
+        if (vn < 0) { u.x -= 1.3 * vn * _w.x; u.z -= 1.3 * vn * _w.z; }
+      }
+    };
+    const down = slide(c, v, 0.30, 0.62); keepOut(c, v);
+    const sp = Math.hypot(v.x, v.y, v.z);
     F.w += ((sp > 1.5 ? Math.min(sp / 0.6, 11) : 0) - F.w) * damp(down ? 5 : 0.8, dt);
     ACROSS.set(-v.z, 0, v.x).normalize();                                 // head over heels, the way it is going
     if (sp > 0.2) F.q.premultiply(_q.setFromAxisAngle(ACROSS, -F.w * dt));
@@ -304,7 +327,7 @@ export class Player {
     this.group.position.set(c.x, c.y, c.z).sub(_v.set(0, 0.72, 0.02).applyQuaternion(F.q));
     // skis: fly, land flat, stop on their brakes
     for (const s of ['L', 'R']) {
-      const S = F[s], hit = slide(S.p, S.v, 0.02, 0.45);
+      const S = F[s], hit = slide(S.p, S.v, 0.02, 0.45); keepOut(S.p, S.v);
       if (hit) { S.w.multiplyScalar(1 - damp(7, dt)); const n = this.sk.n; _y.set(0, 1, 0).applyQuaternion(S.q); S.q.premultiply(_q.setFromUnitVectors(_y, _v.set(n.x, n.y, n.z).multiplyScalar(_y.y < 0 ? -1 : 1)).slerp(NONE, 1 - damp(8, dt))); }
       const w = S.w.length(); if (w > 0.05) S.q.premultiply(_q.setFromAxisAngle(_v.copy(S.w).divideScalar(w), w * dt));
       const O = P['off' + s] ??= { p: new THREE.Vector3(), q: new THREE.Quaternion() };
