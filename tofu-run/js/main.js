@@ -621,13 +621,16 @@ function updateTurns(dt) {
     if (G.cHold > 0.25) R.gforce = Math.max(R.gforce, Math.floor(p.carve * 10) / 10);
     if (!G.cCounted && G.cHold >= 0.3) {
       G.cCounted = true;
-      G.links = G.lastSide === -side && G.gap < 1.3 ? G.links + 1 : 1;
-      const n = G.links;
-      R.links = Math.max(R.links, n);
-      if (n >= 2) {
-        fill(1.6);
-        G.score += 20 * Math.min(n, 10);
-        if (n === 4 || n === 8 || (n >= 12 && n % 4 === 0)) { addStyle(50 * n, `${n} LINKED TURNS`); audio.link(n); }
+      const linked = G.links > 0 && G.gap < 1.3;
+      if (!(linked && G.lastSide === side)) {        // easing off within a turn does not end it
+        const n = G.links = linked ? G.links + 1 : 1;
+        R.links = Math.max(R.links, n);
+        if (n >= 2) {
+          fill(1.6);
+          G.score += 20 * Math.min(n, 10);
+          if (G.combo > 0) G.comboT = Math.max(G.comboT, CFG.comboKeep);   // a good rhythm keeps the chain alive
+          if (n === 4 || n === 8 || (n >= 12 && n % 4 === 0)) { addStyle(50 * n, `${n} LINKED TURNS`); audio.link(n); }
+        }
       }
     }
   }
@@ -655,7 +658,7 @@ const callbacks = {
     R.gateRow = Math.max(R.gateRow, G.row);
     fill(5 + Math.min(G.row, 8) * 0.6 + (o.tight ? 2 : 0));
     G.score += Math.round((30 + 5 * Math.min(G.row, 10) + (o.tight ? 20 : 0)) * mult());
-    if (G.combo > 0) G.comboT = Math.max(G.comboT, 2.4);       // gates keep a style chain alive between moves
+    if (G.combo > 0) G.comboT = Math.max(G.comboT, CFG.comboKeep);   // gates keep a style chain alive between moves
     hud.gates(g.set.n, g.i, true);
     audio.gate(G.row - 1, o.brushed, g.x - player.x);
     haptic('light');

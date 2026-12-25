@@ -126,17 +126,19 @@ export class Player {
     this.braking = smoothstep(0, 1, this.skid);
     o.brake = this.skidSide * this.braking;
     o.steer = lean * (this.tuck ? CFG.tuckGrip : 1) * (1 - this.wobble * 0.6) * smoothstep(0.5, 5, v);
+    if (this.switch && k.contact && v < 2.5) this.switch = false;            // too slow to go on backwards: turn round
     // off the edges the skis swing back into the fall line by themselves; standing, one steps round, never uphill
     const idle = Math.abs(lean) < 0.12, slip = this.switch ? wrap(k.slip - PI) : k.slip, ski = wrap(k.skiHeading + (this.switch ? PI : 0));
     o.turn = this.braking ? 0
       : Math.abs(slip) > 0.10 && v > 2 ? clamp(slip * 7, -5, 5)                             // after a skid: square again with the way one goes
-      : v < 4 ? clamp((course + (idle ? 0 : lean * 0.8) - ski) * 2.2, -1.6, 1.6) * smoothstep(5, 2.5, v)
+      : v < 4 ? clamp(wrap(course + (idle ? 0 : lean * 0.8) - ski) * 2.2, -3.2, 3.2) * smoothstep(5, 2.5, v)
       : idle ? (course - h) * lerp(1.1, CFG.seek, smoothstep(5, 17, v)) : 0;
     const a = Math.abs(k.edge);
     o.cda = (boosting ? PHYS.cdaFlow + 0.14 * a : this.tuck ? PHYS.cdaTuck + 0.10 * a : this.braking > 0.3 || v < 4 ? PHYS.cdaUpright : PHYS.cdaStance + 0.06 * a) * this.mods.dragMul;
     o.leg = this.tuck ? PHYS.legTuck : boosting ? 0.55 : PHYS.legRest - 0.07 * a;
     const free = k.contact && !this.braking && !this.tuck && Math.abs(ski - course) < 1.1;
     o.push = (free && v < CFG.skateUntil ? CFG.skatePush * (1 - (v / CFG.skateUntil) ** 2) : 0) + (boosting && k.contact ? CFG.flowPush * (1 - v / 60) : 0);
+    if (this.switch) o.push = -o.push;                                       // backwards, the tails lead
 
     if (!k.contact) this._fly(dt, input);
     k.update(dt, o);

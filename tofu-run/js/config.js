@@ -88,6 +88,7 @@ export const CFG = {
 
   // style
   comboWindow: 3.0,
+  comboKeep: 2.2,       // s a gate or a linked turn keeps the chain alive
   comboStep: 0.25,
   comboMaxMult: 6,
 

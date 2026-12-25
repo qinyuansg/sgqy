@@ -110,13 +110,13 @@ const LADDER = [
   [M('spin', 180), M('nearMiss', 3), M('combo', 5)],
   [M('zone', 2), M('grabs', 1), M('score', 12000)],
   // chapter 3 — powder and flow
-  [M('powder', 300), M('links', 8), M('gforce', 1.3)],
+  [M('powder', 300), M('links', 8), M('gforce', 2)],
   [M('streak', 3), M('spin', 360), M('dist', 10000, true)],
   [M('trick', 1000), M('gateRow', 10), M('powder', 1500, true)],
   [M('zone', 3), M('score', 25000), M('deliveries', 5)],
   // chapter 4 — into the night
-  [M('air', 1.4), M('nearMiss', 25, true), M('topSpeed', 115)],
-  [M('combo', 10), M('grabs', 3), M('gates', 250, true)],
+  [M('air', 1.2), M('nearMiss', 25, true), M('topSpeed', 115)],
+  [M('combo', 8), M('grabs', 3), M('gates', 250, true)],
   [M('zone', 4), M('streak', 5), M('trick', 1600)],
   [M('score', 45000), M('spins360', 3), M('jumps', 50, true)],
   // chapter 5 — the contract
@@ -125,10 +125,10 @@ const LADDER = [
   [M('zone', 5), M('jumpM', 35), M('score', 70000)],
   [M('streak', 8), M('trick', 2600), M('dist', 60000, true)],
   // chapter 6 — legend
-  [M('topSpeed', 130), M('combo', 16), M('powder', 800)],
+  [M('topSpeed', 130), M('combo', 12), M('powder', 800)],
   [M('score', 100000), M('deliveries', 12), M('spins360', 6)],
   [M('zone', 7), M('nearMiss', 14), M('gates', 90)],
-  [M('score', 150000), M('spin', 720), M('dist', 9000)],
+  [M('score', 150000), M('trick', 3500), M('dist', 9000)],
 ];
 // past the last chapter the ladder keeps going on bigger numbers
 function legend(level) {

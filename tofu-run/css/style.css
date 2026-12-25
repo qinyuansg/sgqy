@@ -491,6 +491,7 @@ html.touch .kbd-only { display: none !important; }
 @media (max-width: 600px) {
   /* speed bottom-left, boost button bottom-right, under the thumb */
   #boostWrap { left: auto; right: var(--side); transform: none; width: min(200px, 48vw); }
+  #hud { --flowAt: calc(100% - var(--side) - 94px); }
 }
 
 /* ---------- wide screens: the rival chip joins the top row ---------- */
@@ -535,7 +536,7 @@ html.touch .kbd-only { display: none !important; }
   #trick.show { transform: scale(1); }
   .t-name { font-size: 19px; }
   .t-pts { font-size: 14px; }
-  #announce { left: auto; right: calc(var(--side) + 54px); width: 38vw; top: calc(var(--top) + 66px); align-items: flex-end; }   /* beside the camera button */
+  #announce { left: auto; right: var(--side); width: 38vw; top: calc(var(--top) + 124px); align-items: flex-end; }   /* under the camera button */
   .toast { max-width: 38vw; white-space: normal; text-align: right; border-radius: 20px; padding: 8px 16px; font-size: 12px; letter-spacing: 0.14em; }
   .toast.zone, .toast.goal { text-align: right; }
 }

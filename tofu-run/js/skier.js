@@ -62,7 +62,7 @@ export class Skier {
   get skiHeading() { return Math.atan2(this.f.x, -this.f.z); }
 
   // o: { steer −1…1, brake 0…1 (skis thrown across), cda, leg (length wanted), pop (leg force in body weights, 0 = none),
-  //      push (m/s² from skating and poling), turn (rad/s, a gentle swing of the skis on top) }
+  //      push (m/s² from skating and poling, below 0 when riding backwards), turn (rad/s, a gentle swing of the skis on top) }
   update(dt, o) {
     this.landing = this.launch = null; this.scrape = 0;
     if (dt <= 0) return;
@@ -131,7 +131,7 @@ export class Skier {
         lose += N * z / 3.2 + 0.5 * P.powderRho * P.powderWidth * z * spt * spt;
       } else this.sink = 0;
       if (spt > 0.05) { const q = Math.min(lose, m * spt / dt) / spt; fx -= tx * q; fy -= ty * q; fz -= tz * q; }
-      if (o.push > 0) { fx += m * o.push * f.x; fy += m * o.push * f.y; fz += m * o.push * f.z; }
+      if (o.push) { fx += m * o.push * f.x; fy += m * o.push * f.y; fz += m * o.push * f.z; }
       this.load = N; this.side = side; this.leg = l;
       this.slip = spt > 0.6 ? Math.atan2(across, along) : 0;
       this.scrape += this.sliding ? skid * N * Math.abs(across) : lose * spt;
