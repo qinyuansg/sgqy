@@ -4,7 +4,8 @@
 //   chase    another skier with a camera, five or six metres
 //            behind: rides over the same snow, swings wide of the
 //            turns, looks where the course goes
-//   helmet   an action camera on the courier's helmet
+//   helmet   an action camera on the courier's helmet: a wide lens,
+//            tilted down so that it sees gloves and ski tips
 //   and the shots of the menu, the start, a fall, the end
 //
 // Everything is damped relative to the rider, not to the ground,
@@ -57,9 +58,9 @@ export class Eye {
     // it follows the rider's line, but not every swing of it
     this.yaw += wrap(course * 0.42 + p.heading * 0.58 - this.yaw) * damp(3.2, dt);
     const sx = Math.sin(this.yaw), cz = -Math.cos(this.yaw), rx = -cz, rz = sx;
-    const air = p.grounded ? 0 : clamp(p.airTime * 1.5, 0, 1), dist = ((tall ? 4.9 : 5.5) + v * 0.9 + (flow ? 0.5 : 0) + air * 1.1), wide = clamp(-p.lean * 0.9 * v, -0.9, 0.9);
+    const air = p.grounded ? 0 : clamp(p.airTime * 1.5, 0, 1), dist = ((tall ? 4.4 : 4.1) + v * 0.8 + (flow ? 0.4 : 0) + air * 1.2), wide = clamp(-p.lean * 0.9 * v, -0.9, 0.9);
     const x = p.x - sx * dist + rx * wide, z = p.z - cz * dist + rz * wide, lift = p.grounded ? 0 : Math.max(0, p.y - heightAt(p.x, p.z));
-    const up = (tall ? 2.55 : 1.95) + v * 0.25 - (p.tuck || flow ? 0.25 : 0) + lift * 0.72;
+    const up = (tall ? 2.35 : 1.72) + v * 0.22 - (p.tuck || flow ? 0.25 : 0) + lift * 0.72;
     _t.set(x - p.x, Math.max(heightAt(x, z) + up, heightAt(x + sx * 1.5, z + cz * 1.5) + 1.2) - p.y, z - p.z);
     if (this.fresh) this.off.copy(_t); else { const h = damp(5.5, dt); this.off.x += (_t.x - this.off.x) * h; this.off.z += (_t.z - this.off.z) * h; this.off.y += (_t.y - this.off.y) * damp(7, dt); }
     const ahead = tall ? 13 : 11, ax = p.x + sx * ahead, az = p.z + cz * ahead;
@@ -73,7 +74,7 @@ export class Eye {
     const course = Math.atan(courseSlope(p.z - 14)), h = p.braking > 0.4 ? lerp(p.heading, course, 0.5) : p.heading * 0.75 + course * 0.25;
     this.yaw += wrap(h - this.yaw) * damp(7, dt);
     const sx = Math.sin(this.yaw), cz = -Math.cos(this.yaw), far = 16, fall = (heightAt(p.x + sx * far, p.z + cz * far) + 0.7 - this.head.y) / far;
-    this.pitch += (clamp(fall, -0.75, 0.1) - this.pitch) * damp(4, dt);
+    this.pitch += (clamp(fall, -0.75, 0.1) - (this.tall ? 0.20 : 0.36) - this.pitch) * damp(4, dt);
   }
 
   // mode: 'menu' | 'countdown' | 'run' | 'fall' | 'caught'; k: how far through it we are (0 … 1); m: { flow, other }
@@ -125,9 +126,9 @@ export class Eye {
     if (this.helmet && (mode === 'run' || mode === 'countdown')) this._helmet(dt, p);
     if (inHead) {
       const cp = Math.hypot(1, this.pitch);
-      this.pos.copy(this.head);
+      this.pos.copy(this.head); this.pos.x -= Math.sin(this.yaw) * 0.16; this.pos.z += Math.cos(this.yaw) * 0.16; this.pos.y += 0.06;
       this.at.set(Math.sin(this.yaw) / cp, this.pitch / cp, -Math.cos(this.yaw) / cp).multiplyScalar(20).add(this.pos);
-      fov = 76 + (v * 6 + (m.flow ? 5 : 0)) * this.motion;
+      fov = (this.tall ? 86 : 94) + (v * 5 + (m.flow ? 4 : 0)) * this.motion;
       roll = -p.stance.lean * 0.34 * (0.35 + 0.65 * this.motion);
     }
     this.fov += (fov - this.fov) * (mode === 'countdown' ? 1 : inHead && this.since < 0.1 ? 1 : damp(4, dt));

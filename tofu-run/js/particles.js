@@ -18,7 +18,7 @@ const rnd = Math.random, spread = () => rnd() * 2 - 1;
 const GRAIN = 0, SHEET = 1, SMOKE = 2;
 //              drag 1/s  weight  grows m/s
 const KIND = [[0.35, 1.0, 0.0], [1.7, 0.80, 0.55], [3.2, 0.055, 0.60]];
-const CAP = 900, F = 16;            // floats per particle: position, radius · velocity, alpha · kind, seed, age, life · snow plane
+const CAP = 1100, F = 16;            // floats per particle: position, radius · velocity, alpha · kind, seed, age, life · snow plane
 
 export class Spray {
   constructor(scene) {
@@ -29,15 +29,15 @@ export class Spray {
     this.buf = new THREE.InstancedInterleavedBuffer(this.d, F); this.buf.setUsage(THREE.DynamicDrawUsage);
     ['aPos', 'aVel', 'aAge', 'aGnd'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4)));
     g.instanceCount = 0;
-    this.camV = new THREE.Vector3();
+    this.camV = new THREE.Vector3(); this.who = new THREE.Vector3(0, -999, 0);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...LIGHT, uShade: SHADE, uNoise: { value: noiseTexture() }, uCamV: { value: this.camV } },
+      uniforms: { ...LIGHT, uShade: SHADE, uNoise: { value: noiseTexture() }, uCamV: { value: this.camV }, uWho: { value: this.who } },
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: /* glsl */`
         attribute vec4 aPos, aVel, aAge, aGnd;
-        uniform vec3 uCamV, uSunE, uSunW, uSkyE, uGndE, uLampE, uFloodE, uFloodN, uMast[${MASTS}];
+        uniform vec3 uWho, uCamV, uSunE, uSunW, uSkyE, uGndE, uLampE, uFloodE, uFloodN, uMast[${MASTS}];
         uniform sampler2D uShade;
-        varying vec2 q; varying vec4 vK; varying vec3 vSun, vAmb, vS; varying float vH;
+        centroid varying vec2 q; varying vec4 vK; varying vec3 vSun, vAmb, vS; varying float vH, vL;
         ${SHADE_UV_GLSL} ${FLOOD_GLSL}
         void main(){
           float kind = aAge.x, seed = aAge.y, t = aAge.z / aAge.w, r = aPos.w;
@@ -55,12 +55,17 @@ export class Spray {
           // how far this corner is above the snow
           vec3 W = aPos.xyz + (vec4(off, 0.0, 0.0) * viewMatrix).xyz;
           vH = (dot(aGnd.xyz, W) - aGnd.w) / max(0.03, r * 0.6);
+          vL = smoothstep(0.02, 0.55, dot(aGnd.xyz, aPos.xyz) - aGnd.w + 0.25 * seed);
           vK.w = aVel.w * k * smoothstep(0.5 + 0.8 * r, 1.6 + 2.2 * r, far);
+          // a cloud right in front of the rider lets her show through
+          vec3 toWho = uWho - cameraPosition, toMe = aPos.xyz - cameraPosition;
+          float al1 = dot(toMe, toWho) / max(dot(toWho, toWho), 1.0), miss = length(toMe - toWho * al1) / max(al1, 0.1);
+          if (kind > 0.5) vK.w *= 1.0 - 0.72 * (1.0 - smoothstep(0.55, 1.35, miss)) * (1.0 - smoothstep(0.86, 1.0, al1)) * step(3.0, length(toWho));
           // the light on it
           vec3 D = normalize(aPos.xyz - cameraPosition);
           vec4 sh = texture2D(uShade, shadeUv(aPos.xyz - uSunW * ((dot(aGnd.xyz, aPos.xyz) - aGnd.w) / (uSunW.y + 0.25))));
           float toward = max(dot(D, uSunW), 0.0);
-          vSun = uSunE * (1.0 - sh.r) * (0.19 + 0.30 * pow(toward, 4.0) + 0.75 * pow(toward, 24.0));
+          vSun = uSunE * (1.0 - sh.r) * (0.30 + 0.30 * pow(toward, 4.0) + 0.75 * pow(toward, 24.0));
           vAmb = ((uSkyE * 0.66 + uGndE * 0.34) * (1.0 - 0.4 * sh.g) + uLampE * sh.a * 0.6) * 0.30;
           if (uFloodE.x > 0.0) vAmb += floodAt(aPos.xyz, vec3(0.0, 1.0, 0.0), 1.0) * 0.36;
           vS = mat3(viewMatrix) * uSunW;
@@ -68,7 +73,7 @@ export class Spray {
         }`,
       fragmentShader: /* glsl */`
         uniform sampler2D uNoise;
-        varying vec2 q; varying vec4 vK; varying vec3 vSun, vAmb, vS; varying float vH;
+        centroid varying vec2 q; varying vec4 vK; varying vec3 vSun, vAmb, vS; varying float vH, vL;
         void main(){
           float r2 = dot(q, q), a = 1.0 - r2;
           if (a <= 0.0) discard;
@@ -78,8 +83,9 @@ export class Spray {
             vec2 uv = q * (vK.x > 1.5 ? 0.16 : 0.11) + vK.y * vec2(7.3, 3.1);
             float n = texture2D(uNoise, uv).r * 0.65 + texture2D(uNoise, uv * 3.1 + 0.37).g * 0.35;
             a = smoothstep(0.30 + 0.25 * vK.z, 0.78, a * 0.62 + (n - 0.5) * 1.15 + 0.10) * a;
-            // the side toward the sun is the bright one
-            c = vAmb * (0.90 + 0.15 * q.y) + vSun * (0.80 + 0.40 * dot(q, vS.xy)) * (0.75 + 0.5 * n);
+            // the side toward the sun is the bright one; the other, and what is low in the plume, lies in the shade of the rest
+            float lit = clamp(0.62 + 0.75 * dot(q, vS.xy) + 1.5 * (n - 0.5), 0.0, 1.35) * mix(0.55, 1.0, vL);
+            c = vAmb * (0.88 + 0.16 * q.y) + vSun * lit;
             a *= smoothstep(0.0, 1.0, vH + 0.15);
           } else a = min(a * 1.6, 1.0);
           gl_FragColor = vec4(c, a * vK.w);
@@ -89,11 +95,36 @@ export class Spray {
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
     scene.add(this.mesh);
+    // the same particles once more, laid flat where the sun throws their shadow
+    this.dark = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { ...LIGHT, uShade: SHADE }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: /* glsl */`
+        attribute vec4 aPos, aVel, aAge, aGnd;
+        uniform vec3 uSunW, uSunE; uniform sampler2D uShade;
+        varying vec2 q; varying float vA;
+        ${SHADE_UV_GLSL}
+        void main(){
+          vec3 N = aGnd.xyz; float nl = dot(N, uSunW), h = max(dot(N, aPos.xyz) - aGnd.w, 0.0);
+          if (aAge.x < 0.5 || nl < 0.05 || uSunE.x + uSunE.y < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          vec3 C = aPos.xyz - uSunW * min(h / nl, 9.0), along = normalize(uSunW - N * nl), across = cross(N, along);
+          float r = aPos.w * 1.15 + 0.10 * h;
+          q = position.xy;
+          vec3 W = C + across * q.x * r + along * q.y * r * min(1.0 / nl, 4.0) + N * 0.02;
+          vA = aVel.w * 0.42 * (1.0 - texture2D(uShade, shadeUv(C)).r) / (1.0 + 1.6 * h);
+          gl_Position = projectionMatrix * viewMatrix * vec4(W, 1.0);
+        }`,
+      fragmentShader: /* glsl */`
+        uniform vec3 uSunE, uSkyE; varying vec2 q; varying float vA;
+        void main(){ float a = max(1.0 - dot(q, q), 0.0); vec3 sky = uSkyE / max(uSkyE + uSunE * 0.6, vec3(1e-4)); gl_FragColor = vec4(mix(vec3(1.0), sky, a * a * vA), 1.0); }`,
+    }));
+    this.dark.frustumCulled = false; this.dark.renderOrder = -2;
+    scene.add(this.dark);
     this.N = new THREE.Vector3(0, 1, 0); this.pl = 0;
     this.acc = [0, 0, 0];
   }
 
-  reset() { this.n = 0; this.mesh.geometry.instanceCount = 0; this.last = null; this.camV.set(0, 0, 0); }
+  reset() { this.n = 0; this.mesh.geometry.instanceCount = 0; this.mesh.visible = this.dark.visible = false; this.last = null; this.camV.set(0, 0, 0); }
 
   // the snow surface the next particles come from and fall back to
   from(x, y, z, n) { this.N.set(n.x, n.y, n.z); this.pl = n.x * x + n.y * y + n.z * z; }
@@ -108,11 +139,14 @@ export class Spray {
   // Skis at work. at: a point between the boots on the snow; k: a Skier (skier.js) or anything with the same
   // fields f, r, n, v, side, slip, scrape, sink, s.hard; len: how long the edge is; share: 0 … 1 for people farther off.
   skis(dt, at, k, share = 1, len = REAL.skiLength) {
-    if (dt <= 0 || k.scrape < 60 && !(k.sink > 0.01)) return;
-    const { f, r, n, v } = k, sp = Math.hypot(v.x, v.y, v.z), P = clamp(k.scrape / 6500, 0, 1.25), hard = k.s?.hard ?? 0, soft = clamp(k.sink / 0.10, 0, 1);
+    if (dt <= 0) return;
+    const { f, r, n, v } = k, sp = Math.hypot(v.x, v.y, v.z), hard = k.s?.hard ?? 0, soft = clamp(k.sink / 0.10, 0, 1);
+    if (sp < 2) return;
+    // P: how hard the edges work, 0 … 1.25 (a full carve about 0.6, skis thrown across at speed 1.25)
+    const P = clamp(k.scrape / 2700, 0, 1.25);
     this.from(at.x, at.y, at.z, n);
-    const slide = Math.min(Math.abs(Math.sin(k.slip)), 1), out = k.side ? -Math.sign(k.side) : 0, across = sp * slide;
-    const rate = [(900 * P * (1 - 0.6 * soft) + 60 * soft) * (1 + 0.4 * hard), (130 * P + 60 * soft * sp / 15) * (1 - 0.5 * hard), 16 * P * (1 - hard) + 44 * soft * clamp(sp / 14, 0, 1.3)];
+    const slide = Math.min(Math.abs(Math.sin(k.slip)), 1), out = k.side ? -Math.sign(k.side) : 0, across = sp * slide, wake = clamp(sp / 28, 0, 1.3) ** 2;
+    const rate = [(620 * P * (1 - 0.6 * soft) + 60 * soft) * (1 + 0.4 * hard), (190 * P + 70 * soft * sp / 15) * (1 - 0.5 * hard), (46 * P + 9 * wake) * (1 - hard) + 60 * soft * clamp(sp / 14, 0, 1.3)];
     const tx = v.x / (sp || 1), ty = v.y / (sp || 1), tz = v.z / (sp || 1);
     for (let kind = 0; kind < 3; kind++) {
       this.acc[kind] += rate[kind] * share * dt;
@@ -125,8 +159,8 @@ export class Spray {
         const lift = kind === GRAIN ? 0.02 : 0.05;
         const X = x + n.x * lift, Yy = y + n.y * lift, Z = z + n.z * lift, vx = tx * fw + r.x * side + n.x * up + spread() * 0.35, vy = ty * fw + r.y * side + n.y * up + spread() * 0.3, vz = tz * fw + r.z * side + n.z * up + spread() * 0.35;
         if (kind === GRAIN) this.add(kind, X, Yy, Z, vx, vy, vz, 0.004 + 0.011 * rnd() * rnd(), 0.95, 0.9 + rnd() * 0.5);
-        else if (kind === SHEET) this.add(kind, X, Yy, Z, vx, vy, vz, 0.05 + 0.10 * rnd(), 0.30 + 0.35 * Math.min(P + soft, 1), 0.35 + 0.35 * rnd());
-        else this.add(kind, X, Yy, Z, vx * 0.8, vy * 0.8, vz * 0.8, 0.13 + 0.12 * rnd(), 0.16 + 0.26 * soft + 0.10 * P, 0.8 + 0.9 * rnd());
+        else if (kind === SHEET) this.add(kind, X, Yy, Z, vx, vy, vz, 0.05 + (0.07 + 0.11 * Math.min(P, 1)) * rnd(), 0.42 + 0.45 * Math.min(P + soft, 1), 0.35 + 0.45 * rnd());
+        else this.add(kind, X, Yy, Z, vx * 0.8, vy * 0.8, vz * 0.8, 0.12 + (0.10 + 0.14 * Math.min(P + soft, 1)) * rnd(), 0.10 + 0.26 * soft + 0.24 * P, 0.7 + 1.0 * rnd());
       }
     }
   }
@@ -153,7 +187,9 @@ export class Spray {
     }
   }
 
-  update(dt, camera) {
+  // who: the one it must not hide
+  update(dt, camera, who = null) {
+    if (who) this.who.set(who.x, who.y + 0.8, who.z);
     const d = this.d;
     for (let i = this.n - 1; i >= 0; i--) {
       const o = i * F, K = KIND[d[o + 8]];
@@ -169,7 +205,7 @@ export class Spray {
         if (h < 0.02 && d[o + 5] < 0) d[o + 5] *= 0.6;                 // smoke lies down on the snow, it does not go through it
       }
     }
-    this.mesh.geometry.instanceCount = this.n; this.mesh.visible = this.n > 0;
+    this.mesh.geometry.instanceCount = this.n; this.mesh.visible = this.dark.visible = this.n > 0;
     this.buf.clearUpdateRanges?.(); this.buf.addUpdateRange?.(0, Math.max(this.n, 1) * F); this.buf.needsUpdate = true;
     // the camera's own speed, for the smear
     if (dt > 0 && camera) {

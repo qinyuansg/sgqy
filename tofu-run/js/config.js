@@ -47,25 +47,15 @@ export const PHYS = {
   popMin: 1.5, popMax: 2.0,           // leg force of a jump (body weights): 1.2 … 2.4 m/s off the snow
 
   // landing: height of the drop onto flat ground that would hit as hard (m)
-  dropClean: 1.0, dropHeavy: 2.0, dropCrash: 3.3,
+  dropHeavy: 2.0, dropCrash: 3.3,
 };
 
-// Real dimensions (metres) that more than one module needs.
+// Real dimensions (metres) that more than one module needs. Everything else is
+// built to size where it is modelled.
 export const REAL = {
-  riderHeight: 1.68,
-  eyeHeight: 1.46,       // skiing stance
-  skiLength: 1.63, skiTip: 0.124, skiWaist: 0.086, skiTail: 0.108,
-  poleLength: 1.15,
-  boardLength: 1.58, boardWaist: 0.255,
+  skiLength: 1.63,
   corduroyPitch: 0.034,  // one ridge of groomed snow
   tillerWidth: 5.4,      // one pass of the snow groomer
-  markerPole: 1.8, markerDia: 0.045,
-  gsPole: 1.83, gsPanelW: 0.75, gsPanelH: 0.5,
-  netHeight: 2.0, netPost: 2.0,
-  fenceHeight: 1.25,
-  spruceMin: 12, spruceMax: 27,
-  mastHeight: 12,
-  cabinW: 2.1, cabinL: 2.4, cabinH: 2.3,
 };
 
 export const CFG = {
@@ -93,7 +83,6 @@ export const CFG = {
   flowPush: 1.9,        // m/s² of skating that goes with it, fading toward 60 m/s
   boostCost: 25,
   meterMax: 100,
-  brushFill: 9,
   skatePush: 3.6,       // m/s² from skating and poling at the start and on flats
   skateUntil: 10,       // m/s
 
@@ -109,8 +98,6 @@ export const CFG = {
 
   // camera
   fovBase: 62,
-  camDist: 6.6,
-  camHeight: 2.5,
 };
 
 export function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }

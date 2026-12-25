@@ -1,7 +1,9 @@
 // ─────────────────────────────────────────────────────────────
-// Post — HDR scene buffer → bloom → filmic tone map, vignette,
-// boost aberration. Switched off entirely on devices that
-// cannot render to float targets or cannot hold the frame rate.
+// Post — HDR scene buffer → bloom → motion blur → filmic tone
+// map, vignette. The blur is the one a camera with an open
+// shutter gives: worked out from the depth of every point and
+// the way the camera went. Switched off entirely on devices
+// that cannot render to float targets or hold the frame rate.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 
@@ -33,7 +35,9 @@ const BLUR = `
 
 const COMPOSITE = `
   uniform sampler2D tScene, tBloomA, tBloomB;
-  uniform float uExposure, uBloom, uVignette, uKick;
+  uniform highp sampler2D tDepth;
+  uniform highp mat4 uBack;
+  uniform float uExposure, uBloom, uVignette, uKick, uShutter;        // shutter: how much of the time between two pictures it is open, 0: no blur
   varying vec2 vUv;
   vec3 fit(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
   vec3 aces(vec3 c){
@@ -46,6 +50,24 @@ const COMPOSITE = `
     // boost: the edges of the frame split a little, like a wide lens at speed
     vec2 k = d * dot(d, d) * uKick;
     vec3 c = vec3(texture2D(tScene, vUv - k).r, texture2D(tScene, vUv).g, texture2D(tScene, vUv + k).b);
+    if (uShutter > 0.0) {
+      // where was this point of the picture when the shutter opened?
+      highp vec4 was = uBack * vec4(vUv * 2.0 - 1.0, texture2D(tDepth, vUv).r * 2.0 - 1.0, 1.0);
+      vec2 v = (was.xy / was.w * 0.5 + 0.5 - vUv) * uShutter;
+      v *= min(1.0, 0.07 / max(length(v), 1e-5));
+      // alpha 0 marks what moves along with the camera, the rider: that stays sharp, and does not smear into the rest
+      v *= smoothstep(0.3, 0.7, texture2D(tScene, vUv).a);
+      if (dot(v, v) > 1.5e-6) {
+        float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), n = 1.0;
+        for (int i = 0; i < 6; i++) {
+          vec4 s = texture2D(tScene, vUv + v * ((float(i) + j) / 6.0));
+          float w = smoothstep(0.3, 0.7, s.a);
+          c += s.rgb * w; n += w;
+        }
+        c /= n;
+      }
+    }
+    if (!(c.r + c.g + c.b >= 0.0)) c = vec3(0.0);
     c += (texture2D(tBloomA, vUv).rgb * 0.55 + texture2D(tBloomB, vUv).rgb * 0.75) * uBloom;
     c = aces(c);
     c *= 1.0 - uVignette * smoothstep(0.25, 0.95, length(d) * 1.25);
@@ -65,8 +87,9 @@ export class Post {
       type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
       depthBuffer: depth, samples,
     });
-    this.mkScene = samples => rt(samples, true);
-    this.scene = rt(4, true);
+    this.mkScene = samples => { const t = rt(samples, true); t.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); return t; };
+    this.scene = this.mkScene(4);
+    this.back = new THREE.Matrix4(); this.was = new THREE.Matrix4(); this.now = new THREE.Matrix4(); this.fresh = true;
     this.a4 = rt(); this.b4 = rt(); this.a8 = rt(); this.b8 = rt();
 
     const mat = (frag, uniforms) => new THREE.ShaderMaterial({
@@ -78,6 +101,7 @@ export class Post {
     this.comp = mat(COMPOSITE, {
       tScene: { value: null }, tBloomA: { value: null }, tBloomB: { value: null },
       uExposure: { value: 1.2 }, uBloom: { value: 0.6 }, uVignette: { value: 0.22 }, uKick: { value: 0 },
+      tDepth: { value: null }, uBack: { value: this.back }, uShutter: { value: 0 },
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bright);
     this.quad.frustumCulled = false;
@@ -89,7 +113,7 @@ export class Post {
   setSize(w, h, samples = 4) {
     if (!this.supported) return;
     if (samples !== this.samples) {
-      this.scene.dispose();
+      this.scene.depthTexture.dispose(); this.scene.dispose();
       this.scene = this.mkScene(samples);
       this.samples = samples;
     }
@@ -107,8 +131,13 @@ export class Post {
     this.r.render(this.quad, this.cam);
   }
 
-  render(scene, camera, { exposure = 1.2, bloom = 0.6, kick = 0 } = {}) {
-    const r = this.r, s = this.size;
+  // shutter: seconds it is open (0: no motion blur), dt: seconds since the last picture
+  render(scene, camera, { exposure = 1.2, bloom = 0.6, kick = 0, shutter = 0, dt = 0 } = {}) {
+    const r = this.r, s = this.size, c = this.comp.uniforms;
+    this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    c.uShutter.value = dt > 0 && !this.fresh ? Math.min(shutter / dt, 3) : 0;
+    if (c.uShutter.value > 0) this.back.copy(this.now).invert().premultiply(this.was);
+    if (dt > 0 || this.fresh) { this.was.copy(this.now); this.fresh = dt <= 0; }
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
 
@@ -131,6 +160,7 @@ export class Post {
 
     const u = this.comp.uniforms;
     u.tScene.value = this.scene.texture;
+    u.tDepth.value = this.scene.depthTexture;
     u.tBloomA.value = this.a4.texture;
     u.tBloomB.value = this.a8.texture;
     u.uExposure.value = exposure;

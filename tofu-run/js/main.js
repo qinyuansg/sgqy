@@ -137,6 +137,7 @@ function applySettings() {
   const s = prog.s.set;
   audio.setSfx(s.sfx);
   audio.setMusic(s.music);
+  audio.setPhones(s.phones);
   eye.helmet = s.helmet;
   hud.toggles(s);
 }
@@ -219,7 +220,7 @@ function setView(helmet) {
   prog.save();
   applySettings();
 }
-for (const [id, key] of [['setSfx', 'sfx'], ['setMusic', 'music'], ['setHaptics', 'haptics'], ['setHelmet', 'helmet']]) {
+for (const [id, key] of [['setSfx', 'sfx'], ['setMusic', 'music'], ['setPhones', 'phones'], ['setHaptics', 'haptics'], ['setHelmet', 'helmet']]) {
   on(id, () => {
     prog.s.set[key] = !prog.s.set[key];
     prog.save();
@@ -496,7 +497,8 @@ function endRun(state, reason) {
 }
 
 const _n = { x: 0, y: 1, z: 0 };
-function crash(reason) {
+// reason: what it was; o: where it stands, if it stands anywhere
+function crash(reason, o = null) {
   if (G.ghost || player.crashed || G.invuln > 0 || G.state !== 'run') return;
   const p = player;
   G.combo = 0;
@@ -515,13 +517,15 @@ function crash(reason) {
     audio.helmet();
     return;
   }
-  p.fallDown();
+  // a trunk or a wall stops you nearly dead; another skier gives way
+  p.fallDown(o, reason === 'child' ? 0.8 : reason === 'skier' ? 0.6 : 0.35);
   eye.jolt(1);
   endRun('crash', reason === 'skier' ? 'YOU TOOK OUT A SKIER'
+    : reason === 'child' ? 'YOU FELL TO MISS A CHILD'
     : reason === 'tree' ? 'YOU HIT A SPRUCE'
     : reason === 'bounds' ? 'YOU LEFT THE SKI AREA'
     : `YOU HIT ${reason.toUpperCase()}`);
-  audio.crash(p.speed);
+  audio.crash(p.sk.speed, reason);
 }
 
 // A landing that cannot be held: a hand in the snow, most of the speed gone,
@@ -670,11 +674,11 @@ const callbacks = {
     audio.setDone();
     haptic('success');
   },
-  nearMiss(kind) {
+  nearMiss(kind, dx) {
     R.nearMiss += 1;
     addStyle(kind === 'skier' ? 180 : 120, kind === 'skier' ? 'CLOSE CALL' : 'TREE LINE');
     fill(5);
-    audio.nearMiss(kind);
+    audio.nearMiss(kind, dx);
     haptic('light');
   },
   delivery(gate) {
@@ -686,7 +690,7 @@ const callbacks = {
     const label = gate.perfect ? 'PERFECT DROP' : 'TOFU DELIVERED';
     addStyle(400 + 100 * Math.min(G.dropStreak - 1, 6) + (gate.perfect ? 250 : 0),
       G.dropStreak > 1 ? `${label} ×${G.dropStreak}` : label, 'big');
-    audio.delivery();
+    audio.delivery(gate.perfect);
     haptic('success');
     if (R.deliveries === 1 && prog.s.tot.del === 0) hud.radio(...RADIO.firstDrop);
     entities.deliverAnim(player.eye(new THREE.Vector3()), gate);
@@ -698,6 +702,7 @@ const callbacks = {
     hud.announce('DROP MISSED — ROOK CLOSES IN', 'bad');
   },
   tofuArrived() { audio.parcel(); },
+  passed(dx, big) { audio.pass(dx, big); },
 };
 
 const rivalEvents = {
@@ -813,13 +818,14 @@ function share() {
 }
 
 // ---------- main loop ----------
-function render() {
-  player.fig.headless = eye.inHead;
+function render(dt = 0) {
+  player.fig.headless = player.pov = eye.inHead; player.fig.mine = !!(Q.post && post.supported);
   if (Q.post) {
     post.render(scene, camera, {
       exposure: 1,
       bloom: 0.45 + world.env.lamps * 0.25,
       kick: G.kick * 0.35 * motion,
+      shutter: motion < 1 || G.state === 'menu' ? 0 : 1 / 75, dt,
     });
   } else {
     renderer.render(scene, camera);
@@ -913,8 +919,10 @@ function frame(now) {
     }
   }
 
-  if (G.state !== 'paused' && G.state !== 'still') step(clamp(raw, 0, 0.05));
-  render();
+  const dt = G.state !== 'paused' && G.state !== 'still' ? clamp(raw, 0, 0.05) : 0;
+  if (dt) step(dt);
+  render(dt);
+  if (audio.todo) audio.prepare(G.state === 'menu' ? 5 : 2);
 }
 
 // one step of everything but the picture
@@ -974,17 +982,16 @@ function step(dt) {
 
   world.update(sdt, player, camera);
   film(dt);
-  spray.update(sdt, camera);
+  spray.update(sdt, camera, player);
   G.kick += ((boosting && G.state === 'run' ? 1 : 0) - G.kick) * damp(5, dt);
 
   const k = player.sk, moving = G.state === 'run' || G.state === 'caught';
   audio.update(dt, {
-    state: G.state, running: G.state === 'run', speed: player.speed, moving, inHead: eye.inHead,
-    contact: k.contact && moving, edge: k.edge, carve: player.carve, slip: k.slip, sliding: k.sliding, load: k.load, scrape: k.scrape,
-    sink: k.sink, hard: player.hard, groomed: player.groomed, heading: player.heading, course: Math.atan(courseSlope(player.z)),
-    tumble: player.crashed ? player.speed : 0,
-    boosting, combo: G.combo, zone: zoneAt(-player.z), look: world.look, rival: rival.gap, d: player.d, z: player.z, s: -player.z,
-    camera, people: entities.people.live, hasWood: world.look.trees,
+    state: G.state, running: G.state === 'run', moving, inHead: eye.inHead, speed: player.speed, tumble: player.crashed ? player.speed : 0,
+    contact: k.contact && moving, airTime: player.grounded ? 0 : player.airTime, edge: k.edge, carve: player.carve, slip: k.slip, load: k.load, sink: k.sink,
+    hard: player.hard, groomed: k.s.groomed, heading: player.heading, course: Math.atan(courseSlope(player.z)), spin: player.spin,
+    push: player.o.push, stride: Math.sin(player.stance.phase * 3.1416), stance: player.stance, tuck: player.tuck, boosting,
+    x: player.x, z: player.z, d: player.d, zone: zoneAt(-player.z), time: world.time, rival, people: entities.people.live, camera,
   });
 
   if (G.state === 'run' || G.state === 'crash' || G.state === 'caught') {
@@ -1015,7 +1022,11 @@ async function open() {
   try { await renderer.compileAsync?.(scene, camera); } catch { /* compiled when first seen, then */ }
   renderer.setRenderTarget(null);
   for (const o of hidden) o.visible = false;
-  await Promise.race([world.ready, new Promise(r => setTimeout(r, 12000))]);
+  // while those are on their way, work out the sounds; whatever is left is done bit by bit in the menu
+  let here = false;
+  const pictures = Promise.race([world.ready, new Promise(r => setTimeout(r, 12000))]).then(() => { here = true; });
+  while (!here && !audio.prepare(8)) await new Promise(r => setTimeout(r));
+  await pictures;
   ready = true;
   lastT = performance.now();
   root.classList.add('ready');

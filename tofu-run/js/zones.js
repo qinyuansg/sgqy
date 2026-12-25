@@ -37,7 +37,7 @@ export const ZONES = [
   },
   {
     name: 'GLACIER BOWL', tag: 'BLUEBIRD',
-    zen: 0x3f74bd, low: 0x8db7e3, hor: 0xcfe0ee, glow: 0xfff4dc, sun: [-50, 32], moon: 0,
+    zen: 0x3f74bd, low: 0x8db7e3, hor: 0xcfe0ee, glow: 0xeaf4ff, sun: [-50, 32], moon: 0,
     lit: 0xe2dedd, shade: 0x62779a, peakLit: 0xecebee, peakShade: 0x6b89b4, baked: 1,
     air: 0x9dbfe5, airSun: 0xdfe8ee, haze: 48, lake: 0x40718e,
     cloud: 0, cirrus: 0.35, stars: 0, alpen: 0, flood: 0, lamps: 0.12, night: 0,

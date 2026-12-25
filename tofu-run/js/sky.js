@@ -198,7 +198,7 @@ export class Sky {
       uniforms: this.snowU, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: `
         attribute vec4 aSeed; uniform float uTime, uAmount; uniform vec3 uVel;
-        varying vec2 q; varying float vA;
+        centroid varying vec2 q; varying float vA;
         const vec3 BOX = vec3(36.0, 18.0, 44.0);
         void main(){
           vec3 fall = vec3(0.6 * sin(uTime * 0.6 + aSeed.w * 6.3), -1.1 - 0.7 * aSeed.w, 0.4 * cos(uTime * 0.5 + aSeed.x * 6.3));
@@ -217,9 +217,9 @@ export class Sky {
           gl_Position = projectionMatrix * a;
         }`,
       fragmentShader: `
-        uniform vec3 uCol; varying vec2 q; varying float vA;
+        uniform vec3 uCol; centroid varying vec2 q; varying float vA;
         void main(){
-          float a = (1.0 - q.x * q.x) * (1.0 - q.y * q.y) * vA * 0.85;
+          float a = max(1.0 - q.x * q.x, 0.0) * max(1.0 - q.y * q.y, 0.0) * clamp(vA, 0.0, 1.0) * 0.85;
           gl_FragColor = vec4(uCol, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

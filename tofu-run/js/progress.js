@@ -155,7 +155,8 @@ const fresh = () => ({
   v: 3, level: 1, done: [false, false, false], prog: [0, 0, 0],
   coins: 0, up: { wax: 0, edge: 0, tank: 0, magnet: 0, helmet: 0 }, board: 0,
   best: { score: 0, dist: 0, del: 0 }, tot: { runs: 0, dist: 0, del: 0, score: 0 },
-  set: { sfx: true, music: true, haptics: true, helmet: false },
+  // phones: the full mix; the speaker of a phone gets one of its own until somebody says otherwise
+  set: { sfx: true, music: true, haptics: true, helmet: false, phones: !globalThis.matchMedia?.('(pointer: coarse)').matches },
   tut: 0, day: '', streak: 0, intro: false, finale: false,
 });
 

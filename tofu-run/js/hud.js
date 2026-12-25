@@ -263,7 +263,7 @@ export class HUD {
   }
 
   toggles(set) {
-    for (const [id, on] of [['setSfx', set.sfx], ['setMusic', set.music], ['setHaptics', set.haptics], ['setHelmet', set.helmet]]) {
+    for (const [id, on] of [['setSfx', set.sfx], ['setMusic', set.music], ['setPhones', set.phones], ['setHaptics', set.haptics], ['setHelmet', set.helmet]]) {
       $(id).classList.toggle('on', on);
       $(id).setAttribute('aria-checked', String(on));
     }

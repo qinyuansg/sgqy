@@ -92,12 +92,13 @@ export class Entities {
     for (const s of this.people.live) {
       if (s.fall || Math.abs(s.z - p.z) > 12) continue;
       if (swept(s.x, s.z, p) < 0.85 && p.y < s.y + s.h) {
-        this.people.knock(s, p.x > s.x ? -1 : 1);
-        if (p.speed > GENTLE) { cb.crash('skier'); return; }
+        const child = s.fig.o.child;                                    // nobody runs a child over: she throws herself down beside it
+        if (!child) this.people.knock(s, p.x > s.x ? -1 : 1);
+        if (p.speed > GENTLE) { cb.crash(child ? 'child' : 'skier', s); return; }
         p.stumble(0.2);
       } else if (!s.passed && p.z < s.z) {
         s.passed = true;
-        if (Math.abs(p.x - s.x) < 2.6 && p.speed > 13 && p.y < s.y + 2.4) cb.nearMiss('skier');
+        if (Math.abs(p.x - s.x) < 2.6 && p.speed > 13 && p.y < s.y + 2.4) cb.nearMiss('skier', s.x - p.x);
       }
     }
   }
@@ -105,15 +106,15 @@ export class Entities {
   _obstacles(p, world, cb) {
     for (const t of world.nearTrees(p.x, p.z)) {
       const r = t.r + SHOULDER;
-      if (swept(t.x, t.z, p) < r * r && p.y < t.top) { if (this._bump(p, t, r)) { cb.crash('tree'); return; } }
+      if (swept(t.x, t.z, p) < r * r && p.y < t.top) { if (this._bump(p, t, r)) { cb.crash('tree', t); return; } }
       if (!t.nm && p.z < t.z && p.z > t.z - 6) {
         t.nm = true;
-        if (Math.abs(p.x - t.x) < t.r + 1.9 && p.speed > 13 && p.y < t.top) cb.nearMiss('tree');
+        if (Math.abs(p.x - t.x) < t.r + 1.9 && p.speed > 13 && p.y < t.top) cb.nearMiss('tree', t.x - p.x); else cb.passed(t.x - p.x, 1);
       }
     }
     for (const s of world.sceneryCollidables(p.z)) {
       const r = s.r + SHOULDER;
-      if (swept(s.x, s.z, p) < r * r && p.y < s.top && this._bump(p, s, r)) { cb.crash(s.label); return; }
+      if (swept(s.x, s.z, p) < r * r && p.y < s.top && this._bump(p, s, r)) { cb.crash(s.label, s); return; }
     }
   }
 

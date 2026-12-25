@@ -30,6 +30,7 @@ export class Player {
     this.upIn = { x: 0, y: 1, z: 0 };        // world up as the figure sees it
     this.o = { steer: 0, brake: 0, cda: 0, leg: 0, pop: 0, push: 0, turn: 0 };
     this.mods = { dragMul: 1, gripMul: 1, leanMul: 1 };
+    this.pov = false;                         // the player looks through the rider's eyes
     this.reset();
   }
 
@@ -247,6 +248,7 @@ export class Player {
       idle: this.stood, grab: this.grabbing ? 1 : 0, wobble: this.wobble, up: P.up.set(this.upIn.x, this.upIn.y, this.upIn.z),
     });
     m.switch = this.switch && k.contact ? 1 : 0;
+    m.pov = this.pov ? 1 : 0;
     this.stance.update(dt, m);
   }
 
@@ -255,8 +257,15 @@ export class Player {
 
   // ---------- falling ----------
   // The bindings open, the skis go their own way, the body tumbles and slides out.
-  fallDown() {
-    const { v, c } = this.sk, sp = Math.max(this.sk.speed, 3), body = this.group.quaternion;
+  // o: what she ran into, if anything; keep: how much of the speed past it is left
+  fallDown(o = null, keep = 1) {
+    const { v, c } = this.sk, body = this.group.quaternion;
+    if (o) {
+      const dx = c.x - o.x, dz = c.z - o.z, l = Math.hypot(dx, dz) || 1, vn = (v.x * dx + v.z * dz) / l;
+      if (vn < 0) { v.x -= 1.15 * vn * dx / l; v.z -= 1.15 * vn * dz / l; }
+      v.x *= keep; v.y *= keep; v.z *= keep;
+    }
+    const sp = Math.max(this.sk.speed, 3);
     this.crashed = true; this.grounded = true; this.tuck = this.grabbing = false;
     const ski = s => ({
       p: new THREE.Vector3(s * 0.13, 0.03, 0).applyQuaternion(body).add(this.group.position), q: body.clone(),

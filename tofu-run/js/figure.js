@@ -290,7 +290,7 @@ function snowboard(S, o, n) {
 
 // ---------- the material ----------
 const FIG_PARS = /* glsl */`
-  varying vec4 vMat; varying vec3 vRest; varying float vHead; uniform float uNoHead; uniform sampler2D uNoise, uPrint; uniform vec3 uTrim; uniform vec4 uBand;
+  varying vec4 vMat; varying vec3 vRest; varying float vHead; uniform float uNoHead, uWorld; uniform sampler2D uNoise, uPrint; uniform vec3 uTrim; uniform vec4 uBand;
   // smooth noise, one unit per cell
   float sn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return textureLod( uNoise, ( i + f + 0.5 ) / 256.0, 0.0 ).a; }
   float near1( float x, float c, float w ) { x = ( x - c ) / w; return exp( - x * x ); }
@@ -360,7 +360,7 @@ const FIG_SHEEN = /* glsl */`
   }`;
 
 function material(o) {
-  const U = { uNoise: { value: noiseTexture() }, uPrint: { value: o.print ?? null }, uTrim: { value: new THREE.Color(o.trim) }, uBand: { value: new THREE.Vector4(0, 0, 0, 0) }, uBend: { value: new THREE.Vector2() }, uNoHead: { value: 0 } };
+  const U = { uNoise: { value: noiseTexture() }, uPrint: { value: o.print ?? null }, uTrim: { value: new THREE.Color(o.trim) }, uBand: { value: new THREE.Vector4(0, 0, 0, 0) }, uBend: { value: new THREE.Vector2() }, uNoHead: { value: 0 }, uWorld: { value: 1 } };
   if (o.band) { const c = new THREE.Color(o.band); U.uBand.value.set(c.r, c.g, c.b, 1); }
   const m = lit({
     vertexColors: true, shade: true, key: 'figure',
@@ -370,7 +370,8 @@ function material(o) {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vMat = aMat; vRest = aRest;\n vHead = dot( skinWeight, step( abs( skinIndex - 3.0 ), vec4( 0.1 ) ) + step( vec4( 20.5 ), skinIndex ) );\n if ( abs( aMat.z - 1.0 ) < 0.1 || ( aMat.z < 0.5 && position.y < 0.08 && abs( position.z ) > 0.32 ) ) transformed.y += ( position.x < 0.0 ? uBend.x : uBend.y ) * max( abs( position.z ) - 0.12, 0.0 ) * max( abs( position.z ) - 0.12, 0.0 );');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${FIG_PARS}`)
         .replace('#include <normal_fragment_maps>', FIG)
-        .replace('#include <lights_fragment_end>', `${FIG_SHEEN}\n#include <lights_fragment_end>`);
+        .replace('#include <lights_fragment_end>', `${FIG_SHEEN}\n#include <lights_fragment_end>`)
+        .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = uWorld;');
     },
   });
   m.userData.u = U;
@@ -444,6 +445,8 @@ export class Figure {
   }
 
   set headless(on) { this.material.userData.u.uNoHead.value = on ? 1 : 0; }
+  // the one the camera follows: marked in the picture (alpha 0), so that post.js leaves it out of the motion blur
+  set mine(on) { this.material.userData.u.uWorld.value = on ? 0 : 1; }
 
   // everything solve() listens to
   static pose() {

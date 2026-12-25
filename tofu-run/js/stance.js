@@ -25,13 +25,13 @@ export class Stance {
   constructor(fig) { this.fig = fig; this.reset(); }
 
   reset() {
-    Object.assign(this, { lean: 0, edge: 0, tuck: 0, air: 0, grab: 0, back: 0, push: 0, phase: 0, idle: 0, wob: 0, leg: 0.70, plantT: 9, plantS: 1, was: 0, t: 0 });
+    Object.assign(this, { lean: 0, edge: 0, tuck: 0, air: 0, grab: 0, back: 0, push: 0, phase: 0, idle: 0, wob: 0, leg: 0.70, plantT: 9, plantS: 1, was: 0, t: 0, pov: 0 });
     Object.assign(this.fig.P, { armL: [0.27, -0.33, 0.33], armR: [0.27, -0.33, 0.33], offL: null, offR: null });
   }
 
   // m: { speed, side, load (N), leg (m, centre of mass above the snow), edge −1…1, slip (rad), contact, brake,
   //      tuck 0…1, push 0…1, idle 0…1, grab 0…1, wobble 0…1, wedge 0…1 (a snowplough), switch 0…1 (riding
-  //      backwards: one looks over the shoulder), up {x, y, z} }
+  //      backwards: one looks over the shoulder), up {x, y, z}, pov 0…1 (seen through the rider's own eyes) }
   update(dt, m) {
     const f = this.fig, P = f.P, to = (k, v, rate) => (this[k] += (v - this[k]) * damp(rate, dt)), board = f.o.board;
     this.t += dt;
@@ -70,10 +70,10 @@ export class Stance {
     P.tuck = board ? 0 : tuck; P.gaze = 0.06 * tuck - 0.05 * idle; P.up = m.up ?? null;
 
     // arms: ahead and out; wider in a turn, up in the air, one hand to a ski in a grab
-    const flail = wob * Math.sin(this.t * 13);
+    const flail = wob * Math.sin(this.t * 13), pov = to('pov', m.pov ?? 0, 5) * (1 - tuck);
     for (const s of [-1, 1]) {
       const A = s < 0 ? P.armL : P.armR, inner = s * lean > 0 ? turn : 0, outer = s * lean < 0 ? turn : 0;
-      let x = 0.27 + 0.10 * inner + 0.07 * outer + 0.17 * air, y = -0.33 + 0.05 * inner - 0.03 * outer + 0.17 * air, z = 0.33 + 0.05 * outer - 0.04 * inner - 0.12 * air;
+      let x = 0.29 + 0.10 * inner + 0.07 * outer + 0.17 * air + 0.10 * pov, y = -0.30 + 0.05 * inner - 0.03 * outer + 0.17 * air + 0.02 * pov, z = 0.40 + 0.05 * outer - 0.04 * inner - 0.14 * air + 0.04 * pov;
       if (board) { x += 0.10; y += 0.02; z -= 0.10; }
       x = lerp(x, s > 0 ? 0.30 : 0.44, grab); y = lerp(y, s > 0 ? -0.62 : 0.10, grab); z = lerp(z, s > 0 ? 0.06 : -0.10, grab);
       A[0] = x - 0.05 * idle + 0.22 * wob; A[1] = y - 0.07 * idle + 0.20 * wob + 0.16 * flail * s; A[2] = z - 0.06 * idle - 0.10 * wob;
