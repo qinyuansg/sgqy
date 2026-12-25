@@ -287,7 +287,11 @@ export class Meta {
   board(mode) {
     const s = this.G.save, lower = !!(MODES[mode] && MODES[mode].lower);
     const rows = this.rivals(mode);
-    for (const row of this.cloud.rows) { if (row.uid === this.cloud.uid) continue; const v = Number(row[mode]) || 0; if (v > 0) rows.push({ name: String(row.name || 'Ranger').slice(0, 24), score: v, real: true }); }
+    for (const row of this.cloud.rows) { if (row.uid === this.cloud.uid) continue; let v = Number(row[mode]) || 0;
+      // shared rows are other people's data: keep them inside what the game can really produce
+      if (mode === 'arena') v = Math.round(clamp(v, 0, 300)); else if (mode === 'trial') v = v && v < 25 ? 0 : Math.min(v, 3600); else if (mode === 'rush') v = Math.round(clamp(v, 0, BOSS_ORDER.length)); else v = Math.round(clamp(v, 0, 20000));
+      if (v > 0) rows.push({ name: String(row.name || 'Ranger').replace(/[^\w .'!-]/g, '').slice(0, 20) || 'Ranger', score: v, real: true });
+    }
     const mine = this.score(mode);
     rows.push({ name: s.callsign, score: mine, you: true, none: !mine });
     rows.sort((a, b) => (a.none ? 1 : b.none ? -1 : lower ? a.score - b.score : b.score - a.score));

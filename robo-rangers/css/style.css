@@ -167,7 +167,7 @@ body.cine #bars i { height: 11.5vh; }
 #hint.on { opacity: 1; }
 #wcard { position: absolute; left: 50%; bottom: calc(var(--sb) + 6px); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 5px 12px 5px 6px; border-bottom: 3px solid var(--rc, #c8d2e0); min-width: 190px; max-width: 46vw; }
 #wEl { width: 34px; height: 34px; border-radius: 9px; background: var(--ec, #3a4a7a); color: var(--ink); padding: 6px; flex: none; }
-.wmid { flex: 1; min-width: 0; } #wName { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--rc, #fff); } #wSub { display: block; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--mute); }
+.wmid { flex: 1; min-width: 0; } #wName { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--rc, #fff); } #wSub { display: block; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #wSlots { display: flex; gap: 4px; } #wSlots i { width: 9px; height: 9px; border-radius: 2px; background: rgba(255, 255, 255, .2); rotate: 45deg; } #wSlots i.on { background: var(--sun); box-shadow: 0 0 7px var(--sun); } #wSlots i.none { opacity: .3; }
 #wcard.ping { animation: bump .25s; }
 #marker { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--sun); font-size: 12.5px; will-change: transform; filter: drop-shadow(0 2px 3px #000); }
@@ -389,6 +389,7 @@ textarea.code { width: 100%; min-height: 70px; border-radius: 10px; border: 1.5p
 
 /* portrait phones: mission pill drops under the top row */
 @media (max-aspect-ratio: 1/1) {
+  #toasts .toast:nth-last-child(n+3) { display: none; }
   #mission { top: calc(var(--st) + 58px); left: var(--sl); transform: none; max-width: calc(100vw - var(--sl) - var(--sr) - clamp(84px, 23vmin, 136px) - 12px); }
   #power { display: none; }
   #status { top: calc(var(--st) + 104px); left: var(--sl); }
@@ -423,6 +424,10 @@ textarea.code { width: 100%; min-height: 70px; border-radius: 10px; border: 1.5p
   #target { top: calc(var(--st) + 48px); }
   .bossHead { font-size: 14px; } #bossWeak { display: none; }
   #dlgText { font-size: 14.5px; }
+  /* phone sideways: the bomb joins the bottom row so the right edge is free for toasts */
+  body.touch .pbtn.nuke { right: calc(var(--sr) + var(--u) * 3.54 + 38px); bottom: calc(var(--sb) + 4px); width: calc(var(--u) * .92); height: calc(var(--u) * .92); padding: calc(var(--u) * .2); }
+  body.touch #wcard { max-width: 27vw; }
+  #toasts .toast:nth-last-child(n+3) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cta, .pbtn.use, .pbtn.nuke.ready, .pbtn.squadBtn.ready, #menuDot, #markerIcon, .tier.ready, #status span, .r4.wtile, #hurt.low { animation: none; }

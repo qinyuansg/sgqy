@@ -237,7 +237,7 @@ export class UI {
         const d = G.loot.describe(it);
         el.wcard.style.setProperty('--rc', d.rar.css);
         el.wEl.style.setProperty('--ec', d.el ? d.el.css : '#4a5c94'); el.wEl.innerHTML = icon(d.el ? d.el.icon : 'fire', '');
-        el.wName.textContent = it.name; el.wSub.textContent = `Lv ${it.lvl} · ${d.rar.name} · ${d.power} power`;
+        el.wName.textContent = it.name; el.wSub.textContent = `Lv ${it.lvl} · ${d.power} power · ${d.rar.name}`;
         el.wSlots.innerHTML = s.loadout.map((u, i) => `<i class="${i === s.slot ? 'on' : u ? '' : 'none'}"></i>`).join('');
       });
     }
@@ -834,7 +834,7 @@ export class UI {
     let h = '<p class="lead">Challenge modes are short, replayable runs with their own scoreboards. Beat the ranger above you!</p><div class="modes">';
     for (const id in MODES) {
       const d = MODES[id], why = M.canStart(id), r = M.rank(id);
-      h += `<div class="item sticker"><h3>${icon(d.icon)}${d.name}</h3><p>${d.text}</p><p>Best: <b style="color:var(--sun)">${M.fmt(id, s.best[id])}</b> · Rank ${s.best[id] ? '#' + r.place : '—'}</p><button class="btn ${why ? 'off' : 'go'}" data-act="mode" data-id="${id}">${why ? esc(why) : 'Start'}</button></div>`;
+      h += `<div class="item sticker"><h3>${icon(d.icon)}${d.name}</h3><p>${d.text}</p><p>Best: <b style="color:var(--sun)">${M.fmt(id, s.best[id])}</b> · Rank ${s.best[id] ? '#' + r.place : '—'}</p>${why ? `<p class="note" style="margin:6px 0 0">${icon('lock')} ${esc(why)}</p>` : `<button class="btn go" data-act="mode" data-id="${id}">Start</button>`}</div>`;
     }
     h += `</div><div class="sect">Scoreboard</div><div class="seg" style="margin-bottom:10px">${[['arena', 'Arena Rush'], ['trial', 'Sky Trial'], ['rush', 'Boss Rush'], ['power', 'Power']].map(([v, l]) => `<button class="btn${mode === v ? ' sel' : ''}" data-act="rank" data-id="${v}">${l}</button>`).join('')}</div>`;
     const rows = M.board(mode), me = rows.findIndex((r) => r.you), show = rows.filter((r, i) => i < 12 || Math.abs(i - me) <= 1);

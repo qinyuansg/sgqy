@@ -619,6 +619,9 @@ function cineCamera(raw) {
   c.t += raw;
   const lin = clamp(c.t / s.dur, 0, 1), k = lerp(lin, easeInOut(lin), 0.4);
   camera.position.lerpVectors(s.from, s.to, k);
+  // never let a scripted camera sink into a hillside
+  const gy = Math.max(heightAt(camera.position.x, camera.position.z), waterLevel(camera.position.x)) + 1.3;
+  if (camera.position.y < gy) camera.position.y = gy;
   if (s.look) s.look(lin, look); else look.lerpVectors(s.lookFrom, s.lookTo, k);
   camera.up.set(0, 1, 0); camera.lookAt(look);
   if (s.cut && c.t > s.dur - 0.4) ui.fade(true);
@@ -810,6 +813,40 @@ function misc(dt, raw) {
 }
 
 const vmPass = { scene: null, camera: null };
+// ---------- distance culling ----------
+// Chests, nests, parked vehicles and base props on a far island cost a draw call each
+// and cover no pixels. A few objects are checked every frame and anything too small to
+// see from here is moved to a camera layer that is not drawn (visible flags stay untouched,
+// they belong to the gameplay code).
+const cullInfo = new WeakMap(), cullBox = new THREE.Box3(), cullSphere = new THREE.Sphere();
+let cullI = 0;
+function cullSet(o, off) { o.traverse((c) => { if (c.isMesh || c.isPoints || c.isLine || c.isSprite) c.layers.set(off ? 1 : 0); }); }
+function cullOne(o, cp, cap) {
+  if (o.isInstancedMesh || o.isLight || o.isCamera || o.isPoints || o.isLine || o.isSprite || (o.isMesh && !o.frustumCulled)) return;
+  let c = cullInfo.get(o);
+  if (!c) {
+    if (o.children.length > 40) c = { big: true };
+    else {
+      // things parked at the exact origin draw world-space geometry (trails, bolts): leave them alone
+      if (!o.visible || o.scale.x < 0.5 || o.position.lengthSq() < 1e-6) return;
+      cullBox.setFromObject(o);
+      if (cullBox.isEmpty()) return;
+      cullBox.getBoundingSphere(cullSphere);
+      c = { r: cullSphere.radius / o.scale.x, off: false };
+    }
+    cullInfo.set(o, c);
+  }
+  if (c.big) { for (const k of o.children) cullOne(k, cp, cap); return; }
+  o.getWorldPosition(tmp2);
+  const r = c.r * o.scale.x, far = clamp(r * 70, 210, cap);
+  const off = o.visible && r < 60 && tmp2.distanceTo(cp) - r > far;
+  if (off !== c.off) { c.off = off; cullSet(o, off); }
+}
+function cullFar() {
+  const list = scene.children, n = list.length, cap = GFX.tier.far * 2.2, cp = camera.position;
+  for (let k = 0; k < 70 && k < n; k++) { cullI = (cullI + 1) % n; cullOne(list[cullI], cp, cap); }
+}
+
 function render() {
   let vm = null;
   if (!vehicles.current && !G.cine && G.state === 'play' && !player.hideVm) {
@@ -818,6 +855,7 @@ function render() {
     player.vmScene.environment = scene.environment;
     vmPass.scene = player.vmScene; vmPass.camera = player.vmCam; vm = vmPass;
   }
+  cullFar();
   renderer.info.reset();
   post.p.fogCol.copy(world.sky.fogCol);
   post.render(scene, camera, vm);
@@ -837,6 +875,7 @@ function titleFrame(raw) {
   G.targetPos.set(bx, 8, bz);
   weather.update(raw);
   world.update(raw, camera, G.targetPos);
+  cullFar();
   renderer.info.reset();
   post.p.fogCol.copy(world.sky.fogCol);
   post.render(scene, camera, null);
