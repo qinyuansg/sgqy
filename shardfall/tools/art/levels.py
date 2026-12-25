@@ -1,0 +1,203 @@
+"""
+Court blueprints: the single source of truth for collision, scale and gameplay anchors.
+
+The Foldfire kit supplies the three 28 x 32 m floor plans (levels/*.json). This script refines them
+for a shooter: round columns and vats become real cylinders, the moon gate gets a circular opening,
+water can be waded, and a few extra pieces break the straight line of sight between the two starts.
+
+    python3 levels.py <Foldfire folder>     writes levels/<id>.json and ../../minigame/js/maps.js
+Every length is in metres, +Y up, -Z forward. Artists must match solids within 6 cm.
+"""
+import json
+import math
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def r3(v):
+    return round(float(v), 3)
+
+
+class Level:
+    def __init__(self, lid, kit, src):
+        self.d = {'id': lid, 'kit': kit, 'half': [14, 16], 'solids': [], 'water': [], 'dyn': [], 'sounds': []}
+        self.src = src['boxes'] if src else []
+
+    def box(self, c, s, surf, role, **k):
+        o = {'k': 'box', 'min': [r3(c[i] - s[i] / 2) for i in range(3)], 'max': [r3(c[i] + s[i] / 2) for i in range(3)],
+             'surf': surf, 'role': role}
+        o.update(k)
+        self.d['solids'].append(o)
+        return o
+
+    def mm(self, a, b, surf, role, **k):
+        return self.box([(a[i] + b[i]) / 2 for i in range(3)], [b[i] - a[i] for i in range(3)], surf, role, **k)
+
+    def cyl(self, x, z, r, y0, y1, surf, role, **k):
+        o = {'k': 'cyl', 'x': r3(x), 'z': r3(z), 'r': r3(r), 'y0': r3(y0), 'y1': r3(y1), 'surf': surf, 'role': role}
+        o.update(k)
+        self.d['solids'].append(o)
+        return o
+
+    def bounds(self):
+        # stops people, never projectiles: the view past the railings is open
+        for c, s in (([-14.25, 3, 0], [0.5, 8, 33]), ([14.25, 3, 0], [0.5, 8, 33]),
+                     ([0, 3, -16.25], [29, 8, 0.5]), ([0, 3, 16.25], [29, 8, 0.5])):
+            self.box(c, s, 'air', 'bounds', player=1)
+
+    def kit(self, role):
+        return [b for b in self.src if b['role'] == role]
+
+    def spawns(self):
+        x = (0, -2.6, 2.6)
+        self.d['spawns'] = {'a': [[v, 0, 13 if v == 0 else 13.4, 0] for v in x],
+                            'b': [[-v, 0, -13 if v == 0 else -13.4, r3(math.pi)] for v in x]}
+
+
+def court(src):
+    L = Level('court', '01_WhitebellPass', src)
+    L.bounds()
+    L.mm([-14, -0.6, -16], [14, 0, 16], 'stone', 'floor')
+    for b in L.kit('dais'):
+        L.box(b['center'], b['size'], 'stone', 'dais')
+    for b in L.kit('step'):
+        L.box(b['center'], b['size'], 'stone', 'step')
+    for b in L.kit('timber'):                                # round lacquer columns on stone plinths
+        c, s = b['center'], b['size']
+        L.cyl(c[0], c[2], s[0] / 2, c[1] - s[1] / 2, c[1] + s[1] / 2, 'wood', 'column')
+    for i, b in enumerate(L.kit('cover')):                   # lacquer sound screens
+        L.box(b['center'], b['size'], 'wood', 'screen', id='screen%d' % i)
+    for b in L.kit('pole'):
+        L.cyl(b['center'][0], b['center'][2], 0.16, 0, 7.2, 'wood', 'pole')
+    L.cyl(0, 0.85, 0.78, 0, 2.35, 'bronze', 'burner', id='burner')            # incense burner, blocks the start-to-start line
+    L.box([9.4, 0.6, 4.6], [2.2, 1.2, 1.1], 'wood', 'chests', id='chests')
+    L.box([10.2, 0.4, 10.6], [2.8, 0.8, 2.4], 'stone', 'planter', id='planter')
+    L.cyl(10.2, 10.6, 0.2, 0.8, 3.2, 'wood', 'trunk')
+    L.box([-4.8, 0.55, -11.4], [2.0, 1.1, 1.5], 'snow', 'rock', id='rock')
+    L.cyl(-6.4, 11.6, 0.32, 0, 1.9, 'stone', 'lantern', id='lampA')
+    L.cyl(4.6, -12.4, 0.32, 0, 1.9, 'stone', 'lantern', id='lampB')
+    L.spawns()
+    L.d['perches'] = [[-6, 0, 0], [5, 0, 1.4], [0, 0, -7.2], [0, 0, 8.6]]
+    L.d['dyn'] = [
+        {'id': 'bell', 'kind': 'bell', 'pivot': [8.96, 5.9, -6.4], 'r': 1.0, 'top': 5.55, 'lip': 3.3, 'mass': 3200, 'surf': 'bronze'},
+        {'id': 'gongA', 'kind': 'gong', 'pivot': [-10.36, 3.35, 5.5], 'r': 0.75, 'cy': 2.4, 'th': 0.08, 'axis': 'x', 'mass': 60, 'surf': 'bronze'},
+        {'id': 'gongB', 'kind': 'gong', 'pivot': [-10.36, 3.35, -5.5], 'r': 0.75, 'cy': 2.4, 'th': 0.08, 'axis': 'x', 'mass': 60, 'surf': 'bronze'}]
+    L.d['sounds'] = [{'id': 'wind', 'p': [16, 4, 4], 'r': 26}, {'id': 'brazier', 'p': [0, 1.6, 0.85], 'r': 7}]
+    return L.d
+
+
+def foundry(src):
+    L = Level('foundry', '02_SaffronWorks', src)
+    L.bounds()
+    L.mm([-14, -0.6, -16], [14, 0, 16], 'sandstone', 'floor')
+    for b in L.kit('dais'):
+        L.box(b['center'], b['size'], 'sandstone', 'dais')
+    for b in L.kit('step'):
+        L.box(b['center'], b['size'], 'sandstone', 'step')
+    # basin: a rim you can hop over, wading water inside
+    bx0, bx1, bz0, bz1, h, t = -14.0, -5.18, -6.385, -2.875, 0.58, 0.34
+    L.mm([bx0, 0, bz0], [bx1, h, bz0 + t], 'sandstone', 'basin')
+    L.mm([bx0, 0, bz1 - t], [bx1, h, bz1], 'sandstone', 'basin')
+    L.mm([bx1 - t, 0, bz0 + t], [bx1, h, bz1 - t], 'sandstone', 'basin')
+    L.d['water'].append({'id': 'basin', 'min': [bx0, bz0 + t], 'max': [bx1 - t, bz1 - t], 'y': 0.42, 'bed': 0.0, 'flow': [0.35, 0]})
+    # waterwheel (axle along Z) as horizontal slices of the disc
+    wx, wy, wz, R = -9.62, 4.02, -4.63, 3.66
+    ys = [0.4, 0.9, 1.6, 2.6, 5.44, 6.44, 7.14, 7.64]
+    for a, b in zip(ys[:-1], ys[1:]):
+        m = min(max(wy, a), b) if a < wy < b else (b if b < wy else a)
+        w = math.sqrt(max(R * R - (m - wy) ** 2, 0.04))
+        L.mm([wx - w, a, wz - 0.62], [wx + w, b, wz + 0.62], 'wood', 'wheel', id='wheel')
+    for i, b in enumerate(L.kit('vat')):
+        c = b['center']
+        L.cyl(c[0], c[2], 1.12, 0, 1.3, 'ceramic', 'vat', id='vat%d' % i)
+    for b in L.kit('pole'):
+        L.cyl(b['center'][0], b['center'][2], 0.105, 0, 5.4, 'wood', 'pole')
+    # dyed cloth on drying frames: hides you, stops nothing
+    for i, (x0, x1, z) in enumerate(((-2.7, 0.5, 1.4), (-0.5, 2.7, -1.2))):
+        L.cyl(x0, z, 0.06, 0, 3.0, 'wood', 'frame')
+        L.cyl(x1, z, 0.06, 0, 3.0, 'wood', 'frame')
+        L.mm([x0 + 0.08, 0.55, z - 0.03], [x1 - 0.08, 2.85, z + 0.03], 'cloth', 'cloth', soft=1, id='cloth%d' % i)
+    L.box([-10.9, 0.55, 3.6], [2.2, 1.1, 1.3], 'wood', 'crates', id='crates')
+    L.spawns()
+    L.d['perches'] = [[-6, 0, 0.6], [6.4, 0, 0], [0, 0, -6], [0, 0, 7.4]]
+    L.d['dyn'] = [{'id': 'wheel', 'kind': 'wheel', 'pivot': [wx, wy, wz], 'r': R, 'axis': 'z', 'rpm': 5.5, 'surf': 'wood'}]
+    L.d['sounds'] = [{'id': 'wheel', 'p': [wx, 2.0, wz], 'r': 16}, {'id': 'water', 'p': [-8.0, 0.5, wz], 'r': 10}]
+    return L.d
+
+
+def hollow(src):
+    L = Level('hollow', '03_MoonfallOrchard', src)
+    L.bounds()
+    L.mm([-14, -0.6, 2], [14, 0, 16], 'stone', 'floor')
+    L.mm([-14, -0.6, -16], [14, 0, -2], 'stone', 'floor')
+    L.mm([-14, -0.85, -2], [14, -0.42, 2], 'stone', 'bed')
+    L.d['water'].append({'id': 'stream', 'min': [-14, -2], 'max': [14, 2], 'y': -0.075, 'bed': -0.42, 'flow': [0.55, 0]})
+    for b in L.kit('bridge'):
+        L.box(b['center'], b['size'], 'stone', 'bridge')
+    # moon gate: circular opening, centre (0, 1.95), radius 2.35, cut by the path
+    cz, th, cy, R, outer = -9.36, 0.9, 1.95, 2.35, 3.7
+    ys = [0, 0.3, 0.7, 1.3, 2.6, 3.2, 3.6, 3.9, 4.12, 4.3]
+    for a, b in zip(ys[:-1], ys[1:]):
+        m = (a + b) / 2
+        w = math.sqrt(max(R * R - (m - cy) ** 2, 0))
+        for s in (-1, 1):
+            x0, x1 = sorted((s * w, s * outer))
+            L.mm([x0, a, cz - th / 2], [x1, b, cz + th / 2], 'plaster', 'gate')
+    L.mm([-outer, 4.3, cz - th / 2], [outer, 5.3, cz + th / 2], 'plaster', 'gate')
+    for s in (-1, 1):                                        # side walls stop short of the edge: two flanking passages
+        x0, x1 = sorted((s * outer, s * 10.6))
+        L.mm([x0, 0, cz - 0.34], [x1, 3.6, cz + 0.34], 'plaster', 'wall')
+    for i, b in enumerate(L.kit('cover')):
+        L.box(b['center'], b['size'], 'stone', 'planter', id='bed%d' % i)
+    for b in L.kit('tree'):
+        L.cyl(b['center'][0], b['center'][2], 0.3, 1.18, 3.3, 'wood', 'trunk')
+    L.box([0, 0.6, 4.9], [2.5, 1.2, 1.7], 'stone', 'rock', id='rock')         # lantern rock, blocks the start-to-start line
+    L.cyl(0, 4.9, 0.36, 1.2, 2.7, 'stone', 'lantern', id='lamp')
+    L.box([0, 1.1, -5.4], [1.9, 2.2, 0.5], 'stone', 'stele', id='stele')
+    L.spawns()
+    L.d['perches'] = [[-6, 0.233, 0], [6, 0.233, 0], [0, 0, -7.4], [0, 0, 7.8]]
+    L.d['sounds'] = [{'id': 'stream', 'p': [-7, 0, 0], 'r': 12}, {'id': 'stream', 'p': [7, 0, 0], 'r': 12}]
+    return L.d
+
+
+def js(v):
+    if isinstance(v, dict):
+        return '{' + ', '.join('%s: %s' % (k, js(x)) for k, x in v.items()) + '}'
+    if isinstance(v, (list, tuple)):
+        return '[' + ', '.join(js(x) for x in v) + ']'
+    if isinstance(v, str):
+        return "'" + v + "'"
+    return repr(int(v)) if float(v) == int(v) else repr(v)
+
+
+def main():
+    kit = sys.argv[1]
+    os.makedirs(os.path.join(HERE, 'levels'), exist_ok=True)
+    out = ["'use strict';", '/**', ' * Court blueprints. Generated by tools/art/levels.py: edit that file, not this one.',
+           ' * solids: box {min, max} or cyl {x, z, r, y0, y1}; player = stops people only, soft = blocks sight only.', ' */', 'module.exports = {']
+    levels = []
+    for fn, name in ((court, '01_WhitebellPass'), (foundry, '02_SaffronWorks'), (hollow, '03_MoonfallOrchard')):
+        d = fn(json.load(open(os.path.join(kit, 'levels', name + '.json'))))
+        json.dump(d, open(os.path.join(HERE, 'levels', d['id'] + '.json'), 'w'), indent=1)
+        body = ['  %s: {' % d['id']]
+        items = [(k, v) for k, v in d.items() if k != 'id']
+        for i, (k, v) in enumerate(items):
+            tail = ',' if i < len(items) - 1 else ''
+            if k == 'solids':
+                body.append('    solids: [')
+                body += ['      ' + js(s) + (',' if j < len(v) - 1 else '') for j, s in enumerate(v)]
+                body.append('    ]' + tail)
+            else:
+                body.append('    %s: %s%s' % (k, js(v), tail))
+        body.append('  }')
+        levels.append('\n'.join(body))
+        print(d['id'], len(d['solids']), 'solids')
+    out.append(',\n'.join(levels))
+    out.append('};')
+    open(os.path.join(HERE, '..', '..', 'minigame', 'js', 'maps.js'), 'w').write('\n'.join(out) + '\n')
+
+
+if __name__ == '__main__':
+    main()

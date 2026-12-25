@@ -3685,6 +3685,25 @@ FX.prototype.sprite = function (x, y, z, size, col, a) { this.imm.push(x, y, z, 
 FX.prototype.column = function (x, y0, y1, z, width, col, a) { this.immCol.push(x, y0, y1, z, width, col[0], col[1], col[2], a); };
 FX.prototype.spriteVm = function (x, y, z, size, col, a) { this.immVm.push(x, y, z, size, col[0], col[1], col[2], a); };
 
+/* ------------------------------------------------- surface-aware events (called by the simulation) */
+
+/** A projectile, pellet or blade met a surface. surf: see maps.js; energy in joules. */
+FX.prototype.surfaceHit = function (surf, x, y, z, nx, ny, nz, dx, dy, dz, energy) { void surf; void dx; void dy; void dz; void energy; this.impact(x, y, z, nx, ny, nz, null); };
+/** A fighter was hit. dir = travel direction of the hit. */
+FX.prototype.bodyHit = function (x, y, z, dx, dy, dz, col, head) { void dy; this.hitSparks(x, y, z, dx, 0, dz, col, head); };
+/** A shot left the muzzle of weapon id. own = the local player's viewmodel. */
+FX.prototype.muzzle = function (id, x, y, z, dx, dy, dz, own) { void id; void dx; void dy; void dz; void own; this.light(x, y, z, 5.5, [1, 0.8, 0.5], 1.2, 0.08); };
+/** kind: 'cracker' | 'rocket' | 'slam' */
+FX.prototype.blast = function (kind, x, y, z, radius) { void kind; this.explosion(x, y, z, radius, [1, 0.6, 0.25]); };
+/** side: 0 left, 1 right; speed in m/s */
+FX.prototype.footstep = function (surf, x, y, z, yaw, side, speed) { void surf; void yaw; void side; if (speed > 5) this.dust(x, y, z, 1); };
+/** Something of the given size (metres) broke a water surface at y. */
+FX.prototype.splash = function (x, y, z, size) { this.dust(x, y, z, Math.ceil(size * 6)); };
+/** Leave a dart standing in a surface. kind = weapon id. */
+FX.prototype.stick = function (kind, x, y, z, dx, dy, dz) { void kind; void x; void y; void z; void dx; void dy; void dz; };
+/** A thin jet from a punctured vat this frame. */
+FX.prototype.jet = function (x, y, z, vx, vy, vz, col) { this.spawn(x, y, z, vx, vy, vz, 0.6, 0.03, 0.02, col[0], col[1], col[2], 0.9, 9.81, 0, 0); };
+
 module.exports = FX;
 
 }, {"./math":"js/math.js"}];
@@ -6896,6 +6915,54 @@ Actor.prototype.shatter = function (fx, dirX, dirZ, power) {
 module.exports = Actor;
 
 }, {"./math":"js/math.js","./data":"js/data.js","./assets":"js/assets.js","./models":"js/models.js"}];
+defs["js/actor_view.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * ActorView: everything visible about a fighter (skeleton, animation, cloth, held weapon).
+ * Actor holds the simulation state and knows nothing about drawing.
+ */
+
+function ActorView(actor) {
+  this.a = actor;
+}
+
+/** Advance the animation. world may be null (menu scene). */
+ActorView.prototype.update = function (dt, world) { void dt; void world; };
+
+/** Queue the model. opts: { shadowOnly, emote, relax } */
+ActorView.prototype.draw = function (r, time, opts) { this.a.draw(r, time, opts); };
+
+/** World position of a named socket: 'muzzle', 'handR', 'handL', 'head', 'chest'. Returns out. */
+ActorView.prototype.socket = function (name, out) {
+  var a = this.a, h = name === 'head' ? a.h - 0.16 : (name === 'chest' ? a.h * 0.72 : a.h * 0.75);
+  out[0] = a.x; out[1] = a.y + h; out[2] = a.z;
+  return out;
+};
+
+/** The fighter was defeated: fall apart. (dx, dz) = direction of the final hit. */
+ActorView.prototype.defeat = function (fx, dx, dz, power) { this.a.shatter(fx, dx, dz, power); };
+
+module.exports = ActorView;
+
+}, {}];
+defs["js/props.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Props: the physical set pieces of a court (hanging bell and gongs, waterwheel, leaking vats,
+ * swaying lanterns). Simulation here; the meshes belong to the loaded scene.
+ */
+
+function Props(world) {
+  this.w = world;
+  this.items = [];
+}
+
+Props.prototype.update = function (dt, game) { void dt; void game; };
+Props.prototype.draw = function (r, time) { void r; void time; };
+
+module.exports = Props;
+
+}, {}];
 defs["js/bot.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -8573,7 +8640,7 @@ module.exports = function (Match) {
     this.feed.unshift({ killer: self ? null : attacker, victim: target, weapon: def.id, head: !!info.head, t: 0 });
     if (this.feed.length > 5) this.feed.pop();
     var dx = info.dx || 0, dz = info.dz || 0;
-    target.shatter(this.fx, dx, dz, info.splash ? 9 : (def.kind === 'shotgun' || def.kind === 'sniper' || def.kind === 'melee' ? 8 : 4.5));
+    target.view.defeat(this.fx, dx, dz, info.splash ? 9 : (def.kind === 'shotgun' || def.kind === 'sniper' || def.kind === 'melee' ? 8 : 4.5));
     this.fx.pulse(target.x, target.y + 1, target.z, 1.4, target.glowRGB, 14);
     Audio.play3d('kill', target.x, target.y + 1, target.z, 1.3);
     if (target === this.player) {
@@ -8909,6 +8976,8 @@ var R = require('./renderer');
 var WorldMod = require('./world');
 var Nav = require('./nav');
 var Actor = require('./actor');
+var ActorView = require('./actor_view');
+var Props = require('./props');
 var Bot = require('./bot');
 var View = require('./view');
 var HUD = require('./hud');
@@ -8941,6 +9010,8 @@ function Match(game, cfg) {
   this.fx.clear();
   this.fx.halos = this.world.glowLights;
 
+  this.props = new Props(this.world);
+
   this.actors = [];
   this.teams = { a: [], b: [] };
   this.player = null;
@@ -8951,6 +9022,7 @@ function Match(game, cfg) {
     for (i = 0; i < list.length; i++) {
       var o = list[i];
       a = new Actor({ id: id++, name: o.name, team: team, isPlayer: !!o.isPlayer, rating: o.rating, friendly: team === 'a', palette: o.palette, loadout: o.loadout, finishes: o.finishes });
+      a.view = new ActorView(a);
       a.ai = !o.isPlayer;
       a.title = o.title || '';
       this.actors.push(a);
@@ -9290,6 +9362,8 @@ Match.prototype.update = function (rawDt) {
   for (i = this.feed.length - 1; i >= 0; i--) { this.feed[i].t += rawDt; if (this.feed[i].t > 6) this.feed.splice(i, 1); }
 
   this._updateEvents(dt, rawDt);
+  for (i = 0; i < this.actors.length; i++) this.actors[i].view.update(dt, w);
+  this.props.update(dt, this);
   this.fx.update(dt);
   this.view.update(dt, p);
   hud.update(rawDt);
@@ -9474,11 +9548,11 @@ Match.prototype.render = function () {
     if (!a.alive) continue;
     // nearby crystals, strips and pads tint whoever stands in their glow
     r.setProbe(w.probe(a.probe || (a.probe = [0, 0, 0]), a.x, a.y + 1, a.z));
-    if (a === p && this.fpView) { a.draw(r, this.time, { shadowOnly: true }); continue; }
+    if (a === p && this.fpView) { a.view.draw(r, this.time, { shadowOnly: true }); continue; }
     // a teammate brushing past the lens would fill the whole screen: keep only their shadow
     var cdx = a.x - cam.pos[0], cdz = a.z - cam.pos[2];
-    if (this.fpView && a.team === p.team && cdx * cdx + cdz * cdz < 1.1 && Math.abs(a.y - p.y) < 2) a.draw(r, this.time, { shadowOnly: true });
-    else a.draw(r, this.time, emote ? { emote: 1 } : null);
+    if (this.fpView && a.team === p.team && cdx * cdx + cdz * cdz < 1.1 && Math.abs(a.y - p.y) < 2) a.view.draw(r, this.time, { shadowOnly: true });
+    else a.view.draw(r, this.time, emote ? { emote: 1 } : null);
   }
   r.setProbe(null);
   for (i = 0; i < w.pads.length; i++) {
@@ -9488,6 +9562,7 @@ Match.prototype.render = function () {
     if (pd.t > 0.05) r.addLight(pd.x, pd.y + 0.8, pd.z, 6, 0.4 * pd.t, 1.4 * pd.t, 1.1 * pd.t);
   }
   this.fx.drawSolids(r);
+  this.props.draw(r, this.time);
   this.drawProjectiles(r);
   this._drawEvents(r);
   if (this.fpView) { r.setProbe(w.probe(_pr, cam.pos[0], cam.pos[1], cam.pos[2])); this.view.drawViewmodel(r, cam, p, this.fx); r.setProbe(null); }
@@ -9499,7 +9574,135 @@ Match.prototype.render = function () {
 
 module.exports = Match;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./world":"js/world.js","./nav":"js/nav.js","./actor":"js/actor.js","./bot":"js/bot.js","./view":"js/view.js","./hud":"js/hud.js","./assets":"js/assets.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./combat":"js/combat.js","./events":"js/events.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./world":"js/world.js","./nav":"js/nav.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./props":"js/props.js","./bot":"js/bot.js","./view":"js/view.js","./hud":"js/hud.js","./assets":"js/assets.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./combat":"js/combat.js","./events":"js/events.js"}];
+defs["js/lobby.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * The 3D scene behind the menus: the player's fighter, the weapon showcase and the camera.
+ * Menu code talks to it only through the methods below.
+ */
+var M = require('./math');
+var m4 = M.m4;
+var P = require('./platform');
+var R = require('./renderer');
+var S = require('./save');
+var WorldMod = require('./world');
+var Actor = require('./actor');
+var ActorView = require('./actor_view');
+var Assets = require('./assets');
+var Audio = require('./audio');
+
+var _m = m4.create(), _cw = m4.create();
+var _pvTint = [1.3, 1.3, 1.35];   // showroom lighting: the weapon reads against dark panels
+
+function Lobby(g) {
+  this.g = g; this.r = g.r; this.fx = g.fx; this.ui = g.ui;
+  this.time = 0;
+  this.world = WorldMod.buildMap('lobby');
+  this.meshes = [];
+  for (var i = 0; i < this.world.meshes.length; i++) this.meshes.push(this.r.createMesh(this.world.meshes[i]));
+  this.world.meshes = null;
+  this.cam = new R.Camera();
+  this.cam.pos = [1.0, 1.6, 4.6];
+  this.avatar = null; this.key = '';
+  this.spin = Math.PI + 0.3;
+  this.emoteT = 0; this.moteT = 0;
+  this.lx = 0.3; this.ly = 1.05;
+}
+
+/** The menu becomes visible (also after every match). */
+Lobby.prototype.enter = function () {
+  var w = this.world;
+  this.r.setScene({ statics: this.meshes, env: w.env, center: w.center, radius: w.radius });
+  this.fx.clear();
+  this.fx.halos = w.glowLights;
+  this.key = '';
+};
+
+/** Rebuild the fighter after a loadout, finish or colour change made elsewhere. */
+Lobby.prototype.refresh = function () { this.key = ''; };
+Lobby.prototype.emote = function (t) { this.emoteT = t; };
+Lobby.prototype.turn = function (a) { this.spin += a; };
+
+Lobby.prototype._avatar = function () {
+  var d = S.d, lo = d.loadout, key = d.palette + '|' + lo.primary + '|' + S.finishOf(lo.primary) + '|' + lo.secondary + '|' + lo.melee;
+  if (key === this.key && this.avatar) return;
+  this.key = key;
+  var fin = {};
+  fin[lo.primary] = S.finishOf(lo.primary); fin[lo.secondary] = S.finishOf(lo.secondary); fin[lo.melee] = S.finishOf(lo.melee);
+  this.avatar = new Actor({ id: 0, name: d.name, team: 'a', friendly: true, palette: d.palette, loadout: lo, finishes: fin });
+  this.avatar.reset(0, 0, 0, this.spin);
+  this.avatar.spawnT = 0;
+  this.avatar.view = new ActorView(this.avatar);
+};
+
+Lobby.prototype.update = function (dt, screen) {
+  this.time += dt;
+  if (this.emoteT > 0) this.emoteT -= dt;
+  this._avatar();
+  var a = this.avatar;
+  a.spawnT += dt;
+  a.walkPhase += dt * 2;
+  a.yaw = this.spin + Math.sin(this.time * 0.5) * 0.12;
+  a.view.update(dt, null);
+  // ambient motes around the crystals
+  this.moteT -= dt;
+  if (this.moteT <= 0) {
+    this.moteT = 0.25;
+    var gl = this.world.glowLights, h = gl[Math.floor(Math.random() * Math.min(gl.length, 2))];
+    if (h) this.fx.motes(h.x, h.y - 2, h.z, h.col, 1, 0.7);
+  }
+  this.fx.update(dt);
+  // camera
+  var cam = this.cam, t = this.time;
+  var tx = 1.0, ty = 1.6, tz = 4.6, lx = 0.3, ly = 1.05;
+  if (screen === 'style') { tx = 1.15; tz = 3.7; lx = 0.95; ly = 1.0; }
+  else if (screen === 'results') { tx = 0.2; tz = 4.2; lx = 0; ly = 1.1; }
+  cam.pos[0] = M.damp(cam.pos[0], tx + Math.sin(t * 0.3) * 0.18, 4, dt);
+  cam.pos[1] = M.damp(cam.pos[1], ty + Math.sin(t * 0.23) * 0.05, 4, dt);
+  cam.pos[2] = M.damp(cam.pos[2], tz, 4, dt);
+  this.lx = M.damp(this.lx, lx, 4, dt);
+  this.ly = M.damp(this.ly, ly, 4, dt);
+};
+
+/** o: { screen, avatar: show the fighter, won: victory pose, preview: { id, finish, x, y, w, spin } in UI units } */
+Lobby.prototype.render = function (o) {
+  var r = this.r, cam = this.cam, a = this.avatar;
+  cam.fovY = 44 * M.DEG; cam.roll = 0;
+  cam.lookAt(this.lx, this.ly, 0);
+  cam.update(P.W / P.H);
+  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2], cam.yaw);
+  r.begin();
+  if (o.avatar) a.view.draw(r, this.time, (this.emoteT > 0 || o.won) ? { emote: 1 } : { relax: true });
+  var pv = o.preview;
+  if (pv) {
+    // a weapon model pinned to a screen position, slowly turning
+    var mesh = Assets.weapon(pv.id, pv.finish), bd = mesh.bounds, ui = this.ui;
+    var d = 2.2, hh = d * Math.tan(cam.fovY / 2), hw = hh * cam.aspect;
+    var nx = pv.x / ui.W * 2 - 1, ny = 1 - pv.y / ui.H * 2;
+    var len = Math.max(bd[5] - bd[2], (bd[4] - bd[1]) * 2.9, (bd[3] - bd[0]) * 2.9, 0.2);
+    var sc = (pv.w / ui.W * 2 * hw) / len;
+    var Rr = cam.right, U = cam.up, F = cam.fwd;
+    _cw[0] = Rr[0]; _cw[1] = Rr[1]; _cw[2] = Rr[2]; _cw[3] = 0;
+    _cw[4] = U[0]; _cw[5] = U[1]; _cw[6] = U[2]; _cw[7] = 0;
+    _cw[8] = -F[0]; _cw[9] = -F[1]; _cw[10] = -F[2]; _cw[11] = 0;
+    _cw[12] = cam.pos[0]; _cw[13] = cam.pos[1]; _cw[14] = cam.pos[2]; _cw[15] = 1;
+    m4.translate(_m, _cw, nx * hw, ny * hh, -d);
+    m4.rotateY(_m, _m, Math.PI / 2 + Math.sin(this.time * 0.9) * 0.45 + (pv.spin || 0));
+    m4.rotateX(_m, _m, 0.12 + Math.sin(this.time * 1.3) * 0.06);
+    m4.scale(_m, _m, sc, sc, sc);
+    m4.translate(_m, _m, -(bd[0] + bd[3]) / 2, -(bd[1] + bd[4]) / 2, -(bd[2] + bd[5]) / 2);
+    r.draw(mesh, _m, 0, _pvTint, 1.0);
+  }
+  this.fx.drawSolids(r);
+  this.fx.build(cam, this.time);
+  var fx = this.fx;
+  r.render(cam, { particles: function (rr) { fx.draw(rr); } });
+};
+
+module.exports = Lobby;
+
+}, {"./math":"js/math.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./save":"js/save.js","./world":"js/world.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./assets":"js/assets.js","./audio":"js/audio.js"}];
 defs["js/screens2.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -9752,7 +9955,7 @@ module.exports = function (Screens) {
 defs["js/screens.js"] = [function (require, module, exports) {
 'use strict';
 /**
- * Everything outside a match: the 3D lobby scene and all menu screens
+ * Everything outside a match: all menu screens (the 3D scene behind them lives in lobby.js)
  * (lobby, loadout, missions + daily gift, capsules, style, settings, results) with their popups.
  */
 var M = require('./math');
@@ -9760,10 +9963,8 @@ var m4 = M.m4;
 var D = require('./data');
 var P = require('./platform');
 var UI = require('./ui');
-var R = require('./renderer');
 var S = require('./save');
-var WorldMod = require('./world');
-var Actor = require('./actor');
+var Lobby = require('./lobby');
 var Assets = require('./assets');
 var Audio = require('./audio');
 var T = require('./i18n');
@@ -9789,22 +9990,13 @@ var TIPS = [
   'The Season Road never expires. Play at your own pace.'
 ];
 var AGE_NOTE = 'SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of stylised robots with no realistic violence. There is no chat with strangers and nothing to buy. Minors should play in moderation, with a guardian\'s guidance.';
-var _m = m4.create(), _cw = m4.create();
 
 function Screens(g) {
   this.g = g; this.ui = g.ui; this.r = g.r; this.fx = g.fx;
   this.screen = 'lobby';
   this.fade = 0;
   this.time = 0;
-  this.world = WorldMod.buildMap('lobby');
-  this.meshes = [];
-  for (var wm = 0; wm < this.world.meshes.length; wm++) this.meshes.push(this.r.createMesh(this.world.meshes[wm]));
-  this.world.meshes = null;
-  this.cam = new R.Camera();
-  this.cam.pos = [1.0, 1.6, 4.6];
-  this.avatar = null; this.avatarKey = '';
-  this.spin = Math.PI + 0.3;
-  this.emoteT = 0;
+  this.lobby = new Lobby(g);   // 3D scene behind the menus
   this.sel = { slot: 'primary', id: S.d.loadout.primary };
   this.popups = [];
   this.toast = null;
@@ -9814,19 +10006,14 @@ function Screens(g) {
   this.confirmReset = false;
   this.tip = Math.floor(Math.random() * TIPS.length);
   this.preview = null;        // { id, finish, x, y, w } weapon floating in front of the camera
-  this.moteT = 0;
   this.cards = null;          // story cards on screen: { lines, i, t, kind }
   this.storySel = -1;
   this.seasonPage = -1;
 }
 
 Screens.prototype.enter = function (screen) {
-  var w = this.world;
-  this.r.setScene({ statics: this.meshes, env: w.env, center: w.center, radius: w.radius });
-  this.fx.clear();
-  this.fx.halos = w.glowLights;
+  this.lobby.enter();
   Audio.music('menu');
-  this.avatarKey = '';
   this.cards = null;
   this.go(screen || 'lobby');
 };
@@ -9862,91 +10049,28 @@ Screens.prototype.showResults = function (res, out) {
   if (out.ups.length) this.pushLevelUps(out.ups);
 };
 
-Screens.prototype._refreshAvatar = function () {
-  var d = S.d, lo = d.loadout, key = d.palette + '|' + lo.primary + '|' + S.finishOf(lo.primary) + '|' + lo.secondary + '|' + lo.melee;
-  if (key === this.avatarKey && this.avatar) return;
-  this.avatarKey = key;
-  var fin = {};
-  fin[lo.primary] = S.finishOf(lo.primary); fin[lo.secondary] = S.finishOf(lo.secondary); fin[lo.melee] = S.finishOf(lo.melee);
-  this.avatar = new Actor({ id: 0, name: d.name, team: 'a', friendly: true, palette: d.palette, loadout: lo, finishes: fin });
-  this.avatar.reset(0, 0, 0, this.spin);
-  this.avatar.spawnT = 0;
-};
-
 /* ----------------------------------------------------------------- update */
 
 Screens.prototype.update = function (dt) {
   this.time += dt;
   this.fade = Math.min(1, this.fade + dt * 6);
-  if (this.emoteT > 0) this.emoteT -= dt;
   if (this.toast) { this.toast.t += dt; if (this.toast.t > 2.2) this.toast = null; }
   if (this.popups.length) this.popups[0].t += dt;
   if (this.capAnim) this.capAnim.t += dt;
   if (this.cards) this.cards.t += dt;
   if (this.result) this.result.t += dt;
-  this._refreshAvatar();
-  var a = this.avatar;
-  a.spawnT += dt;
-  a.walkPhase += dt * 2;
-  a.yaw = this.spin + Math.sin(this.time * 0.5) * 0.12;
-  // ambient motes around the crystals
-  this.moteT -= dt;
-  if (this.moteT <= 0) {
-    this.moteT = 0.25;
-    var gl = this.world.glowLights, h = gl[Math.floor(Math.random() * Math.min(gl.length, 2))];
-    if (h) this.fx.motes(h.x, h.y - 2, h.z, h.col, 1, 0.7);
-  }
-  this.fx.update(dt);
-  // camera
-  var cam = this.cam, t = this.time;
-  var tx = 1.0, ty = 1.6, tz = 4.6, lx = 0.3, ly = 1.05;
-  if (this.screen === 'style') { tx = 1.15; tz = 3.7; lx = 0.95; ly = 1.0; }
-  else if (this.screen === 'results') { tx = 0.2; tz = 4.2; lx = 0; ly = 1.1; }
-  cam.pos[0] = M.damp(cam.pos[0], tx + Math.sin(t * 0.3) * 0.18, 4, dt);
-  cam.pos[1] = M.damp(cam.pos[1], ty + Math.sin(t * 0.23) * 0.05, 4, dt);
-  cam.pos[2] = M.damp(cam.pos[2], tz, 4, dt);
-  this._lx = M.damp(this._lx === undefined ? lx : this._lx, lx, 4, dt);
-  this._ly = M.damp(this._ly === undefined ? ly : this._ly, ly, 4, dt);
+  this.lobby.update(dt, this.screen);
 };
 
 /* ----------------------------------------------------------------- render */
 
-var _pvTint = [1.3, 1.3, 1.35];   // showroom lighting: the weapon reads against dark panels
-
 Screens.prototype.render = function () {
-  var r = this.r, cam = this.cam, a = this.avatar;
-  cam.fovY = 44 * M.DEG; cam.roll = 0;
-  cam.lookAt(this._lx || 0, this._ly || 1, 0);
-  cam.update(P.W / P.H);
-  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2], cam.yaw);
-  r.begin();
-  var won = this.screen === 'results' && this.result && this.result.res.won;
-  var showAvatar = (this.screen === 'lobby' || this.screen === 'style') && !this.capAnim;
-  if (showAvatar) a.draw(r, this.time, (this.emoteT > 0 || won) ? { emote: 1 } : { relax: true });
-  var pv = this.preview;
-  if (pv) {
-    // a weapon model pinned to a screen position, slowly turning
-    var mesh = Assets.weapon(pv.id, pv.finish), bd = mesh.bounds, ui = this.ui;
-    var d = 2.2, hh = d * Math.tan(cam.fovY / 2), hw = hh * cam.aspect;
-    var nx = pv.x / ui.W * 2 - 1, ny = 1 - pv.y / ui.H * 2;
-    var len = Math.max(bd[5] - bd[2], (bd[4] - bd[1]) * 2.9, (bd[3] - bd[0]) * 2.9, 0.2);
-    var sc = (pv.w / ui.W * 2 * hw) / len;
-    var Rr = cam.right, U = cam.up, F = cam.fwd;
-    _cw[0] = Rr[0]; _cw[1] = Rr[1]; _cw[2] = Rr[2]; _cw[3] = 0;
-    _cw[4] = U[0]; _cw[5] = U[1]; _cw[6] = U[2]; _cw[7] = 0;
-    _cw[8] = -F[0]; _cw[9] = -F[1]; _cw[10] = -F[2]; _cw[11] = 0;
-    _cw[12] = cam.pos[0]; _cw[13] = cam.pos[1]; _cw[14] = cam.pos[2]; _cw[15] = 1;
-    m4.translate(_m, _cw, nx * hw, ny * hh, -d);
-    m4.rotateY(_m, _m, Math.PI / 2 + Math.sin(this.time * 0.9) * 0.45 + (pv.spin || 0));
-    m4.rotateX(_m, _m, 0.12 + Math.sin(this.time * 1.3) * 0.06);
-    m4.scale(_m, _m, sc, sc, sc);
-    m4.translate(_m, _m, -(bd[0] + bd[3]) / 2, -(bd[1] + bd[4]) / 2, -(bd[2] + bd[5]) / 2);
-    r.draw(mesh, _m, 0, _pvTint, 1.0);
-  }
-  this.fx.drawSolids(r);
-  this.fx.build(cam, this.time);
-  var fx = this.fx;
-  r.render(cam, { particles: function (rr) { fx.draw(rr); } });
+  this.lobby.render({
+    screen: this.screen,
+    preview: this.preview,
+    avatar: (this.screen === 'lobby' || this.screen === 'style') && !this.capAnim,
+    won: this.screen === 'results' && !!this.result && this.result.res.won
+  });
 };
 
 /* --------------------------------------------------------------------- ui */
@@ -10112,7 +10236,7 @@ Screens.prototype._lobby = function () {
     ui.text(T('Welcome, Striker. Your first match is a warm-up.'), cx, H - 36, 10, C.cyan, { al: 'c', st: 1, sh: 0.6, maxW: px - x - 150 });
   }
   // tap the Striker for a cheer
-  if (ui.tapped(cx - 70, 70, 140, H - 140)) { this.emoteT = 1.6; Audio.play('claim', 0.5); }
+  if (ui.tapped(cx - 70, 70, 140, H - 140)) { this.lobby.emote(1.6); Audio.play('claim', 0.5); }
 
   if (!d.story.seen && !this.cards && this.fade >= 1) this.startCards(D.PROLOGUE, 'prologue');
   else if (!this.loginSeen && login.canClaim && d.tutorial > 0 && !this.popups.length && !this.cards) { this.loginSeen = true; this.popups.push({ type: 'login', t: 0 }); }
@@ -10415,7 +10539,7 @@ Screens.prototype._style = function () {
   this._header('STYLE');
   // drag anywhere on the left to turn the Striker
   var p = ui.ptr;
-  if (p.down && p.sx < W * 0.5 && p.sy > 50) this.spin += p.dx * 0.012;
+  if (p.down && p.sx < W * 0.5 && p.sy > 50) this.lobby.turn(p.dx * 0.012);
   var pw = Math.min(300, W * 0.42), x = W - ui.safeR - 12 - pw, y0 = 52, h = H - y0 - 10;
   ui.panel(x, y0, pw, h, { a: 0.84 });
   ui.text(T('STRIKER COLOURS'), x + 12, y0 + 14, 9, C.cyan, { st: 1, ls: 1.5 });
@@ -10435,7 +10559,7 @@ Screens.prototype._style = function () {
     else { ui.icon('shard', cx + cw / 2 - 14, cy + chh - 8, 9, C.cyan); ui.text(String(pal.cost), cx + cw / 2 - 6, cy + chh - 8, 8.5, d.shards >= pal.cost ? 0xffffff : C.red, { st: 1 }); }
     if (ui.tapped(cx, cy, cw, chh) && !on) {
       if (pal.excl && !own) { this.say(T(pal.excl === 'story' ? 'Earned by finishing the Ascent' : 'Earned on the Season Road'), C.gold); Audio.play('error', 0.5); }
-      else if (S.buyPalette(id)) { Audio.play(own ? 'equip' : 'unlock', 0.7); this.emoteT = 1.2; if (!own) this.say(T(pal.name) + ' ' + T('unlocked!'), C.green); }
+      else if (S.buyPalette(id)) { Audio.play(own ? 'equip' : 'unlock', 0.7); this.lobby.emote(1.2); if (!own) this.say(T(pal.name) + ' ' + T('unlocked!'), C.green); }
       else { this.say(T('Not enough Shards'), C.red); Audio.play('error', 0.6); }
     }
   }
@@ -10445,7 +10569,7 @@ Screens.prototype._style = function () {
   ui.text(d.name, x + 22, ny + 23, 13, 0xffffff, { st: 2, maxW: pw - 44 });
   if (ui.ghost(x + 12, ny + 42, pw - 24, 28, { label: T('New random callsign'), icon: 'swap', size: 11 })) {
     d.name = M.pick(CALL_A) + M.pick(CALL_B) + M.randInt(10, 99);
-    this.avatarKey = '';
+    this.lobby.refresh();
     S.save();
   }
   ui.text(T('Drag to turn your Striker'), (ui.safeL + x) / 2, H - 18, 9, 0xffffff, { al: 'c', st: 0, a: 0.7, sh: 0.6 });
@@ -10490,7 +10614,7 @@ Screens.prototype._settings = function () {
     if (ui.ghost(lx + 110 + i * qw, y + rh / 2 - 13, qw - 6, 26, { label: langs[i][0], size: 10, sel: cur === langs[i][1] })) { s.lang = langs[i][1]; T.setLang(s.lang); }
   }
   if (ui.ghost(lx + 110 + 2 * qw, y + rh / 2 - 13, qw * 2 - 6, 26, { label: this.confirmReset ? T('Tap again to erase everything') : T('Reset progress'), size: 10, col: C.red, sel: this.confirmReset, tcol: C.red })) {
-    if (this.confirmReset) { S.reset(); this.confirmReset = false; this.avatarKey = ''; this.say(T('Progress reset'), C.red); } else this.confirmReset = true;
+    if (this.confirmReset) { S.reset(); this.confirmReset = false; this.lobby.refresh(); this.say(T('Progress reset'), C.red); } else this.confirmReset = true;
   }
   y += rh;
   ui.textWrap(T('SHARDFALL is a single-player arena shooter. Every rival and teammate is an AI. Capsules are opened only with currency earned by playing; drop rates are shown on the Capsules screen.'),
@@ -10640,7 +10764,67 @@ require('./screens2')(Screens);
 
 module.exports = Screens;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./renderer":"js/renderer.js","./save":"js/save.js","./world":"js/world.js","./actor":"js/actor.js","./assets":"js/assets.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./screens2":"js/screens2.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./save":"js/save.js","./lobby":"js/lobby.js","./assets":"js/assets.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./screens2":"js/screens2.js"}];
+defs["js/splash.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Full-screen title and loading pictures, drawn while assets are being fetched and unpacked.
+ */
+var P = require('./platform');
+var D = require('./data');
+var UI = require('./ui');
+var T = require('./i18n');
+
+var C = UI.COL;
+
+var Splash = {};
+
+/** Title screen during boot. Clears the canvas itself; prog 0..1. */
+Splash.boot = function (ui, dt, t, prog) {
+  var gl = P.gl, W, H;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, P.canvas.width, P.canvas.height);
+  gl.clearColor(0.03, 0.04, 0.09, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  ui.begin(dt);
+  W = ui.W; H = ui.H;
+  ui.rect(0, 0, W, H, 0x0b1230, { c2: 0x05070f });
+  ui.circle(W / 2, H * 0.4, 150, 0x3fe0ff, 0.06, 0, 70);
+  for (var i = 0; i < 7; i++) {
+    var a = i * 0.9 + t * 0.25, rr = 120 + i * 14;
+    ui.icon('shard', W / 2 + Math.cos(a) * rr * 1.7, H * 0.42 + Math.sin(a * 1.3) * 60, 10 + (i % 3) * 5, i % 2 ? 0x9b7bff : 0x3fe0ff, 0.25, a);
+  }
+  var zh = T.lang === 'zh';
+  ui.icon('shard', W / 2, H * 0.25, 40, C.cyan, 1, Math.sin(t * 1.5) * 0.1);
+  ui.text(T('SHARDFALL'), W / 2, H * 0.45, 44, 0xffffff, { al: 'c', st: 2, ls: zh ? 12 : 6, c2: 0x3fe0ff, sh: 0.5 });
+  ui.text(T('SKY ARENA DUELS'), W / 2, H * 0.45 + 32, 11, C.cyan, { al: 'c', st: 1, ls: 6 });
+  var bw = Math.min(280, W * 0.5);
+  ui.bar(W / 2 - bw / 2, H * 0.68, bw, 6, prog, C.cyan);
+  ui.text(prog < 1 ? T('Tuning the arena...') : T('Ready'), W / 2, H * 0.68 + 18, 9, C.dim, { al: 'c', st: 1 });
+  if (zh) {
+    // title-screen notices for players in mainland China: age rating and the healthy-gaming advice
+    ui.ageBadge(ui.safeL + 16, 14, D.AGE_RATING);
+    ui.text(T.ADVICE[0], W / 2, H - 32, 9, 0xffffff, { al: 'c', st: 0, a: 0.8, ls: 1 });
+    ui.text(T.ADVICE[1], W / 2, H - 17, 9, 0xffffff, { al: 'c', st: 0, a: 0.8, ls: 1 });
+  }
+  ui.end();
+};
+
+/**
+ * Drawn over the menu while a match is prepared (inside ui.begin/end).
+ * t = seconds since the start, prog 0..1, cfg = { map, mode, story } and a = fade 0..1.
+ */
+Splash.loading = function (ui, t, prog, cfg, a) {
+  void t; void prog;
+  ui.alpha = a;
+  ui.text(T(D.MAPS[cfg.map].name).toUpperCase(), ui.W / 2, ui.H / 2 - 6, 24, 0xffffff, { al: 'c', st: 2, ls: 4 });
+  ui.text(cfg.story ? T('The Warden is waiting...') : T('Matching you with AI rivals...'), ui.W / 2, ui.H / 2 + 18, 10, C.cyan, { al: 'c', st: 1, ls: 1 });
+  ui.alpha = 1;
+};
+
+module.exports = Splash;
+
+}, {"./platform":"js/platform.js","./data":"js/data.js","./ui":"js/ui.js","./i18n":"js/i18n.js"}];
 defs["game.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -10659,6 +10843,7 @@ var Audio = require('./js/audio');
 var Assets = require('./js/assets');
 var Match = require('./js/match');
 var Screens = require('./js/screens');
+var Splash = require('./js/splash');
 
 var C = UI.COL;
 // Low keeps the canvas's own anti-aliasing and skips every extra pass. Medium and High render through the
@@ -10765,37 +10950,6 @@ function endMatch() {
 
 /* ---------------------------------------------------------------- screens */
 
-function drawBoot(dt, prog) {
-  var gl = P.gl, ui = G.ui, W, H;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, P.canvas.width, P.canvas.height);
-  gl.clearColor(0.03, 0.04, 0.09, 1);
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  ui.begin(dt);
-  W = ui.W; H = ui.H;
-  ui.rect(0, 0, W, H, 0x0b1230, { c2: 0x05070f });
-  ui.circle(W / 2, H * 0.4, 150, 0x3fe0ff, 0.06, 0, 70);
-  var t = G.bootT;
-  for (var i = 0; i < 7; i++) {
-    var a = i * 0.9 + t * 0.25, rr = 120 + i * 14;
-    ui.icon('shard', W / 2 + Math.cos(a) * rr * 1.7, H * 0.42 + Math.sin(a * 1.3) * 60, 10 + (i % 3) * 5, i % 2 ? 0x9b7bff : 0x3fe0ff, 0.25, a);
-  }
-  var zh = T.lang === 'zh';
-  ui.icon('shard', W / 2, H * 0.25, 40, C.cyan, 1, Math.sin(t * 1.5) * 0.1);
-  ui.text(T('SHARDFALL'), W / 2, H * 0.45, 44, 0xffffff, { al: 'c', st: 2, ls: zh ? 12 : 6, c2: 0x3fe0ff, sh: 0.5 });
-  ui.text(T('SKY ARENA DUELS'), W / 2, H * 0.45 + 32, 11, C.cyan, { al: 'c', st: 1, ls: 6 });
-  var bw = Math.min(280, W * 0.5);
-  ui.bar(W / 2 - bw / 2, H * 0.68, bw, 6, prog, C.cyan);
-  ui.text(prog < 1 ? T('Tuning the arena...') : T('Ready'), W / 2, H * 0.68 + 18, 9, C.dim, { al: 'c', st: 1 });
-  if (zh) {
-    // title-screen notices for players in mainland China: age rating and the healthy-gaming advice
-    ui.ageBadge(ui.safeL + 16, 14, D.AGE_RATING);
-    ui.text(T.ADVICE[0], W / 2, H - 32, 9, 0xffffff, { al: 'c', st: 0, a: 0.8, ls: 1 });
-    ui.text(T.ADVICE[1], W / 2, H - 17, 9, 0xffffff, { al: 'c', st: 0, a: 0.8, ls: 1 });
-  }
-  ui.end();
-}
-
 function drawFade() {
   if (G.fade <= 0.001) return;
   G.ui.rect(0, 0, G.ui.W, G.ui.H, 0x04060e, { a: Math.min(1, G.fade) });
@@ -10811,7 +10965,7 @@ function step(dt) {
   if (G.state === 'boot') {
     G.bootT += dt;
     var prog = Audio.genStep(11);
-    drawBoot(dt, prog);
+    Splash.boot(G.ui, dt, G.bootT, prog);
     if (prog >= 1 && G.bootT > (T.lang === 'zh' ? 2.4 : 0.9)) {
       G.screens = new Screens(G);
       G.screens.enter('lobby');
@@ -10829,13 +10983,7 @@ function step(dt) {
     if (G.state === 'load') ui.inputOn = false;
     scr.draw();
     drawFade();
-    if (G.state === 'load') {
-      var map = D.MAPS[G.pending.map];
-      ui.alpha = G.fade;
-      ui.text(T(map.name).toUpperCase(), ui.W / 2, ui.H / 2 - 6, 24, 0xffffff, { al: 'c', st: 2, ls: 4 });
-      ui.text(G.pending.story ? T('The Warden is waiting...') : T('Matching you with AI rivals...'), ui.W / 2, ui.H / 2 + 18, 10, C.cyan, { al: 'c', st: 1, ls: 1 });
-      ui.alpha = 1;
-    }
+    if (G.state === 'load') Splash.loading(ui, G.loadT, 1, G.pending, G.fade);
     ui.end();
     if (G.state === 'load' && G.loadT > 0.45) {
       G.match = new Match(G, G.pending);
@@ -10918,7 +11066,7 @@ function boot() {
 
 boot();
 
-}, {"./js/platform":"js/platform.js","./js/math":"js/math.js","./js/data":"js/data.js","./js/save":"js/save.js","./js/i18n":"js/i18n.js","./js/renderer":"js/renderer.js","./js/ui":"js/ui.js","./js/fx":"js/fx.js","./js/audio":"js/audio.js","./js/assets":"js/assets.js","./js/match":"js/match.js","./js/screens":"js/screens.js"}];
+}, {"./js/platform":"js/platform.js","./js/math":"js/math.js","./js/data":"js/data.js","./js/save":"js/save.js","./js/i18n":"js/i18n.js","./js/renderer":"js/renderer.js","./js/ui":"js/ui.js","./js/fx":"js/fx.js","./js/audio":"js/audio.js","./js/assets":"js/assets.js","./js/match":"js/match.js","./js/screens":"js/screens.js","./js/splash":"js/splash.js"}];
 if (typeof window !== "undefined") window.__req = load;   // preview only: used by automated tests
 load("game.js");
 })();

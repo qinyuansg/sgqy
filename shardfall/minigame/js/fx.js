@@ -348,4 +348,23 @@ FX.prototype.sprite = function (x, y, z, size, col, a) { this.imm.push(x, y, z, 
 FX.prototype.column = function (x, y0, y1, z, width, col, a) { this.immCol.push(x, y0, y1, z, width, col[0], col[1], col[2], a); };
 FX.prototype.spriteVm = function (x, y, z, size, col, a) { this.immVm.push(x, y, z, size, col[0], col[1], col[2], a); };
 
+/* ------------------------------------------------- surface-aware events (called by the simulation) */
+
+/** A projectile, pellet or blade met a surface. surf: see maps.js; energy in joules. */
+FX.prototype.surfaceHit = function (surf, x, y, z, nx, ny, nz, dx, dy, dz, energy) { void surf; void dx; void dy; void dz; void energy; this.impact(x, y, z, nx, ny, nz, null); };
+/** A fighter was hit. dir = travel direction of the hit. */
+FX.prototype.bodyHit = function (x, y, z, dx, dy, dz, col, head) { void dy; this.hitSparks(x, y, z, dx, 0, dz, col, head); };
+/** A shot left the muzzle of weapon id. own = the local player's viewmodel. */
+FX.prototype.muzzle = function (id, x, y, z, dx, dy, dz, own) { void id; void dx; void dy; void dz; void own; this.light(x, y, z, 5.5, [1, 0.8, 0.5], 1.2, 0.08); };
+/** kind: 'cracker' | 'rocket' | 'slam' */
+FX.prototype.blast = function (kind, x, y, z, radius) { void kind; this.explosion(x, y, z, radius, [1, 0.6, 0.25]); };
+/** side: 0 left, 1 right; speed in m/s */
+FX.prototype.footstep = function (surf, x, y, z, yaw, side, speed) { void surf; void yaw; void side; if (speed > 5) this.dust(x, y, z, 1); };
+/** Something of the given size (metres) broke a water surface at y. */
+FX.prototype.splash = function (x, y, z, size) { this.dust(x, y, z, Math.ceil(size * 6)); };
+/** Leave a dart standing in a surface. kind = weapon id. */
+FX.prototype.stick = function (kind, x, y, z, dx, dy, dz) { void kind; void x; void y; void z; void dx; void dy; void dz; };
+/** A thin jet from a punctured vat this frame. */
+FX.prototype.jet = function (x, y, z, vx, vy, vz, col) { this.spawn(x, y, z, vx, vy, vz, 0.6, 0.03, 0.02, col[0], col[1], col[2], 0.9, 9.81, 0, 0); };
+
 module.exports = FX;

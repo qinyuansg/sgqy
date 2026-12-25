@@ -325,7 +325,7 @@ module.exports = function (Match) {
     this.feed.unshift({ killer: self ? null : attacker, victim: target, weapon: def.id, head: !!info.head, t: 0 });
     if (this.feed.length > 5) this.feed.pop();
     var dx = info.dx || 0, dz = info.dz || 0;
-    target.shatter(this.fx, dx, dz, info.splash ? 9 : (def.kind === 'shotgun' || def.kind === 'sniper' || def.kind === 'melee' ? 8 : 4.5));
+    target.view.defeat(this.fx, dx, dz, info.splash ? 9 : (def.kind === 'shotgun' || def.kind === 'sniper' || def.kind === 'melee' ? 8 : 4.5));
     this.fx.pulse(target.x, target.y + 1, target.z, 1.4, target.glowRGB, 14);
     Audio.play3d('kill', target.x, target.y + 1, target.z, 1.3);
     if (target === this.player) {

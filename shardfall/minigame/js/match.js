@@ -11,6 +11,8 @@ var R = require('./renderer');
 var WorldMod = require('./world');
 var Nav = require('./nav');
 var Actor = require('./actor');
+var ActorView = require('./actor_view');
+var Props = require('./props');
 var Bot = require('./bot');
 var View = require('./view');
 var HUD = require('./hud');
@@ -43,6 +45,8 @@ function Match(game, cfg) {
   this.fx.clear();
   this.fx.halos = this.world.glowLights;
 
+  this.props = new Props(this.world);
+
   this.actors = [];
   this.teams = { a: [], b: [] };
   this.player = null;
@@ -53,6 +57,7 @@ function Match(game, cfg) {
     for (i = 0; i < list.length; i++) {
       var o = list[i];
       a = new Actor({ id: id++, name: o.name, team: team, isPlayer: !!o.isPlayer, rating: o.rating, friendly: team === 'a', palette: o.palette, loadout: o.loadout, finishes: o.finishes });
+      a.view = new ActorView(a);
       a.ai = !o.isPlayer;
       a.title = o.title || '';
       this.actors.push(a);
@@ -392,6 +397,8 @@ Match.prototype.update = function (rawDt) {
   for (i = this.feed.length - 1; i >= 0; i--) { this.feed[i].t += rawDt; if (this.feed[i].t > 6) this.feed.splice(i, 1); }
 
   this._updateEvents(dt, rawDt);
+  for (i = 0; i < this.actors.length; i++) this.actors[i].view.update(dt, w);
+  this.props.update(dt, this);
   this.fx.update(dt);
   this.view.update(dt, p);
   hud.update(rawDt);
@@ -576,11 +583,11 @@ Match.prototype.render = function () {
     if (!a.alive) continue;
     // nearby crystals, strips and pads tint whoever stands in their glow
     r.setProbe(w.probe(a.probe || (a.probe = [0, 0, 0]), a.x, a.y + 1, a.z));
-    if (a === p && this.fpView) { a.draw(r, this.time, { shadowOnly: true }); continue; }
+    if (a === p && this.fpView) { a.view.draw(r, this.time, { shadowOnly: true }); continue; }
     // a teammate brushing past the lens would fill the whole screen: keep only their shadow
     var cdx = a.x - cam.pos[0], cdz = a.z - cam.pos[2];
-    if (this.fpView && a.team === p.team && cdx * cdx + cdz * cdz < 1.1 && Math.abs(a.y - p.y) < 2) a.draw(r, this.time, { shadowOnly: true });
-    else a.draw(r, this.time, emote ? { emote: 1 } : null);
+    if (this.fpView && a.team === p.team && cdx * cdx + cdz * cdz < 1.1 && Math.abs(a.y - p.y) < 2) a.view.draw(r, this.time, { shadowOnly: true });
+    else a.view.draw(r, this.time, emote ? { emote: 1 } : null);
   }
   r.setProbe(null);
   for (i = 0; i < w.pads.length; i++) {
@@ -590,6 +597,7 @@ Match.prototype.render = function () {
     if (pd.t > 0.05) r.addLight(pd.x, pd.y + 0.8, pd.z, 6, 0.4 * pd.t, 1.4 * pd.t, 1.1 * pd.t);
   }
   this.fx.drawSolids(r);
+  this.props.draw(r, this.time);
   this.drawProjectiles(r);
   this._drawEvents(r);
   if (this.fpView) { r.setProbe(w.probe(_pr, cam.pos[0], cam.pos[1], cam.pos[2])); this.view.drawViewmodel(r, cam, p, this.fx); r.setProbe(null); }

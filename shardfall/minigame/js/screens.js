@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Everything outside a match: the 3D lobby scene and all menu screens
+ * Everything outside a match: all menu screens (the 3D scene behind them lives in lobby.js)
  * (lobby, loadout, missions + daily gift, capsules, style, settings, results) with their popups.
  */
 var M = require('./math');
@@ -8,10 +8,8 @@ var m4 = M.m4;
 var D = require('./data');
 var P = require('./platform');
 var UI = require('./ui');
-var R = require('./renderer');
 var S = require('./save');
-var WorldMod = require('./world');
-var Actor = require('./actor');
+var Lobby = require('./lobby');
 var Assets = require('./assets');
 var Audio = require('./audio');
 var T = require('./i18n');
@@ -37,22 +35,13 @@ var TIPS = [
   'The Season Road never expires. Play at your own pace.'
 ];
 var AGE_NOTE = 'SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of stylised robots with no realistic violence. There is no chat with strangers and nothing to buy. Minors should play in moderation, with a guardian\'s guidance.';
-var _m = m4.create(), _cw = m4.create();
 
 function Screens(g) {
   this.g = g; this.ui = g.ui; this.r = g.r; this.fx = g.fx;
   this.screen = 'lobby';
   this.fade = 0;
   this.time = 0;
-  this.world = WorldMod.buildMap('lobby');
-  this.meshes = [];
-  for (var wm = 0; wm < this.world.meshes.length; wm++) this.meshes.push(this.r.createMesh(this.world.meshes[wm]));
-  this.world.meshes = null;
-  this.cam = new R.Camera();
-  this.cam.pos = [1.0, 1.6, 4.6];
-  this.avatar = null; this.avatarKey = '';
-  this.spin = Math.PI + 0.3;
-  this.emoteT = 0;
+  this.lobby = new Lobby(g);   // 3D scene behind the menus
   this.sel = { slot: 'primary', id: S.d.loadout.primary };
   this.popups = [];
   this.toast = null;
@@ -62,19 +51,14 @@ function Screens(g) {
   this.confirmReset = false;
   this.tip = Math.floor(Math.random() * TIPS.length);
   this.preview = null;        // { id, finish, x, y, w } weapon floating in front of the camera
-  this.moteT = 0;
   this.cards = null;          // story cards on screen: { lines, i, t, kind }
   this.storySel = -1;
   this.seasonPage = -1;
 }
 
 Screens.prototype.enter = function (screen) {
-  var w = this.world;
-  this.r.setScene({ statics: this.meshes, env: w.env, center: w.center, radius: w.radius });
-  this.fx.clear();
-  this.fx.halos = w.glowLights;
+  this.lobby.enter();
   Audio.music('menu');
-  this.avatarKey = '';
   this.cards = null;
   this.go(screen || 'lobby');
 };
@@ -110,91 +94,28 @@ Screens.prototype.showResults = function (res, out) {
   if (out.ups.length) this.pushLevelUps(out.ups);
 };
 
-Screens.prototype._refreshAvatar = function () {
-  var d = S.d, lo = d.loadout, key = d.palette + '|' + lo.primary + '|' + S.finishOf(lo.primary) + '|' + lo.secondary + '|' + lo.melee;
-  if (key === this.avatarKey && this.avatar) return;
-  this.avatarKey = key;
-  var fin = {};
-  fin[lo.primary] = S.finishOf(lo.primary); fin[lo.secondary] = S.finishOf(lo.secondary); fin[lo.melee] = S.finishOf(lo.melee);
-  this.avatar = new Actor({ id: 0, name: d.name, team: 'a', friendly: true, palette: d.palette, loadout: lo, finishes: fin });
-  this.avatar.reset(0, 0, 0, this.spin);
-  this.avatar.spawnT = 0;
-};
-
 /* ----------------------------------------------------------------- update */
 
 Screens.prototype.update = function (dt) {
   this.time += dt;
   this.fade = Math.min(1, this.fade + dt * 6);
-  if (this.emoteT > 0) this.emoteT -= dt;
   if (this.toast) { this.toast.t += dt; if (this.toast.t > 2.2) this.toast = null; }
   if (this.popups.length) this.popups[0].t += dt;
   if (this.capAnim) this.capAnim.t += dt;
   if (this.cards) this.cards.t += dt;
   if (this.result) this.result.t += dt;
-  this._refreshAvatar();
-  var a = this.avatar;
-  a.spawnT += dt;
-  a.walkPhase += dt * 2;
-  a.yaw = this.spin + Math.sin(this.time * 0.5) * 0.12;
-  // ambient motes around the crystals
-  this.moteT -= dt;
-  if (this.moteT <= 0) {
-    this.moteT = 0.25;
-    var gl = this.world.glowLights, h = gl[Math.floor(Math.random() * Math.min(gl.length, 2))];
-    if (h) this.fx.motes(h.x, h.y - 2, h.z, h.col, 1, 0.7);
-  }
-  this.fx.update(dt);
-  // camera
-  var cam = this.cam, t = this.time;
-  var tx = 1.0, ty = 1.6, tz = 4.6, lx = 0.3, ly = 1.05;
-  if (this.screen === 'style') { tx = 1.15; tz = 3.7; lx = 0.95; ly = 1.0; }
-  else if (this.screen === 'results') { tx = 0.2; tz = 4.2; lx = 0; ly = 1.1; }
-  cam.pos[0] = M.damp(cam.pos[0], tx + Math.sin(t * 0.3) * 0.18, 4, dt);
-  cam.pos[1] = M.damp(cam.pos[1], ty + Math.sin(t * 0.23) * 0.05, 4, dt);
-  cam.pos[2] = M.damp(cam.pos[2], tz, 4, dt);
-  this._lx = M.damp(this._lx === undefined ? lx : this._lx, lx, 4, dt);
-  this._ly = M.damp(this._ly === undefined ? ly : this._ly, ly, 4, dt);
+  this.lobby.update(dt, this.screen);
 };
 
 /* ----------------------------------------------------------------- render */
 
-var _pvTint = [1.3, 1.3, 1.35];   // showroom lighting: the weapon reads against dark panels
-
 Screens.prototype.render = function () {
-  var r = this.r, cam = this.cam, a = this.avatar;
-  cam.fovY = 44 * M.DEG; cam.roll = 0;
-  cam.lookAt(this._lx || 0, this._ly || 1, 0);
-  cam.update(P.W / P.H);
-  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2], cam.yaw);
-  r.begin();
-  var won = this.screen === 'results' && this.result && this.result.res.won;
-  var showAvatar = (this.screen === 'lobby' || this.screen === 'style') && !this.capAnim;
-  if (showAvatar) a.draw(r, this.time, (this.emoteT > 0 || won) ? { emote: 1 } : { relax: true });
-  var pv = this.preview;
-  if (pv) {
-    // a weapon model pinned to a screen position, slowly turning
-    var mesh = Assets.weapon(pv.id, pv.finish), bd = mesh.bounds, ui = this.ui;
-    var d = 2.2, hh = d * Math.tan(cam.fovY / 2), hw = hh * cam.aspect;
-    var nx = pv.x / ui.W * 2 - 1, ny = 1 - pv.y / ui.H * 2;
-    var len = Math.max(bd[5] - bd[2], (bd[4] - bd[1]) * 2.9, (bd[3] - bd[0]) * 2.9, 0.2);
-    var sc = (pv.w / ui.W * 2 * hw) / len;
-    var Rr = cam.right, U = cam.up, F = cam.fwd;
-    _cw[0] = Rr[0]; _cw[1] = Rr[1]; _cw[2] = Rr[2]; _cw[3] = 0;
-    _cw[4] = U[0]; _cw[5] = U[1]; _cw[6] = U[2]; _cw[7] = 0;
-    _cw[8] = -F[0]; _cw[9] = -F[1]; _cw[10] = -F[2]; _cw[11] = 0;
-    _cw[12] = cam.pos[0]; _cw[13] = cam.pos[1]; _cw[14] = cam.pos[2]; _cw[15] = 1;
-    m4.translate(_m, _cw, nx * hw, ny * hh, -d);
-    m4.rotateY(_m, _m, Math.PI / 2 + Math.sin(this.time * 0.9) * 0.45 + (pv.spin || 0));
-    m4.rotateX(_m, _m, 0.12 + Math.sin(this.time * 1.3) * 0.06);
-    m4.scale(_m, _m, sc, sc, sc);
-    m4.translate(_m, _m, -(bd[0] + bd[3]) / 2, -(bd[1] + bd[4]) / 2, -(bd[2] + bd[5]) / 2);
-    r.draw(mesh, _m, 0, _pvTint, 1.0);
-  }
-  this.fx.drawSolids(r);
-  this.fx.build(cam, this.time);
-  var fx = this.fx;
-  r.render(cam, { particles: function (rr) { fx.draw(rr); } });
+  this.lobby.render({
+    screen: this.screen,
+    preview: this.preview,
+    avatar: (this.screen === 'lobby' || this.screen === 'style') && !this.capAnim,
+    won: this.screen === 'results' && !!this.result && this.result.res.won
+  });
 };
 
 /* --------------------------------------------------------------------- ui */
@@ -360,7 +281,7 @@ Screens.prototype._lobby = function () {
     ui.text(T('Welcome, Striker. Your first match is a warm-up.'), cx, H - 36, 10, C.cyan, { al: 'c', st: 1, sh: 0.6, maxW: px - x - 150 });
   }
   // tap the Striker for a cheer
-  if (ui.tapped(cx - 70, 70, 140, H - 140)) { this.emoteT = 1.6; Audio.play('claim', 0.5); }
+  if (ui.tapped(cx - 70, 70, 140, H - 140)) { this.lobby.emote(1.6); Audio.play('claim', 0.5); }
 
   if (!d.story.seen && !this.cards && this.fade >= 1) this.startCards(D.PROLOGUE, 'prologue');
   else if (!this.loginSeen && login.canClaim && d.tutorial > 0 && !this.popups.length && !this.cards) { this.loginSeen = true; this.popups.push({ type: 'login', t: 0 }); }
@@ -663,7 +584,7 @@ Screens.prototype._style = function () {
   this._header('STYLE');
   // drag anywhere on the left to turn the Striker
   var p = ui.ptr;
-  if (p.down && p.sx < W * 0.5 && p.sy > 50) this.spin += p.dx * 0.012;
+  if (p.down && p.sx < W * 0.5 && p.sy > 50) this.lobby.turn(p.dx * 0.012);
   var pw = Math.min(300, W * 0.42), x = W - ui.safeR - 12 - pw, y0 = 52, h = H - y0 - 10;
   ui.panel(x, y0, pw, h, { a: 0.84 });
   ui.text(T('STRIKER COLOURS'), x + 12, y0 + 14, 9, C.cyan, { st: 1, ls: 1.5 });
@@ -683,7 +604,7 @@ Screens.prototype._style = function () {
     else { ui.icon('shard', cx + cw / 2 - 14, cy + chh - 8, 9, C.cyan); ui.text(String(pal.cost), cx + cw / 2 - 6, cy + chh - 8, 8.5, d.shards >= pal.cost ? 0xffffff : C.red, { st: 1 }); }
     if (ui.tapped(cx, cy, cw, chh) && !on) {
       if (pal.excl && !own) { this.say(T(pal.excl === 'story' ? 'Earned by finishing the Ascent' : 'Earned on the Season Road'), C.gold); Audio.play('error', 0.5); }
-      else if (S.buyPalette(id)) { Audio.play(own ? 'equip' : 'unlock', 0.7); this.emoteT = 1.2; if (!own) this.say(T(pal.name) + ' ' + T('unlocked!'), C.green); }
+      else if (S.buyPalette(id)) { Audio.play(own ? 'equip' : 'unlock', 0.7); this.lobby.emote(1.2); if (!own) this.say(T(pal.name) + ' ' + T('unlocked!'), C.green); }
       else { this.say(T('Not enough Shards'), C.red); Audio.play('error', 0.6); }
     }
   }
@@ -693,7 +614,7 @@ Screens.prototype._style = function () {
   ui.text(d.name, x + 22, ny + 23, 13, 0xffffff, { st: 2, maxW: pw - 44 });
   if (ui.ghost(x + 12, ny + 42, pw - 24, 28, { label: T('New random callsign'), icon: 'swap', size: 11 })) {
     d.name = M.pick(CALL_A) + M.pick(CALL_B) + M.randInt(10, 99);
-    this.avatarKey = '';
+    this.lobby.refresh();
     S.save();
   }
   ui.text(T('Drag to turn your Striker'), (ui.safeL + x) / 2, H - 18, 9, 0xffffff, { al: 'c', st: 0, a: 0.7, sh: 0.6 });
@@ -738,7 +659,7 @@ Screens.prototype._settings = function () {
     if (ui.ghost(lx + 110 + i * qw, y + rh / 2 - 13, qw - 6, 26, { label: langs[i][0], size: 10, sel: cur === langs[i][1] })) { s.lang = langs[i][1]; T.setLang(s.lang); }
   }
   if (ui.ghost(lx + 110 + 2 * qw, y + rh / 2 - 13, qw * 2 - 6, 26, { label: this.confirmReset ? T('Tap again to erase everything') : T('Reset progress'), size: 10, col: C.red, sel: this.confirmReset, tcol: C.red })) {
-    if (this.confirmReset) { S.reset(); this.confirmReset = false; this.avatarKey = ''; this.say(T('Progress reset'), C.red); } else this.confirmReset = true;
+    if (this.confirmReset) { S.reset(); this.confirmReset = false; this.lobby.refresh(); this.say(T('Progress reset'), C.red); } else this.confirmReset = true;
   }
   y += rh;
   ui.textWrap(T('SHARDFALL is a single-player arena shooter. Every rival and teammate is an AI. Capsules are opened only with currency earned by playing; drop rates are shown on the Capsules screen.'),
