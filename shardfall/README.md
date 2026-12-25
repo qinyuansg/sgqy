@@ -43,6 +43,7 @@ node shardfall/tools/build-preview.js     # bundles minigame/ into preview/game.
 
 Preview-only URL switches: `?capsule=1` (reserve the WeChat menu-capsule area),
 `?inneraudio=1` (force the audio fallback used by old WeChat clients).
+On a phone held in portrait the preview turns the picture sideways, so it still fills the screen when you tilt the phone.
 
 ## Controls
 
@@ -107,7 +108,8 @@ with or without the DevTools ES6 transform.
 
 Tested in headless Chromium through the `wx` shim: full matches on all three arenas and all three modes,
 AI-vs-AI soak runs, multi-touch controls, every menu screen, rewards and economy rules,
-both languages, several screen sizes, and the audio fallback path.
+both languages, several screen sizes, the audio fallback path, window resize, backgrounding,
+recovery from an injected runtime error, and corrupted save data.
 
 It has not been run inside WeChat DevTools or on physical phones from this repository's test
 environment, so a first pass on real devices (frame rate, audio start-up, safe areas) is still needed.

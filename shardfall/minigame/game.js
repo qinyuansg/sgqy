@@ -237,6 +237,8 @@ function boot() {
   Audio.init(s.sfx, s.music);
   Assets.init(G.r);
   P.onResize = function () { applyQuality(G.quality); };
+  // low memory: step the render quality down once and stop Auto from raising it again
+  P.onMemoryWarning = function () { G.qLock = true; if (settingsQuality() === -1 && G.quality > 0) applyQuality(G.quality - 1); };
   P.onHide(function () { G.hidden = true; if (G.match) G.match.setPaused(true); S.save(); });
   P.onShow(function () { G.hidden = false; last = P.now(); });
   if (P.isShim && wx.__expose) wx.__expose(G);   // browser preview only: lets automated tests drive the game

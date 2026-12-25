@@ -21,6 +21,7 @@ var P = {
   isShim: false,
   language: 'en',
   onResize: null,
+  onMemoryWarning: null,
   _showCbs: [], _hideCbs: []
 };
 
@@ -73,8 +74,10 @@ function pushTouches(list, t) {
 
 P.init = function () {
   P.isShim = !!wx.__isShim;
-  var info = tryCall(function () { return wx.getSystemInfoSync(); }, null) || {};
-  P.language = (info.language || 'en').toLowerCase();
+  // newer base libraries split getSystemInfoSync into smaller calls; fall back for older clients
+  var info = (wx.getAppBaseInfo && tryCall(function () { return wx.getAppBaseInfo(); }, null)) || {};
+  if (!info.language) info = tryCall(function () { return wx.getSystemInfoSync(); }, null) || {};
+  P.language = String(info.language || 'en').toLowerCase();
   readWindow();
 
   P.canvas = wx.createCanvas();
@@ -119,6 +122,16 @@ P.init = function () {
     });
   }
   if (wx.setKeepScreenOn) tryCall(function () { wx.setKeepScreenOn({ keepScreenOn: true }); });
+  // game audio should mix with other apps and not depend on the iOS ring/silent switch
+  if (wx.setInnerAudioOption) tryCall(function () { wx.setInnerAudioOption({ obeyMuteSwitch: false, mixWithOther: true }); });
+  if (wx.onMemoryWarning) {
+    tryCall(function () {
+      wx.onMemoryWarning(function () {
+        if (wx.triggerGC) tryCall(function () { wx.triggerGC(); });
+        if (P.onMemoryWarning) P.onMemoryWarning();
+      });
+    });
+  }
   if (wx.showShareMenu) tryCall(function () { wx.showShareMenu({ withShareTicket: false }); });
   if (wx.onShareAppMessage) {
     tryCall(function () {

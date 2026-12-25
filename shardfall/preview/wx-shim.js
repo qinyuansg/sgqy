@@ -7,17 +7,37 @@
   var main = document.getElementById('game');
   var firstCanvas = true;
   var cbs = { ts: [], tm: [], te: [], tc: [], kd: [], ku: [], mm: [], md: [], mu: [], show: [], hide: [], resize: [], plc: [] };
-  var mem = {};
+  var mem = window.__shardfallMem || {};   // used when localStorage is unavailable (sandboxed frames)
   var audioCtxs = [];
   var qs = location.search || '';
 
   function fire(list, arg) { for (var i = 0; i < list.length; i++) { try { list[i](arg); } catch (e) { console.error(e); } } }
+  // The game is landscape-only. On a phone held (or locked) in portrait the canvas is turned 90 degrees,
+  // so the game still fills the screen when the phone is tilted sideways.
+  var touchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  function rot() { return touchDevice && window.innerWidth < window.innerHeight && qs.indexOf('norotate=1') < 0; }
+  function vw() { return rot() ? window.innerHeight : window.innerWidth; }
+  function vh() { return rot() ? window.innerWidth : window.innerHeight; }
+  function px(x, y) { return rot() ? y : x; }
+  function py(x, y) { return rot() ? window.innerWidth - x : y; }
+  function layout() {
+    var st = main.style;
+    if (rot()) {
+      st.width = window.innerHeight + 'px'; st.height = window.innerWidth + 'px';
+      st.transformOrigin = '0 0'; st.transform = 'translate(' + window.innerWidth + 'px, 0) rotate(90deg)';
+    } else { st.width = '100vw'; st.height = '100vh'; st.transform = 'none'; }
+  }
+  layout();
   function conv(list) {
     var out = [];
-    for (var i = 0; i < list.length; i++) out.push({ identifier: list[i].identifier, clientX: list[i].clientX, clientY: list[i].clientY });
+    for (var i = 0; i < list.length; i++) out.push({ identifier: list[i].identifier, clientX: px(list[i].clientX, list[i].clientY), clientY: py(list[i].clientX, list[i].clientY) });
     return out;
   }
-  function unlockAudio() { for (var i = 0; i < audioCtxs.length; i++) { if (audioCtxs[i].state === 'suspended') audioCtxs[i].resume(); } }
+  function unlockAudio() {
+    for (var i = 0; i < audioCtxs.length; i++) {
+      try { if (audioCtxs[i].state === 'suspended') { var p = audioCtxs[i].resume(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
+    }
+  }
 
   main.addEventListener('touchstart', function (e) { e.preventDefault(); unlockAudio(); fire(cbs.ts, { touches: conv(e.touches), changedTouches: conv(e.changedTouches) }); }, { passive: false });
   main.addEventListener('touchmove', function (e) { e.preventDefault(); fire(cbs.tm, { touches: conv(e.touches), changedTouches: conv(e.changedTouches) }); }, { passive: false });
@@ -25,20 +45,24 @@
   main.addEventListener('touchcancel', function (e) { e.preventDefault(); fire(cbs.tc, { touches: conv(e.touches), changedTouches: conv(e.changedTouches) }); }, { passive: false });
 
   // mouse -> single touch (when the pointer is not locked) + raw mouse callbacks
-  var mouseDown = false;
+  var mouseDown = false, lockArmed = false;
   function locked() { return document.pointerLockElement === main; }
+  // browsers only grant pointer lock from inside a user gesture, so a pending request is retried on the next click
+  function tryLock() { try { var p = main.requestPointerLock && main.requestPointerLock(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function mt(e) { return [{ identifier: 999, clientX: px(e.clientX, e.clientY), clientY: py(e.clientX, e.clientY) }]; }
   main.addEventListener('mousedown', function (e) {
     unlockAudio();
+    if (lockArmed && !locked()) tryLock();
     fire(cbs.md, { button: e.button, x: e.clientX, y: e.clientY });
-    if (e.button === 0 && !locked()) { mouseDown = true; var t = [{ identifier: 999, clientX: e.clientX, clientY: e.clientY }]; fire(cbs.ts, { touches: t, changedTouches: t }); }
+    if (e.button === 0 && !locked()) { mouseDown = true; var t = mt(e); fire(cbs.ts, { touches: t, changedTouches: t }); }
   });
   window.addEventListener('mousemove', function (e) {
     fire(cbs.mm, { x: e.clientX, y: e.clientY, movementX: e.movementX || 0, movementY: e.movementY || 0 });
-    if (mouseDown && !locked()) { var t = [{ identifier: 999, clientX: e.clientX, clientY: e.clientY }]; fire(cbs.tm, { touches: t, changedTouches: t }); }
+    if (mouseDown && !locked()) { var t = mt(e); fire(cbs.tm, { touches: t, changedTouches: t }); }
   });
   window.addEventListener('mouseup', function (e) {
     fire(cbs.mu, { button: e.button, x: e.clientX, y: e.clientY });
-    if (e.button === 0 && mouseDown) { mouseDown = false; var t = [{ identifier: 999, clientX: e.clientX, clientY: e.clientY }]; fire(cbs.te, { touches: [], changedTouches: t }); }
+    if (e.button === 0 && mouseDown) { mouseDown = false; var t = mt(e); fire(cbs.te, { touches: [], changedTouches: t }); }
   });
   main.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   window.addEventListener('keydown', function (e) {
@@ -48,13 +72,13 @@
   window.addEventListener('keyup', function (e) { fire(cbs.ku, { key: e.key, code: e.code }); });
   document.addEventListener('pointerlockchange', function () { fire(cbs.plc, { locked: locked() }); });
   document.addEventListener('visibilitychange', function () { fire(document.hidden ? cbs.hide : cbs.show, {}); });
-  window.addEventListener('resize', function () { fire(cbs.resize, { windowWidth: innerWidth, windowHeight: innerHeight }); });
+  window.addEventListener('resize', function () { layout(); fire(cbs.resize, { windowWidth: vw(), windowHeight: vh() }); });
 
   function sysInfo() {
     return {
-      windowWidth: window.innerWidth, windowHeight: window.innerHeight, screenWidth: window.innerWidth, screenHeight: window.innerHeight,
+      windowWidth: vw(), windowHeight: vh(), screenWidth: vw(), screenHeight: vh(),
       pixelRatio: window.devicePixelRatio || 1, language: navigator.language || 'en', platform: 'devtools',
-      safeArea: { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight, width: window.innerWidth, height: window.innerHeight }
+      safeArea: { left: 0, top: 0, right: vw(), bottom: vh(), width: vw(), height: vh() }
     };
   }
 
@@ -70,7 +94,7 @@
     getWindowInfo: sysInfo,
     getMenuButtonBoundingClientRect: function () {
       if (qs.indexOf('capsule=1') < 0) return { width: 0, height: 0, left: 0, top: 0, right: 0, bottom: 0 };
-      var w = window.innerWidth;
+      var w = vw();
       return { width: 87, height: 32, left: w - 97, top: 10, right: w - 10, bottom: 42 };
     },
     onTouchStart: function (cb) { cbs.ts.push(cb); },
@@ -83,8 +107,8 @@
     onMouseDown: function (cb) { cbs.md.push(cb); },
     onMouseUp: function (cb) { cbs.mu.push(cb); },
     onPointerLockChange: function (cb) { cbs.plc.push(cb); },
-    requestPointerLock: function () { if (main.requestPointerLock) { var p = main.requestPointerLock(); if (p && p.catch) p.catch(function () {}); } },
-    exitPointerLock: function () { if (document.exitPointerLock) document.exitPointerLock(); },
+    requestPointerLock: function () { lockArmed = true; tryLock(); },
+    exitPointerLock: function () { lockArmed = false; try { if (document.exitPointerLock) document.exitPointerLock(); } catch (e) {} },
     onShow: function (cb) { cbs.show.push(cb); },
     onHide: function (cb) { cbs.hide.push(cb); },
     onWindowResize: function (cb) { cbs.resize.push(cb); },

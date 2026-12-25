@@ -2,19 +2,36 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>SHARDFALL — browser preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SHARDFALL — sky arena duels</title>
+<meta name="claude:search" content="SHARDFALL is an original 3D first-person arena shooter that plays in the browser. You fight short round-based duels (1v1, 2v2 or 3v3) against AI rivals on floating sky arenas, with touch controls on a phone or keyboard and mouse on a computer, and earn levels, rank, daily missions and weapon finishes. Blocky robot fighters, bright low-poly arenas, cinematic intros and victory scenes. An arena duel FPS; this page is the web preview of a WeChat Mini Game build.">
 <style>
-  html, body { margin: 0; height: 100%; background: #0b0f1a; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; height: 100%; background: #0b0f1a; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
   #game { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; display: block; outline: none; -webkit-tap-highlight-color: transparent; }
-  #rotate { display: none; position: fixed; inset: 0; background: #0b0f1a; color: #cfe6ff; font: 600 18px system-ui, sans-serif; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 5; }
-  @media (orientation: portrait) and (max-width: 700px) { #rotate { display: flex; } }
 </style>
 </head>
 <body>
 <canvas id="game" tabindex="0"></canvas>
-<div id="rotate">Rotate your phone to landscape to play&nbsp;↻</div>
 <script src="wx-shim.js"></script>
-<script src="game.bundle.js"></script>
+<script>
+/* Browser preview boot. In WeChat the game starts from minigame/game.js directly; none of this is used there. */
+(function () {
+  var KEY = 'shardfall_save_v1';
+  var hot = window.claude && window.claude.hot;
+  function start(data) {
+    // a host page may hand back progress saved before a reload
+    if (data && typeof data.save === 'string' && data.save) {
+      var have = '';
+      try { have = wx.getStorageSync(KEY); } catch (e) {}
+      if (!have) { try { wx.setStorageSync(KEY, data.save); } catch (e2) {} }
+    }
+    var s = document.createElement('script');
+    s.src = 'game.bundle.js';
+    document.body.appendChild(s);
+  }
+  if (hot && hot.snapshot) hot.snapshot(function () { var v = ''; try { v = wx.getStorageSync(KEY) || ''; } catch (e) {} return { save: v }; });
+  if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
 </body>
 </html>

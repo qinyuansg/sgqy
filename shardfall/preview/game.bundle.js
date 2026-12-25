@@ -32,6 +32,7 @@ var P = {
   isShim: false,
   language: 'en',
   onResize: null,
+  onMemoryWarning: null,
   _showCbs: [], _hideCbs: []
 };
 
@@ -84,8 +85,10 @@ function pushTouches(list, t) {
 
 P.init = function () {
   P.isShim = !!wx.__isShim;
-  var info = tryCall(function () { return wx.getSystemInfoSync(); }, null) || {};
-  P.language = (info.language || 'en').toLowerCase();
+  // newer base libraries split getSystemInfoSync into smaller calls; fall back for older clients
+  var info = (wx.getAppBaseInfo && tryCall(function () { return wx.getAppBaseInfo(); }, null)) || {};
+  if (!info.language) info = tryCall(function () { return wx.getSystemInfoSync(); }, null) || {};
+  P.language = String(info.language || 'en').toLowerCase();
   readWindow();
 
   P.canvas = wx.createCanvas();
@@ -130,6 +133,16 @@ P.init = function () {
     });
   }
   if (wx.setKeepScreenOn) tryCall(function () { wx.setKeepScreenOn({ keepScreenOn: true }); });
+  // game audio should mix with other apps and not depend on the iOS ring/silent switch
+  if (wx.setInnerAudioOption) tryCall(function () { wx.setInnerAudioOption({ obeyMuteSwitch: false, mixWithOther: true }); });
+  if (wx.onMemoryWarning) {
+    tryCall(function () {
+      wx.onMemoryWarning(function () {
+        if (wx.triggerGC) tryCall(function () { wx.triggerGC(); });
+        if (P.onMemoryWarning) P.onMemoryWarning();
+      });
+    });
+  }
   if (wx.showShareMenu) tryCall(function () { wx.showShareMenu({ withShareTicket: false }); });
   if (wx.onShareAppMessage) {
     tryCall(function () {
@@ -8682,6 +8695,8 @@ function boot() {
   Audio.init(s.sfx, s.music);
   Assets.init(G.r);
   P.onResize = function () { applyQuality(G.quality); };
+  // low memory: step the render quality down once and stop Auto from raising it again
+  P.onMemoryWarning = function () { G.qLock = true; if (settingsQuality() === -1 && G.quality > 0) applyQuality(G.quality - 1); };
   P.onHide(function () { G.hidden = true; if (G.match) G.match.setPaused(true); S.save(); });
   P.onShow(function () { G.hidden = false; last = P.now(); });
   if (P.isShim && wx.__expose) wx.__expose(G);   // browser preview only: lets automated tests drive the game
