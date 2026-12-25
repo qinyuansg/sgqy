@@ -11254,6 +11254,8 @@ function fetchNext(j) {
   start();
 }
 
+function isSfa(buf) { var b = new Uint8Array(buf, 0, Math.min(4, buf.byteLength)); return b[0] === 83 && b[1] === 70 && b[2] === 65 && b[3] === 49; }
+
 function pot(n) { return (n & (n - 1)) === 0; }
 
 function upload(it, path) {
@@ -11290,8 +11292,9 @@ Loader.step = function (ms) {
       if (it && it.loaded && !it.ready && P.now() - t0 < ms) {
         if (it.kind === 'img') { upload(it, path); it.ready = true; }
         else if (it.kind === 'bin') {
-          if (!it.sfa) it.sfa = new SFA.File(it.buf);
-          if (it.sfa.step(Math.max(1, ms - (P.now() - t0)))) { it.ready = true; it.buf = null; }
+          if (!it.sfa && isSfa(it.buf)) it.sfa = new SFA.File(it.buf);
+          if (!it.sfa) it.ready = true;                              // other containers (sound packs) stay as raw bytes
+          else if (it.sfa.step(Math.max(1, ms - (P.now() - t0)))) { it.ready = true; it.buf = null; }
         } else it.ready = true;
       }
       if (it && it.ready) got += j.all[i][1]; else left++;
