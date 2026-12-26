@@ -1,302 +1,129 @@
 // ─────────────────────────────────────────────────────────────
-// Entities — glowing boost orbs, slow skiers, tofu delivery
-// gates, flying-tofu delivery animation, collision checks
+// entities.js — what happens between the courier and everything
+// else: race gates passed, brushed or missed, tofu thrown to a
+// drop point, close calls, and what one had better not run into.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
-import { CFG, hash, clamp } from './config.js';
-import { heightAt, kickerInfo, KICK } from './world.js';
+import { clamp, lerp, PHYS } from './config.js';
+import { difficulty } from './zones.js';
+import { People } from './people.js';
+import { wallOf } from './terrain.js';
 
-// squared distance from point (px,pz) to the segment the player swept this frame
-function sweptDist2(px, pz, player) {
-  const ax = player.prevX ?? player.x, az = player.prevZ ?? player.z;
-  const dx = player.x - ax, dz = player.z - az;
-  const L2 = dx * dx + dz * dz || 1e-9;
-  let t = ((px - ax) * dx + (pz - az) * dz) / L2;
-  t = clamp(t, 0, 1);
-  const qx = ax + dx * t - px, qz = az + dz * t - pz;
-  return qx * qx + qz * qz;
+// how near the player came to (px, pz) during this frame, squared
+function swept(px, pz, player) {
+  const ax = player.prevX, az = player.prevZ, dx = player.x - ax, dz = player.z - az;
+  const t = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1e-9), 0, 1);
+  return (ax + dx * t - px) ** 2 + (az + dz * t - pz) ** 2;
 }
 
-function glowTex(inner, outer) {
-  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
-  const g = cv.getContext('2d');
-  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-  grad.addColorStop(0, inner); grad.addColorStop(1, outer);
-  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function bannerTex(text) {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
-  const g = cv.getContext('2d');
-  // dark glass panel so it reads against bright snow and sky
-  g.fillStyle = 'rgba(8,18,32,0.72)';
-  if (g.roundRect) { g.beginPath(); g.roundRect(2, 2, 508, 92, 18); g.fill(); }
-  else g.fillRect(2, 2, 508, 92);
-  g.strokeStyle = 'rgba(70,220,255,0.95)';
-  g.lineWidth = 3;
-  if (g.roundRect) { g.beginPath(); g.roundRect(4, 4, 504, 88, 16); g.stroke(); }
-  else g.strokeRect(4, 4, 504, 88);
-  g.font = '700 42px -apple-system, "SF Pro Display", Helvetica, Arial, sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  if (g.letterSpacing !== undefined) g.letterSpacing = '10px';
-  g.fillStyle = 'rgba(150,240,255,1)';
-  g.fillText(text, 260, 52);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-const SKIER_COLORS = [0xd7263d, 0x1f6feb, 0x2fa14f, 0xe8842c, 0x8250df];
-
-function buildSkier(seed) {
-  const g = new THREE.Group();
-  const col = SKIER_COLORS[Math.floor(hash(seed) * SKIER_COLORS.length)];
-  const jacket = new THREE.MeshLambertMaterial({ color: col });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x23272e });
-
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.55, 4, 10), jacket);
-  body.position.y = 0.95; g.add(body);
-  const legs = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.4, 3, 8), dark);
-  legs.position.y = 0.45; g.add(legs);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10),
-    new THREE.MeshLambertMaterial({ color: 0xe9d8c8 }));
-  head.position.y = 1.48; g.add(head);
-  const hat = new THREE.Mesh(new THREE.SphereGeometry(0.155, 12, 8, 0, Math.PI * 2, 0, 1.1), jacket);
-  hat.position.y = 1.52; g.add(hat);
-  for (const sx of [-0.16, 0.16]) {
-    const ski = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 1.85), dark);
-    ski.position.set(sx, 0.05, -0.15);
-    g.add(ski);
-  }
-  return g;
-}
+const SHOULDER = 0.28;                 // half a skier's width, poles aside
+const REACH = 3.0;                     // a gate counts when passed this close, on the outside
+const GENTLE = 4.5;                    // m/s: below this one only bumps into things
+const _w = { x: 0, z: 0 };
 
 export class Entities {
-  constructor(scene) {
-    this.scene = scene;
-    this.orbGeo = new THREE.SphereGeometry(0.48, 14, 12);
-    this.orbMat = new THREE.MeshBasicMaterial({ color: 0x8ff0ff });
-    this.orbGlowMat = new THREE.SpriteMaterial({
-      map: glowTex('rgba(120,235,255,1)', 'rgba(60,190,255,0)'),
-      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-    });
-    this.beamMat = new THREE.MeshBasicMaterial({
-      color: 0x6feaff, transparent: true, opacity: 0.28,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-    });
-    this.beamGeo = new THREE.CylinderGeometry(0.1, 0.16, 5.5, 8, 1, true);
-    this.pylonMat = new THREE.MeshLambertMaterial({ color: 0xdfe9f2, emissive: 0x1c4a5c, emissiveIntensity: 0.6 });
-    this.pylonGlowMat = new THREE.MeshBasicMaterial({
-      color: 0x6feaff, transparent: true, opacity: 0.85,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    this.bannerMat = new THREE.MeshBasicMaterial({
-      map: bannerTex('TOFU  DROP'), transparent: true, side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    this.tofuGeo = new THREE.BoxGeometry(0.34, 0.3, 0.24);
-    this.tofuMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  constructor(scene, world) {
+    this.scene = scene; this.course = world.course;
+    this.magnet = 0;                   // extra reach at the gates, from the gear shop
+    this.people = new People(scene);
+    this.flying = [];
     this.reset();
   }
 
   reset() {
-    if (this.orbs) {
-      for (const o of this.orbs) this.scene.remove(o.group);
-      for (const s of this.skiers) this.scene.remove(s.group);
-      for (const gt of this.gates) this.scene.remove(gt.group);
-      for (const f of this.flying) this.scene.remove(f.mesh);
-    }
-    this.orbs = [];
-    this.skiers = [];
-    this.gates = [];
-    this.flying = [];
-    this.orbCursor = -130;
-    this.skierCursor = -200;
-    this.gateCursor = -380;
-    this.time = 0;
+    this.people.reset();
+    for (const f of this.flying) this.scene.remove(f.mesh);
+    this.flying.length = 0;
+    this.run = { k: -1, passed: 0 };   // the set of gates being ridden, and how many of it were passed
   }
 
-  // ---------- spawning ----------
-  _spawnOrbLine(z) {
-    let seed = Math.floor(-z * 3.1);
-    const rnd = () => hash(seed++ * 2.13);
-    const n = 5 + Math.floor(rnd() * 3);
-    const x0 = (rnd() * 2 - 1) * 9;
-    const curve = (rnd() * 2 - 1) * 4;
-    for (let i = 0; i < n; i++) {
-      const zz = z - i * 6;
-      const xx = clamp(x0 + Math.sin(i / (n - 1) * Math.PI) * curve, -CFG.pisteHalf + 2, CFG.pisteHalf - 2);
-      // keep clear of kicker lips (awkward mid-air placement)
-      const gi = Math.round((-zz - 150) / KICK.spacing);
-      const k = kickerInfo(gi);
-      if (k && zz < k.z0 - KICK.len && zz > k.z0 - KICK.len - 14) continue;
-      const group = new THREE.Group();
-      const core = new THREE.Mesh(this.orbGeo, this.orbMat);
-      const glow = new THREE.Sprite(this.orbGlowMat);
-      glow.scale.setScalar(3.4);
-      const beam = new THREE.Mesh(this.beamGeo, this.beamMat);
-      beam.position.y = 2.4;
-      group.add(core, glow, beam);
-      const baseY = heightAt(xx, zz) + 1.15;
-      group.position.set(xx, baseY, zz);
-      this.scene.add(group);
-      this.orbs.push({ group, x: xx, z: zz, baseY, phase: i * 0.7 });
-    }
-  }
-
-  _spawnSkier(z) {
-    let seed = Math.floor(-z * 5.7);
-    const rnd = () => hash(seed++ * 3.31);
-    const group = buildSkier(seed);
-    const x0 = (rnd() * 2 - 1) * 10;
-    const skier = {
-      group, x0, x: x0, z,
-      vz: -(6.5 + rnd() * 4.5),
-      weaveA: 2 + rnd() * 3,
-      weaveW: 0.5 + rnd() * 0.5,
-      phase: rnd() * 6.28,
-    };
-    group.position.set(x0, heightAt(x0, z), z);
-    this.scene.add(group);
-    this.skiers.push(skier);
-  }
-
-  _spawnGate(z) {
-    const group = new THREE.Group();
-    const gx = CFG.pisteHalf - 1.5;
-    for (const sx of [-gx, gx]) {
-      const y = heightAt(sx, z);
-      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 6.5, 10), this.pylonMat);
-      pylon.position.set(sx, y + 3.25, z);
-      group.add(pylon);
-      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 6.6, 6), this.pylonGlowMat);
-      core.position.set(sx, y + 3.3, z);
-      group.add(core);
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), this.pylonGlowMat);
-      tip.position.set(sx, y + 6.6, z);
-      group.add(tip);
-    }
-    const midY = heightAt(0, z);
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 1.9), this.bannerMat);
-    banner.position.set(0, midY + 6.4, z);
-    group.add(banner);
-    this.scene.add(group);
-    this.gates.push({ group, banner, z, done: false });
-  }
-
-  deliverAnim(from, gate) {
-    const mesh = new THREE.Mesh(this.tofuGeo, this.tofuMat);
-    mesh.position.copy(from);
+  // the carton leaves the hand and lands on the counter of the stand, the way thrown things fly
+  deliverAnim(from, drop) {
+    const mesh = new THREE.Mesh(this.course.parcel, this.course.parcelMat), T = clamp(from.distanceTo(drop.stand) / 15, 0.65, 1.3);
+    mesh.position.copy(from); mesh.castShadow = true;
     this.scene.add(mesh);
-    const gx = CFG.pisteHalf - 1.5;
-    const sx = from.x < 0 ? -gx : gx;
-    const target = new THREE.Vector3(sx, heightAt(sx, gate.z) + 5.8, gate.z);
-    this.flying.push({ mesh, from: from.clone(), to: target, t: 0 });
+    const v = drop.stand.clone().sub(from).divideScalar(T); v.y += 0.5 * PHYS.g * T;
+    this.flying.push({ mesh, v, T, t: 0, to: drop.stand, w: 2 + Math.random() * 3 });
   }
 
-  // ---------- per-frame ----------
   update(dt, player, world, cb) {
-    this.time += dt;
-    const pz = player.z;
+    const p = player, diff = difficulty(-p.z);
+    this.people.update(dt, p, world.ctx.camera, diff);
+    if (!p.crashed) { this._gates(p, cb); this._drops(p, cb); this._people(p, cb); this._obstacles(p, world, cb); }
 
-    // spawn ahead
-    while (this.orbCursor > pz - 520) {
-      this.orbCursor -= 95 + hash(Math.floor(-this.orbCursor) * 1.3) * 70;
-      this._spawnOrbLine(this.orbCursor);
-    }
-    while (this.skierCursor > pz - 520) {
-      this.skierCursor -= 110 + hash(Math.floor(-this.skierCursor) * 2.9) * 90;
-      if (hash(Math.floor(-this.skierCursor) * 4.7) < 0.82) this._spawnSkier(this.skierCursor);
-    }
-    while (this.gateCursor > pz - 700) {
-      this._spawnGate(this.gateCursor);
-      this.gateCursor -= 460 + hash(Math.floor(-this.gateCursor)) * 140;
-    }
-
-    // orbs: bob, spin, collect, cull
-    for (let i = this.orbs.length - 1; i >= 0; i--) {
-      const o = this.orbs[i];
-      if (o.z > pz + 25) { this.scene.remove(o.group); this.orbs.splice(i, 1); continue; }
-      o.group.position.y = o.baseY + Math.sin(this.time * 3 + o.phase) * 0.22;
-      o.group.rotation.y += dt * 2;
-      const dy = o.group.position.y - player.y;
-      if (sweptDist2(o.x, o.z, player) < 2.9 && Math.abs(dy) < 2.4) {
-        cb.collectOrb(o.group.position.clone());
-        this.scene.remove(o.group);
-        this.orbs.splice(i, 1);
-      }
-    }
-
-    // skiers: glide + weave, crash check, cull
-    for (let i = this.skiers.length - 1; i >= 0; i--) {
-      const s = this.skiers[i];
-      if (s.z > pz + 40) { this.scene.remove(s.group); this.skiers.splice(i, 1); continue; }
-      s.z += s.vz * dt;
-      const prevX = s.x;
-      s.x = clamp(s.x0 + Math.sin(this.time * s.weaveW + s.phase) * s.weaveA, -CFG.pisteHalf + 1, CFG.pisteHalf - 1);
-      const y = heightAt(s.x, s.z);
-      s.group.position.set(s.x, y, s.z);
-      s.group.rotation.y = Math.atan2(s.x - prevX, -s.vz * dt || 1e-4) * 0.7;
-      s.group.rotation.z = Math.sin(this.time * s.weaveW + s.phase) * 0.08;
-
-      if (!player.crashed) {
-        if (sweptDist2(s.x, s.z, player) < 1.3 && player.y < y + 2.0) cb.crash('skier');
-      }
-    }
-
-    // trees + scenery collision
-    if (!player.crashed && player.grounded !== null) {
-      for (const t of world.nearTrees(player.x, player.z)) {
-        const rr = t.r + 0.45;
-        if (sweptDist2(t.x, t.z, player) < rr * rr && player.y < t.top) {
-          cb.crash('tree');
-          break;
-        }
-      }
-      if (!player.crashed) {
-        for (const s of world.sceneryCollidables(player.z)) {
-          if (sweptDist2(s.x, s.z, player) < s.r * s.r) { cb.crash(s.label); break; }
-        }
-      }
-    }
-
-    // gates: delivery trigger / missed, pulse, cull
-    for (let i = this.gates.length - 1; i >= 0; i--) {
-      const gt = this.gates[i];
-      if (gt.z > pz + 60) { this.scene.remove(gt.group); this.gates.splice(i, 1); continue; }
-      gt.banner.position.y += Math.sin(this.time * 1.8) * dt * 0.35;
-      const sc = 1 + Math.sin(this.time * 2.4) * 0.02;
-      gt.banner.scale.set(sc, sc, 1);
-      if (!gt.done && !player.crashed) {
-        if (player.z <= gt.z + 1.2 && player.z >= gt.z - 3.5) {
-          gt.done = true;
-          if (Math.abs(player.x) < CFG.pisteHalf - 1) cb.delivery(gt);
-          else cb.missedGate(gt);
-        } else if (player.z < gt.z - 3.5) {
-          gt.done = true;
-          cb.missedGate(gt);
-        }
-      }
-    }
-
-    // flying tofu delivery animation
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const f = this.flying[i];
-      f.t += dt * 2.1;
-      if (f.t >= 1) {
-        cb.tofuArrived?.(f.to);
-        this.scene.remove(f.mesh);
-        this.flying.splice(i, 1);
-        continue;
-      }
-      const t = f.t;
-      f.mesh.position.lerpVectors(f.from, f.to, t);
-      f.mesh.position.y += Math.sin(t * Math.PI) * 3.2;
-      f.mesh.rotation.x += dt * 7;
-      f.mesh.rotation.y += dt * 5;
+      f.t += dt;
+      if (f.t >= f.T) { f.mesh.position.copy(f.to); f.mesh.rotation.set(0, f.mesh.rotation.y, 0); if (!f.down) { f.down = true; cb.tofuArrived?.(f.to); } if (f.t > f.T + 3) { this.scene.remove(f.mesh); this.flying.splice(i, 1); } continue; }
+      f.v.y -= PHYS.g * dt; f.mesh.position.addScaledVector(f.v, dt); f.mesh.rotation.x += f.w * dt; f.mesh.rotation.y += f.w * 0.6 * dt;
     }
+  }
+
+  _gates(p, cb) {
+    for (const g of this.course.gates) {
+      if (g.done || p.z > g.z) continue;
+      g.done = true;
+      if (g.z - p.z > 12) continue;                                    // put down behind the rider
+      const t = clamp((p.prevZ - g.z) / (p.prevZ - p.z || 1e-6), 0, 1), out = (lerp(p.prevX, p.x, t) - g.x) * g.off;
+      const skis = out + (p.foot.x - p.x) * g.off;                      // leaning round it, the skis run further out than the body
+      const over = p.y - g.y > 1.7;                                    // flew over it
+      if (!over && out > -0.75 - SHOULDER && out < SHOULDER) this.course.hit(g, p.speed, -g.off);
+      if (this.run.k !== g.set.k) this.run = { k: g.set.k, passed: 0 };
+      if (!over && skis > -0.10 && out <= REACH + this.magnet) {
+        this.run.passed += 1;
+        cb.gate(g, { brushed: out < SHOULDER, tight: skis < 1.3, n: this.run.passed });
+        if (g.i === g.set.n - 1 && this.run.passed === g.set.n) cb.setDone(g.set);
+      } else cb.gateMissed(g, !over && skis <= -0.10 && skis > -0.75);
+    }
+  }
+
+  _drops(p, cb) {
+    for (const g of this.course.drops) {
+      if (g.done) continue;
+      const rx = p.x - g.x, rz = p.z - g.z, past = rx * g.tx + rz * g.tz;
+      if (past < -0.6) continue;
+      g.done = true;
+      if (past > 14) continue;
+      const off = Math.abs(rx * g.nx + rz * g.nz);
+      g.perfect = off < 1.1;
+      if (off <= g.half) cb.delivery(g); else cb.missedDrop(g);
+    }
+  }
+
+  _people(p, cb) {
+    for (const s of this.people.live) {
+      if (s.fall || Math.abs(s.z - p.z) > 12) continue;
+      if (swept(s.x, s.z, p) < 0.85 && p.y < s.y + s.h) {
+        const child = s.fig.o.child;                                    // nobody runs a child over: she throws herself down beside it
+        if (!child) this.people.knock(s, p.x > s.x ? -1 : 1);
+        if (p.speed > GENTLE) { cb.crash(child ? 'child' : 'skier', s); return; }
+        p.stumble(0.2);
+      } else if (!s.passed && p.z < s.z) {
+        s.passed = true;
+        if (Math.abs(p.x - s.x) < 2.6 && p.speed > 13 && p.y < s.y + 2.4) cb.nearMiss('skier', s.x - p.x);
+      }
+    }
+  }
+
+  _obstacles(p, world, cb) {
+    for (const t of world.nearTrees(p.x, p.z)) {
+      if (this._into(p, t, 'tree', cb)) return;
+      if (!t.nm && p.z < t.z && p.z > t.z - 6) {
+        t.nm = true;
+        if (Math.abs(p.x - t.x) < t.r + 1.9 && p.speed > 13 && p.y < t.top) cb.nearMiss('tree', t.x - p.x); else cb.passed(t.x - p.x, 1);
+      }
+    }
+    for (const s of world.sceneryCollidables(p.z)) if (this._into(p, s, s.label, cb)) return;
+    // stopped by something, she looks round
+    if (p.stopped) p.around = [...world.nearTrees(p.x, p.z), ...world.sceneryCollidables(p.z)].filter(o => p.y < o.top && wallOf(o, p.x, p.z, _w) < 4.4);
+  }
+
+  // Has she run into o? True when that was that. Slow enough, or saved by the helmet,
+  // she is still on her feet — in front of it, not in it.
+  _into(p, o, what, cb) {
+    if (p.y > o.top || (o.w ? wallOf(o, p.x, p.z, _w) > SHOULDER : swept(o.x, o.z, p) > (o.r + SHOULDER) ** 2)) return false;
+    if (p.speed > GENTLE && cb.crash(what, o)) return true;
+    p.holdOff(o, SHOULDER + 0.04);
+    return false;
   }
 }
