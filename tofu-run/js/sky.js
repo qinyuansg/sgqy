@@ -264,7 +264,7 @@ export class Sky {
     put(LIGHT.uZen, look.zen); put(LIGHT.uLow, look.low); put(LIGHT.uHor, look.hor); put(LIGHT.uGlow, look.glow);
     put(AIR.uAirSun, look.airSun); put(AIR.uAirDir, look.sunDir);
     const f = LIGHT.uFloodE.value, k = 2600 * look.flood;       // 3 W/m² in the middle of a pool, 20 m from the lamp
-    f.x = k; f.y = 0.93 * k; f.z = 0.86 * k;
+    f.x = 0.86 * k; f.y = 0.92 * k; f.z = k;                    // cool white LEDs
     const fog = this.scene.fog;
     fog.color.copy(look.air); fog.density = 0.001 / look.haze;
 

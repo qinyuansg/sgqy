@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { lit, LIGHT_BODY, noiseTexture } from './kit.js';
-import { SNOW } from './look.js';
+import { LOOSE_SNOW } from './ground.js';
 
 const TAU = Math.PI * 2, CUTS = 11;
 
@@ -92,22 +92,15 @@ const PARS = /* glsl */`#include <common>
   varying vec3 vOwn, vAt; varying vec2 vPart;    // its own place, metres from its foot; what it is and how open it lies
   varying vec4 vMid;                             // the foot in the world, and the block's radius
   uniform sampler2D uNoise; uniform vec3 uCut[ ${CUTS} ]; uniform vec2 uSeat;
-  vec4 all3(vec3 p, vec3 w) { return texture2D( uNoise, p.zy ) * w.x + texture2D( uNoise, p.xz ) * w.y + texture2D( uNoise, p.xy ) * w.z; }`;
+  vec4 all3(vec3 p, vec3 w) { return texture2D( uNoise, p.zy ) * w.x + texture2D( uNoise, p.xz ) * w.y + texture2D( uNoise, p.xy ) * w.z; }
+  ${LOOSE_SNOW}`;
 
 const SURFACE = /* glsl */`
   vec3 nW = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz ), at3 = vMid.xyz + vAt;
   float open_ = vPart.y;
-  vec3 snow = vec3( ${SNOW.map(v => v.toFixed(2)).join(', ')} );
-  {
-    // the same ripples and crystals as in the snow around it (ground.js)
-    vec2 g = vec2( shadeUv( at3 ).x * 170.0 - 85.0, floor( vMid.z / 100.0 ) * 100.0 - at3.z );
-    vec4 big = texture2D( uNoise, vec2( g.x / 41.0, g.y * 0.02 ) ), mid = texture2D( uNoise, vec2( g.x / 10.0, g.y * 0.10 ) );
-    vec4 fine = texture2D( uNoise, vec2( g.x / 2.7, g.y * 0.37 ) ), grain = texture2D( uNoise, vec2( g.x * 1.7, g.y * 1.70 ) );
-    float low = mix( 0.42, 1.0, smoothstep( 0.05, 0.40, uSunW.y ) );
-    vec2 k = ( ( big.gb - 0.5 ) * 0.22 + ( mid.rg - 0.5 ) * 0.52 + ( fine.rg - 0.5 ) * 0.42 ) * low + ( grain.rg - 0.5 ) * 0.22;
-    snow *= 1.0 + ( big.r - 0.5 ) * 0.05;
-    if ( vPart.x > 0.5 ) nW = normalize( nW + vec3( - k.x, 0.0, k.y ) * max( nW.y, 0.0 ) );
-  }
+  vec2 ripple;
+  vec3 snow = looseSnow( at3, floor( vMid.z / 100.0 ) * 100.0, uSunW.y, ripple );
+  if ( vPart.x > 0.5 ) nW = normalize( nW + vec3( - ripple.x, 0.0, ripple.y ) * max( nW.y, 0.0 ) );
   diffuseColor.rgb = snow;
   if ( vPart.x < 0.5 ) {
     vec3 w = nW * nW; w /= w.x + w.y + w.z;

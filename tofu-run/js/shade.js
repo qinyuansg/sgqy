@@ -26,7 +26,7 @@ const TILES = RING / CFG.chunkLen;
 const W = 768, H = 384 * TILES;
 const MAX_V = 60000;
 
-const KIND = { tree: 1, bar: 2, block: 3, well: 4, track: 5, lamp: 6, screen: 7, mound: 8 };
+const KIND = { tree: 1, bar: 2, block: 3, well: 4, track: 5, lamp: 6, screen: 7, mound: 8, front: 9 };
 
 export class Shade {
   constructor(renderer) {
@@ -73,9 +73,12 @@ export class Shade {
             o.g = 1.0 - smoothstep(0.25, 1.0, length(q.xy));
           } else if (vKind < 5.5) {     // a line somebody skied
             o.b = 1.0 - smoothstep(0.2, 1.0, x);
-          } else if (vKind < 6.5) {     // the pool of light under a lamp
-            float r = min(length(q.xy), 1.0);
-            a = (1.0 - r) * (1.0 - r) / (1.0 + 6.0 * r * r);
+          } else if (vKind < 6.5) {     // the pool of light under a lamp a quarter as high as the pool is wide each way
+            float r2 = min(dot(q.xy, q.xy), 1.0);
+            a = (1.0 - r2) * (1.0 - r2) * pow(1.0 + 16.0 * r2, -1.5);
+          } else if (vKind > 8.5) {     // light that falls out of a row of windows, along: 4.2 times as far as they are high
+            float f = t * 4.2;
+            a = (1.0 - f / sqrt(1.0 + f * f)) * (1.0 - smoothstep(blur, 1.0, x)) * (1.0 - smoothstep(0.75, 1.0, t));
           } else if (vKind < 7.5) {     // a net or a fence: thin, long, and light comes through
             o.r = (1.0 - smoothstep(0.92 - blur, 1.0, t));
           } else {                      // a boulder: round at the far end
@@ -179,7 +182,10 @@ export class Shade {
   }
   house(x, z, h, half) { this._cast(KIND.block, x, z, h, half); this.well(x, z, half * 1.6, 0.7); }
   mound(x, z, h, r) { this._cast(KIND.mound, x, z, h, r, 1, r); this.well(x, z, r * 1.5, 0.6); }
-  lamp(x, z, r, k = 1) { this.well(x, z, r, k, KIND.lamp); }
+  // a lamp h metres up
+  lamp(x, z, h, k = 1) { this.well(x, z, h * 4, k, KIND.lamp); }
+  // a front with windows, half metres to each side of (x, z), looking toward (ux, uz) and lit up to h metres
+  front(x, z, ux, uz, half, h, k) { const wide = half + h * 1.6; this._strip(KIND.front, x, z, ux, uz, h * 4.2, wide, half / wide * 0.8, k, 3); }
   // a net or fence from a to b that lets part of the light through
   screen(xa, za, xb, zb, h, k) {
     const S = this._sun(-za);

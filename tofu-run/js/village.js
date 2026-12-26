@@ -22,14 +22,14 @@ export class Village {
     this.live = new Map();
     this.buildings = [];                // every wall, post and rack standing, as wallOf() in terrain.js wants them
     const mat = builtMaterial({ shade: true });
-    // kinds of building: footprint and height, how many may stand at once, how common they are; and
-    // their walls, where those are not simply the footprint: [middle x, z, half width, depth, height]
-    const K = (geom, w, d, h, cap, share, label, walls = [[0, 0, w / 2, d / 2, h]]) => ({ flock: new Flock(scene, geom, mat, cap), w, d, h, r: Math.hypot(w, d) / 2, share, label, walls });
+    // kinds of building: footprint and height, how many may stand at once, how common they are; how high the front is lit
+    // and how strongly; and the walls, where those are not simply the footprint: [middle x, z, half width, depth, height]
+    const K = (geom, w, d, h, cap, share, label, glow, walls = [[0, 0, w / 2, d / 2, h]]) => ({ flock: new Flock(scene, geom, mat, cap), w, d, h, r: Math.hypot(w, d) / 2, share, label, glow, walls });
     this.kinds = [
-      K(chalet({ w: 10, d: 13, stone: 1, floors: 2, shutter: 0x33463c }), 10, 13, 9, 14, 0.4, 'a chalet'),
-      K(chalet({ w: 8.4, d: 10, stone: 1, floors: 2, shutter: 0x6b2a22, turned: true }), 8.4, 10, 8.4, 14, 0.4, 'a chalet'),
-      K(chalet({ w: 15, d: 19, stone: 1, floors: 3, shutter: 0x2f3b45, glass: true }), 15, 19, 12.5, 6, 0.2, 'the lodge'),
-      K(church(), 11, 27, 38, 1, 0, 'the village church', [[0, -3, 5.15, 10.15, 12.4], [0, 9.2, 2.5, 2.6, 38]]),
+      K(chalet({ w: 10, d: 13, stone: 1, floors: 2, shutter: 0x33463c }), 10, 13, 9, 14, 0.4, 'a chalet', [4, 0.45]),
+      K(chalet({ w: 8.4, d: 10, stone: 1, floors: 2, shutter: 0x6b2a22, turned: true }), 8.4, 10, 8.4, 14, 0.4, 'a chalet', [4, 0.40]),
+      K(chalet({ w: 15, d: 19, stone: 1, floors: 3, shutter: 0x2f3b45, glass: true }), 15, 19, 12.5, 6, 0.2, 'the lodge', [5.6, 1]),
+      K(church(), 11, 27, 38, 1, 0, 'the village church', [4, 0.4], [[0, -3, 5.15, 10.15, 12.4], [0, 9.2, 2.5, 2.6, 38]]),
     ];
     // iron lantern posts, 4 m; bollards, 1 m, their light in a slot under the cap; racks full of skis
     const iron = { c: 0x17191c, f: 0.05 };
@@ -94,7 +94,7 @@ export class Village {
         chunk.shade.house(x, z, kind.h * 0.8, Math.min(kind.w, kind.d) * 0.62);
         // light falls out of the front windows
         const out = kind.d / 2 + 2.6;
-        for (const f of [-0.28, 0.28]) chunk.shade.lamp(x + s * out + c * f * kind.w, z + c * out - s * f * kind.w, 7.5, 0.5);
+        chunk.shade.front(x + s * kind.d / 2, z + c * kind.d / 2, s, c, kind.w * 0.42, kind.glow[0], kind.glow[1]);
         if (k !== 3 && rnd() < 0.7) {
           const q = kind.w * 0.3, rx = x + s * (out - 1.4) + c * q, rz = z + c * (out - 1.4) - s * q, ry = heightAt(rx, rz);
           if (put(this.racks, m4(rx, ry, rz, 1, 1, 1, yaw))) solid(q + 1.35, out - 1.35, 2.65, 0.3, ry - y + 1.5, 'a ski rack');
@@ -111,7 +111,7 @@ export class Village {
         if (!tall && barrierAt(z, side) < 9 && i % 2) continue;
         const x = courseX(z) + side * (pisteHalf(z) + (tall ? 2.5 : 1.7)), y = heightAt(x, z);
         if (!put(tall ? this.lanterns : this.bollards, _m.makeTranslation(x, y, z))) continue;
-        chunk.shade.lamp(x, z, tall ? 10 : 4.2, tall ? 1 : 0.7);
+        chunk.shade.lamp(x, z, tall ? 4 : 1.05, tall ? 1 : 0.7);
         chunk.keepOut.push({ x, z, r: 3 });
         if (tall) { const post = { x, z, r: 0.14, top: y + 4, label: 'a lantern' }; this.buildings.push(post); rec.buildings.push(post); }
       }

@@ -811,6 +811,24 @@ const suites = {
       return odd;
     });
     ok('mech: gondola cabins, close and distant, without a gap', !r.length, r.slice(0, 3).join(' | '));
+
+    // the woods: no stretch has more trees than there is room to draw, and what is made of boughs stands on a stem
+    r = await ev(() => {
+      const T = window.__tofu, F = T.world.forest, odd = new Set(), seen = new Set();
+      let most = 0;
+      for (let s = 50; s < 9900; s += 290) {
+        T.still(s, 0, 18);
+        for (const [i, c] of F.live) {
+          seen.add(i);
+          if (c.trees.length >= c.mesh.geometry.attributes.aTree.count) odd.add(`stretch ${i} is full`);
+        }
+        const near = F.real.reduce((a, m) => a + m.geometry.instanceCount, 0);
+        if (F.stems.geometry.instanceCount !== near) odd.add(`${s}: ${near} trees on ${F.stems.geometry.instanceCount} stems`);
+        most = Math.max(most, near);
+      }
+      return { odd: [...odd], seen: seen.size, most };
+    });
+    ok('mech: every wood is drawn whole, every tree close by on its stem', !r.odd.length && r.seen >= 100 && r.most > 20, `${r.seen} stretches, ${r.most} close by; ${r.odd.slice(0, 3).join(' | ')}`);
     ok('mech: no page errors', !errs.length, errs.slice(0, 4).join(' || '));
     await ctx.close();
   },

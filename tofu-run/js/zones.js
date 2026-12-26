@@ -27,6 +27,7 @@ export const ZONE_LEN = 1000; // metres of descent per zone
 //  lamps                 how much windows, lanterns and the town light up
 //  shutter               the camera's: 1/x s. The darker it is, the longer it stays open, the more the speed blurs
 //  snowfall trees danger village    weather and hazards
+//  edge                  how much of the way tall trees stand right beside the piste: 0 … 1
 export const ZONES = [
   {
     name: 'SUMMIT RIDGE', tag: 'DAWN PATROL',
@@ -34,15 +35,15 @@ export const ZONES = [
     lit: 0xc9b8ba, shade: 0x7d8bab, peakLit: 0xf7cda2, peakShade: 0x7488a8, baked: 0,
     air: 0x9aa5b9, airSun: 0xe0c6b2, haze: 40, lake: 0x6d7f9c,
     cloud: 1, cirrus: 0.45, stars: 0, alpen: 0.6, flood: 0, lamps: 0.3, night: 0,
-    shutter: 130, snowfall: 0.12, trees: 0.7, danger: 0.12, village: 0.12,
+    shutter: 130, snowfall: 0.12, trees: 0.7, edge: 1.2, danger: 0.12, village: 0.12,
   },
   {
     name: 'GLACIER BOWL', tag: 'BLUEBIRD',
-    zen: 0x3f74bd, low: 0x8db7e3, hor: 0xcfe0ee, glow: 0xeaf4ff, sun: [-50, 25], moon: 0,
-    lit: 0xe2dedd, shade: 0x62779a, peakLit: 0xecebee, peakShade: 0x6b89b4, baked: 1,
+    zen: 0x3f74bd, low: 0x8db7e3, hor: 0xcfe0ee, glow: 0xeaf4ff, sun: [-62, 20], moon: 0,
+    lit: 0xdcdce1, shade: 0x62779a, peakLit: 0xecebee, peakShade: 0x6b89b4, baked: 1,
     air: 0x9dbfe5, airSun: 0xdfe8ee, haze: 48, lake: 0x40718e,
     cloud: 0, cirrus: 0.35, stars: 0, alpen: 0, flood: 0, lamps: 0.12, night: 0,
-    shutter: 300, snowfall: 0.04, trees: 0.8, danger: 0.08, village: 0.3,
+    shutter: 300, snowfall: 0.04, trees: 0.8, edge: 0.95, danger: 0.08, village: 0.3,
   },
   {
     name: 'PINE FOREST', tag: 'GOLDEN HOUR',
@@ -50,7 +51,7 @@ export const ZONES = [
     lit: 0xecd0b4, shade: 0x66759a, peakLit: 0xf4cfae, peakShade: 0x8390ae, baked: 2,
     air: 0xb9aeb3, airSun: 0xf8d3a0, haze: 13, lake: 0x7d8da8,
     cloud: 0, cirrus: 0.6, stars: 0, alpen: 0, flood: 0, lamps: 0.45, night: 0.05,
-    shutter: 170, snowfall: 0.3, trees: 1.9, danger: 0.26, village: 0.45,
+    shutter: 170, snowfall: 0.3, trees: 1.9, edge: 1, danger: 0.26, village: 0.45,
   },
   {
     name: 'LANTERN VILLAGE', tag: 'BLUE HOUR',
@@ -58,7 +59,7 @@ export const ZONES = [
     lit: 0xa79db8, shade: 0x938db2, peakLit: 0xf6bfae, peakShade: 0xa3a2cb, baked: 2,
     air: 0xa59cc0, airSun: 0xdcb0b8, haze: 18, lake: 0x8f8fb8,
     cloud: 0, cirrus: 0.7, stars: 0.06, alpen: 1, flood: 0, lamps: 1, night: 0.5,
-    shutter: 100, snowfall: 0.35, trees: 1.0, danger: 0.16, village: 5.5,
+    shutter: 100, snowfall: 0.35, trees: 1.0, edge: 0.45, danger: 0.16, village: 5.5,
   },
   {
     name: 'MOONLIGHT VALLEY', tag: 'NIGHT SHIFT',
@@ -66,7 +67,7 @@ export const ZONES = [
     lit: 0x2f3d5a, shade: 0x212c44, peakLit: 0x4a638c, peakShade: 0x1f2e4a, baked: 1,
     air: 0x14264a, airSun: 0x14264a, haze: 16, lake: 0x0e1c38,
     cloud: 0, cirrus: 0, stars: 1, alpen: 0, flood: 1, lamps: 1.25, night: 1,
-    shutter: 90, snowfall: 0.45, trees: 1.5, danger: 0.18, village: 0.8,
+    shutter: 90, snowfall: 0.45, trees: 1.5, edge: 0.8, danger: 0.18, village: 0.8,
   },
 ];
 

@@ -79,7 +79,7 @@ const DETAIL = /* glsl */`
   if ( crust > 0.002 ) waves = textureGrad( uNoise, wv, wx, wy ).b;
   gs += ( waves - 0.5 ) * 1.1 * crust; gd += ( waves - 0.5 ) * 0.45 * crust;
   // a low sun picks out every ripple; soften them as the eye does
-  float low = mix( 0.42, 1.0, smoothstep( 0.05, 0.40, uSunW.y ) );
+  float low = mix( 0.60, 1.0, smoothstep( 0.05, 0.40, uSunW.y ) );
   gd = mix( gd * low, gd, res * ribs ); gs *= low;
   // the grain of the crystals, close by
   gd += ( grain.r - 0.5 ) * 0.22; gs += ( grain.g - 0.5 ) * 0.22;
@@ -93,6 +93,18 @@ const DETAIL = /* glsl */`
   snow = mix( snow, vec3( 0.66, 0.76, 0.86 ), ice * 0.55 + crust * 0.12 );
   diffuseColor.rgb = snow;
   diffuseColor.a = ( 1.0 - smoothstep( 560.0, 690.0, dist ) ) * ( 1.0 - smoothstep( 138.0, 166.0, abs( d ) ) );`;
+
+// the same snow for what lies on it, a drift behind a rock or a heap round a tree: its colour, and in k its ripples (rise
+// per metre to the right, and downhill). z0: a full hundred metres near by, which keeps the numbers small
+export const LOOSE_SNOW = /* glsl */`
+  vec3 looseSnow( vec3 at, float z0, float sunUp, out vec2 k ) {
+    vec2 g = vec2( shadeUv( at ).x * 170.0 - 85.0, z0 - at.z );
+    vec4 big = texture2D( uNoise, vec2( g.x / 41.0, g.y * 0.02 ) ), mid = texture2D( uNoise, vec2( g.x / 10.0, g.y * 0.10 ) );
+    vec4 fine = texture2D( uNoise, vec2( g.x / 2.7, g.y * 0.37 ) ), grain = texture2D( uNoise, vec2( g.x * 1.7, g.y * 1.70 ) );
+    float low = mix( 0.60, 1.0, smoothstep( 0.05, 0.40, sunUp ) );
+    k = ( ( big.gb - 0.5 ) * 0.22 + ( mid.rg - 0.5 ) * 0.52 + ( fine.rg - 0.5 ) * 0.42 ) * low + ( grain.rg - 0.5 ) * 0.22;
+    return vec3( ${SNOW.map(v => v.toFixed(2)).join(', ')} ) * ( 1.0 + ( big.r - 0.5 ) * 0.05 );
+  }`;
 
 const SHADE_LOOKUP = /* glsl */`
   // beyond the picture's edge: the average shade under trees

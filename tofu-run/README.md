@@ -125,10 +125,10 @@ On an iPhone the sound follows the silent switch, and stops when the app goes in
 - `js/zones.js` holds the colours that snow, sky and peaks should have on the screen at that hour. `js/look.js` runs them backwards through the film curve to find the sun and sky light that give them.
 - Groomed snow is lit ridge by ridge: the corduroy, 3.4 cm apart, is a formula in the shader, and the sun does not reach the bottom of its grooves. What the comb leaves between the ridges and the tracks of 22 skiers are worked out once at the start as one picture, 21.6 m wide and 100 m long (`js/piste.js`).
 - At sunrise cloud lies in the valley. Each line of sight is led through it step by step (`js/sky.js`), so hills look out of it and its edges are soft.
-- The far mountains were grown and eroded offline, then stored as light, land and distance (`tools/panorama.c`), so one picture serves every hour. The same goes for the spruces (`tools/spruce.c`): photographs in the distance, real boughs from 36 m (from less where the forest is dense). Boughs that come between the camera and the skier dissolve.
+- The far mountains were grown and eroded offline, then stored as light, land and distance (`tools/panorama.c`), so one picture serves every hour. The same goes for the spruces (`tools/spruce.c`): photographs in the distance, real boughs on a stem with bark, its foot in a heap of snow, from 36 m (from less where the forest is dense). Boughs that come between the camera and the skier dissolve. Below the summit the piste was cut through a wood: tall trees stand right beside it for a few dozen metres at a time, and their shade lies across the snow.
 - The panels of the gates are cloth: the folds are in the mesh, the wind fills them more and less, and the sun shines through the weave. Up to 170 m away a gondola cabin has real panes; behind them sit the people going up, and their skis stand in the racks outside.
 - Boulders are blocks cut along joints (`js/rocks.js`); breaks, bands, lichen and the snow on their ledges are worked out for every pixel.
-- Near shadows are drawn every frame around the rider; the long shade of trees, houses and masts is drawn once per 100 m.
+- Near shadows are drawn every frame around the rider; the long shade of trees, houses and masts, and the light of lanterns and lit windows on the snow, are drawn once per 100 m.
 - Float target, multisampling, bloom, a motion blur worked out from depth and shutter time, filmic tone curve. Four levels of quality; during a run the game steps down when it cannot hold the frame rate. At the start it checks that the graphics driver really delivers a picture, and does without the effects if it does not.
 
 ## Files
@@ -155,7 +155,7 @@ js/
   vendor/three.module.js
 tools/                not part of the app
   physics-check.mjs   rides test slopes and compares with theory
-  play-check.cjs      plays the game in a headless browser: 217 checks, from double taps to saved games
+  play-check.cjs      plays the game in a headless browser: 218 checks, from double taps to saved games
   pilot.js            the rider for it
   panorama.c .py  spruce.c .py  facade.py    make js/tex
 ```

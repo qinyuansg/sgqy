@@ -41,7 +41,7 @@ export function lightDir(az, el, out = new THREE.Vector3()) {
 
 // ---------- the five zones as light ----------
 const SKY = ['zen', 'low', 'hor', 'glow', 'air', 'airSun', 'lake', 'peakShade'];
-const NUM = ['haze', 'cloud', 'cirrus', 'stars', 'flood', 'lamps', 'night', 'snowfall', 'trees', 'danger', 'village', 'shutter'];
+const NUM = ['haze', 'cloud', 'cirrus', 'stars', 'flood', 'lamps', 'night', 'snowfall', 'trees', 'edge', 'danger', 'village', 'shutter'];
 const HILL = new THREE.Vector3(0, 0.961, -0.276);  // the average slope the snow colours are meant for
 const LIGHT = ZONES.map(z => {
   const o = { az: z.sun[0], el: z.sun[1], moon: z.moon, baked: z.baked, alpen: z.alpen };

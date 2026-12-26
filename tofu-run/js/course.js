@@ -183,7 +183,7 @@ export class Course {
     const s = D.d > 0 ? -1 : 1, sx = x + drop.nx * (D.half + 1.7) * s + drop.tx * 0.6, sz = z + drop.nz * (D.half + 1.7) * s + drop.tz * 0.6, sy = heightAt(sx, sz) - 0.12;
     put(this.stands, m4(sx, sy, sz, 1, 1, 1, yaw));
     drop.stand = new THREE.Vector3(sx, sy + 1.12, sz);
-    chunk.shade.house(sx, sz, 2.6, 1.05); chunk.shade.lamp(sx - drop.tx * 1.4, sz - drop.tz * 1.4, 4.5, 0.9);
+    chunk.shade.house(sx, sz, 2.6, 1.05); chunk.shade.lamp(sx - drop.tx * 1.4, sz - drop.tz * 1.4, 1.9, 0.9);
     rec.hard.push({ x: sx, z: sz, r: 1.05, top: sy + 2.8, label: 'the drop stand' });
     strips.push({ pts: [[D.d - D.half + 0.25, D.s], [D.d + D.half - 0.25, D.s]], half: 0.16 });
     rec.drops.push(drop);
