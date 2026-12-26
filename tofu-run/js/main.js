@@ -94,7 +94,7 @@ function haptic(kind) {
     if (H) {
       if (kind === 'success') H.notification({ type: 'SUCCESS' });
       else H.impact({ style: kind.toUpperCase() });
-    } else {
+    } else if (navigator.userActivation?.hasBeenActive !== false) {      // not before the first touch
       navigator.vibrate?.(kind === 'heavy' ? 40 : kind === 'medium' ? 22 : kind === 'success' ? [16, 40, 28] : 10);
     }
   } catch { /* no haptics on this device */ }
@@ -119,7 +119,7 @@ const G = {
   cSide: 0, cHold: 0, cCounted: false, lastSide: 0, gap: 9, links: 0,
   tuckT: 0, stopV: 0,
   powderRun: 0,
-  tutL: 0, tutR: 0, tutHop: false, tutHold: 0,
+  tutL: 0, tutR: 0, tutHop: false, tutHold: 0, tutT: 0, tutOn: false,
   muted: false,
   ghost: params.has('ghost'),   // dev flag: no crashes
 };
@@ -214,7 +214,21 @@ function openStory() {
   openSheet('story');
 }
 
-const on = (id, fn) => $(id).addEventListener('click', e => { e.currentTarget.blur(); audio.ensure(); fn(e); });
+// A finger that taps twice must not hit another button that has just come up beneath it, nor one
+// still hammering away as she falls the results that end the run.
+let tapped = { t: -1e9 }, sprung = -1e9;      // the last tap on a button; when the results last came up by themselves (ms)
+const on = (id, fn) => $(id).addEventListener('click', e => {
+  e.currentTarget.blur(); audio.ensure();
+  const { timeStamp: t, clientX: x, clientY: y } = e;
+  if (e.isTrusted && (t - sprung < 400 || t - tapped.t < 400 && id !== tapped.id && Math.hypot(x - tapped.x, y - tapped.y) < 40)) return;
+  tapped = { t, x, y, id };
+  fn(e);
+});
+// Buttons used while riding act as soon as they are touched: with a thumb on the snow already, a phone sends no click.
+const inRide = (id, fn) => {
+  on(id, fn);
+  $(id).addEventListener('touchstart', e => { e.preventDefault(); audio.ensure(); fn(e); }, { passive: false });
+};
 on('gearBtn', openGear);
 on('gearBtn2', openGear);
 on('storyBtn', openStory);
@@ -236,26 +250,27 @@ for (const [id, key] of [['setSfx', 'sfx'], ['setMusic', 'music'], ['setPhones',
     if (key === 'haptics') haptic('medium');
   });
 }
-let resetArmed = 0;
+// asks once more, and takes no double tap for an answer
+let resetArmed = null;
 on('resetBtn', e => {
-  const btn = e.currentTarget;
-  if (performance.now() - resetArmed < 4000) {
+  const btn = e.currentTarget, since = resetArmed === null ? Infinity : e.timeStamp - resetArmed;
+  if (since < 700) return;
+  if (since < 4000) {
     prog.reset();
     player.setColors(prog.skis);
     applySettings();
     btn.textContent = 'PROGRESS ERASED';
-    resetArmed = 0;
+    resetArmed = null;
   } else {
-    resetArmed = performance.now();
+    const at = resetArmed = e.timeStamp;
     btn.textContent = 'TAP AGAIN TO ERASE EVERYTHING';
-    setTimeout(() => { if (resetArmed) btn.textContent = 'RESET ALL PROGRESS'; resetArmed = 0; }, 4000);
+    setTimeout(() => { if (resetArmed === at) { btn.textContent = 'RESET ALL PROGRESS'; resetArmed = null; } }, 4000);
   }
 });
 
 // ---------- flow: a few seconds in the racing tuck ----------
 function tryBoost() {
-  if (G.state !== 'run' || player.crashed) return;
-  if (G.boostT > 0) { G.boostT = Math.min(G.boostT + 1.2, G.boostTime); return; }
+  if (G.state !== 'run' || player.crashed || G.boostT > 0) return;
   if (G.meter >= CFG.boostCost) {
     G.meter -= CFG.boostCost;
     G.boostT = G.boostTime;
@@ -324,7 +339,7 @@ function syncFingers() {
 window.addEventListener('touchstart', e => {
   setTouchMode(true);
   audio.ensure();
-  if (sheet || isUiTouch(e) || G.state !== 'run') return;
+  if (sheet || isUiTouch(e) || G.state !== 'run' && G.state !== 'countdown') return;     // thumbs may wait on the glass for the start
   const now = e.timeStamp / 1000;   // when the finger landed, not when this frame got round to it
   for (const t of e.changedTouches) {
     const side = t.clientX < window.innerWidth / 2 ? -1 : 1;
@@ -349,9 +364,9 @@ function clearInput() {
 }
 
 on('startBtn', () => startRun());
-on('boostWrap', () => tryBoost());
-on('viewBtn', () => { setView(!eye.helmet); audio.ui(); });
-on('pauseBtn', () => pause());
+on('boostWrap', () => tryBoost());       // for a mouse; a thumb there steers, and taps twice as everywhere (style.css)
+inRide('viewBtn', () => { setView(!eye.helmet); audio.ui(); });
+inRide('pauseBtn', () => pause());
 on('resumeBtn', () => unpause());
 on('restartBtn', () => restart());
 on('quitBtn', () => { if (G.state === 'paused') { audio.hold(false); gameOver('YOU CALLED IT A DAY'); } });
@@ -366,6 +381,7 @@ document.addEventListener('visibilitychange', () => {
     clearInput();
     if (G.state === 'run') pause();
     else audio.hold(true);
+    if (riding()) { syncRunStats(); prog.keep(R, G.missionsDone); }
   } else if (G.state !== 'paused') {
     audio.hold(false);
   }
@@ -392,6 +408,7 @@ function startCountdown() {
   G.state = 'countdown';
   G.countdownT = 0;
   G.countdownStep = -1;
+  audio.hold(false);
   hud.show('countdown');
 }
 
@@ -411,7 +428,7 @@ function resetRun() {
     score: 0, combo: 0, comboT: 0, row: 0, setT: 0, timescale: 1, zone: 0,
     helmets: m.helmets, invuln: 0, kick: 0, missionsDone: 0, missionT: 0, dropStreak: 0,
     cSide: 0, cHold: 0, cCounted: false, lastSide: 0, gap: 9, links: 0, tuckT: 0, stopV: 0, powderRun: 0,
-    tutL: 0, tutR: 0, tutHop: false, tutHold: 0,
+    tutL: 0, tutR: 0, tutHop: false, tutHold: 0, tutT: 0, tutOn: false, endReason: '',
   });
   R = newRunStats();
   hud.hint(null);
@@ -419,7 +436,18 @@ function resetRun() {
   eye.reset(player);
 }
 
-function restart() { startCountdown(); }
+// a run is under way, or has ended and is not in the books yet
+const riding = () => ['run', 'paused', 'crash', 'caught'].includes(G.state);
+
+// Off again at once. What has been ridden so far counts all the same; if it earned a new level, that is shown first.
+function restart() {
+  if (riding()) {
+    checkMissions();
+    if (prog.levelDone) { audio.hold(false); gameOver(G.endReason || 'YOU CALLED IT A DAY'); return; }
+    if (R.dist > 30) prog.endRun(R, G.missionsDone);
+  }
+  startCountdown();
+}
 
 function toMenu() {
   resetRun();
@@ -482,16 +510,18 @@ function gameOver(reason) {
   });
   refreshMenu();
   audio.coin();
-  if (out.rankUp) {
-    hud.levelUp(out.rankUp);
-    openSheet('levelup');
-    audio.rankUp();
-    haptic('success');
-    if (out.rankUp.skis) {
-      // a new chapter hands over its skis straight away
-      prog.setSkis(prog.skisUnlocked - 1);
-      player.setColors(prog.skis);
-    }
+  if (out.rankUp) celebrate(out.rankUp);
+}
+
+function celebrate(up) {
+  hud.levelUp(up);
+  openSheet('levelup');
+  audio.rankUp();
+  haptic('success');
+  if (up.skis) {
+    // a new chapter hands over its skis straight away
+    prog.setSkis(prog.skisUnlocked - 1);
+    player.setColors(prog.skis);
   }
 }
 
@@ -518,7 +548,7 @@ function crash(reason, o = null) {
     G.helmets -= 1;
     G.invuln = 2.4;
     p.stumble();
-    rival.gap = Math.max(rival.gap, 24);
+    rival.gap = Math.max(rival.gap, 45);               // he has to swerve round you: time to get going again
     eye.jolt(1);
     hud.announce('HELMET SAVE', 'good', 1600);
     hud.radio(...RADIO.helmet);
@@ -728,7 +758,7 @@ const rivalEvents = {
       // the first grab for the box misses
       if (G.invuln <= 0) { G.helmets -= 1; hud.announce('YOU HOLD ON TO THE BOX', 'good', 1800); audio.helmet(); }
       G.invuln = Math.max(G.invuln, 1.5);
-      rival.caught = false; rival.gap = Math.max(rival.gap, 24);
+      rival.caught = false; rival.gap = Math.max(rival.gap, 40);
       return;
     }
     haptic('heavy');
@@ -743,7 +773,8 @@ const TUT = [
   { t: 'RED AND BLUE GATES: PASS CLOSE ON THE OUTSIDE', k: 'RED AND BLUE GATES: PASS CLOSE ON THE OUTSIDE', done: () => R.gates > 2 || G.time > 24 },
   { t: 'HOLD BOTH SIDES TO TUCK · LET GO AT AN EDGE TO JUMP', k: 'HOLD S TO TUCK · LET GO AT AN EDGE TO JUMP', done: () => R.tuck > 1 && (G.tutHop || R.jumps > 0) },
   { t: 'DOUBLE-TAP FOR THE RACING TUCK', k: 'SHIFT, OR SPACE TWICE, FOR THE RACING TUCK', show: () => G.meter >= CFG.boostCost, done: () => R.boosts > 0 },
-  { t: 'TO STOP, KEEP HOLDING ONE SIDE', k: 'TO STOP, KEEP HOLDING ONE SIDE', done: () => R.stops > 0 || player.braking > 0.6 || G.time > 60 },
+  // not at the end of a racing tuck, and not at the edge of the piste: she would do as she is told
+  { t: 'TOO FAST? HOLD ONE SIDE LONGER TO SKID AND STOP', k: 'TOO FAST? HOLD ONE SIDE LONGER TO SKID AND STOP', show: () => player.speed < (G.tutOn ? 24 : 19) && G.boostT <= 0 && player.e < -9, done: () => R.stops > 0 || player.braking > 0.6 },
   { t: 'IN THE AIR: HOLD ONE SIDE TO SPIN · BOTH TO GRAB', k: 'IN THE AIR: A / D TO SPIN · S TO GRAB', done: () => R.spin >= 180 || R.grabs > 0 || R.jumps >= 3 },
 ];
 function updateTutorial(dt) {
@@ -751,14 +782,16 @@ function updateTutorial(dt) {
   if (!s) return;
   if (input.left && !input.right) G.tutL += dt;
   if (input.right && !input.left) G.tutR += dt;
-  if (s.done()) {
+  if (s.done() || prog.s.tut > 0 && G.tutT > 20) {         // done, or read often enough
     prog.s.tut += 1; prog.save();
     hud.hint(null);
-    G.tutHold = 1.2;
+    G.tutHold = 1.2; G.tutT = 0; G.tutOn = false;
     return;
   }
   if (G.tutHold > 0) { G.tutHold -= dt; return; }
-  hud.hint(G.time > 1 && (!s.show || s.show()) ? (hud.touch ? s.t : s.k) : null);
+  G.tutOn = G.time > 1 && (!s.show || s.show());
+  if (G.tutOn) G.tutT += dt;
+  hud.hint(G.tutOn ? (hud.touch ? s.t : s.k) : null);
 }
 
 // ---------- what the skis do to the snow ----------
@@ -957,7 +990,7 @@ function step(dt) {
   G.time += G.state === 'run' ? sdt : dt;
   if (G.state === 'crash' || G.state === 'caught') {
     G.endT += dt;
-    if (G.endT > (G.state === 'crash' ? 2.4 : 3.0)) gameOver(G.endReason);
+    if (G.endT > (G.state === 'crash' ? 2.4 : 3.0)) { sprung = performance.now(); gameOver(G.endReason); }
   }
 
   // countdown sequencing
@@ -1060,6 +1093,7 @@ async function open() {
   ready = true;
   lastT = performance.now();
   root.classList.add('ready');
+  if (prog.news) { celebrate(prog.news); prog.news = null; }
 }
 requestAnimationFrame(frame);
 const opened = open();

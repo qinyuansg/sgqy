@@ -6,20 +6,20 @@
 // the camera can pass. Also the list of trees a rider can hit.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
-import { CFG, hash, clamp, smoothstep, lerp } from './config.js';
+import { CFG, hash, clamp, smoothstep, lerp, damp } from './config.js';
 import { courseX, pisteHalf, heightAt, LIFT, BOUNDS, barrierAt, taken } from './terrain.js';
 import { lit, LIGHT_BODY } from './kit.js';
 
 const CAP = 760;                 // photographed trees per chunk
-const NEAR_CAP = 14;             // real ones, per kind
-const NEAR = [31, 36, 41];       // m: photographs fade in from the first to the second, boughs out by the third
+const NEAR_CAP = 18;             // real ones, per kind
+const NEAR = 36, BLEND = 5;      // m: up to here a tree is real; photographs fade in before it, boughs fade out behind
 //           height  radius  snow  bare trunk — as in tools/spruce.c
 const KINDS = [[21.9, 2.75, 0.78, 0.025], [21.6, 3.05, 0.52, 0.070], [22.0, 2.50, 0.24, 0.095], [21.7, 3.10, 1.02, 0.012]];
 const PIC_H = 22.4, PIC_W = 5.6;
 
 // ---------- what both kinds of tree have in common ----------
 const PARS = /* glsl */`#include <common>
-  uniform sampler2D uLook, uShape;
+  uniform sampler2D uLook, uShape; uniform vec4 uSeen;
   varying vec2 vTuv; varying vec4 vT;            // vT: metres above the foot, metres in the shade of others, how much is shown, random
   varying vec3 vA, vB, vC;                       // the directions the photograph's right, up and toward-you point in
   `;
@@ -37,7 +37,15 @@ const COLOR = /* glsl */`
   #endif
   vec3 needle = mix( vec3( 0.026, 0.040, 0.023 ), vec3( 0.040, 0.046, 0.022 ), vT.w ) * tl.g * 2.2;
   diffuseColor.rgb = mix( mix( needle, vec3( 0.095, 0.070, 0.052 ), bark ), vec3( 0.86, 0.89, 0.93 ), snowy );
-  diffuseColor.a = cut;`;
+  diffuseColor.a = cut;
+  #ifdef BOUGHS
+    // no bough hangs before the lens, or between it and the rider
+    vec3 bp = - vViewPosition;
+    float along = dot( bp, uSeen.xyz ) / dot( uSeen.xyz, uSeen.xyz );
+    float on = clamp( along, 0.0, 1.0 ), wide = uSeen.w * mix( 1.8, 1.0, on );
+    float show = max( smoothstep( 0.70, 1.0, distance( bp, uSeen.xyz * on ) / wide ), smoothstep( 0.88, 1.0, along ) );
+    if ( show <= fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;
+  #endif`;
 const NORMAL = /* glsl */`
   vec2 tn = ts.rg * 2.0 - 1.0;
   vec3 tw = normalize( vA * tn.x + vB * tn.y + vC * sqrt( max( 1.0 - dot( tn, tn ), 0.05 ) ) );
@@ -164,14 +172,17 @@ export class Forest {
       }, undefined, () => done(false))));
       return u;
     };
-    this.farU = { uLook: load('trees-look'), uShape: load('trees-shape') };
-    this.nearU = { uLook: load('boughs-look'), uShape: load('boughs-shape') };
+    const uNear = { value: NEAR };
+    this.farU = { uLook: load('trees-look'), uShape: load('trees-shape'), uNear };
+    // uSeen: the rider as the camera sees her, and how wide the view of her is kept clear
+    this.nearU = { uLook: load('boughs-look'), uShape: load('boughs-shape'), uNear, uSeen: { value: new THREE.Vector4(0, 0, -1, 0.5) } };
+    this.wide = NEAR;                 // how far the real trees reach at the moment
     this.ready = Promise.all(waits);
 
     // photographs: a card cut to the outline of a spruce, one draw call per chunk
     this.card = { position: new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 0.42, 0, 0.36, 1, 0, -0.36, 1, 0, -1, 0.42, 0], 3), index: [0, 1, 2, 0, 2, 5, 5, 2, 3, 5, 3, 4] };
     this.farMat = treeMaterial('treeFar', this.farU,
-      'attribute vec4 aTree, aKind;',
+      'attribute vec4 aTree, aKind; uniform float uNear;',
       `vec3 camL = cameraPosition - modelMatrix[ 3 ].xyz;
        vec2 to = camL.xz - aTree.xz; float far_ = length( to ); to /= max( far_, 0.01 );
        vA = vec3( to.y, 0.0, - to.x ); vB = vec3( 0.0, 1.0, 0.0 ); vC = vec3( to.x, 0.0, to.y );
@@ -180,19 +191,19 @@ export class Forest {
        vTuv = vec2( ( aKind.x + 0.5 + 0.496 * position.x * sign( aKind.y ) ) * 0.25, position.y * 0.999 );
        vA *= sign( aKind.y );
        float span = distance( transformed, camL );
-       vT = vec4( position.y * ${PIC_H.toFixed(2)} * size, aKind.z, smoothstep( ${NEAR[0].toFixed(1)}, ${NEAR[1].toFixed(1)}, far_ ) * ( 1.0 - smoothstep( 560.0, 690.0, span ) ), aKind.w );
+       vT = vec4( position.y * ${PIC_H.toFixed(2)} * size, aKind.z, smoothstep( uNear - ${BLEND.toFixed(1)}, uNear, far_ ) * ( 1.0 - smoothstep( 560.0, 690.0, span ) ), aKind.w );
        vOpen = 1.0; vCap = 0.0;`, false);
 
     // real trees: four shapes, instanced; the instance is (foot, size) + (turn, width, shade, random)
     this.nearMat = treeMaterial('treeNear', this.nearU,
-      'attribute vec4 aTree, aKind; attribute vec3 aTan; attribute vec2 aUv; attribute float aOpen, aCap;',
+      'attribute vec4 aTree, aKind; attribute vec3 aTan; attribute vec2 aUv; attribute float aOpen, aCap; uniform float uNear;',
       `float ct = cos( aKind.x ), st = sin( aKind.x );
        mat3 turn = mat3( ct, 0.0, - st, 0.0, 1.0, 0.0, st, 0.0, ct );
        vec3 local = position * vec3( aKind.y, 1.0, aKind.y ) * aTree.w;
        vec3 transformed = aTree.xyz + turn * local;
        vTuv = aUv.x < 0.0 ? vec2( 0.0 ) : aUv;
        vA = turn * aTan; vC = turn * normal; vB = cross( vC, vA );
-       vT = vec4( local.y, aKind.z, 1.0 - smoothstep( ${NEAR[1].toFixed(1)}, ${NEAR[2].toFixed(1)}, distance( transformed.xz + modelMatrix[ 3 ].xz, cameraPosition.xz ) ), aKind.w );
+       vT = vec4( local.y, aKind.z, 1.0 - smoothstep( uNear, uNear + ${BLEND.toFixed(1)}, distance( transformed.xz + modelMatrix[ 3 ].xz, cameraPosition.xz ) ), aKind.w );
        vOpen = aUv.x < 0.0 ? - aOpen : aOpen; vCap = aCap;`, true);
     // the trunk has no picture of its own
     const compile = this.nearMat.onBeforeCompile;
@@ -209,6 +220,7 @@ export class Forest {
       g.instanceCount = 0;
       const mesh = new THREE.Mesh(g, this.nearMat);
       mesh.frustumCulled = false; mesh.renderOrder = -2;
+      mesh.onBeforeRender = (r, s, camera) => this._look(camera);
       scene.add(mesh);
       return mesh;
     });
@@ -306,12 +318,22 @@ export class Forest {
     this.live.delete(chunk.index);
   }
 
+  // where in the picture the rider is; through her own eyes only the lens itself is kept clear
+  _look(camera) {
+    const p = this.rider, u = this.nearU.uSeen.value;
+    if (!p) return;
+    _v.set(p.x, p.y + 0.95, p.z).applyMatrix4(camera.matrixWorldInverse);
+    if (_v.lengthSq() > 2.2) u.set(_v.x, _v.y, _v.z, 1.35); else u.set(0, 0, -0.3, 0.45);
+  }
+
   // choose the trees that are close enough to be made of boughs
   update(dt, ctx) {
-    const c = ctx.camera.position;
+    const c = ctx.camera.position, near = this.nearU.uNear;
+    this.rider = ctx.player;
+    near.value = Math.min(this.wide, near.value + (this.wide - near.value) * damp(1.5, dt));
     if (Math.hypot(c.x - this._ax, c.z - this._at) < 2.5) return;
     this._ax = c.x; this._at = c.z;
-    const ci = Math.floor(-c.z / CFG.chunkLen), n = [0, 0, 0, 0], reach = NEAR[2] + 3;
+    const ci = Math.floor(-c.z / CFG.chunkLen), n = [0, 0, 0, 0], reach = NEAR + BLEND + 3;
     const picked = [];
     for (let j = ci - 1; j <= ci + 1; j++) {
       const rec = this.live.get(j);
@@ -323,6 +345,10 @@ export class Forest {
       }
     }
     picked.sort((a, b) => a[0] - b[0]);
+    // in dense forest there are more than can be real: then the photographs begin nearer (3.5: until the next choice, and half a crown)
+    const more = picked[NEAR_CAP * 4];
+    this.wide = more ? clamp(Math.sqrt(more[0]) - BLEND - 3.5, 10, NEAR) : NEAR;
+    near.value = Math.min(near.value, this.wide);
     const z0 = Math.round(c.z);
     for (const [, t] of picked) {
       // when a kind has run out, the next one stands in
@@ -354,4 +380,5 @@ export class Forest {
   }
 }
 
+const _v = new THREE.Vector3();
 function loopDist(z) { const u = -z % 5000; return u < 0 ? 0 : u; }

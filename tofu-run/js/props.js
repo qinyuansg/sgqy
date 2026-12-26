@@ -13,6 +13,7 @@ import {
 import { lit, m4 } from './kit.js';
 import { Builder, builtMaterial, facadeReady, burn, Flock, WOOD, FLOOD } from './build.js';
 import { dye } from './dye.js';
+import { boulders } from './rocks.js';
 
 const _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _p = new THREE.Vector3();
 
@@ -44,10 +45,13 @@ export class Props {
     }
     this.flags = new Flock(scene, flag.geometry(), built, 16);
 
-    // three boulders and an outcrop
-    const rockMat = this.rockMat = builtMaterial({ shade: true });
-    this.rocks = [[0.72, 3], [0.6, 8], [0.85, 21], [1.05, 34]].map(([flat, seed], i) =>
-      new Flock(scene, new Builder().rock(1, flat, seed, i === 3 ? 3 : 2).geometry(), rockMat, 40));
+    // two stones, deep in snow, and two blocks
+    this.rocks = boulders([
+      { seed: 3, flat: 0.74, lift: 0.10, cap: 0.32, steep: 0.46, n: 22, rows: 6 },
+      { seed: 8, flat: 0.62, lift: 0.12, cap: 0.27, steep: 0.50, n: 22, rows: 6 },
+      { seed: 21, flat: 0.86, lift: 0.14, cap: 0.15, steep: 0.62, n: 40, rows: 12 },
+      { seed: 34, flat: 1.02, lift: 0.06, cap: 0.13, steep: 0.66, n: 40, rows: 12 },
+    ]).map(o => ({ ...o, flock: new Flock(scene, o.geometry, o.material, 60) }));
   }
 
   // ---------- nets, palings, rails: bays set end to end ----------
@@ -233,7 +237,7 @@ export class Props {
   }
 
   // Boulders lie where they rolled: beside the high pistes and among the trees; now and
-  // then an outcrop breaks through the slope the piste was cut into.
+  // then blocks break through the slope the piste was cut into, two or three together.
   _rocks(chunk, rec, put) {
     const Z = chunk.look.zone.ia, many = [0.9, 1.5, 1.6, 0.35, 0.7][Z];
     const n = Math.floor(many * 4 + hash(chunk.index * 5.3) * 2), built = chunk.keepOut.slice();
@@ -242,14 +246,32 @@ export class Props {
       const big = q(1) < 0.16, z = chunk.z0 - q(2) * CFG.chunkLen, side = q(3) < 0.5 ? -1 : 1;
       const r = big ? 2.2 + q(4) * 1.8 : 0.45 + q(4) * q(5) * 1.7;
       const e = (big ? 5 : 3) + r * 1.4 + q(6) * q(6) * 34, x = courseX(z) + side * (pisteHalf(z) + e);
-      if (Math.abs(x - LIFT.x) < 5 || barrierAt(z, side) < 9 && e < 6 || taken(built, x, z, r)) continue;
-      const y = heightAt(x, z), flat = 0.8 + 0.5 * q(8);
-      put(this.rocks[big ? 3 : Math.floor(q(7) * 3)], m4(x, y - r * 0.28, z, r, r * flat, r, q(9) * 6.28, (q(10) - 0.5) * 0.3, (q(11) - 0.5) * 0.3));
-      chunk.shade.house(x, z, r * 0.7, r * 0.95);
-      chunk.keepOut.push({ x, z, r: r + 1.5 });
-      // knee-high ones are only bumps in the snow
-      if (r > 0.7) rec.hard.push({ x, z, r: r * 0.85, top: y + r * 0.55, label: 'a rock' });
+      this._rock(chunk, rec, put, built, x, z, r, big ? 2 + (q(7) < 0.5) : +(q(7) < 0.5), q(8), q(9));
+      // what broke off lies beside it, away from the piste
+      if (big) for (let k = 0; k < 2; k++) {
+        const a = (q(10 + k) - 0.5) * 2.4 + (k ? 1.1 : -1.1), r2 = r * (0.34 + 0.24 * q(12 + k)), far = (r + r2) * 0.86;
+        this._rock(chunk, rec, put, built, x + side * Math.cos(a) * far, z + Math.sin(a) * far, r2, r2 > 1.3 ? 2 + k : k, q(14 + k), q(16 + k));
+      }
     }
+  }
+
+  // one rock of radius r at (x, z), bedded in the slope
+  _rock(chunk, rec, put, built, x, z, r, kind, tall, turn) {
+    const side = x > courseX(z) ? 1 : -1, e = (x - courseX(z)) * side - pisteHalf(z);
+    if (e < r + 2 || Math.abs(x - LIFT.x) < 5 || barrierAt(z, side) < 9 && e < 6 || taken(built, x, z, r)) return;
+    // the snow round it, as a plane; where it is too uneven for a drift to lie on, no rock
+    const ring = [], far = r * 1.5;
+    let y = 0, sx = 0, sz = 0, off = 0;
+    for (let k = 0; k < 8; k++) { const c = Math.cos(k * Math.PI / 4), s = Math.sin(k * Math.PI / 4), h = heightAt(x + c * far, z + s * far); ring.push([c, s, h]); y += h / 8; sx += h * c / 4 / far; sz += h * s / 4 / far; }
+    for (const [c, s, h] of ring) off = Math.max(off, Math.abs(h - y - (sx * c + sz * s) * far));
+    if (off > r * 0.17) return;
+    const { flock, wide, high } = this.rocks[kind], up = r * (0.88 + 0.3 * tall);
+    _y.set(-sx, 1, -sz).normalize(); _x.set(Math.cos(turn * 6.28), 0, Math.sin(turn * 6.28)); _z.crossVectors(_x, _y).normalize(); _x.crossVectors(_y, _z);
+    put(flock, _m.makeBasis(_x.multiplyScalar(r), _y.multiplyScalar(up), _z.multiplyScalar(r)).setPosition(x, y, z));
+    chunk.shade.mound(x, z, up * high * 0.94, r * wide);
+    chunk.keepOut.push({ x, z, r: r + 1.5 });
+    // knee-high ones are only bumps in the snow
+    if (r > 0.7) rec.hard.push({ x, z, r: r * wide, top: y + up * high, label: 'a rock' });
   }
 
   // ---------- knolls ----------

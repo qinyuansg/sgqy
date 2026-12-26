@@ -114,6 +114,8 @@ export class Entities {
       }
     }
     for (const s of world.sceneryCollidables(p.z)) if (this._into(p, s, s.label, cb)) return;
+    // stopped by something, she looks round
+    if (p.stopped) p.around = [...world.nearTrees(p.x, p.z), ...world.sceneryCollidables(p.z)].filter(o => p.y < o.top && wallOf(o, p.x, p.z, _w) < 4.4);
   }
 
   // Has she run into o? True when that was that. Slow enough, or saved by the helmet,
@@ -121,7 +123,7 @@ export class Entities {
   _into(p, o, what, cb) {
     if (p.y > o.top || (o.w ? wallOf(o, p.x, p.z, _w) > SHOULDER : swept(o.x, o.z, p) > (o.r + SHOULDER) ** 2)) return false;
     if (p.speed > GENTLE && cb.crash(what, o)) return true;
-    p.holdOff(o, SHOULDER + 0.05);
+    p.holdOff(o, SHOULDER + 0.04);
     return false;
   }
 }

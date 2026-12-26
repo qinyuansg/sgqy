@@ -72,7 +72,7 @@ export class Rival {
 
     // every half minute or so he puts in a burst
     this.surgeT -= dt;
-    if (this.surgeT <= 0 && this.surging <= 0 && this.gap < 80) {
+    if (this.surgeT <= 0 && this.surging <= 0 && this.gap < 80 && !this.caught) {
       this.surging = 5; this.surgeT = 30 + Math.random() * 12;
       events.onSurge?.();
     }

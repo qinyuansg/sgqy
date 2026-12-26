@@ -19,7 +19,7 @@ python3 -m http.server 8080     # then open http://localhost:8080
 
 | Touch | Keyboard | What the skier does |
 | --- | --- | --- |
-| Hold the left / right side | `A` `D` or `←` `→` | Turns. Held on until the skis point across the hill, the turn becomes a hockey stop. In the air: spins |
+| Hold the left / right side | `A` `D` or `←` `→` | Turns. Held on, the turn becomes a skid and ends in a hockey stop. In the air: spins |
 | Hold both sides | `S` or `↓` | Tucks. Let go at the edge of a roll to jump off it. In the air: grabs |
 | Tap both sides | tap `S` or `↓` | Hops |
 | Double-tap a side | `SHIFT` or `SPACE` twice | Racing tuck, as long as there is flow |
@@ -27,7 +27,7 @@ python3 -m http.server 8080     # then open http://localhost:8080
 | Settings › Helmet camera | `C` | Changes between the chase and the helmet camera |
 | | `R` · `M` | Starts again · mutes |
 
-There is no brake. One slows down the way a skier does: stand tall, turn across the hill, skid.
+There is no brake. One slows down the way a skier does: stand tall, turn across the hill, skid. A carved turn can only be taken as far as the edges can still bring one back on the width of a piste; the faster one goes, the smaller that angle is (its tangent is 12 m/s ÷ speed). Whoever holds on beyond it skids, and from 70 km/h stands after about 70 m.
 
 ## How it plays
 
@@ -37,7 +37,9 @@ There is no brake. One slows down the way a skier does: stand tall, turn across 
 - **Air** comes from the ground alone: every 330 m or so the piste rolls over into a steeper pitch, with a shaped lip on the marked line. How far one flies follows from the speed. Land square; half turned round is ugly and costs the chain, sideways is a fall.
 - **Flow** fills with gates, linked turns, drops, tricks and close calls. It buys a few seconds in the tightest tuck there is.
 - **The chain.** Style moves in a row multiply each other, up to ×6. Gates and a good rhythm of turns keep it alive.
-- **What ends a run:** trees, rocks, lift towers, houses, fences at speed, other people, Rook. Below 16 km/h one only bumps into things, and a safety net catches you at any speed. A helmet from the shop gets you up again.
+- **What ends a run:** trees, rocks, lift towers, houses, fences at speed, other people, Rook. Below 16 km/h one only bumps into things, and a safety net catches you at any speed. A helmet from the shop gets you up again, and Rook has to swerve round you.
+- **Finding a way round.** Stopped by a wall, a rock or a tree, one looks round for the nearest way past it and shuffles there, to the side the finger asks for. Off the piste, holding toward it means traversing back to it. The nets hold from outside, too; whoever comes slowly ducks through them.
+- **Nothing is lost.** Whatever has been ridden counts when a run is started again, or when the phone throws the game out of memory during a call.
 
 **The ladder.** 24 levels with three missions each, in six chapters. Some missions are feats of one run ("fly 35 m", "hold 2 g in a turn"), some add up over days. Every chapter brings a piece of the story and a new pair of skis; after level 24 the missions keep growing. Coins from runs buy wax (less drag), edges (more grip), stronger legs (a longer racing tuck), a cleaner line (gates count from further out) and helmets. Everything is kept on the device. There are no accounts, advertisements, purchases or network calls.
 
@@ -108,6 +110,7 @@ The papers were consulted through abstracts and summaries, not read from end to 
 - The racing tuck pushes a little (up to 1.9 m/s²) besides cutting the drag. It is the reward for good skiing.
 - The skier spins at up to 540° a second, which few people can do in ski boots.
 - Rook follows a rule, not the laws of motion: he keeps near you so that there is a chase.
+- A skid that would carry her off the piste bites up to half as hard again, so that stopping does not end among the trees.
 - Skis are rigid. How they bend, and how the sidecut shapes a turn, is summed up in one number, the grip.
 
 ## Sound
@@ -120,7 +123,8 @@ On an iPhone the sound follows the silent switch, and stops when the app goes in
 
 - The snow is a mesh cut from a formula (`js/terrain.js`), and everything else — physics, trees, cameras, sound — asks the same formula where the snow is.
 - `js/zones.js` holds the colours that snow, sky and peaks should have on the screen at that hour. `js/look.js` runs them backwards through the film curve to find the sun and sky light that give them.
-- The far mountains were grown and eroded offline, then stored as light, land and distance (`tools/panorama.c`), so one picture serves every hour. The same goes for the spruces (`tools/spruce.c`): photographs beyond 40 m, real boughs closer in.
+- The far mountains were grown and eroded offline, then stored as light, land and distance (`tools/panorama.c`), so one picture serves every hour. The same goes for the spruces (`tools/spruce.c`): photographs in the distance, real boughs from 36 m (from less where the forest is dense). Boughs that come between the camera and the skier dissolve.
+- Boulders are blocks cut along joints (`js/rocks.js`); breaks, bands, lichen and the snow on their ledges are worked out for every pixel.
 - Near shadows are drawn every frame around the rider; the long shade of trees, houses and masts is drawn once per 100 m.
 - Float target, multisampling, bloom, a motion blur worked out from depth and shutter time, filmic tone curve. Four levels of quality; during a run the game steps down when it cannot hold the frame rate. At the start it checks that the graphics driver really delivers a picture, and does without the effects if it does not.
 
@@ -140,8 +144,8 @@ js/
   course.js entities.js  gates and drops; passing, missing, hitting
   progress.js hud.js  save file, ladder, story, shop; everything written on the screen
   world.js            streams the mountain in pieces of 100 m
-  ground.js forest.js village.js props.js lift.js dye.js build.js kit.js
-                      snow, trees, houses, nets and lamps, gondola, paint on snow, building blocks, the one lit material
+  ground.js forest.js rocks.js village.js props.js lift.js dye.js build.js kit.js
+                      snow, trees, boulders, houses, nets and lamps, gondola, paint on snow, building blocks, the one lit material
   sky.js shade.js particles.js post.js camera.js
   audio.js sounds.js
   tex/                pictures made by tools/

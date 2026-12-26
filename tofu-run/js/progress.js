@@ -158,10 +158,14 @@ const fresh = () => ({
   // phones: the full mix; the speaker of a phone gets one of its own until somebody says otherwise
   set: { sfx: true, music: true, haptics: true, helmet: false, phones: !globalThis.matchMedia?.('(pointer: coarse)').matches },
   tut: 0, day: '', streak: 0, intro: false, finale: false,
+  kept: null,           // a run that was waiting in the background, see keep()
 });
 
 export class Progress {
-  constructor() { this.load(); }
+  constructor() {
+    this.news = null;               // a level earned by such a run, still to be shown
+    this.load();
+  }
 
   load() {
     const s = fresh();
@@ -181,7 +185,16 @@ export class Progress {
       if (old > 0) s.best.dist = old;
     }
     this.s = s;
+    // the app was thrown out of memory with a run under way: what had been ridden is paid out now
+    if (s.kept) {
+      const R = newRunStats();
+      for (const k of Object.keys(R)) if (Number.isFinite(s.kept.R?.[k])) R[k] = s.kept.R[k];
+      this.news = this.endRun(R, s.kept.missions | 0).rankUp;
+    }
   }
+
+  // The app goes into the background, and a phone may not let it come back: remember the run so far.
+  keep(R, missions) { this.s.kept = { R: { ...R }, missions }; this.save(); }
 
   save() { ls.set(KEY, JSON.stringify(this.s)); }
   reset() { this.s = fresh(); this.save(); }
@@ -202,6 +215,9 @@ export class Progress {
       showBar: m.total || !!R,
     }));
   }
+
+  // all three missions of the level are done: the end of this run brings the next one
+  get levelDone() { return this.s.done.every(Boolean); }
 
   // call during a run; returns the missions that just completed
   tick(R) {
@@ -226,6 +242,7 @@ export class Progress {
     s.best.dist = Math.max(s.best.dist, R.dist);
     s.best.del = Math.max(s.best.del, R.deliveries);
     s.tot.runs += 1; s.tot.dist += R.dist; s.tot.del += R.deliveries; s.tot.score += R.score;
+    s.kept = null;
 
     const earn = [
       ['SCORE', Math.floor(R.score / 100)],
@@ -241,7 +258,7 @@ export class Progress {
     }
 
     let rankUp = null;
-    if (s.done.every(Boolean)) {
+    if (this.levelDone) {
       const before = this.chapter;
       const wasLast = s.level === MAX_LEVEL;
       s.level += 1; s.done = [false, false, false]; s.prog = [0, 0, 0];

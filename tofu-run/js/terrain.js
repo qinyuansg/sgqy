@@ -268,7 +268,7 @@ export function mastAt(i, out) {
 // ---------- barriers ----------
 // Where the piste bends hard, its outer edge is fenced: in stretches of 20 m,
 // a little way beyond the groomed snow. Stretch j runs from s = 20 j to 20 (j + 1).
-export const BARRIER = { gap: 20, height: { net: 2, paling: 1.2, rail: 1.1 } };
+export const BARRIER = { gap: 20, out: 3.2, height: { net: 2, paling: 1.2, rail: 1.1 } };
 const BARRIER_KIND = ['net', 'paling', 'net', 'rail', 'net'];
 // the side it stands on: −1 left, +1 right, 0 none
 export function barrierSide(j) {
@@ -277,7 +277,7 @@ export function barrierSide(j) {
 }
 export function barrierKind(j) { return BARRIER_KIND[Math.floor(loopS((j + 0.5) * BARRIER.gap) / ZONE_LEN)]; }
 // metres beyond the piste edge where stretch j stands: behind the floodlights where there are any
-export function barrierOut(j) { return barrierSide(j) === MAST.side && loopS(j * BARRIER.gap) >= 4 * ZONE_LEN ? 4.4 : 3.2; }
+export function barrierOut(j) { return barrierSide(j) === MAST.side && loopS(j * BARRIER.gap) >= 4 * ZONE_LEN ? 4.4 : BARRIER.out; }
 // the same for a point z down the hill, or Infinity if `side` is open there
 export function barrierAt(z, side) {
   const j = Math.floor(-z / BARRIER.gap);

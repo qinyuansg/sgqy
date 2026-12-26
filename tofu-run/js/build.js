@@ -1,8 +1,8 @@
 // ─────────────────────────────────────────────────────────────
 // build.js — solid things with real surfaces. A Builder collects
-// boards, walls, panes, tubes and rocks at their true size into
-// one geometry; every face takes its picture (larch, masonry, lit
-// windows, gneiss) by the metre. One material draws all of them:
+// boards, walls, panes and tubes at their true size into one
+// geometry; every face takes its picture (larch, masonry, lit
+// windows) by the metre. One material draws all of them:
 // snow settles on whatever faces up, windows and lamps come on
 // as the light goes, glass and metal reflect the sky.
 // ─────────────────────────────────────────────────────────────
@@ -10,8 +10,8 @@ import * as THREE from 'three';
 import { lit, LIGHT_BODY } from './kit.js';
 
 // what a face is made of: a layer of facade.jpg, or a plain colour, or a light
-export const WOOD = 0, STONE = 1, GLASS = 2, ROCK = 3, PLAIN = -1, LAMP = -2, FLOOD = -3;
-const METRES = [3.0, 2.4, 2.4, 4.0];              // what one picture covers
+export const WOOD = 0, STONE = 1, GLASS = 2, PLAIN = -1, LAMP = -2, FLOOD = -3;
+const METRES = [3.0, 2.4, 2.4];                   // what one picture covers
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Color();
 
@@ -128,22 +128,6 @@ export class Builder {
     return this.at(M0);
   }
 
-  // a boulder of radius r, broken along planes, flattened to `flat`
-  rock(r, flat, seed, detail = 2) {
-    const g = new THREE.IcosahedronGeometry(1, detail), P = g.attributes.position, S = { c: 0xb0aaa2, l: ROCK };
-    let q = seed * 97.3;
-    const rnd = () => { q = Math.sin(q * 12.9898 + 4.1) * 43758.5453; q -= Math.floor(q); return q; };
-    const cuts = Array.from({ length: 11 }, () => ({ n: new THREE.Vector3(rnd() * 2 - 1, rnd() * 1.4 - 0.4, rnd() * 2 - 1).normalize(), d: 0.62 + rnd() * 0.3 }));
-    const at = i => {
-      const v = new THREE.Vector3().fromBufferAttribute(P, i);
-      for (const c of cuts) { const e = v.dot(c.n) - c.d; if (e > 0) v.addScaledVector(c.n, -e * 0.92); }
-      return v.set(v.x * r * 1.15, v.y * r * flat, v.z * r);
-    };
-    for (let i = 0; i < P.count; i += 3) this.tri(at(i), at(i + 1), at(i + 2), S);
-    g.dispose();
-    return this;
-  }
-
   geometry() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
@@ -159,20 +143,20 @@ const U = { uFacade: { value: null }, uBurn: { value: { x: 0, y: 0, z: 0 } } }; 
 export function burn(lamps, flood) { U.uBurn.value.x = lamps; U.uBurn.value.y = flood; }
 
 let _load = null;
-// resolves when facade.jpg has arrived and been cut into its four layers
+// resolves when facade.jpg has arrived and been cut into its three layers
 export function facadeReady() {
   return _load ??= new Promise(done => {
     const make = data => {
-      const t = new THREE.DataArrayTexture(data, data.length === 16 ? 1 : 512, data.length === 16 ? 1 : 512, 4);
+      const t = new THREE.DataArrayTexture(data, data.length === 12 ? 1 : 512, data.length === 12 ? 1 : 512, 3);
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
       t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
       U.uFacade.value?.dispose(); U.uFacade.value = t;
     };
-    make(new Uint8Array(16).fill(120));
+    make(new Uint8Array(12).fill(120));
     new THREE.ImageLoader().load(new URL('./tex/facade.jpg', import.meta.url).href, img => {
-      const c = document.createElement('canvas'); c.width = 512; c.height = 2048;
+      const c = document.createElement('canvas'); c.width = 512; c.height = 1536;
       const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
-      make(new Uint8Array(g.getImageData(0, 0, 512, 2048).data.buffer)); done(true);
+      make(new Uint8Array(g.getImageData(0, 0, 512, 1536).data.buffer)); done(true);
     }, undefined, () => done(false));
   });
 }
@@ -181,9 +165,8 @@ const SURFACE = /* glsl */`
   vec3 upN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
   vec3 pic = texture( uFacade, vec3( vTex.xy, max( floor( vTex.z + 0.5 ), 0.0 ) ) ).rgb;
   bool glass = abs( vTex.z - 2.0 ) < 0.5;
-  float grainy = pic.g;
   pic = vTex.z < -0.5 ? vec3( 0.222 ) : pic * pic;
-  float lie = glass || vTex.z < -1.5 ? 0.0 : smoothstep( 0.52, 0.78, upN.y + ( vTex.z > 2.5 ? ( grainy - 0.45 ) * 0.7 : 0.0 ) );
+  float lie = glass || vTex.z < -1.5 ? 0.0 : smoothstep( 0.52, 0.78, upN.y );
   #ifdef BARE
     lie = 0.0;
   #endif

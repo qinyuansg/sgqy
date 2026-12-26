@@ -69,7 +69,9 @@ export const CFG = {
   leanResponse: 10,     // how fast the body follows the fingers (1/s); the edges take their own time on top
   tuckGrip: 0.55,       // how hard one can turn in a tuck
   seek: 0.30,           // 1/s, how fast the skis find the fall line again with hands off
-  skidFrom: 1.0,        // rad off the fall line: from here a held turn becomes a skid, and then a stop
+  skidFrom: 12,         // m/s: this ÷ speed is the steepest slant (its tangent) from which one carves back within a piste
+                        // 12 m wide on either side, at 1.3 g: 57° at 30 km/h, 27° at 85. Beyond it a held turn is a skid
+  skidOver: 0.5,        // how far past square the skis may be turned to steer a skid (share of a right angle)
   hopTap: 0.26,         // s: a tap of both sides shorter than this is a hop
 
   // air
@@ -85,6 +87,8 @@ export const CFG = {
   meterMax: 100,
   skatePush: 3.6,       // m/s² from skating and poling at the start and on flats
   skateUntil: 10,       // m/s
+  wallPush: 6.5,        // m/s², with both hands against the wall that stopped her
+  wallUntil: 4,         // m/s, no faster than a walk until the way is free
 
   // style
   comboWindow: 3.0,

@@ -26,7 +26,7 @@ const TILES = RING / CFG.chunkLen;
 const W = 768, H = 384 * TILES;
 const MAX_V = 60000;
 
-const KIND = { tree: 1, bar: 2, block: 3, well: 4, track: 5, lamp: 6, screen: 7 };
+const KIND = { tree: 1, bar: 2, block: 3, well: 4, track: 5, lamp: 6, screen: 7, mound: 8 };
 
 export class Shade {
   constructor(renderer) {
@@ -76,8 +76,11 @@ export class Shade {
           } else if (vKind < 6.5) {     // the pool of light under a lamp
             float r = min(length(q.xy), 1.0);
             a = (1.0 - r) * (1.0 - r) / (1.0 + 6.0 * r * r);
-          } else {                      // a net or a fence: thin, long, and light comes through
+          } else if (vKind < 7.5) {     // a net or a fence: thin, long, and light comes through
             o.r = smoothstep(1.0, 0.92 - blur, t);
+          } else {                      // a boulder: round at the far end
+            float far = length(vec2(x * (1.0 + 0.07 * sin(t * 9.0 + blur * 90.0)), t));
+            o.r = smoothstep(1.0, 0.92 - blur, far);
           }
           gl_FragColor = vec4(o, a) * q.w;
         }`,
@@ -153,12 +156,12 @@ export class Shade {
   }
 
   // the shadow of something `h` metres high standing at (x, z)
-  _cast(kind, x, z, h, half, k = 1) {
+  _cast(kind, x, z, h, half, k = 1, round = 0) {
     const S = this._sun(-z), y = heightAt(x, z);
     let m = (heightAt(x + S.ux * 10, z + S.uz * 10) - y) / 10;
     let len = Math.min(h / Math.max(S.tan + m, 0.06), 115);
     m = (heightAt(x + S.ux * len, z + S.uz * len) - y) / len;
-    len = Math.min((len + h / Math.max(S.tan + m, 0.06)) / 2, 115);
+    len = Math.hypot(Math.min((len + h / Math.max(S.tan + m, 0.06)) / 2, 115), round);
     const d0 = x - courseX(z), d1 = x + S.ux * len - courseX(z + S.uz * len);
     if (Math.min(Math.abs(d0), Math.abs(d1)) > HALF + 6 && d0 * d1 > 0) return;
     // half-width in metres that the sun's width smears an edge over at the far end
@@ -175,6 +178,7 @@ export class Shade {
     this._cast(KIND.bar, x, z, h, half, Math.min(1, r * 1.6 / half));
   }
   house(x, z, h, half) { this._cast(KIND.block, x, z, h, half); this.well(x, z, half * 1.6, 0.7); }
+  mound(x, z, h, r) { this._cast(KIND.mound, x, z, h, r, 1, r); this.well(x, z, r * 1.5, 0.6); }
   lamp(x, z, r, k = 1) { this.well(x, z, r, k, KIND.lamp); }
   // a net or fence from a to b that lets part of the light through
   screen(xa, za, xb, zb, h, k) {

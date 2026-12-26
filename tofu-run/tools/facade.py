@@ -3,11 +3,10 @@
 
     python3 facade.py <game's js/tex>
 
-facade.jpg   512 × 2048, four square layers from top to bottom, all seamless:
+facade.jpg   512 × 1536, three square layers from top to bottom, all seamless:
   0 timber   3.0 m of sun-burnt vertical larch boards
   1 stone    2.4 m of rubble masonry
   2 windows  four windows of 1.2 m, lamps lit behind them, dark frames
-  3 rock     4.0 m of weathered gneiss
 Mean brightness is kept near 0.5 so that a vertex colour can set the shade.
 """
 import sys
@@ -125,33 +124,8 @@ def windows():
     return out
 
 
-# ---------- rock ----------
-def rock():
-    # broken along flat planes, at three sizes: every piece leans its own way
-    h = np.zeros((N, N), np.float32); crack = np.ones((N, N), np.float32)
-    wx, wy = noise(6, 6, 4, seed=11), noise(6, 6, 4, seed=12)
-    for n, amp, wide, warp in ((9, 1., .012, .030), (34, .42, .007, .014), (130, .16, .004, .006)):
-        px, py = rng.uniform(0, 1, n), rng.uniform(0, 1, n); tx, ty = rng.uniform(-1, 1, n), rng.uniform(-1, 1, n); lv = rng.uniform(-.5, .5, n)
-        d1 = np.full((N, N), 9., np.float32); d2 = d1.copy(); z = np.zeros((N, N), np.float32)
-        size = 1 / np.sqrt(n)
-        for i in range(n):
-            dx = (X + warp * wx - px[i] + .5) % 1 - .5; dy = (Y + warp * wy - py[i] + .5) % 1 - .5
-            d = np.abs(dx * .8 + dy * .25) + np.abs(dy * 1.15 - dx * .2)       # angular pieces, longer than high
-            near = d < d1
-            d2 = np.where(near, d1, np.minimum(d2, d)); d1 = np.where(near, d, d1)
-            z = np.where(near, (lv[i] + (dx * tx[i] + dy * ty[i]) / size * .8) * amp * size * 3, z)
-        h += z; crack = np.minimum(crack, .35 + .65 * smooth(0, wide, d2 - d1))
-    h += .020 * noise(48, 48, 3, seed=14)
-    gy = np.roll(h, 1, 0) - np.roll(h, -1, 0); gx = np.roll(h, 1, 1) - np.roll(h, -1, 1)
-    sh = np.clip(-gy * 26 + gx * 12, -1.1, 1.1)
-    c = mix(np.broadcast_to(rgb('75716d'), (N, N, 3)), np.broadcast_to(rgb('9b9184'), (N, N, 3)), np.clip(.5 + 1.2 * noise(4, 6, 4, seed=17), 0, 1))
-    c = mix(c, np.broadcast_to(rgb('93805f'), (N, N, 3)), np.clip(noise(5, 5, 4, seed=18) * 1.6 - .25, 0, .5))   # rust
-    v = (1 + .30 * noise(20, 20, 4, seed=19) + .36 * sh) * crack
-    return c * np.clip(v, .15, 1.7)[..., None]
-
-
-strip = np.concatenate([timber(), stone(), windows(), rock()], 0)
-for k in range(4):
+strip = np.concatenate([timber(), stone(), windows()], 0)
+for k in range(3):
     print('layer', k, 'mean', strip[k * N:(k + 1) * N].mean((0, 1)).round(3))
 p = sys.argv[1] + '/facade.jpg'
 Image.fromarray((np.clip(strip, 0, 1) * 255 + .5).astype(np.uint8)).save(p, quality=86, optimize=True)

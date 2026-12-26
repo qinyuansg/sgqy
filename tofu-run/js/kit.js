@@ -201,12 +201,12 @@ export function lit({ shade = false, gloss = null, patch = null, key = '', solid
     m.defines.GLOSS_POW = gloss[1].toFixed(1);
   }
   m.onBeforeCompile = sh => {
+    patch?.(sh);                                 // first: it may bring a light model of its own
     if (shade) {
       sh.uniforms.uShade = SHADE;
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', SHADE_PARS)
         .replace('#include <lights_fragment_begin>', LIGHT_BODY.replace('#include <shade_hook>', SHADE_HOOK));
     }
-    patch?.(sh);
     if (solid) { sh.vertexShader = centroid(sh.vertexShader); sh.fragmentShader = centroid(sh.fragmentShader); }
   };
   m.customProgramCacheKey = () => `${shade ? 'S' : ''}${solid ? 'C' : ''}${key}`;

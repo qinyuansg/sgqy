@@ -72,7 +72,7 @@ export class Eye {
   // a house in the way: come closer to the rider rather than film from inside a wall
   _free(dt, p, solid) {
     const c = this.c.position, at = (o, k) => wallOf(o, lerp(p.x, c.x, k), lerp(p.z, c.z, k), _w) < 0.25;
-    const by = o => o.w && c.y < o.top && Math.hypot(o.x - p.x, o.z - p.z) < o.r + 8;
+    const by = o => (o.w || o.r > 0.9) && c.y < o.top && Math.hypot(o.x - p.x, o.z - p.z) < o.r + 8;
     let free = 1;
     for (const o of solid) {
       if (!by(o)) continue;

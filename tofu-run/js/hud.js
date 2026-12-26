@@ -33,7 +33,7 @@ export class HUD {
 
   show(name) {
     for (const s of SCREENS) this.el[s].classList.toggle('hidden', s !== name);
-    this.el.hud.classList.toggle('hidden', name === 'menu' || name === 'gameover');
+    this.el.hud.classList.toggle('hidden', name === 'menu' || name === 'gameover' || name === 'countdown');
   }
 
   sheet(id, open) { $(id).classList.toggle('hidden', !open); }

@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { CFG, PHYS, clamp, damp, lerp, smoothstep } from './config.js';
-import { heightAt, courseX, courseSlope, surfaceAt, knollInfo, knollNear, barrierAt, barrierKind, BARRIER, wallOf } from './terrain.js';
+import { heightAt, courseX, courseSlope, pisteHalf, surfaceAt, knollInfo, knollNear, barrierAt, barrierKind, BARRIER, wallOf } from './terrain.js';
 import { Skier } from './skier.js';
 import { Figure, print } from './figure.js';
 import { Stance } from './stance.js';
@@ -56,11 +56,12 @@ export class Player {
       grounded: true, airTime: 0, airPeak: 0, airDist: 0,
       tuck: false, crouchT: 0, popT: 0, popBW: 0, braking: 0, skid: 0, skidSide: 0,
       spin: 0, spinRate: 0, held: 0, grabT: 0, grabbing: false, switch: false,
-      inPowder: false, carve: 0, wobble: 0, crashed: false, fall: null, stood: speed < 1 ? 1 : 0, lvis: PHYS.legRest,
+      inPowder: false, carve: 0, wobble: 0, around: [], gap: 0, stopped: false, way: 0, wayT: 0, wish: 0, beyond: false, under: false, crashed: false, fall: null, stood: speed < 1 ? 1 : 0, lvis: PHYS.legRest,
       landed: null, justLaunched: false, popped: false, fence: null,     // one-frame events for the game to read
     });
     this.up.set(this.sk.n.x, this.sk.n.y, this.sk.n.z);
     this._surface();
+    this.beyond = this.e > Math.min(barrierAt(z, this.d < 0 ? -1 : 1), BARRIER.out);
     this.stance.reset();
     this.group.visible = true;
     this._pose(1 / 60, false);
@@ -119,25 +120,32 @@ export class Player {
     if (this.popT > 0) { this.popT -= dt; if (!k.contact) { this.popT = 0; this.popped = true; } }
     o.pop = this.popT > 0 ? this.popBW : 0;
 
-    // steering: the edges carve; held on until the skier runs across the hill, the skis are thrown sideways and stop
-    const held = Math.abs(lean) > 0.35 && k.contact, across = Math.sign(lean) * h;
+    // steering: the edges carve, as long as there is room on the piste to carve back; held on beyond that,
+    // the skis are thrown sideways and stop. The faster, the sooner
+    const held = Math.abs(lean) > 0.35 && k.contact, across = Math.sign(lean) * wrap(h - course), from = Math.min(Math.atan(CFG.skidFrom / Math.max(v, 1)), 1);
+    // (back from beyond the edge of the piste one traverses instead)
+    const home = -this.d * Math.sign(lean) > pisteHalf(this.z) - 6, idle = Math.abs(lean) < 0.12;
+    const to = this._stepTo(dt, course, idle ? 0 : lean), blocked = this.stopped, skids = held && !home && !blocked;
     if (held && Math.sign(lean) !== this.skidSide) { this.skid = Math.max(0, this.skid - dt * 5); if (!this.skid) this.skidSide = Math.sign(lean); }
-    else this.skid = clamp(this.skid + (held && v > 0.8 && (this.skid > 0 || across > CFG.skidFrom) ? dt / 0.45 : -dt / 0.25), 0, 1);
+    else this.skid = clamp(this.skid + (skids && v > 0.8 && (this.skid > 0 || across > from) ? dt / 0.45 : -dt / 0.25), 0, 1);
     this.braking = smoothstep(0, 1, this.skid);
-    o.brake = this.skidSide * this.braking;
-    o.steer = lean * (this.tuck ? CFG.tuckGrip : 1) * (1 - this.wobble * 0.6) * smoothstep(0.5, 5, v);
+    // turned past square, scraping skis also push one sideways: as much of that as it takes to stay on the piste
+    const drift = v * Math.sin(h - course) * this.skidSide, room = pisteHalf(this.z) - 1.5 - this.d * this.skidSide;
+    o.brake = this.skidSide * this.braking * (1 + CFG.skidOver * clamp((drift * v / 6 - room) / 12, 0, 1));
+    o.steer = (blocked ? clamp(wrap(to - h) * 1.5, -1, 1) : lean * (home ? smoothstep(1.25, 0.90, across) : 1)) * (this.tuck ? CFG.tuckGrip : 1) * (1 - this.wobble * 0.6) * smoothstep(0.5, 5, v);
     if (this.switch && k.contact && v < 2.5) this.switch = false;            // too slow to go on backwards: turn round
-    // off the edges the skis swing back into the fall line by themselves; standing, one steps round, never uphill
-    const idle = Math.abs(lean) < 0.12, slip = this.switch ? wrap(k.slip - PI) : k.slip, ski = wrap(k.skiHeading + (this.switch ? PI : 0));
+    // off the edges the skis swing back into the fall line by themselves; standing, one steps round
+    const slip = this.switch ? wrap(k.slip - PI) : k.slip, ski = wrap(k.skiHeading + (this.switch ? PI : 0));
     o.turn = this.braking ? 0
       : Math.abs(slip) > 0.10 && v > 2 ? clamp(slip * 7, -5, 5)                             // after a skid: square again with the way one goes
-      : v < 4 ? clamp(wrap(course + (idle ? 0 : lean * 0.8) - ski) * 2.2, -3.2, 3.2) * smoothstep(5, 2.5, v)
-      : idle ? (course - h) * lerp(1.1, CFG.seek, smoothstep(5, 17, v)) : 0;
+      : v < 4 ? clamp((wrap(to - course) - wrap(ski - course)) * 2.2, -3.2, 3.2) * smoothstep(5, 2.5, v)     // by way of the fall line
+      : idle ? wrap(to - h) * lerp(1.1, CFG.seek, smoothstep(5, 17, v)) : 0;
     const a = Math.abs(k.edge);
     o.cda = (boosting ? PHYS.cdaFlow + 0.14 * a : this.tuck ? PHYS.cdaTuck + 0.10 * a : this.braking > 0.3 || v < 4 ? PHYS.cdaUpright : PHYS.cdaStance + 0.06 * a) * this.mods.dragMul;
     o.leg = this.tuck ? PHYS.legTuck : boosting ? 0.55 : PHYS.legRest - 0.07 * a;
-    const free = k.contact && !this.braking && !this.tuck && Math.abs(ski - course) < 1.1;
-    o.push = (free && v < CFG.skateUntil ? CFG.skatePush * (1 - (v / CFG.skateUntil) ** 2) : 0) + (boosting && k.contact ? CFG.flowPush * (1 - v / 60) : 0);
+    const free = k.contact && !this.braking && !this.tuck && (blocked ? Math.abs(wrap(ski - to)) < 0.6 : Math.abs(ski - course) < (home ? 1.35 : 1.1));
+    const until = blocked ? CFG.wallUntil : CFG.skateUntil;
+    o.push = (free && v < until ? (blocked ? CFG.wallPush : CFG.skatePush) * (1 - (v / until) ** 2) : 0) + (boosting && k.contact ? CFG.flowPush * (1 - v / 60) : 0);
     if (this.switch) o.push = -o.push;                                       // backwards, the tails lead
 
     if (!k.contact) this._fly(dt, input);
@@ -165,6 +173,39 @@ export class Player {
     this.lvis = k.contact ? k.leg : this.lvis;
     this.y = k.contact ? ground : k.c.y - this.lvis;
     this._pose(dt, boosting);
+  }
+
+  // The way to point the skis at walking pace: to the side of the finger, never uphill. Stopped by something solid
+  // (holdOff) she looks round, twice a second, for the direction nearest to that in which there is room to go, rather
+  // down than up, rather toward the piste than away from it, until the way she wants to go is free. Fingers that
+  // change their mind do not count at once.
+  _stepTo(dt, course, lean) {
+    if (this.stopped && (this.wayT -= dt) <= 0) {
+      const want = this.wish * 0.8;
+      this.stopped = this._room(course + want) < 4 && this.speed < 6;
+      this.wayT = 0.5;
+      let least = 1e9, way = want;
+      for (let a = -2.8; this.stopped && a < 2.85; a += 0.1) {
+        const room = this._room(course + a), cost = 4 - room + (room < 1 ? 4 : 0) + 0.6 * Math.abs(a - want) + 0.25 * Math.abs(a - this.way) + 1.5 * Math.max(0, Math.abs(a) - 1.5) + (a * this.d > 0 ? 0.3 : 0);
+        if (cost < least) { least = cost; way = a; }
+      }
+      this.way = way;
+    }
+    if (this.stopped) this.wish += (lean - this.wish) * damp(1.5, dt);
+    else { this.wish = lean; this.way = lean * 0.8; this.wayT = 0; }
+    return course + this.way;
+  }
+  // metres, up to 4, that she could go that way without getting too near to a fence or to anything around her
+  // (out of a gap that is too narrow for her, any way is good that leads out)
+  _room(heading) {
+    const sx = Math.sin(heading), sz = -Math.cos(heading);
+    let r = 0.2;
+    for (; r < 4; r += 0.3) {
+      const x = this.x + sx * r, z = this.z + sz * r;
+      if (this._shut(x, z)) break;
+      if (this.around.some(o => wallOf(o, x, z, _w) < Math.min(this.gap, wallOf(o, this.x, this.z, _w)) - 0.005)) break;
+    }
+    return Math.min(r, 4);
   }
 
   // how long until the skis touch down again: the flight worked out ahead against the mountain
@@ -210,28 +251,42 @@ export class Player {
     this.fig.bounceV -= Math.min(L.vn, 6) * 0.07;
   }
 
-  // nets and fences beside the bends
+  // nets and fences beside the bends. They hold from either side, but whoever got behind one ducks through it, slowly
   _fence() {
-    const side = this.d < 0 ? -1 : 1, k = this.sk, at = barrierAt(this.z, side) - 0.45;
-    if (this.e < at || this.e > at + 6 || !k.contact) return;
-    const kind = barrierKind(Math.floor(-this.z / BARRIER.gap)), m = courseSlope(this.z), l = Math.hypot(1, m), nx = side / l, nz = side * m / l;
-    const vn = k.v.x * nx + k.v.z * nz, over = this.e - at;
-    k.c.x -= nx * over; k.c.z -= nz * over; k.c.y = heightAt(k.c.x, k.c.z) + k.leg / k.n.y;
+    const side = this.d < 0 ? -1 : 1, k = this.sk, line = barrierAt(this.z, side);
+    if (line === Infinity || !k.contact || this.e < 0) { this.beyond = this.e > Math.min(line, BARRIER.out); return; }
+    if (this.under) {
+      if (Math.abs(this.e - line) < 0.45) return;
+      this.under = false; this.beyond = this.e > line;
+    }
+    const from = this.beyond ? -1 : 1, over = this.e - line + from * 0.45;            // > 0 outward of where one touches it
+    if (over * from <= 0) return;
+    const kind = barrierKind(Math.floor(-this.z / BARRIER.gap)), m = courseSlope(this.z), l = Math.hypot(1, m), nx = from * side / l, nz = from * side * m / l;
+    const vn = k.v.x * nx + k.v.z * nz, back = Math.min(over * from, 0.5);
+    if (this.beyond && vn < 3.5) { this.under = back < 0.3; if (this.under) return; }
+    k.c.x -= nx * back; k.c.z -= nz * back; k.c.y = heightAt(k.c.x, k.c.z) + k.leg / k.n.y;
     if (vn <= 0.2) return;
     k.v.x -= nx * vn * 1.25; k.v.z -= nz * vn * 1.25;
     this.x = k.c.x; this.z = k.c.z;
     if (vn > 1.2) { this.stumble(0.5); this.fence = { kind, hit: vn }; } else { const q = 1 - 0.1 * vn; k.v.x *= q; k.v.y *= q; k.v.z *= q; }
     this.speed = k.speed;
   }
+  // is there a fence between her and (x, z)?
+  _shut(x, z) {
+    const side = this.d < 0 ? -1 : 1, line = barrierAt(z, side), e = side * (x - courseX(z)) - pisteHalf(z);
+    return line < Infinity && !this.beyond && e > line - 0.3;
+  }
 
   // up against something solid and still standing: `gap` metres off it, and no longer going into it
   holdOff(o, gap) {
     const k = this.sk, l = wallOf(o, k.c.x, k.c.z, _w);
     if (l >= gap) return;
+    this.gap = gap;
+    if (!this.stopped) { this.stopped = true; this.wayT = 0; }
     k.c.x += _w.x * (gap - l); k.c.z += _w.z * (gap - l);
     if (k.contact) k.c.y = heightAt(k.c.x, k.c.z) + k.leg / k.n.y;
     const vn = -(k.v.x * _w.x + k.v.z * _w.z);
-    if (vn > 0) { k.v.x += _w.x * vn * 1.1; k.v.z += _w.z * vn * 1.1; }
+    if (vn > 0) { const back = vn + Math.min(vn * 0.1, 0.4); k.v.x += _w.x * back; k.v.z += _w.z * back; }
     if (vn > 1.2) this.stumble(0.5);
     this.x = k.c.x; this.z = k.c.z; this.speed = k.speed;
   }
