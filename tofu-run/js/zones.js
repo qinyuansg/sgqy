@@ -21,7 +21,7 @@ export const ZONE_LEN = 1000; // metres of descent per zone
 //  baked                 which of the panorama's three suns is nearest (0 dawn, 1 noon, 2 evening)
 //  air airSun haze       colour of the air, and toward the sun; km until it hides 63 %
 //  lake                  the water down in the valley
-//  cloud cirrus stars    sea of cloud below, thin cloud above, stars: 0 … 1
+//  cloud cirrus stars    cloud in the valley, thin cloud above, stars: 0 … 1
 //  alpen                 afterglow on the highest summits only
 //  flood                 floodlight masts along the piste: 0 … 1
 //  lamps                 how much windows, lanterns and the town light up
@@ -30,10 +30,10 @@ export const ZONE_LEN = 1000; // metres of descent per zone
 export const ZONES = [
   {
     name: 'SUMMIT RIDGE', tag: 'DAWN PATROL',
-    zen: 0x4a72ac, low: 0x98adc8, hor: 0xe1c4b4, glow: 0xffd9a0, sun: [-62, 7], moon: 0,
-    lit: 0xd0b8b4, shade: 0x868fa9, peakLit: 0xf0c7ae, peakShade: 0x7687a5, baked: 0,
-    air: 0xa9a7b4, airSun: 0xf3ccb0, haze: 30, lake: 0x6d7f9c,
-    cloud: 1, cirrus: 0.55, stars: 0, alpen: 0, flood: 0, lamps: 0.3, night: 0,
+    zen: 0x5583b6, low: 0xa4bed2, hor: 0xe8d8c2, glow: 0xffdca2, sun: [-62, 7], moon: 0,
+    lit: 0xc9b8ba, shade: 0x7d8bab, peakLit: 0xf7cda2, peakShade: 0x7488a8, baked: 0,
+    air: 0x9aa5b9, airSun: 0xe0c6b2, haze: 40, lake: 0x6d7f9c,
+    cloud: 1, cirrus: 0.45, stars: 0, alpen: 0.6, flood: 0, lamps: 0.3, night: 0,
     shutter: 130, snowfall: 0.12, trees: 0.7, danger: 0.12, village: 0.12,
   },
   {

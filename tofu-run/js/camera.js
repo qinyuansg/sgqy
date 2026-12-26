@@ -125,7 +125,8 @@ export class Eye {
       const e = smoothstep(0, 1, k), a1 = Math.atan2(this.off.x, this.off.z), r1 = Math.hypot(this.off.x, this.off.z);
       const a = a1 - 2.5 * (1 - e), r = lerp(this.tall ? 4.4 : 3.6, r1, e), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
       this.pos.set(x, Math.max(lerp(p.y + 1.15, p.y + this.off.y, e), heightAt(x, z) + 0.8), z);
-      this.at.set(p.x, p.y + 1.05, p.z).lerp(_u.set(p.x, p.y, p.z).add(this.look), smoothstep(0.35, 1, e));
+      // it looks past her down the piste only when it has nearly arrived: on a narrow screen she would slip out of the picture
+      this.at.set(p.x, p.y + 1.05, p.z).lerp(_u.set(p.x, p.y, p.z).add(this.look), 0.024 / (1.024 - e) * smoothstep(0, 0.3, e));
       fov = lerp(44, CFG.fovBase, e); this.fov = fov;
     } else if (mode === 'fall') {
       // it keeps rolling where it is, turns after the fall, and drifts closer

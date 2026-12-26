@@ -62,13 +62,13 @@ export class Shade {
           if (vKind < 1.5) {            // a spruce: layers of boughs, each widest at its lower edge
             float w = ((1.0 - t) * 0.86 + 0.02) * (1.0 - 0.26 * fract(t * 11.0)) * (1.0 - 0.15 * fract(t * 4.0 + 0.4));
             float soft = 0.05 + blur * t;
-            c = smoothstep(w + soft, w - soft, x) * smoothstep(1.02, 0.94 - blur * 0.1, t);
+            c = (1.0 - smoothstep(w - soft, w + soft, x)) * (1.0 - smoothstep(0.94 - blur * 0.1, 1.02, t));
             o.r = c * (0.95 - 0.25 * t);
           } else if (vKind < 2.5) {     // a pole, a mast, a trunk
-            o.r = smoothstep(1.0, 0.45, x) * smoothstep(1.0, 0.97, t);
+            o.r = (1.0 - smoothstep(0.45, 1.0, x)) * (1.0 - smoothstep(0.97, 1.0, t));
           } else if (vKind < 3.5) {     // a house
             float soft = 0.03 + blur * t;
-            o.r = smoothstep(1.0, 1.0 - 2.0 * soft, x) * smoothstep(1.0, 1.0 - soft - 0.02, t);
+            o.r = (1.0 - smoothstep(1.0 - 2.0 * soft, 1.0, x)) * (1.0 - smoothstep(1.0 - soft - 0.02, 1.0, t));
           } else if (vKind < 4.5) {     // the ground close around something
             o.g = 1.0 - smoothstep(0.25, 1.0, length(q.xy));
           } else if (vKind < 5.5) {     // a line somebody skied
@@ -77,10 +77,10 @@ export class Shade {
             float r = min(length(q.xy), 1.0);
             a = (1.0 - r) * (1.0 - r) / (1.0 + 6.0 * r * r);
           } else if (vKind < 7.5) {     // a net or a fence: thin, long, and light comes through
-            o.r = smoothstep(1.0, 0.92 - blur, t);
+            o.r = (1.0 - smoothstep(0.92 - blur, 1.0, t));
           } else {                      // a boulder: round at the far end
             float far = length(vec2(x * (1.0 + 0.07 * sin(t * 9.0 + blur * 90.0)), t));
-            o.r = smoothstep(1.0, 0.92 - blur, far);
+            o.r = (1.0 - smoothstep(0.92 - blur, 1.0, far));
           }
           gl_FragColor = vec4(o, a) * q.w;
         }`,

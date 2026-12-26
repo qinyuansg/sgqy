@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────
 // Sky — everything beyond the reach of the skis: the sky, sun,
 // moon and stars, the panorama of the Twin Peaks with the valley
-// and the sea of cloud, and the falling snow. It also hands the
-// light of the hour to every material (LIGHT and AIR in kit.js)
-// and moves the light whose shadows follow the rider.
+// and the cloud that lies in it, and the falling snow. It also
+// hands the light of the hour to every material (LIGHT and AIR in
+// kit.js) and moves the light whose shadows follow the rider.
 //
 // The panorama is a photograph of a mountain range that was grown
 // and eroded on the computer (tools/panorama.c). What is stored is
@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { LIGHT, AIR, SKY_GLSL, MASTS, put, noiseTexture } from './kit.js';
 import { MAST, mastAt, hasMast } from './terrain.js';
-import { clamp, smoothstep } from './config.js';
+import { smoothstep } from './config.js';
 
 const BAKE = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
 const RAD = Math.PI / 180;
@@ -107,12 +107,9 @@ export class Sky {
         ${SKY_GLSL}
         float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         vec3 airAt(vec3 d){ float g = max(dot(d, uAirDir), 0.0); return mix(fogColor, uAirSun, g * g * g * (1.0 - 0.5 * uAirDir.y)); }
-        // height of the cloud tops, about -1 to 1
-        float puff(vec2 p, float lod){ return ((textureLod(tNoise, p / 5200.0, lod).r - 0.5) * 0.66 + (textureLod(tNoise, p / 1500.0 + 0.2, lod + 1.8).g - 0.5) * 0.30) * 3.2; }
-        vec3 cloudAt(vec2 p, float r, float lod, vec3 air){
-          vec2 s = uSunW.xz;
-          float h = puff(p, lod), litn = clamp(0.42 + (h - puff(p + s * 190.0, lod)) * 0.95 + (h - puff(p + s * 620.0, lod)) * 0.42, 0.0, 1.0);
-          return mix(air, uPeakShade * (0.98 + 0.26 * h) + (uPeakA + uPeakB) * (0.10 + 0.85 * litn * litn), exp(-pow(r * fogDensity * 0.8, 0.75)));
+        // how high the cloud stands at p, in billows above or below its mean: hollows some kilometres wide and heaps on them
+        float puff(vec2 p, float lod){
+          return (textureLod(tNoise, p / 19000.0 + 0.31, lod - 1.9).g - 0.5) * 4.6 + (textureLod(tNoise, p / 6100.0, lod).r - 0.5) * 2.6 + (textureLod(tNoise, p / 1900.0 + 0.2, lod + 1.6).g - 0.5) * 1.1;
         }
         void main(){
           vec3 d = normalize(vDir);
@@ -155,29 +152,45 @@ export class Sky {
           float high = smoothstep(2350.0, 2850.0, alt);
           vec3 c = uPeakShade * (land.r * land.r) * 1.12
                  + (uPeakA * dot(sun, uBakeA) * mix(1.0, high, uAlpen.x) + uPeakB * dot(sun, uBakeB) * mix(1.0, high, uAlpen.y)) * 1.45;
-          c *= 1.0 + rock * vec3(0.10, 0.0, -0.10) + wood * vec3(-0.12, 0.02, 0.04);
+          c *= 1.0 + rock * vec3(0.06, -0.08, -0.30) + wood * vec3(-0.12, 0.02, 0.04);          // pale limestone
           c = mix(c, uLake * (0.85 + 0.3 * texture2D(tNoise, vec2(vU * 30.0, uv.y * 220.0) + uTime * 0.004).r), lake);
           c += vec3(1.9, 1.05, 0.42) * dep.b * uTown * (0.85 + 0.15 * sin(uTime * 3.0 + vU * 9000.0));
           vec3 air = airAt(d);
           c = mix(air, c, exp(-pow(dist * fogDensity, 0.75)));
 
-          // the sea of cloud: its tops roll uAbove metres below. The eye is led along the ray until it meets one,
-          // so that they stand up and hide what is behind them; land lower than they are is drowned
-          if (uCloud > 0.0 && el < 0.0 && el > -26.0) {
-            // far away, where the eye skims over them, the tops are flattened: a step is never longer than 180 m
-            vec2 way = d.xz / flat_, w = vec2(uTime * 6.0, uTime * 2.0);
-            float T = max(-tanEl, 0.004), up = uAbove + (1.0 - uCloud) * 380.0, A = min(150.0, 900.0 * T), dr = 0.2 * A / T, r = max(up - A, 30.0) / T;
-            float lod = clamp(log2(r * 0.0012 * pow(T, -0.72) / 20.0), 0.0, 5.0), was = A, miss = 99.0, rm = r;
-            for (int i = 0; i < 11; i++) {
-              float g = up - r * T - A * puff(way * r + w, lod);
-              if (g < 0.0) { r -= dr * g / min(g - was, -1.0); break; }
-              if (g > was && was < miss) { miss = was; rm = r - dr; }       // it has just passed close over a crest
-              was = g; r += dr;
+          // low cloud lying in the valley, its tops uAbove metres below. The eye is led down through it from above the highest
+          // heap and gathers what it meets, until it comes to the land; so hills look out of it and its rims are soft. It stops at
+          // the same places whichever way it looks, 4 % farther each time: that hides the steps
+          if (uCloud > 0.0 && el < -0.2 && el > -26.0) {
+            // how far the land is, smoothed: the picture knows it only in steps of 2 %
+            float ld = dep.r, n = 1.0;
+            for (int k = -2; k <= 2; k++) {
+              float l = k == 0 ? 9.0 : texture2D(tDepth, uv + vec2(0.0, float(k) / 684.0)).r;
+              if (abs(l - dep.r) < 0.02) { ld += l; n += 1.0; }
             }
-            vec3 cloud = cloudAt(way * r + w, min(r, 70000.0), lod, air);
-            if (miss < 0.22 * A) cloud = mix(cloudAt(way * rm + w, rm, lod, air), cloud, smoothstep(0.0, 0.22 * A, miss));   // crests are soft
-            float over = 2150.0 - up + A * puff(way * dist + w, lod) - alt;      // how deep the land there lies under it
-            c = mix(c, cloud, smoothstep(0.0, 0.12, uCloud) * max(smoothstep(-35.0, 45.0, over), 0.55 * smoothstep(-260.0, 0.0, over)));
+            float land_ = 600.0 * pow(100.0, ld / n);
+            vec2 way = d.xz / flat_, w = vec2(uTime * 6.0, uTime * 2.0), s = uSunW.xz / max(length(uSunW.xz), 1e-3);
+            float T = max(-tanEl, 0.004), up = uAbove + (1.0 - uCloud) * 380.0, A = min(110.0, 1500.0 * T), S = 45.0;
+            float r = exp2(ceil(log2(max(up - 1.7 * A - S, 30.0) / T) * 18.0) / 18.0);
+            float lod = clamp(log2(r * 0.0012 * pow(T, -0.72) / 20.0), 0.0, 5.0), see = 1.0, fwd = max(dot(d, uSunW), 0.0);
+            float shore = smoothstep(-20.0, 130.0, A * puff(way * land_ + w, lod) - up + land_ * T);       // it thins out where the land rises from it
+            vec3 sum = vec3(0.0), sunC = uPeakA + uPeakB;
+            sunC = mix(vec3(dot(sunC, vec3(0.3, 0.6, 0.1))), sunC, 0.45);                                  // light that has been through a cloud is whiter
+            for (int i = 0; i < 20; i++) {
+              float len = min(r * 0.0385, land_ - r * 0.981);
+              if (len <= 0.0 || see < 0.02) break;
+              vec2 q = way * r + w;
+              float h = puff(q, lod), thick = (1.0 - smoothstep(-S, S, up - A * h - r * T)) * (1.0 - smoothstep(up + 0.4 * A, up + 1.1 * A, r * T));
+              if (thick > 0.002) {
+                float a = 1.0 - exp(-thick * len / 260.0 * mix(shore, 1.0, smoothstep(300.0, 2000.0, land_ - r)));
+                float litn = smoothstep(-0.50, 0.75, (h - puff(q + s * 330.0, lod)) * 1.5 + 0.2 * h);
+                vec3 lump = uPeakShade * (0.86 + 0.24 * clamp(h, -1.0, 1.0)) + sunC * (0.05 + 0.70 * litn + 0.4 * fwd * fwd * fwd * (1.0 - thick));
+                sum += see * a * mix(air, lump, exp(-pow(r * fogDensity * 0.8, 0.75)));
+                see *= 1.0 - a;
+              }
+              r *= 1.03926;
+            }
+            c = c * see + sum;
           }
           col = mix(col, c, smoothstep(0.0, 1.0, dep.g) * step(-90.0, el));
           gl_FragColor = vec4(col, 1.0);
@@ -223,7 +236,7 @@ export class Sky {
           a.xyz += blur * position.y;
           a.xy += across * position.x * r + along * (position.y - 0.5) * 2.0 * r;
           q = vec2(position.x, position.y * 2.0 - 1.0);
-          vA = step(aSeed.w * 0.999, uAmount) * smoothstep(0.6, 2.0, -a.z) * smoothstep(21.0, 12.0, -a.z) * min(1.0, 0.25 + r / (r + len * 0.6));
+          vA = step(aSeed.w * 0.999, uAmount) * smoothstep(0.6, 2.0, -a.z) * (1.0 - smoothstep(12.0, 21.0, -a.z)) * min(1.0, 0.25 + r / (r + len * 0.6));
           gl_Position = projectionMatrix * a;
         }`,
       fragmentShader: `
@@ -277,7 +290,7 @@ export class Sky {
     U.uTime.value = time % 5000; this.snowU.uTime.value = time % 5000;
     this.dome.position.copy(camera.position);
     const loop = ((dist % 5000) + 5000) % 5000;
-    U.uAbove.value = clamp(600 - loop * 0.26, 160, 700);        // the cloud comes closer on the way down
+    U.uAbove.value = 600 - 100 * smoothstep(0, 1000, loop) * (1 - smoothstep(4800, 5000, loop));                          // the cloud comes closer on the way down
     U.uLift.value = 1.6 * smoothstep(0, 1400, loop) * (1 - smoothstep(4800, 5000, loop));   // and the peaks stand taller
 
     // how fast the flakes seem to come: the camera's own speed

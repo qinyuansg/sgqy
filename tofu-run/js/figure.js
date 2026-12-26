@@ -398,13 +398,28 @@ export function print({ base, label, ink, text, strip }) {
   return t;
 }
 
-// pushes a point (in the chest's frame) out of the back and the pack: a box with rounded edges
-function clear(e, pack) {
-  const c = [0, 1.18 - REST.chest[1], (pack ? -0.1025 : -0.1725) - REST.chest[2]], h = [0.150, 0.235, pack ? 0.4975 : 0.4275], r = 0.06, q = [0, 1, 2].map(i => Math.abs(e.getComponent(i) - c[i]) - h[i] + r);
-  const o = Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0), Math.max(q[2], 0)), m = Math.max(...q), sd = o + Math.min(m, 0) - r, need = 0.022 - sd;
-  if (need <= 0) return false;
-  for (let i = 0; i < 3; i++) { const g = o > 0 ? Math.max(q[i], 0) / o : q[i] === m ? 1 : 0; if (g) e.setComponent(i, e.getComponent(i) + g * need * (e.getComponent(i) < c[i] ? -1 : 1)); }
-  return true;
+// The braid, link by link, in the chest's space (f: where the link begins, d: where it wants to go, a unit vector). It lies on
+// the back, or beside the pack at her right: never through either, and never forward through the neck.
+const LINK = 0.11, _e1 = new THREE.Vector3(), _d1 = new THREE.Vector3();
+function lay(f, d, pack) {
+  const low = (Math.min(0.17, f.z + 0.055) - f.z) / LINK;
+  if (d.z < low) {
+    const z = Math.min(low, 0.95), r = Math.hypot(d.x, d.y), k = Math.sqrt(1 - z * z);
+    if (r > 0.05) d.set(d.x / r * k, d.y / r * k, z); else d.set(0, -k, z);
+  }
+  const inside = v => {
+    _e1.copy(f).addScaledVector(v, LINK);
+    const r = 0.06, a = Math.abs(_e1.x) - 0.150 + r, b = Math.abs(_e1.y - 1.18) - 0.235 + r, c = _e1.z - (pack ? 0.395 : 0.255) + r;      // back and pack: a box with round edges, open to the front
+    return Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(Math.max(a, b, c), 0) - r < 0.022;
+  };
+  if (!inside(d)) return;
+  // turned toward the way out until there is room
+  const x = pack ? 0.93 : 0, y = pack ? 0.33 : 0.29, z = pack ? 0.16 : 0.957, all = Math.acos(clamp(d.x * x + d.y * y + d.z * z, -1, 1)), s = Math.max(Math.sin(all), 1e-3);
+  const at = u => { const a = Math.sin((1 - u) * all) / s, b = Math.sin(u * all) / s; return _d1.set(d.x * a + x * b, d.y * a + y * b, d.z * a + z * b); };
+  let lo = 0, hi = 1;
+  for (let i = 1; i <= 10; i++) if (!inside(at(i / 10))) { lo = (i - 1) / 10; hi = i / 10; break; }
+  for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (inside(at(m))) lo = m; else hi = m; }
+  d.copy(at(hi)).normalize();
 }
 
 // ---------- posing ----------
@@ -550,12 +565,12 @@ export class Figure {
     for (const [H, s] of [['L', -1], ['R', 1]]) {
       put('uarm' + H, 'chest', [s * REST.uarm[0], REST.uarm[1], REST.uarm[2]]);
       const free = P['arm' + H] ?? ARM, pl = P['plant' + H];
-      tgt.set(s * lerp(free[0] + pl * 0.04, 0.055, k), lerp(free[1] + pl * 0.10, -0.115, k), -lerp(free[2] + pl * 0.14, 0.375, k)).applyQuaternion(yq).add(mid);
+      tgt.set(s * lerp(free[0] + pl * 0.04, 0.07, k), lerp(free[1] + pl * 0.10, -0.115, k), -lerp(free[2] + pl * 0.14, 0.375, k)).applyQuaternion(yq).add(mid);
       away.set(s * lerp(0.75, 0.55, k), lerp(-0.70, -0.9, k), lerp(0.55, 0.1, k)).applyQuaternion(yq);
       this._arm(H, tgt, away);
       if (o.poles) {
-        // the shaft: hangs back and out; in a tuck it lies under the arm; planted, it reaches ahead
-        const back = lerp(lerp(P.pole, 1.62, k), -0.42, pl), out = lerp(P.poleOut, 0.03, k), G = A['pole' + H];
+        // the shaft: hangs back and out; in a tuck it runs under the arm, along the ribs; planted, it reaches ahead
+        const back = lerp(lerp(P.pole, 1.62, k), -0.42, pl), out = lerp(P.poleOut, 0.27, k), G = A['pole' + H];
         G.p.set(0, -0.075, 0).applyQuaternion(A['hand' + H].q).add(A['hand' + H].p);
         _d.set(s * Math.sin(out), -Math.cos(back) * Math.cos(out), Math.sin(back) * Math.cos(out)).applyQuaternion(yq);
         // a basket never goes through the snow
@@ -569,19 +584,18 @@ export class Figure {
     }
     A.pack.q.copy(C.q); put('pack', 'chest', REST.pack); A.pack.p.addScaledVector(_v.set(0, 1, 0).applyQuaternion(C.q), clamp(this.bounce, -0.03, 0.03));
     if (o.hair) {
-      _d.copy(up).negate().add(_v.set(-P.sway * 0.05 + 1.3 * P.tuck, 0, 0.0032 * P.wind * P.wind));
+      _d.copy(up).negate().add(_v.set(-P.sway * 0.05, 0, 0.0032 * P.wind * P.wind));
       let from = _b.set(0, REST.hair0[1] - REST.head[1], REST.hair0[2] - REST.head[2]).applyQuaternion(A.head.q).add(A.head.p);
+      const back = (this._back ??= new THREE.Quaternion()).copy(C.q).invert(), f = this._f ??= new THREE.Vector3();
+      this.t = (this.t ?? 0) + dt * (3 + P.wind * 0.35);
       this.hair.forEach((h, i) => {
-        _a.copy(_d).normalize();
-        _a.y += Math.sin(this.t = (this.t ?? 0) + dt * (3 + P.wind * 0.35) / 4 + i * 0.001) * 0.05 * Math.min(P.wind / 12, 1.4) * (1 + i * 0.6); _a.x += Math.cos(this.t * 1.31 + i) * 0.05 * Math.min(P.wind / 12, 1.4);
+        const gust = 0.05 * Math.min(P.wind / 12, 1.4);
+        f.copy(from).sub(C.p).applyQuaternion(back).add(_a.set(...REST.chest));
+        _a.copy(_d).normalize(); _a.y += Math.sin(this.t - i * 0.9) * gust * (1 + i * 0.6); _a.x += Math.cos(this.t * 1.31 - i * 0.9) * gust;
+        if (o.pack && f.x < 0.17) _a.add(_v.set(0.45, 0, 0).applyQuaternion(C.q));           // it slips off the pack to her right
         h.lerp(_a.normalize(), dt > 0 ? 1 - Math.exp(-dt * (16 - i * 2.5)) : 1).normalize();
-        // it lies on back and pack and hangs down behind or beside them, never through them
-        for (let k = 0; k < 2; k++) {
-          const e = _a.copy(from).addScaledVector(h, 0.11).sub(C.p).applyQuaternion(_q.copy(C.q).invert());
-          if (!clear(e, o.pack)) break;
-          h.copy(e.applyQuaternion(C.q).add(C.p).sub(from)).normalize();
-        }
-        const J = A['hair' + i]; J.p.copy(from); this._along(J.q, _c.copy(h).negate().clone(), _v.set(0, 0, -1).applyQuaternion(A.head.q)); from = _b.copy(from).addScaledVector(h, 0.11);
+        h.applyQuaternion(back); lay(f, h, o.pack); h.applyQuaternion(C.q);
+        const J = A['hair' + i]; J.p.copy(from); this._along(J.q, _c.copy(h).negate().clone(), _v.set(0, 0, -1).applyQuaternion(A.head.q)); from = _b.copy(from).addScaledVector(h, LINK);
       });
     }
     // skis that came off lie where they fell

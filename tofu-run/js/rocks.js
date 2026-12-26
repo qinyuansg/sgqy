@@ -130,7 +130,7 @@ const SURFACE = /* glsl */`
     float tone = clamp( 0.50 + ( bands - 0.5 ) * 1.0 + ( broad.g - 0.5 ) * 0.55 + ( near.g - 0.5 ) * 0.30 + ( tiny.r - 0.5 ) * 0.45 + ( tiny.a - 0.5 ) * 0.22, 0.0, 1.0 );
     vec3 stone = mix( vec3( 0.090, 0.086, 0.084 ), vec3( 0.340, 0.322, 0.300 ), tone );
     vec3 joint = abs( fract( vec3( dot( r3, lay ) * 0.62, dot( r3, along ) * 0.41, dot( r3, normalize( uCut[ 4 ] ) ) * 0.48 ) + ( broad.rgb - 0.5 ) * 0.34 + ( near.rgb - 0.5 ) * 0.05 ) - 0.5 );
-    float gap = max( smoothstep( 0.024, 0.006, joint.x ) * smoothstep( 0.42, 0.60, broad.g ), max( smoothstep( 0.018, 0.004, joint.y ) * smoothstep( 0.46, 0.62, broad.r ), smoothstep( 0.018, 0.004, joint.z ) * smoothstep( 0.58, 0.42, broad.r ) ) );
+    float gap = max( ( 1.0 - smoothstep( 0.006, 0.024, joint.x ) ) * smoothstep( 0.42, 0.60, broad.g ), max( ( 1.0 - smoothstep( 0.004, 0.018, joint.y ) ) * smoothstep( 0.46, 0.62, broad.r ), ( 1.0 - smoothstep( 0.004, 0.018, joint.z ) ) * ( 1.0 - smoothstep( 0.42, 0.58, broad.r ) ) ) );
     stone *= 1.0 - 0.72 * gap;
     stone = mix( stone, vec3( 0.205, 0.215, 0.115 ), 0.50 * smoothstep( 0.58, 0.72, near.r ) * smoothstep( 0.54, 0.70, broad.r ) );
     // snow clings to every ledge

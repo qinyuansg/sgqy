@@ -1506,6 +1506,7 @@ const suites = {
         }),
         level = () => page.evaluate(() => window.__tofu.prog.level);
       await page.evaluate(() => {
+        H.hand(); // no pictures in between: a slow machine would spread the two taps
         document.getElementById('settingsBtn').click();
       });
       await page.waitForTimeout(450);
@@ -1572,6 +1573,56 @@ const suites = {
       });
       ok('stop: from 40 km/h she stands', r[40][0] >= r[40][1] - 1, JSON.stringify(r));
       ok('stop: from 61 and 72 km/h nearly always', r[61][0] >= r[61][1] * 0.85 && r[72][0] >= r[72][1] * 0.8, JSON.stringify(r));
+      await ctx.close();
+    }
+    {
+      // the countdown: the camera swings round her and never loses her, on the narrowest screen either. Her braid lies on her
+      // back or beside the pack, whatever she does: it does not come out in front.
+      const { ctx, page } = await open(b, { width: 320, height: 568 }, { save: NEW });
+      const r = await page.evaluate(() => {
+        const T = window.__tofu,
+          P = T.player,
+          c = T.camera,
+          out = { side: 0, turn: 0, front: 9, pack: 0 };
+        let was = null;
+        const braid = () => {
+          const A = P.fig.at,
+            back = A.chest.q.clone().invert();
+          for (const [n, along] of [['hair1', 0], ['hair2', 0], ['hair3', 0], ['hair3', -0.11]]) {
+            const e = A.chest.p.clone().set(0, along, 0).applyQuaternion(A[n].q).add(A[n].p).sub(A.chest.p).applyQuaternion(back);
+            out.front = Math.min(out.front, e.z + 0.11);
+            if (Math.abs(e.x) < 0.12 && e.y + 1.294 < 1.38 && e.z + 0.11 < 0.36) out.pack++;
+          }
+        };
+        T.Q.byHand = true;
+        document.getElementById('startBtn').click();
+        for (let i = 0; i < 185; i++) {
+          H.go(1);
+          c.updateMatrixWorld();
+          const at = P.group.position.clone();
+          at.y += 1;
+          at.project(c);
+          out.side = Math.max(out.side, Math.abs(at.x));
+          const f = c.getWorldDirection(P.group.position.clone());
+          if (was) out.turn = Math.max(out.turn, (f.angleTo(was) * 180 * 60) / Math.PI);
+          was = f;
+          braid();
+        }
+        H.start();
+        for (const [s, v] of [[300, 9], [1300, 17], [1700, 27], [2700, 21]])
+          for (const i of [{}, { l: 1 }, { r: 1 }, { d: 1 }, { l: 1, r: 1 }, { r: 1 }]) {
+            if (T.G.state !== 'run') H.start();
+            H.put(s, 0, v);
+            for (let k = 0; k < 45; k++) {
+              H.go(1, i);
+              braid();
+            }
+          }
+        for (const k in out) out[k] = +out[k].toFixed(2);
+        return out;
+      });
+      ok('countdown: she stays in the picture on a narrow phone', r.side < 0.5 && r.turn < 90, JSON.stringify(r));
+      ok('figure: the braid never comes out in front of her, nor through the pack', r.front > 0.06 && r.pack === 0, JSON.stringify(r));
       await ctx.close();
     }
   },

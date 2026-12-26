@@ -171,14 +171,14 @@ export class People {
       blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: `
         attribute float aK; varying vec2 q; varying float vK;
-        void main(){ q = vec2(position.x * 2.0, position.y); vec4 p = viewMatrix * instanceMatrix * vec4(position, 1.0); vK = aK * smoothstep(260.0, 90.0, -p.z); gl_Position = projectionMatrix * p; }`,
+        void main(){ q = vec2(position.x * 2.0, position.y); vec4 p = viewMatrix * instanceMatrix * vec4(position, 1.0); vK = aK * (1.0 - smoothstep(90.0, 260.0, -p.z)); gl_Position = projectionMatrix * p; }`,
       fragmentShader: `
         uniform vec3 uSunE, uSkyE, uFloodE; varying vec2 q; varying float vK;
         void main(){
           // skis and boots, legs, jacket with arms out, head
           float x = abs(q.x), t = q.y, soft = 0.10 + 0.25 * t;
           float w = t < 0.10 ? 0.62 : t < 0.46 ? mix(0.34, 0.40, t * 2.0) : t < 0.82 ? 0.66 : 0.26;
-          float m = smoothstep(w + soft, w - soft, x) * smoothstep(1.02, 0.96, t) * smoothstep(-0.01, 0.02, t);
+          float m = (1.0 - smoothstep(w - soft, w + soft, x)) * (1.0 - smoothstep(0.96, 1.02, t)) * smoothstep(-0.01, 0.02, t);
           vec3 key = uSunE * 0.35 + uFloodE * 0.0009, k = uSkyE / max(uSkyE + key, vec3(1e-4));
           gl_FragColor = vec4(mix(vec3(1.0), k, m * vK * 0.9), 1.0);
         }`,

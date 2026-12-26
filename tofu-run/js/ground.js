@@ -9,6 +9,7 @@ import { CFG, REAL } from './config.js';
 import { courseX, heightAt, surfaceAt } from './terrain.js';
 import { lit, SHADE, LIGHT_BODY, noiseTexture } from './kit.js';
 import { SNOW } from './look.js';
+import { DRAWN, drawnTexture } from './piste.js';
 
 // A chunk is a grid in (d, z): the vertex in column i of the row at z sits at
 // x = courseX(z) + COLS[i], so the rows bend with the piste. Columns are 1 m
@@ -31,7 +32,7 @@ const H = new Float64Array(NC * (ROWS + 3));
 
 const PARS = /* glsl */`#include <common>
   varying vec4 vSurf; varying vec2 vSV;          // (d, half-width, soft snow, hardness) · (metres into the chunk, place on the shade ring)
-  uniform sampler2D uNoise; uniform vec2 uWood;`;
+  uniform sampler2D uNoise, uDrawn; uniform vec2 uWood;`;
 
 // what the surface does within a square metre: tilts the normal, tints the snow
 const DETAIL = /* glsl */`
@@ -41,20 +42,25 @@ const DETAIL = /* glsl */`
   vec4 mid = texture2D( uNoise, vec2( d / 10.0, sL * 0.10 ) );
   vec4 fine = texture2D( uNoise, vec2( d / 2.7, sL * 0.37 ) );
   vec4 grain = texture2D( uNoise, vec2( d * 1.7, sL * 1.70 ) );
-  vec4 streak = texture2D( uNoise, vec2( d / 2.3, sL * 0.03 ) );       // the same noise drawn out along the piste
-  vec4 band = texture2D( uNoise, vec2( d / 11.0, sL * 0.02 + 0.3 ) );
+  // lines of the comb and grooves of skis (piste.js); every tile beside the first has them a stretch further down.
+  // It is the dearest look-up of all, so only the piste pays for it.
+  vec2 dv = vec2( d / ${DRAWN.w.toFixed(2)} + 0.5, vSV.y * ${(1000 / DRAWN.l).toFixed(1)} ), dvx = dFdx( dv ), dvy = dFdy( dv );
+  vec4 drawn = vec4( 0.5, 0.5, 0.5, 0.0 );
+  if ( e < 0.6 ) drawn = textureGrad( uDrawn, dv + vec2( 0.0, floor( dv.x ) * 0.37 ), dvx, dvy );
   float groom = 1.0 - smoothstep( -0.35, 0.1, e + ( mid.r - 0.5 ) * 0.9 );
   float off = 1.0 - groom, crust = vSurf.w * off, ice = vSurf.w * groom;
   float wear = clamp( smoothstep( 0.50, 0.85, big.r ) * 0.8 + shadeMask.b * 0.9 + ice * 0.7, 0.0, 1.0 );
   float gd = 0.0, gs = 0.0;                      // rise per metre to the right, and downhill
 
-  // corduroy: a ridge every 3.4 cm, drawn only where the screen can hold it
-  float pitch = ${REAL.corduroyPitch.toFixed(4)}, res = 1.0 - smoothstep( 0.20, 0.48, fwidth( d ) / pitch );
-  float ribs = groom * ( 1.0 - 0.8 * wear );
-  gd += sin( 6.28318 * d / pitch ) * 0.46 * res * ribs;
-  // what is left of it farther off: streaks a hand and an arm wide
-  gd += ( ( streak.g - 0.5 ) * 0.34 + ( band.g - 0.5 ) * 0.07 ) * ribs;
-  float tone = 1.0 + ( ( streak.r - 0.5 ) * 0.15 + ( band.r - 0.5 ) * 0.10 ) * ribs;
+  // corduroy: a ridge every 3.4 cm, drawn only where the screen can hold it (2.4 pixels a ridge or more, across or
+  // down); farther off the lines are left
+  float cord = d / ${REAL.corduroyPitch.toFixed(4)}, phase = 6.28318 * cord, res = 1.0 - smoothstep( 0.24, 0.42, max( abs( dFdx( cord ) ), abs( dFdy( cord ) ) ) );
+  float been = drawn.a * groom, ribs = groom * ( 1.0 - 0.8 * wear ) * ( 1.0 - 0.9 * been );
+  float bead = 1.0 + ( grain.b - 0.5 ) * 1.1;                          // crumbs on the ridges
+  gd += sin( phase ) * 0.42 * bead * res * ribs + ( drawn.r - 0.5 ) * mix( 1.4, 0.6, res ) * ribs + ( drawn.b - 0.5 ) * 1.9 * groom;
+  float tone = 1.0 + ( ( drawn.g - 0.5 ) * mix( 0.42, 0.22, res ) + ( grain.b - 0.5 ) * 0.22 ) * ribs + 0.05 * been;
+  // the sun does not reach the bottom of the grooves; there they are blue from the sky
+  float mean = ribs * mix( 0.52, 0.42, res ) + groom * 0.12, dark = clamp( mean + ribs * res * 0.40 * cos( phase ) * bead, 0.0, 0.96 );
   // lanes: the groomer's tiller is 5.4 m wide; every pass leaves a thin seam and lies the other way
   float lane = d / ${REAL.tillerWidth.toFixed(2)} + 0.5 + ( big.g - 0.5 ) * 0.03, fl = fract( lane ), seam = ( fl < 0.5 ? fl : fl - 1.0 ) * ${REAL.tillerWidth.toFixed(2)};
   tone *= 1.0 + ( mod( floor( lane ), 2.0 ) - 0.5 ) * 0.035 * groom;
@@ -68,7 +74,9 @@ const DETAIL = /* glsl */`
   // wind-blown powder beside the piste; on the ridge the wind has carved it into waves
   gd += ( ( big.g - 0.5 ) * 0.22 + ( mid.r - 0.5 ) * 0.52 + ( fine.r - 0.5 ) * 0.42 ) * off;
   gs += ( ( big.b - 0.5 ) * 0.22 + ( mid.g - 0.5 ) * 0.52 + ( fine.g - 0.5 ) * 0.42 ) * off;
-  float waves = texture2D( uNoise, vec2( d * 0.055 + sL * 0.02, sL * 0.16 - d * 0.03 ) ).b;
+  vec2 wv = vec2( d * 0.055 + sL * 0.02, sL * 0.16 - d * 0.03 ), wx = dFdx( wv ), wy = dFdy( wv );
+  float waves = 0.5;
+  if ( crust > 0.002 ) waves = textureGrad( uNoise, wv, wx, wy ).b;
   gs += ( waves - 0.5 ) * 1.1 * crust; gd += ( waves - 0.5 ) * 0.45 * crust;
   // a low sun picks out every ripple; soften them as the eye does
   float low = mix( 0.42, 1.0, smoothstep( 0.05, 0.40, uSunW.y ) );
@@ -89,11 +97,12 @@ const DETAIL = /* glsl */`
 const SHADE_LOOKUP = /* glsl */`
   // beyond the picture's edge: the average shade under trees
   float beyond = smoothstep( 74.0, 84.0, abs( d ) );
-  sunVis = 1.0 - mix( shadeMask.r, uWood.x * smoothstep( 0.35, 0.65, mid.r ), beyond );
-  skyVis = 1.0 - 0.55 * mix( shadeMask.g, uWood.x * 0.4, beyond );
+  sunVis = ( 1.0 - mix( shadeMask.r, uWood.x * smoothstep( 0.35, 0.65, mid.r ), beyond ) ) * ( 1.0 - dark );
+  skyVis = ( 1.0 - 0.55 * mix( shadeMask.g, uWood.x * 0.4, beyond ) ) * ( 1.0 + 0.6 * ( mean - dark ) );
   lampVis = shadeMask.a * ( 1.0 - beyond );`;
 
-const GLINT = LIGHT_BODY.replace('#include <shade_hook>', SHADE_LOOKUP) + /* glsl */`
+const GLINT = LIGHT_BODY.replace('#include <shade_hook>', SHADE_LOOKUP)
+  .replace('floodAt( wP, wN, keyShadow )', '( 1.0 - 0.6 * dark ) * $&') + /* glsl */`
   {
     vec3 wV = normalize( cameraPosition - wP );
     float key = sunVis * ( uFloodE.x > 0.0 ? 1.0 : keyShadow );
@@ -113,7 +122,7 @@ export class Ground {
     this.scene = scene;
     this.live = new Map();            // chunk index → mesh
     this.pool = [];                   // meshes waiting for their next chunk
-    this.uniforms = { uShade: SHADE, uNoise: { value: noiseTexture() }, uWood: { value: new THREE.Vector2() } };
+    this.uniforms = { uShade: SHADE, uNoise: { value: noiseTexture() }, uDrawn: { value: drawnTexture() }, uWood: { value: new THREE.Vector2() } };
     this.material = lit({
       key: 'snow',
       // opaque, but melting into the panorama at the far end

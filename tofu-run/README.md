@@ -47,7 +47,7 @@ There is no brake. One slows down the way a skier does: stand tall, turn across 
 
 | Distance | Zone | Hour | What is there |
 | --- | --- | --- | --- |
-| 0–1 km | Summit Ridge | sunrise, sun 7° high | wind-scoured ridge above a sea of cloud, gondola station |
+| 0–1 km | Summit Ridge | sunrise, sun 7° high | wind-scoured ridge, low cloud in the valley, gondola station |
 | 1–2 km | Glacier Bowl | midday, clear | wide fresh corduroy, the lake far below, busiest with skiers |
 | 2–3 km | Pine Forest | golden hour | narrow piste between spruces, the deepest powder |
 | 3–4 km | Lantern Village | blue hour | chalets, church, lanterns, wooden fences |
@@ -123,6 +123,8 @@ On an iPhone the sound follows the silent switch, and stops when the app goes in
 
 - The snow is a mesh cut from a formula (`js/terrain.js`), and everything else — physics, trees, cameras, sound — asks the same formula where the snow is.
 - `js/zones.js` holds the colours that snow, sky and peaks should have on the screen at that hour. `js/look.js` runs them backwards through the film curve to find the sun and sky light that give them.
+- Groomed snow is lit ridge by ridge: the corduroy, 3.4 cm apart, is a formula in the shader, and the sun does not reach the bottom of its grooves. What the comb leaves between the ridges and the tracks of 22 skiers are worked out once at the start as one picture, 21.6 m wide and 100 m long (`js/piste.js`).
+- At sunrise cloud lies in the valley. Each line of sight is led through it step by step (`js/sky.js`), so hills look out of it and its edges are soft.
 - The far mountains were grown and eroded offline, then stored as light, land and distance (`tools/panorama.c`), so one picture serves every hour. The same goes for the spruces (`tools/spruce.c`): photographs in the distance, real boughs from 36 m (from less where the forest is dense). Boughs that come between the camera and the skier dissolve.
 - Boulders are blocks cut along joints (`js/rocks.js`); breaks, bands, lichen and the snow on their ledges are worked out for every pixel.
 - Near shadows are drawn every frame around the rider; the long shade of trees, houses and masts is drawn once per 100 m.
@@ -144,15 +146,15 @@ js/
   course.js entities.js  gates and drops; passing, missing, hitting
   progress.js hud.js  save file, ladder, story, shop; everything written on the screen
   world.js            streams the mountain in pieces of 100 m
-  ground.js forest.js rocks.js village.js props.js lift.js dye.js build.js kit.js
-                      snow, trees, boulders, houses, nets and lamps, gondola, paint on snow, building blocks, the one lit material
+  ground.js piste.js forest.js rocks.js village.js props.js lift.js dye.js build.js kit.js
+                      snow, what groomer and skiers leave in it, trees, boulders, houses, nets and lamps, gondola, paint on snow, building blocks, the one lit material
   sky.js shade.js particles.js post.js camera.js
   audio.js sounds.js
   tex/                pictures made by tools/
   vendor/three.module.js
 tools/                not part of the app
   physics-check.mjs   rides test slopes and compares with theory
-  play-check.cjs      plays the game in a headless browser: 214 checks, from double taps to saved games
+  play-check.cjs      plays the game in a headless browser: 216 checks, from double taps to saved games
   pilot.js            the rider for it
   panorama.c .py  spruce.c .py  facade.py    make js/tex
 ```
