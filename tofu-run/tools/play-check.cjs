@@ -792,6 +792,25 @@ const suites = {
       r.a.state === 'run' && r.a.helmets === 0 && r.a.inv > 1 && r.c.state === 'crash' && r.e.state === 'gameover',
       `${r.a.state} ${r.c.state} ${r.e.state}`,
     );
+
+    // the gondola: close cabins with panes and people, plain ones beyond, evenly spaced along the rope all the way down
+    r = await ev(() => {
+      const T = window.__tofu, L = T.world.lift, M = T.camera.matrixWorld.clone(), odd = [];
+      const list = f => Array.from({ length: f.mesh.count }, (_, i) => (f.mesh.getMatrixAt(i, M), [M.elements[12], M.elements[14]]));
+      for (let s = 5; s < 9900; s += 190) {
+        T.still(s, 0, 18);
+        T.step(1 / 60);
+        const near = list(L.cabins), all = near.concat(list(L.distant)), mid = all.reduce((a, q) => a + q[0], 0) / all.length;
+        if (near.length < 4 || L.panes.mesh.count !== near.length || L.load.mesh.count !== near.filter(q => q[0] < mid).length) odd.push(`${s}: ${near.length} ${L.panes.mesh.count} ${L.load.mesh.count}`);
+        if (near.some(q => Math.abs(q[1] + s) > 175)) odd.push(`${s}: a close one far off`);
+        for (const side of [-1, 1]) {
+          const z = all.filter(q => (q[0] - mid) * side > 0).map(q => q[1]).sort((a, b) => a - b);
+          if (z.length < 6 || z.some((v, i) => i > 1 && Math.abs(v - 2 * z[i - 1] + z[i - 2]) > 0.05)) odd.push(`${s}: a hole in the line`);
+        }
+      }
+      return odd;
+    });
+    ok('mech: gondola cabins, close and distant, without a gap', !r.length, r.slice(0, 3).join(' | '));
     ok('mech: no page errors', !errs.length, errs.slice(0, 4).join(' || '));
     await ctx.close();
   },

@@ -9,8 +9,8 @@
 import * as THREE from 'three';
 import { lit, LIGHT_BODY } from './kit.js';
 
-// what a face is made of: a layer of facade.jpg, or a plain colour, or a light
-export const WOOD = 0, STONE = 1, GLASS = 2, PLAIN = -1, LAMP = -2, FLOOD = -3;
+// what a face is made of: a layer of facade.jpg, or a plain colour, or a light, or the cloth of a race gate (needs builtMaterial's `cloth`)
+export const WOOD = 0, STONE = 1, GLASS = 2, PLAIN = -1, LAMP = -2, FLOOD = -3, CLOTH = -4;
 const METRES = [3.0, 2.4, 2.4];                   // what one picture covers
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Color();
@@ -139,33 +139,53 @@ export class Builder {
 }
 
 // ---------- the material ----------
-const U = { uFacade: { value: null }, uBurn: { value: { x: 0, y: 0, z: 0 } } };   // x: windows and lanterns, y: floodlights
+const U = { uFacade: { value: null }, uBurn: { value: { x: 0, y: 0, z: 0 } } };   // x: windows and lanterns, y: floodlights, z: seconds, for what moves in the wind
 export function burn(lamps, flood) { U.uBurn.value.x = lamps; U.uBurn.value.y = flood; }
+export function breeze(dt) { U.uBurn.value.z = (U.uBurn.value.z + dt) % 628.3185; }
 
 let _load = null;
-// resolves when facade.jpg has arrived and been cut into its three layers
+// resolves when facade.jpg has arrived and been cut into its three layers; the fourth, the gates' cloth, is drawn here
 export function facadeReady() {
   return _load ??= new Promise(done => {
     const make = data => {
-      const t = new THREE.DataArrayTexture(data, data.length === 12 ? 1 : 512, data.length === 12 ? 1 : 512, 3);
+      const t = new THREE.DataArrayTexture(data, data.length === 16 ? 1 : 512, data.length === 16 ? 1 : 512, 4);
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
       t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
       U.uFacade.value?.dispose(); U.uFacade.value = t;
     };
-    make(new Uint8Array(12).fill(120));
+    make(new Uint8Array(16).fill(120));
     new THREE.ImageLoader().load(new URL('./tex/facade.jpg', import.meta.url).href, img => {
-      const c = document.createElement('canvas'); c.width = 512; c.height = 1536;
-      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
-      make(new Uint8Array(g.getImageData(0, 0, 512, 1536).data.buffer)); done(true);
+      const c = document.createElement('canvas'); c.width = 512; c.height = 2048;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); clothPicture(g, 1536);
+      make(new Uint8Array(g.getImageData(0, 0, 512, 2048).data.buffer)); done(true);
     }, undefined, () => done(false));
   });
 }
 
+// The cloth of a gate, 75 × 50 cm on 512 × 512, from row `top`. Red: how light the weave is; green: white print; blue: how much light it lets through
+function clothPicture(g, top) {
+  const mx = 512 / 0.75, my = 512 / 0.5, col = (r, q, b) => { g.fillStyle = `rgb(${r},${q},${b})`; }, box = (x, y, w, h) => g.fillRect(x * mx, top + y * my, w * mx, h * my);
+  col(150, 0, 235); g.fillRect(0, top, 512, 512);
+  for (let i = 0; i < 512; i += 4) { g.fillStyle = `rgba(${(i / 4) % 2 ? 190 : 100},0,235,.30)`; g.fillRect(0, top + i, 512, 2); g.fillRect(i, top, 2, 512); }
+  // print: the race's name
+  g.save(); g.translate(256, top + 262); g.scale(mx / my, 1); g.textAlign = 'center'; g.textBaseline = 'middle'; col(150, 255, 90);
+  let s = 190; do { s -= 4; g.font = `italic 900 ${s}px Inter, "Helvetica Neue", Arial, sans-serif`; } while (g.measureText('TOFU RUN').width > 0.52 * my);
+  g.fillText('TOFU RUN', 0, 0); g.restore();
+  // hems: doubled, stitched; an eyelet in each corner
+  const hem = 0.024;
+  col(128, 0, 95); for (const q of [[0, 0, 0.75, hem], [0, 0.5 - hem, 0.75, hem], [0, 0, hem, 0.5], [0.75 - hem, 0, hem, 0.5]]) box(...q);
+  col(70, 0, 95);
+  for (let x = hem; x < 0.75 - hem; x += 0.011) for (const y of [hem - 0.004, 0.5 - hem + 0.002]) box(x, y, 0.007, 0.002);
+  for (let y = hem; y < 0.5 - hem; y += 0.011) for (const x of [hem - 0.004, 0.75 - hem + 0.002]) box(x, y, 0.002, 0.007);
+  for (const x of [0.040, 0.71]) for (const y of [0.012, 0.488]) { col(60, 150, 0); g.beginPath(); g.ellipse(x * mx, top + y * my, 0.008 * mx, 0.008 * my, 0, 0, 7); g.fill(); col(10, 0, 0); g.beginPath(); g.ellipse(x * mx, top + y * my, 0.004 * mx, 0.004 * my, 0, 0, 7); g.fill(); }
+}
+
 const SURFACE = /* glsl */`
   vec3 upN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
-  vec3 pic = texture( uFacade, vec3( vTex.xy, max( floor( vTex.z + 0.5 ), 0.0 ) ) ).rgb;
-  bool glass = abs( vTex.z - 2.0 ) < 0.5;
-  pic = vTex.z < -0.5 ? vec3( 0.222 ) : pic * pic;
+  bool glass = abs( vTex.z - 2.0 ) < 0.5, cloth = vTex.z < -3.5;
+  float thin = 0.0;                                 // how much of the light behind it comes through
+  vec3 pic = texture( uFacade, vec3( vTex.xy, cloth ? 3.0 : max( floor( vTex.z + 0.5 ), 0.0 ) ) ).rgb;
+  if ( ! cloth ) pic = vTex.z < -0.5 ? vec3( 0.222 ) : pic * pic;
   float lie = glass || vTex.z < -1.5 ? 0.0 : smoothstep( 0.52, 0.78, upN.y );
   #ifdef BARE
     lie = 0.0;
@@ -173,10 +193,19 @@ const SURFACE = /* glsl */`
   if ( glass ) {
     diffuseColor.rgb = pic * 0.25;
     totalEmissiveRadiance += pic * ( 0.03 + 1.9 * uBurn.x );
+  } else if ( cloth ) {
+    diffuseColor.rgb = mix( diffuseColor.rgb * ( 0.40 + 1.02 * pic.r ), vec3( 0.78 ), smoothstep( 0.25, 0.75, pic.g ) );
+    thin = 0.62 * pic.b;
   } else if ( vTex.z < -2.5 ) totalEmissiveRadiance += diffuseColor.rgb * ( 0.3 + 16.0 * uBurn.y );
   else if ( vTex.z < -1.5 ) totalEmissiveRadiance += diffuseColor.rgb * ( 0.1 + 5.0 * uBurn.x );
   else diffuseColor.rgb = mix( min( diffuseColor.rgb * pic * 4.5, vec3( 0.95 ) ), vec3( 0.86, 0.89, 0.93 ), lie );`;
 const SHEEN = LIGHT_BODY + /* glsl */`
+  #ifdef CLOTH
+    if ( thin > 0.0 ) {
+      irradiance += thin * ( uSunE * max( - dot( wN, uSunW ), 0.0 ) * sunVis + mix( uGndE * gndVis, uSkyE, 0.5 - 0.5 * wN.y ) * skyVis );
+      if ( uFloodE.x > 0.0 ) irradiance += thin * floodAt( wP, - wN, 1.0 );
+    }
+  #endif
   float f0 = glass ? 0.07 : vTex.w * ( 1.0 - lie );
   if ( f0 > 0.004 ) {
     vec3 eyeW = normalize( cameraPosition - wP ), Rw = reflect( - eyeW, wN );
@@ -187,16 +216,24 @@ const SHEEN = LIGHT_BODY + /* glsl */`
     totalEmissiveRadiance += F * ( env * skyVis + uSunE * hl * sunFace * sunVis );
   }`;
 
-// options as for lit(); bare: true keeps snow from settling (things that move)
-export function builtMaterial({ bare = false, ...opts } = {}) {
+// options as for lit(); bare: true keeps snow from settling (things that move); cloth: true for what has CLOTH in it
+export function builtMaterial({ bare = false, cloth = false, ...opts } = {}) {
   facadeReady();
   const m = lit({
-    vertexColors: true, solid: true, key: `built${bare ? 'B' : ''}`, ...opts,
+    vertexColors: true, solid: true, key: `built${bare ? 'B' : ''}${cloth ? 'C' : ''}`, ...opts,
     patch: sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aTex; varying vec4 vTex;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vTex = aTex;');
+        .replace('#include <common>', `#include <common>\nattribute vec4 aTex; varying vec4 vTex;${cloth ? ' uniform vec3 uBurn;' : ''}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n vTex = aTex;${cloth ? ' transformed.z *= fill;' : ''}`);
+      // the wind fills a panel more and less; its folds lie across z
+      if (cloth) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        float fill = 1.0;
+        if ( aTex.z < -3.5 ) {
+          float at = instanceMatrix[ 3 ].z + position.x * 2.6;
+          fill += 0.42 * sin( uBurn.z * 5.3 + at ) + 0.24 * sin( uBurn.z * 8.9 + at * 2.3 + position.y * 3.0 );
+          objectNormal.xy *= fill;
+        }`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec4 vTex; uniform mediump sampler2DArray uFacade; uniform vec3 uBurn;')
         .replace('#include <normal_fragment_maps>', SURFACE)
@@ -208,6 +245,7 @@ export function builtMaterial({ bare = false, ...opts } = {}) {
     },
   });
   if (bare) m.defines.BARE = '';
+  if (cloth) m.defines.CLOTH = '';
   return m;
 }
 

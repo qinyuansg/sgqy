@@ -24,15 +24,26 @@ const PARS = /* glsl */`#include <common>
   varying vec3 vA, vB, vC;                       // the directions the photograph's right, up and toward-you point in
   `;
 const COLOR = /* glsl */`
-  vec3 tl = texture2D( uLook, vTuv ).rgb, ts = texture2D( uShape, vTuv ).rgb;
-  vec2 tpx = vTuv * TEXELS;
+  vec2 at = vTuv, tpx = vTuv * TEXELS;
   float lod = 0.5 * log2( max( max( dot( dFdx( tpx ), dFdx( tpx ) ), dot( dFdy( tpx ), dFdy( tpx ) ) ), 1e-4 ) );
+  #ifdef BOUGHS
+    // From below a bough is twigs and needles. The pictures were taken from above, so this is the one with hardly any
+    // snow on it (lower left), and what lies under that little is taken from the bough's other half.
+    bool below = ! gl_FrontFacing && vOpen > 0.0 && ( vTuv.x < 0.5 || vTuv.y > 0.5 );
+    if ( below ) at = fract( vTuv * 2.0 ) * 0.5;
+  #endif
+  vec3 tl = texture2D( uLook, at ).rgb, ts = texture2D( uShape, at ).rgb;
+  #ifdef BOUGHS
+    if ( below ) {
+      if ( tl.r > 0.05 ) { vec2 o = textureLod( uLook, vec2( at.x, 0.5 - at.y ), max( lod, 0.0 ) ).rg; tl.g = mix( tl.g, mix( o.g, 0.42, o.r ), tl.r ); ts = mix( ts, vec3( 0.5, 0.5, 0.75 ), tl.r ); }
+      tl.g *= 0.9; tl.r = 0.0;
+    }
+  #endif
   float cut = tl.b * ( 1.0 + 0.22 * max( lod, 0.0 ) );       // a shrunk picture must not go bald
   cut = clamp( ( cut - 0.45 ) / max( fwidth( cut ), 0.06 ) + 0.5, 0.0, 1.0 ) * vT.z;
   if ( cut < 0.08 ) discard;
   float bark = smoothstep( 0.74, 0.86, tl.g ), snowy = tl.r;
   #ifdef BOUGHS
-    if ( ! gl_FrontFacing ) snowy *= 0.30;                   // from below a bough is dark
     snowy = max( snowy, vCap * smoothstep( 0.30, 0.55, tl.b ) );
   #endif
   vec3 needle = mix( vec3( 0.026, 0.040, 0.023 ), vec3( 0.040, 0.046, 0.022 ), vT.w ) * tl.g * 2.2;
@@ -116,12 +127,12 @@ function boughTree(kind) {
       if (up.y < 0) up.negate();
       const foot = V(0, y + rr(-0.08, 0.08), 0);
       const wide = L * 0.33 * (1 + 0.35 * (1 - f)), roof = 0.24 + 0.20 * load;
-      const own = load * rr(0.5, 1.2), pic = own > 0.60 ? 0 : own > 0.27 ? 1 : 2;
+      const own = load * rr(0.5, 1.2), lit_ = rr(0.80, 1.12), pic = own > 0.60 ? 0 : own > 0.27 ? 1 : 2;
       const u0 = (pic & 1) * 0.5, v0 = pic < 2 ? 0.75 : 0.25;               // centre line of the picture
       const at = (t, s, dy) => foot.clone().addScaledVector(out, L * t).addScaledVector(up, -droop * L * t * t * 0.72 + dy).addScaledVector(side, s);
       const base = O.length;
       for (let i = 0; i <= 2; i++) {
-        const t = i / 2, nn = up.clone().addScaledVector(out, 0.35 + droop * t).normalize(), o = lerp(0.42, 1, Math.pow(t, 0.7));
+        const t = i / 2, nn = up.clone().addScaledVector(out, 0.35 + droop * t).normalize(), o = lerp(0.42, 1, Math.pow(t, 0.7)) * lit_;
         for (const s of [-1, 0, 1]) {
           const w = wide * (i === 2 ? 0.55 : 1);
           vert(at(t, s * w, -Math.abs(s) * w * roof * 2), nn.clone().addScaledVector(side, s * 0.5).normalize(), out,
@@ -129,12 +140,13 @@ function boughTree(kind) {
         }
         if (i < 2) for (let q = 0; q < 2; q++) { const a = base + i * 3 + q; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
       }
-      // the curtain
+      // the curtain, from just under the bough: above it, its edge would show as a dark line along the ridge
       const c = O.length, deep = 0.50 * Math.min(1, 0.45 + L / 4), cap = pic === 0 ? 0.9 : pic === 1 ? 0.5 : 0;
-      for (const t of [0.04, 0.55, 0.96]) {
+      const ridge = t => (t < 0.5 ? at(0, 0, 0).lerp(at(0.5, 0, 0), t * 2) : at(0.5, 0, 0).lerp(at(1, 0, 0), t * 2 - 1));
+      for (const t of [0.04, 0.5, 0.96]) {
         for (const d of [0, 1]) {
-          const p = at(t, 0, 0.02); p.y -= d * deep * (1 - 0.35 * t);
-          vert(p, side, out, 0.5 + 0.5 * t, 0.5 - 0.043 - d * 0.235 - 0.07 * t * t * 0.7, lerp(0.3, 0.75, t) * (1 - 0.2 * d), d ? -1.6 * cap : cap);   // snow on its upper edge
+          const p = ridge(t); p.y -= 0.015 + d * deep * (1 - 0.35 * t);
+          vert(p, side, out, 0.5 + 0.5 * t, 0.5 - 0.043 - d * 0.235 - 0.07 * t * t * 0.7, lerp(0.3, 0.75, t) * (1 - 0.2 * d) * lit_, d ? -1.6 * cap : cap);   // snow on its upper edge
         }
       }
       idx.push(c, c + 1, c + 2, c + 1, c + 3, c + 2, c + 2, c + 3, c + 4, c + 3, c + 5, c + 4);
@@ -210,7 +222,7 @@ export class Forest {
     this.nearMat.onBeforeCompile = sh => {
       compile(sh);
       sh.fragmentShader = sh.fragmentShader
-        .replace('vec2 tpx = vTuv', 'if ( vOpen < 0.0 ) { tl = vec3( 0.0, 1.0, 1.0 ); ts = vec3( 0.5, 0.5, 1.0 ); }\n  vec2 tpx = vTuv')
+        .replace('float cut = tl.b', 'if ( vOpen < 0.0 ) { tl = vec3( 0.0, 1.0, 1.0 ); ts = vec3( 0.5, 0.5, 1.0 ); }\n  float cut = tl.b')
         .replace('ts.b * ts.b * vOpen', 'ts.b * ts.b * abs( vOpen )');
     };
     this.real = KINDS.map((_, k) => {

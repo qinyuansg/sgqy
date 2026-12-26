@@ -10,7 +10,7 @@ import { hash, clamp, smoothstep } from './config.js';
 import { courseX, courseSlope, pisteHalf, heightAt, onHitLine } from './terrain.js';
 import { difficulty } from './zones.js';
 import { lit, m4 } from './kit.js';
-import { Builder, builtMaterial, Flock, WOOD, LAMP } from './build.js';
+import { Builder, builtMaterial, Flock, breeze, WOOD, LAMP, CLOTH } from './build.js';
 import { dye } from './dye.js';
 
 const CYCLE = 470;                      // metres from one set of gates, or one drop, to the next
@@ -73,23 +73,35 @@ export class Course {
     this.gates = [];                    // race gates standing: { set, i, x, z, d, off: side of the line, … }
     this.drops = [];                    // drop points standing: { x, z, d, half, tx, tz: down the piste, nx, nz: to the right, … }
     this.hard = [];
-    const built = builtMaterial({ shade: true }), cloth = builtMaterial({ shade: true, bare: true });
+    const built = builtMaterial({ shade: true }), cloth = builtMaterial({ shade: true, bare: true, cloth: true });
 
-    // a giant-slalom panel: two 30 mm poles 1.83 m out of the snow, 75 × 50 cm of cloth between them from 1 m up.
-    // The origin is the foot of the turning pole; the panel reaches toward −x. Mirrored for the other side.
+    // a giant-slalom panel: two 30 mm poles 1.83 m out of the snow, each on a ribbed rubber hinge, 75 × 50 cm of
+    // cloth between them from 1 m up, with a sleeve round either pole and a strap that holds it. The origin is the
+    // foot of the turning pole; the panel reaches toward −x. Mirrored for the other side.
     const panel = (color, m) => {
-      const pole = { c: color, f: 0.05 }, B = new Builder(), w = 0.75;
-      for (const x of [0, -w]) B.tube([x * m, -0.2, 0], [x * m, 1.83, 0], 0.015, pole, 8).tube([x * m, 0, 0], [x * m, 0.05, 0], 0.026, { c: 0x1a1b1d }, 8);
-      const N = 6, V = (u, y) => new THREE.Vector3(-u * w * m, y, 0.035 * Math.sin(u * Math.PI) * (0.6 + 0.4 * Math.cos((y - 1.2) * 7)));
-      for (let i = 0; i < N; i++) for (const [y0, y1] of [[1.0, 1.25], [1.25, 1.5]]) {
-        const q = [V(i / N, y0), V((i + 1) / N, y0), V((i + 1) / N, y1), V(i / N, y1)];
-        if (m > 0) q.reverse();
-        B.quad(...q, { c: color }).quad(q[3], q[2], q[1], q[0], { c: color });
+      const B = new Builder(), w = 0.75, rubber = { c: 0x17181a, f: 0.03 }, pole = { c: color, f: 0.05 }, sleeve = { c: color, f: 0.02 }, web = { c: color, l: CLOTH, f: 0.02 };
+      for (const x of [0, -w * m]) {
+        B.tube([x, 0.08, 0], [x, 1.83, 0], 0.015, pole, 9).tube([x, -0.2, 0], [x, 0.112, 0], 0.019, rubber, 9);
+        for (let k = 0; k < 5; k++) B.tube([x, 0.010 + k * 0.020, 0], [x, 0.021 + k * 0.020, 0], 0.025, rubber, 9);
+        B.tube([x, 0.990, 0], [x, 1.503, 0], 0.0205, sleeve, 9).tube([x, 1.503, 0], [x, 1.533, 0], 0.0225, rubber, 9);
+      }
+      // u: 0 at the turning pole … 1; v: 0 … 1 up. It billows, and pulls in slanting folds
+      const wave = (u, v, a, long, k) => Math.sin((u * w * Math.cos(a) + v * 0.5 * Math.sin(a)) / long * 6.28319 + k);
+      const fold = (u, v) => Math.sin(Math.PI * clamp(u, 0, 1)) ** 0.7 * (0.024 * (0.8 + 0.2 * v) + 0.0125 * wave(u, v, -0.72, 0.24, 0.6) + 0.0085 * wave(u, v, 0.55, 0.31, 2.1) + 0.0032 * wave(u, v, -1.0, 0.15, 4.0));
+      const NX = 18, NY = 10, at = (i, j) => {
+        const q = i / NX, u = m > 0 ? 1 - q : q, v = j / NY, e = 0.01, z = fold(u, v);
+        const n = new THREE.Vector3((fold(u + e, v) - fold(u - e, v)) / (2 * e * w) * m, -(fold(u, v + e) - fold(u, v - e)) / (2 * e * 0.5), 1).normalize();
+        return { p: new THREE.Vector3((q - (m > 0 ? 1 : 0)) * w, 1 + 0.5 * v - 0.014 * Math.sin(Math.PI * u) * v, z), n, q, v: 0.996 - 0.992 * v };
+      };
+      for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) {
+        const c = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], uv = (k, back) => [0.004 + 0.992 * (back ? 1 - k.q : k.q), k.v];
+        B.quad(...c.map(k => k.p), web, c.map(k => k.n), c.map(k => uv(k, false)));
+        c.reverse(); B.quad(...c.map(k => k.p), web, c.map(k => k.n.clone().negate()), c.map(k => uv(k, true)));
       }
       return B.geometry();
     };
     const mk = c => ({ [-1]: new Flock(scene, panel(c, -1), cloth, 24), 1: new Flock(scene, panel(c, 1), cloth, 24) });
-    this.red = mk(0xb01226); this.blue = mk(0x0b3f97);
+    this.red = mk(0xc4142a); this.blue = mk(0x0c4cab);
     for (const f of [this.red, this.blue]) for (const s of [-1, 1]) f[s].mesh.castShadow = true;
 
     // a drop point: two larch posts in red pads, a banner between them, a stand with a lamp beside the right one
@@ -104,7 +116,7 @@ export class Course {
       .tube([0, 2.42, 0.5], [0, 2.30, 0.5], 0.11, iron, 8, 0.12).tube([0, 2.30, 0.5], [0, 2.16, 0.5], 0.09, { c: 0xffb660, l: LAMP }, 8, 0.10);
     for (const [x, y, c] of [[-0.62, 1.02, 0], [-0.62, 1.20, 1], [-0.30, 1.02, 1], [0.55, 1.02, 0]]) parcel(S, x, y, -0.2, c * 0.2);
     this.stands = new Flock(scene, S.geometry(), built, 6);
-    this.parcel = parcel(new Builder(), 0, -0.09, 0, 0).geometry(); this.parcelMat = cloth;
+    this.parcel = parcel(new Builder(), 0, -0.09, 0, 0).geometry(); this.parcelMat = builtMaterial({ shade: true, bare: true });
 
     // the banner: cloth on two ropes, 5.4 × 0.95 m to the unit, text on both faces
     const N = 16, P = [], U = [], I = [], w = i => i / N * 2 - 1, sag = x => -0.10 * (1 - x * x);
@@ -195,6 +207,7 @@ export class Course {
   }
 
   update(dt) {
+    breeze(dt);
     for (let i = this.bent.length - 1; i >= 0; i--) {
       const g = this.bent[i];
       for (let k = 0; k < 4; k++) {

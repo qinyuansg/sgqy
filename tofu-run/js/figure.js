@@ -96,6 +96,18 @@ class Skin {
     for (let i = 0; i < P.length - 1; i++) for (let k = 0; k < 3; k++) { const a = first + i * 4 + k; this.idx.push(a, a + 1, a + 4, a + 1, a + 5, a + 4); }
     return this;
   }
+  // a round tube bent smoothly through points, r[i] thick there and hanging on the bones w[i]; ends closed
+  hose(pts, r, n, s, w) {
+    const e = pts.length - 1, m = e * 2 + 1, P = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))).getPoints(m - 1), first = this.n, t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    P.forEach((p, i) => {
+      t.subVectors(P[Math.min(i + 1, m - 1)], P[Math.max(i - 1, 0)]).normalize(); a.crossVectors(t, up).normalize(); b.crossVectors(a, t);
+      const thick = (r[i >> 1] + r[(i + 1) >> 1]) / 2;
+      for (let k = 0; k < n; k++) { const c = Math.cos(k / n * 6.28319) * thick, q = Math.sin(k / n * 6.28319) * thick; this.vert(p.x + a.x * c + b.x * q, p.y + a.y * c + b.y * q, p.z + a.z * c + b.z * q, s, w[i >> 1]); }
+    });
+    for (let j = 0; j < m - 1; j++) for (let i = 0; i < n; i++) { const q = first + j * n + i, e = first + j * n + (i + 1) % n; this.idx.push(q, q + n, e, e, q + n, e + n); }
+    for (const [j, k] of [[0, 1], [m - 1, 0]]) { const o = this.vert(...pts[k ? 0 : e], s, w[k ? 0 : e]); for (let i = 0; i < n; i++) { const q = first + j * n + i, e = first + j * n + (i + 1) % n; if (k) this.idx.push(o, q, e); else this.idx.push(o, e, q); } }
+    return this;
+  }
   // what the body hides from the sky: between the legs, under the arms, beneath hem and helmet
   occlude(from, f) {
     for (let i = from; i < this.n; i++) { const k = f(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]); for (let j = 0; j < 3; j++) this.col[i * 3 + j] *= k; }
@@ -191,12 +203,27 @@ function body(o) {
     S.loft([[1.486, 0.016], [1.479, 0.034], [1.458, 0.052], [1.428, 0.062], [1.38, 0.0635], [1.30, 0.060], [1.22, 0.057], [1.17, 0.056], [1.145, 0.0565], [1.124, 0.0575], [1.10, 0.0555], [1.06, 0.053], [0.98, 0.0495], [0.91, 0.0465], [0.893, 0.0455], [0.897, 0.030]]
       .map(([y, r]) => ({ p: [x * (1 + 0.04 * man), y, 0.08], a: r * fat, b: r * fat * 1.03, w: wa(y) })), n(13), sleeve);
     S.occlude(arm0, (px, y) => 1 - 0.45 * smoothstep(0.02, -0.05, s * (px - x)) * smoothstep(0.95, 1.05, y));
-    const glove = { c: o.glove ?? 0x17181a, fold: 0.002, f: 0.035 };
-    S.loft([[0.935, 0.046], [0.93, 0.050], [0.885, 0.0485], [0.868, 0.041], [0.850, 0.043], [0.825, 0.050], [0.795, 0.0525], [0.768, 0.048], [0.752, 0.034], [0.748, 0.012]].map(([y, r]) => ({ p: [x, y, 0.078], a: r * fat * 0.92, b: r * fat, k: 2.4, w: hand })), n(12), glove);
-    S.ball([x - s * 0.030, 0.815, 0.036], [0.017, 0.034, 0.019], glove, hand, 8, 5);
+    const glove = { c: o.glove ?? 0x1c1d20, fold: 0.002, f: 0.022 };
+    if (o.poles && o.q > 0.7) {
+      // cuff, wrist strap and back of the hand; then the fist, which stays closed round the grip however the pole hangs
+      S.loft([[0.935, 0.034, 0.036, 0], [0.893, 0.0365, 0.0385, 0], [0.878, 0.037, 0.039, 0], [0.876, 0.039, 0.041, 0], [0.862, 0.039, 0.041, 0], [0.860, 0.037, 0.039, 0], [0.846, 0.0375, 0.042, 0.003], [0.830, 0.037, 0.045, 0.008], [0.814, 0.033, 0.045, 0.013], [0.800, 0.024, 0.040, 0.017], [0.792, 0.008, 0.022, 0.019]]
+        .map(([y, a, b, c]) => ({ p: [x + s * c, y, 0.078], a: a * fat, b: b * fat, k: 2.5, w: hand })), n(14), glove, { surf: (t, j) => (j === 3 || j === 4 ? { c: 0x2c2e32, f: 0.03 } : null) });
+      const pw = [['pole' + H, 1]], at3 = (u, y, z) => [x + s * u, 0.799 + y, 0.08 + z];
+      [[0.0435, 0.0124], [0.0215, 0.0128], [-0.0005, 0.0122], [-0.0210, 0.0108]].forEach(([y, r]) => {
+        S.hose([[0.020, 0.024], [0.034, 0.010], [0.0375, -0.008], [0.029, -0.026], [0.008, -0.0325], [-0.014, -0.030], [-0.0285, -0.016], [-0.029, 0.002], [-0.021, 0.016], [-0.006, 0.022]].map(([u, z]) => at3(u, y, z)),
+          [0.7, 1.03, 1.10, 1.04, 0.98, 1.02, 0.98, 0.93, 0.86, 0.6].map(k => k * r), 10, glove, Array(10).fill(pw));
+      });
+      // the thumb, from the wrist along the inner side, over the ends of the first two fingers
+      const both = u => [['hand' + H, 1 - u], ['pole' + H, u]];
+      S.hose([[x - s * 0.006, 0.866, 0.056], [x - s * 0.022, 0.848, 0.050], at3(-0.036, 0.041, 0.014), at3(-0.043, 0.039, -0.004), at3(-0.038, 0.035, -0.021), at3(-0.030, 0.033, -0.031)],
+        [0.012, 0.0165, 0.0165, 0.0145, 0.0130, 0.0070], 10, glove, [both(0), both(0), both(0.7), both(1), both(1), both(1)]);
+    } else {
+      S.loft([[0.935, 0.036], [0.89, 0.0385], [0.868, 0.040], [0.850, 0.043], [0.825, 0.050], [0.795, 0.0525], [0.768, 0.048], [0.752, 0.034], [0.748, 0.012]].map(([y, r]) => ({ p: [x, y, 0.078], a: r * fat * 0.92, b: r * fat, k: 2.4, w: hand })), n(12), glove);
+      S.ball([x - s * 0.030, 0.815, 0.036], [0.017, 0.034, 0.019], glove, hand, 8, 5);
+    }
     if (o.poles) {
-      const w = [['pole' + H, 1]], P = (y, r) => ({ p: [x, 0.799 + y, 0.08], a: r, b: r * (y > -0.066 ? 1.12 : 1), w }), grip = { c: 0x161719, f: 0.04 }, shaft = { c: o.poleC ?? 0x101113, f: 0.09 };
-      S.loft([P(0.072, 0.012), P(0.066, 0.020), P(0.056, 0.021), P(0.046, 0.0165), P(0.020, 0.016), P(-0.040, 0.016), P(-0.052, 0.019), P(-0.062, 0.018), P(-0.068, 0.010)], 8, grip);
+      const w = [['pole' + H, 1]], P = (y, r) => ({ p: [x, 0.799 + y, 0.08], a: r, b: r * (y > -0.066 ? 1.12 : 1), w }), grip = { c: 0x161719, f: 0.03 }, shaft = { c: o.poleC ?? 0x101113, f: 0.09 };
+      S.loft([P(0.0745, 0.014), P(0.0720, 0.0205), P(0.066, 0.0225), P(0.058, 0.0215), P(0.050, 0.0165), P(0.020, 0.016), P(-0.040, 0.016), P(-0.052, 0.019), P(-0.062, 0.018), P(-0.068, 0.010)], n(12), grip);
       S.loft([P(-0.066, 0.0092), P(-0.5, 0.0088), P(-1.0, 0.0075), P(-1.02, 0.007), P(-1.06, 0.005), P(-1.085, 0.002)], 6, shaft);
       S.loft([P(-0.992, 0.008), P(-1.012, 0.030), P(-1.020, 0.0385), P(-1.025, 0.034), P(-1.022, 0.008)], 10, grip);
     }
@@ -219,8 +246,10 @@ function body(o) {
 
     if (!o.board) {
       // ski: 1.63 m, cut from the width function; top, bevelled edges, base
-      const w = [['ski' + H, 1]], top = { c: o.ski, f: 0.05, kind: 1, id: 1 }, side = { c: 0x111214, f: 0.04 }, edge = { c: 0xb9bcc0, f: 0.9 }, K = o.q > 0.7 ? 34 : 18, sta = [];
-      for (let i = 0; i <= K; i++) { const u = i / K; sta.push(-TAIL + SKI * (u < 0.06 ? u * 0.55 : u > 0.9 ? 1 - (1 - u) ** 1.35 * 0.1 / 0.1 ** 1.35 : 0.033 + (u - 0.06) * (0.9 - 0.033) / 0.84)); }
+      const w = [['ski' + H, 1]], top = { c: o.ski, f: 0.05, kind: 1, id: 1 }, side = { c: 0x111214, f: 0.04 }, edge = { c: 0xb9bcc0, f: 0.9 }, fine = o.q > 0.7, mid = fine ? 20 : 12, arc = fine ? 12 : 5, sta = [-TAIL, -TAIL + 0.015, -TAIL + 0.040];
+      for (let i = 0; i <= mid; i++) sta.push(lerp(-TAIL + 0.057, TIP - 0.085, i / mid));
+      for (let i = 1; i <= arc; i++) sta.push(TIP - 0.085 + 0.085 * Math.sin(i / arc * 1.5708));          // close together where it is round
+      const K = sta.length - 1;
       const prof = d => ({ w: Math.max(skiWidth(d), 0.004), t: at(d, [-TAIL, 0.005], [0, 0.014], [TIP - 0.2, 0.007], [TIP, 0.004]), y: 0.052 * Math.max(0, (d - TIP + 0.23) / 0.23) ** 2.1 + 0.012 * Math.max(0, (-TAIL + 0.06 - d) / 0.06) ** 2 });
       const strip = (f, st) => { const a0 = S.n; sta.forEach(d => { const q = prof(d); for (const [u, v] of f(q)) S.vert(fx + u, q.y + v, -d, st, w, [u, d, s]); }); for (let i = 0; i < K; i++) { const a = a0 + i * 2; S.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } };
       strip(q => [[-q.w / 2 + 0.002, q.t], [q.w / 2 - 0.002, q.t]], top);
@@ -305,6 +334,7 @@ const FIG_PARS = /* glsl */`
     return 1.15 * w + 0.32 * e + 0.55 * a * ring * ( 0.35 + 0.65 * e );
   }`;
 const FIG = /* glsl */`
+  float matt = 0.0;                                  // snow on something shiny takes its shine away
   if ( uNoHead * vHead > 0.3 ) discard;
   vec3 rest = vRest;
   if ( vMat.z > 2.5 ) {
@@ -313,16 +343,19 @@ const FIG = /* glsl */`
     diffuseColor.rgb *= 0.55 + 0.75 * sn( st * vec2( 2.0, 1.0 ) + 3.0 ) + 0.35 * sn( st * vec2( 6.0, 1.5 ) );
   } else if ( vMat.z > 1.5 ) diffuseColor.rgb = texture2D( uPrint, rest.xy ).rgb;     // the printed panel on the pack
   else if ( vMat.z > 0.5 ) {
-    // ski: two slanting bars behind the shovel and before the tail; on the board a pinstripe. Snow dust on top.
+    // ski: two slanting bars across the shovel and before the tail; on the board a pinstripe
     float px = fwidth( rest.y ) + fwidth( rest.x ) + 1e-4, bars = 0.0;
     if ( vMat.w < 1.5 ) {
       float u = rest.y + rest.x * 0.64;
-      for ( int k = 0; k < 4; k ++ ) { float c = k == 0 ? 0.655 : k == 1 ? 0.612 : k == 2 ? -0.560 : -0.603; bars += 1.0 - smoothstep( 0.0125 - px * 0.5, 0.0125 + px * 0.5, abs( u - c ) ); }
+      for ( int k = 0; k < 4; k ++ ) { float c = k == 0 ? 0.751 : k == 1 ? 0.712 : k == 2 ? -0.560 : -0.599; bars += 1.0 - smoothstep( 0.0148 - px * 0.5, 0.0148 + px * 0.5, abs( u - c ) ); }
     } else bars = 1.0 - smoothstep( 0.006 - px * 0.5, 0.006 + px * 0.5, abs( rest.x - 0.092 ) );
     diffuseColor.rgb = mix( diffuseColor.rgb, uTrim, clamp( bars, 0.0, 1.0 ) );
-    float fine = mix( sn( rest.xy * 210.0 ), 0.5, smoothstep( 0.002, 0.006, px ) );
-    float dust = 0.55 * sn( rest.xy * vec2( 23.0, 9.0 ) ) + 0.55 * fine + 1.2 * abs( rest.x );
-    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.80, 0.84, 0.90 ), smoothstep( 0.62, 1.02, dust ) * 0.62 );
+    // snow on top: crumbs of 3, 7 and 16 mm; what is too small to see at this distance melts into a veil
+    float lies = smoothstep( 0.42, 1.0, 0.62 * sn( rest.xy * vec2( 23.0, 9.0 ) ) + 0.36 * sn( rest.xy * vec2( 71.0, 43.0 ) + 5.0 ) + 1.3 * abs( rest.x ) ) * ( 1.0 - 0.6 * smoothstep( 0.68, 0.82, rest.y ) );
+    vec3 seen = vec3( 0.28, 0.34, 0.38 ) * ( 1.0 - smoothstep( vec3( 0.002, 0.005, 0.012 ), vec3( 0.006, 0.014, 0.032 ), vec3( px ) ) );
+    float crumb = dot( seen, vec3( sn( rest.xy * 310.0 ), sn( rest.xy * 143.0 + 9.0 ), sn( rest.xy * 62.0 + 21.0 ) ) - 0.5 ) + 0.5;
+    float soft = 0.05 + 0.5 * ( 1.0 - seen.x - seen.y - seen.z ), snow = smoothstep( - soft, soft, crumb - 1.02 + 0.66 * lies );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.80, 0.84, 0.90 ), snow * 0.92 ); matt = snow;
   } else if ( vMat.w > 2.5 && vMat.w < 3.5 ) {
     if ( uBand.a > 0.5 ) { float e = fwidth( rest.x ); diffuseColor.rgb = mix( uBand.rgb, diffuseColor.rgb, smoothstep( 0.011 - e, 0.011 + e, abs( rest.x ) ) ); }
   } else if ( vMat.x > 0.0004 ) {
@@ -356,9 +389,9 @@ const FIG_SHEEN = /* glsl */`
     vec3 F = metal > 0.5 ? diffuseColor.rgb : vec3( vMat.y + fr * mix( 0.06, 0.40, hard ) );
     vec3 under = mix( uGndE * 0.318, uHor, smoothstep( -0.25, 0.0, Rw.y ) );
     vec3 env = mix( under, skyIn( Rw ), smoothstep( -0.02, 0.05, Rw.y ) );
-    float tight = metal > 0.5 ? 180.0 : mix( 9.0, 50.0, hard ), hl = pow( max( dot( normalize( uSunW + eyeW ), wN ), 0.0 ), tight ) * ( tight + 8.0 ) * 0.04;
+    float tight = metal > 0.5 ? 180.0 : vMat.z > 0.5 && vMat.z < 1.5 ? 420.0 : mix( 9.0, 50.0, hard ), hl = pow( max( dot( normalize( uSunW + eyeW ), wN ), 0.0 ), tight ) * ( tight + 8.0 ) * 0.04;
     float key = sunFace * sunVis * ( uFloodE.x > 0.0 ? 1.0 : keyShadow );
-    totalEmissiveRadiance += F * ( env * skyVis * ( metal > 0.5 ? 0.9 : 0.6 ) + uSunE * hl * key );
+    totalEmissiveRadiance += F * ( 1.0 - matt ) * ( env * skyVis * ( metal > 0.5 ? 0.9 : 0.6 ) + uSunE * hl * key );
     if ( uFloodE.x > 0.0 ) totalEmissiveRadiance += F * floodAt( wP, wN, keyShadow ) * 0.25;
     if ( metal > 0.5 ) diffuseColor.rgb *= 0.25;
   }`;
