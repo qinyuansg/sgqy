@@ -152,8 +152,14 @@ js/
   vendor/three.module.js
 tools/                not part of the app
   physics-check.mjs   rides test slopes and compares with theory
+  play-check.cjs      plays the game in a headless browser: 214 checks, from double taps to saved games
+  pilot.js            the rider for it
   panorama.c .py  spruce.c .py  facade.py    make js/tex
 ```
+
+## Checking a change
+
+`node tools/physics-check.mjs` takes a second. `node tools/play-check.cjs` needs [Playwright](https://playwright.dev) and about eight minutes; name one or more suites (`touch gear mech hits desk save thumbs phone free loop`) to run them side by side. Neither says anything about how fast the game is on a phone, how it sounds, or how it feels.
 
 ## Putting it into an iPhone app
 
