@@ -75,10 +75,10 @@ module.exports = function (Screens) {
   Screens.prototype._next = function (x, y, w, t) {
     var ui = this.ui, g = this.result.goal || (this.result.goal = nextGoal()), l, a = M.clamp01((t - 1.2) / 0.4), i;
     if (!g || w < 120) return;
-    ui.text(of('下一个目标', 'Next goal'), x, y + 7, 10.5, C.dim, { st: 1, sh: 0.6, a: a });
+    ui.text(of('下一个目标', 'Next goal'), x, y + 1, 10.5, C.dim, { st: 1, sh: 0.6, a: a });
     l = ui.wrap(g.text, 12, 1, w, true);
-    for (i = 0; i < Math.min(2, l.length); i++) ui.text(l[i], x, y + 22 + i * 15, 12, C.text, { st: 1, sh: 0.6, a: a, maxW: w });
-    ui.alpha = a; ui.bar(x, y + 24 + Math.min(2, l.length) * 14, Math.min(w, 170), 2.4, Math.min(1, g.part), GOLD, { dk: 1 }); ui.alpha = 1;
+    for (i = 0; i < Math.min(2, l.length); i++) ui.text(l[i], x, y + 15 + i * 14, 12, C.text, { st: 1, sh: 0.6, a: a, maxW: w });
+    ui.alpha = a; ui.bar(x, y + 12 + Math.min(2, l.length) * 14, Math.min(w, 170), 2.4, Math.min(1, g.part), GOLD, { dk: 1 }); ui.alpha = 1;
   };
 
   /* ---------------------------------------------------------------- popups */

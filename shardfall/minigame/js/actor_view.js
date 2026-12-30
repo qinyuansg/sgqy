@@ -428,7 +428,7 @@ ActorView.prototype.draw = function (r, time, opts) {
     if (a.veilT > 0) B.fold = Math.max(B.fold, 0.55 * Math.min(1, a.veilT * 3));
     B.flash = a.hitFlash > 0 ? Math.min(0.1, a.hitFlash) : 0;                              // more would turn a dark robe white
     s = this.stage ? RIM.none : (a.friendly ? RIM.friend : (a.folded ? RIM.paper : RIM.foe)); i = lift(r);
-    f = this.stage || a.friendly ? i : i * M.lerp(0.34, 1, M.clamp01((this.depth - 4) / 14)); edge(B, s, f); edge(W, s, f);       // close by he is easy to see, and the cloth keeps its own colour
+    f = this.stage || a.friendly ? i : i * M.lerp(s[3] || 0.2, 1, M.clamp01((this.depth - 10.5) / 6.5)); edge(B, s, f); edge(W, s, f);       // close by a dark robe is its own outline; a light one half as strong would only bring it nearer to the colour of the walls
     B.shadow = W.shadow = this.sash.shadow = this.only ? 2 : shade(B.fold);
     e = a.overT > 0 ? Math.min(1, a.overT * 2) * (0.7 + 0.3 * Math.sin(time * 9)) * i : 0;         // the crane's gift: warm light in the cloth
     this.glow[0] = 0.16 * e; this.glow[1] = 0.095 * e; this.glow[2] = 0.025 * e; B.em = e > 0 ? this.glow : null;

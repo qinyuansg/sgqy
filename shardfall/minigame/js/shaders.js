@@ -594,7 +594,7 @@ function surfaceFS(o, dev) {
       c.push('  vec3 col = base * df + sp + em;');
       // light around a figure. Far away the outline is thinner than a pixel, so there the light reaches further in and is stronger: who stands
       // before a dark wall, or before cloth of his own colour, stays a figure
-      if (dyn) c.push('  float af = clamp((dist - 5.0) * 0.06, 0.0, 1.0);', '  col += RIM * (pow(1.0 - nv, mix(3.0, 1.15, af)) * (1.0 + 0.8 * af));');
+      if (dyn) c.push('  float af = clamp((dist - 9.0) * 0.11, 0.0, 1.0);', '  col += RIM * (pow(1.0 - nv, mix(3.0, 1.15, af)) * (1.0 + 0.8 * af));');
     } else {
       // mirrors and cubes: matte light only, and metals as if they reflected the open sky
       c.push('  vec3 col = base * (df * (1.0 - metal) + amb * metal) + em;');

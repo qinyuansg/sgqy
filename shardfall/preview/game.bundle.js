@@ -3346,7 +3346,7 @@ function surfaceFS(o, dev) {
       c.push('  vec3 col = base * df + sp + em;');
       // light around a figure. Far away the outline is thinner than a pixel, so there the light reaches further in and is stronger: who stands
       // before a dark wall, or before cloth of his own colour, stays a figure
-      if (dyn) c.push('  float af = clamp((dist - 5.0) * 0.06, 0.0, 1.0);', '  col += RIM * (pow(1.0 - nv, mix(3.0, 1.15, af)) * (1.0 + 0.8 * af));');
+      if (dyn) c.push('  float af = clamp((dist - 9.0) * 0.11, 0.0, 1.0);', '  col += RIM * (pow(1.0 - nv, mix(3.0, 1.15, af)) * (1.0 + 0.8 * af));');
     } else {
       // mirrors and cubes: matte light only, and metals as if they reflected the open sky
       c.push('  vec3 col = base * (df * (1.0 - metal) + amb * metal) + em;');
@@ -4152,25 +4152,26 @@ defs["js/looks.js"] = [function (require, module, exports) {
  * One entry per scene id. Fields of env (sunCol, sky, ground, fog, exposure, grade, wind) replace those of the file, also the single
  * fields inside fog and grade; what is missing stays. lm = factor for baked light, light map and probes alike: the shade of the older
  * courts was measured under blue skies. The skies that belong to it are painted by tools/art/regrade.py.
- * foe = the light along the outline of a rival: vermilion before snow and at night, bone where the walls themselves are red or brown.
+ * foe = the light along the outline of a rival: vermilion before snow and at night, bone where the walls themselves are red or brown;
+ * a fourth number says how much of it is left close by.
  */
 module.exports = {
   court: {
-    foe: [1.5, 0.5, 0.2],
+    foe: [1.5, 0.5, 0.2, 0.25],
     lm: [1.07, 1.0, 0.80], sunCol: [3.25, 2.85, 2.25], sky: [0.74, 0.725, 0.69], ground: [0.49, 0.47, 0.44],
     fog: { col: [0.93, 0.905, 0.85], sunCol: [1.06, 0.95, 0.78] }, grade: { sat: 0.92, con: 1.04, tint: [1, 0.997, 0.985] }
   },
   foundry: {
-    foe: [1.05, 0.62, 0.34],
+    foe: [1.05, 0.62, 0.34, 1],
     lm: [1.07, 1.0, 0.78], sunCol: [3.45, 2.75, 1.9], sky: [0.76, 0.655, 0.475], ground: [0.50, 0.35, 0.24],
     fog: { col: [0.72, 0.60, 0.42], sunCol: [1.35, 1.08, 0.72], den: 0.0055 }, grade: { sat: 0.82, con: 1.06, tint: [1, 0.997, 0.98] }
   },
   hollow: {
-    foe: [1.5, 0.5, 0.2],
+    foe: [1.5, 0.5, 0.2, 0.8],
     lm: [1.0, 0.985, 0.74], sunCol: [0.60, 0.59, 0.56], sky: [0.086, 0.085, 0.081], ground: [0.034, 0.033, 0.031],
     fog: { col: [0.050, 0.049, 0.046], sunCol: [0.105, 0.102, 0.095] }, grade: { sat: 0.86, con: 1.12, tint: [1, 0.997, 0.98] }
   },
-  sunken: { foe: [1.05, 0.62, 0.34], lm: [1.85, 1.84, 1.80], grade: { sat: 0.86, con: 1.1 } },      // more of the sand's own light in the shade: a rival has to stand out against the walls
+  sunken: { foe: [1.05, 0.62, 0.34, 0.12], lm: [1.85, 1.84, 1.80], grade: { sat: 0.86, con: 1.1 } },      // more of the sand's own light in the shade: a rival has to stand out against the walls
   lobby: { lm: [1, 1, 1] }
 };
 
@@ -21581,7 +21582,7 @@ ActorView.prototype.draw = function (r, time, opts) {
     if (a.veilT > 0) B.fold = Math.max(B.fold, 0.55 * Math.min(1, a.veilT * 3));
     B.flash = a.hitFlash > 0 ? Math.min(0.1, a.hitFlash) : 0;                              // more would turn a dark robe white
     s = this.stage ? RIM.none : (a.friendly ? RIM.friend : (a.folded ? RIM.paper : RIM.foe)); i = lift(r);
-    f = this.stage || a.friendly ? i : i * M.lerp(0.34, 1, M.clamp01((this.depth - 4) / 14)); edge(B, s, f); edge(W, s, f);       // close by he is easy to see, and the cloth keeps its own colour
+    f = this.stage || a.friendly ? i : i * M.lerp(s[3] || 0.2, 1, M.clamp01((this.depth - 10.5) / 6.5)); edge(B, s, f); edge(W, s, f);       // close by a dark robe is its own outline; a light one half as strong would only bring it nearer to the colour of the walls
     B.shadow = W.shadow = this.sash.shadow = this.only ? 2 : shade(B.fold);
     e = a.overT > 0 ? Math.min(1, a.overT * 2) * (0.7 + 0.3 * Math.sin(time * 9)) * i : 0;         // the crane's gift: warm light in the cloth
     this.glow[0] = 0.16 * e; this.glow[1] = 0.095 * e; this.glow[2] = 0.025 * e; B.em = e > 0 ? this.glow : null;
@@ -27300,8 +27301,8 @@ HUD.prototype.draw = function () {
 
   // hurt and nearly folded: ink creeps in from the edges
   if (play && p.alive) {
-    var low = p.hp < 50 ? (1 - p.hp / 50) * (0.56 + (m.settings.motion === false ? 0 : 0.08 * Math.sin(this.time * 5))) : 0, va = Math.min(0.80, this.hurtA * 0.8 + low);
-    if (va > 0.01) ui.vignette(0x0a0506, va, 0.78 - low * 0.16, 1.26 - low * 0.10, 0.55);
+    var calm = m.settings.motion === false, low = p.hp < 50 ? (1 - p.hp / 50) * (0.5 + (calm ? 0 : 0.06 * Math.sin(this.time * 5))) : 0, va = Math.min(0.72, this.hurtA * 0.7 + low);
+    if (va > 0.01) ui.vignette(0x0a0506, va, 0.92 - low * 0.08, 1.34 - low * 0.08, calm ? 0 : 0.2);              // only the outermost part: rivals, signs and buttons stay clear of it
     if (p.healLeft > 0) ui.vignette(0xbfe3c4, 0.26, 0.74, 1.35, 0.4);
     if (p.stun > 0) { _a.a = Math.min(0.6, p.stun * 0.32); ui.rect(0, 0, W, H, 0xf6ecd6, _a); }
   }
@@ -32786,10 +32787,10 @@ module.exports = function (Screens) {
   Screens.prototype._next = function (x, y, w, t) {
     var ui = this.ui, g = this.result.goal || (this.result.goal = nextGoal()), l, a = M.clamp01((t - 1.2) / 0.4), i;
     if (!g || w < 120) return;
-    ui.text(of('下一个目标', 'Next goal'), x, y + 7, 10.5, C.dim, { st: 1, sh: 0.6, a: a });
+    ui.text(of('下一个目标', 'Next goal'), x, y + 1, 10.5, C.dim, { st: 1, sh: 0.6, a: a });
     l = ui.wrap(g.text, 12, 1, w, true);
-    for (i = 0; i < Math.min(2, l.length); i++) ui.text(l[i], x, y + 22 + i * 15, 12, C.text, { st: 1, sh: 0.6, a: a, maxW: w });
-    ui.alpha = a; ui.bar(x, y + 24 + Math.min(2, l.length) * 14, Math.min(w, 170), 2.4, Math.min(1, g.part), GOLD, { dk: 1 }); ui.alpha = 1;
+    for (i = 0; i < Math.min(2, l.length); i++) ui.text(l[i], x, y + 15 + i * 14, 12, C.text, { st: 1, sh: 0.6, a: a, maxW: w });
+    ui.alpha = a; ui.bar(x, y + 12 + Math.min(2, l.length) * 14, Math.min(w, 170), 2.4, Math.min(1, g.part), GOLD, { dk: 1 }); ui.alpha = 1;
   };
 
   /* ---------------------------------------------------------------- popups */

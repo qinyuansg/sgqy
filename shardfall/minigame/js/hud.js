@@ -391,8 +391,8 @@ HUD.prototype.draw = function () {
 
   // hurt and nearly folded: ink creeps in from the edges
   if (play && p.alive) {
-    var low = p.hp < 50 ? (1 - p.hp / 50) * (0.56 + (m.settings.motion === false ? 0 : 0.08 * Math.sin(this.time * 5))) : 0, va = Math.min(0.80, this.hurtA * 0.8 + low);
-    if (va > 0.01) ui.vignette(0x0a0506, va, 0.78 - low * 0.16, 1.26 - low * 0.10, 0.55);
+    var calm = m.settings.motion === false, low = p.hp < 50 ? (1 - p.hp / 50) * (0.5 + (calm ? 0 : 0.06 * Math.sin(this.time * 5))) : 0, va = Math.min(0.72, this.hurtA * 0.7 + low);
+    if (va > 0.01) ui.vignette(0x0a0506, va, 0.92 - low * 0.08, 1.34 - low * 0.08, calm ? 0 : 0.2);              // only the outermost part: rivals, signs and buttons stay clear of it
     if (p.healLeft > 0) ui.vignette(0xbfe3c4, 0.26, 0.74, 1.35, 0.4);
     if (p.stun > 0) { _a.a = Math.min(0.6, p.stun * 0.32); ui.rect(0, 0, W, H, 0xf6ecd6, _a); }
   }
