@@ -1,10 +1,12 @@
 // All music and effects are synthesised; only the spoken words are files.
 import { save } from './save.js';
-let C, master, mus, sfx, vox, air, dip, ear, lim, noise, hiss; const buf = {}; const N = 22050;
+let C, master, mus, sfx, vox, air, dip, ear, lim, cap, noise, hiss; const buf = {}; const N = 22050;
 export const now = () => C ? C.currentTime : performance.now() / 1000;
 export function unlock() {
   if (!C) {
-    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; C = new A(); lim = C.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; lim.knee.value = 8; lim.attack.value = .004; lim.release.value = .16; lim.connect(C.destination);
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; C = new A(); lim = C.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; lim.knee.value = 8; lim.attack.value = .004; lim.release.value = .16;
+    // The last stage rounds off the rare peak that slips past the limiter, so that a small loudspeaker never crackles.
+    cap = C.createWaveShaper(); cap.curve = Float32Array.from({ length: 2049 }, (_, i) => { const x = i / 1024 - 1, a = Math.abs(x); return a < .75 ? x : Math.sign(x) * (.75 + .22 * Math.tanh((a - .75) / .22)); }); lim.connect(cap); cap.connect(C.destination);
     master = C.createGain(); master.connect(lim); mus = C.createGain(); sfx = C.createGain(); vox = C.createGain(); air = C.createGain(); air.connect(master); dip = C.createBiquadFilter(); dip.type = 'peaking'; dip.frequency.value = 2100; dip.Q.value = .6; mus.connect(dip); dip.connect(master); sfx.connect(master); vox.connect(master); ear = C.createAnalyser(); ear.fftSize = 512; vox.connect(ear); applyVolumes(); bake();
   }
   if (C.state !== 'running') C.resume().catch(() => { });
@@ -15,8 +17,9 @@ export function applyVolumes() { if (!C) return; master.gain.value = save.sound 
 // While someone speaks the band steps back: softer, and with a gentle dip where words live. Effects step back a little too.
 const glide = (p, v, at, d) => p.setTargetAtTime(v, at, d);
 function back(d, at = 0) { for (const [p, v] of [[mus.gain, mv()], [sfx.gain, sv()], [air.gain, av()], [dip.gain, 0]]) { p.cancelScheduledValues(0); if (d) glide(p, v, at, d); else p.value = v; } }
-function duck(a, b) { for (const [p, lo, hi, up] of [[mus.gain, mv() * .36, mv(), .3], [sfx.gain, sv() * .62, sv(), .14], [air.gain, av() * .4, av(), .6], [dip.gain, -7, 0, .3]]) { p.cancelScheduledValues(0); glide(p, lo, a, .05); glide(p, hi, b, up); } }
-export const buses = () => C && { C, music: dip, sfx, voice: vox, air, out: lim }; // for measuring the mix
+function duck(a, b) { for (const [p, lo, hi, up] of [[mus.gain, mv() * .36, mv(), .3], [sfx.gain, sv() * .42, sv(), .14], [air.gain, av() * .4, av(), .6], [dip.gain, -7, 0, .3]]) { p.cancelScheduledValues(0); glide(p, lo, a, .05); glide(p, hi, b, up); } }
+export const buses = () => C && { C, music: dip, sfx, voice: vox, air, out: cap }; // for measuring the mix
+const wanted = () => save.sound && save.vol.voice > 0;
 export const audible = () => !!C && C.state === 'running' && save.sound && save.vol.voice > 0;
 function mk(len, f) { const n = N * len | 0, b = C.createBuffer(1, n, N), d = b.getChannelData(0); f(d, n); return b; }
 function bake() {
@@ -75,7 +78,7 @@ function place(id) {
   } else { const [lo, hi, make] = PEEP[k], next = () => { me.t = setTimeout(() => { if (land !== me) return; if (save.sound && C.state === 'running' && !speaking()) make(); next(); }, rnd(lo, hi) * 1000); }; next(); }
 }
 // ---- Voice clips ----
-const vb = {}, vq = {}; let live = [], until = 0, part = [];
+const raw = new Map(), vb = new Map(), vq = {}, len = {}, line = []; let secs = 0, pulls = 0; let live = [], until = 0, part = []; // clips ready to play, clips on their way, clips still to fetch
 // Lines a child hears again and again have a second take, used in turn, so that they never sound like a machine.
 const TWO = new Set('right1 right2 right3 found1 good1 good2 good3 near1r near1q near2r near2q ouch1r ouch1q ouch3r ouch3q try1 try2 swap1 ready hug fixed dashr dashq brave1'.split(' ')), odd = {};
 const take = k => TWO.has(k) && (odd[k] = !odd[k]) ? k + '_2' : k, clip = async k => { const f = take(k); return await loadV(f) || (f !== k ? loadV(k) : null); };
@@ -85,12 +88,22 @@ const whose = k => { const m = /^(?:[wbe]|s[13]?)_([a-z]+)$/.exec(k); return m ?
 export const talker = () => { if (!part.length) return ''; const t = now(); return part.find(p => t >= p[0] && t < p[1])?.[2] || ''; };
 /** How wide a mouth is open right now, 0 to 1, read from the sound itself. */
 const wave = new Float32Array(512); export function level() { if (!ear || !speaking()) return 0; ear.getFloatTimeDomainData(wave); let q = 0; for (const v of wave) q += v * v; return Math.min(1, Math.sqrt(q / 512) * 4.2 / (VOX[save.vol.voice] || .85)); }
-function cue(k, b, at, vol = 1) { const s = play(b, at, 1, vol, vox), t = C.currentTime; until = at + b.duration; live = live.filter(q => q.end > t); s.end = until; live.push(s); part = part.filter(p => p[1] > t); part.push([at, until, whose(k)]); duck(at, until); }
+// A number comes a moment after the chime of its star, clear of it.
+function cue(k, b, at, vol = 1) { if (/^[cpe]\d+$/.test(k)) at = Math.max(at, C.currentTime + .09); const s = play(b, at, 1, vol, vox), t = C.currentTime; until = at + b.duration; live = live.filter(q => q.end > t); s.end = until; live.push(s); part = part.filter(p => p[1] > t); part.push([at, until, whose(k)]); duck(at, until); }
 // A voice that has to make room fades in a blink instead of being chopped off.
 function quiet() { const t = C ? C.currentTime : 0; for (const s of live) try { const g = s.out.gain; g.cancelScheduledValues(0); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + .035); s.stop(t + .04); } catch { } live = []; part = []; until = 0; }
-export function prime(...ks) { ks.flat().forEach(k => { loadV(k); if (TWO.has(k)) loadV(k + '_2'); }); }
-function loadV(k) { if (!C || vb[k]) return Promise.resolve(vb[k]); return vq[k] ||= fetch(`assets/voice/${k}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => new Promise((y, n) => C.decodeAudioData(a, y, n))).then(b => vb[k] = b).catch(() => { delete vq[k]; return null; }); }
+// Two shelves. The small MP3 files stay for good (a whole ride is about 3 MB); only the last minute of speech is kept unpacked, because that is fifty times bigger.
+const get = k => fetch(`assets/voice/${k}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }), both = ks => ks.flat().filter(Boolean).flatMap(k => TWO.has(k) ? [k, k + '_2'] : [k]);
+function bytes(k) { let p = raw.get(k); if (!p) raw.set(k, p = get(k).catch(() => { raw.delete(k); return null; })); return p; }
+/** Fetch sentences before they are needed, four at a time and in this order, so that a slow network never makes a sentence late. A new list goes first. Works before the first touch, too. */
+export function prime(...ks) { if (!wanted()) return; const add = [...new Set(both(ks))].filter(k => !raw.has(k)); for (let i = line.length - 1; i >= 0; i--) if (add.includes(line[i])) line.splice(i, 1); line.unshift(...add); pull(); }
+function pull() { while (pulls < 4 && line.length) { pulls++; bytes(line.shift()).then(() => { pulls--; pull(); }); } }
+/** Sentences the road has to wait for: unpack them once, so that length() knows how long they take. */
+export const study = (...ks) => { if (C && wanted()) both(ks).forEach(k => { if (!len[k]) loadV(k); }); };
+function loadV(k) { const had = vb.get(k); if (had) { vb.delete(k); vb.set(k, had); } if (!C || had) return Promise.resolve(had); return vq[k] ||= bytes(k).then(a => a && new Promise((y, n) => C.decodeAudioData(a.slice(0), y, n))).then(b => { if (!b) return null; vb.set(k, b); len[k] = b.duration; secs += b.duration; for (const [o, c] of vb) { if (secs < 60 || o === k) break; vb.delete(o); secs -= c.duration; } return b; }).catch(() => null).then(b => { delete vq[k]; return b; }); }
 export const speaking = () => now() < until;
+/** Seconds these sentences take (the longer take, where there are two), 0 when nobody can hear them. The road uses it to give every instruction its time. */
+export const length = (...ks) => audible() ? ks.reduce((s, k) => s + .1 + Math.max(len[k] || 0, len[k + '_2'] || 0), 0) : 0;
 export function hushVoice() { token++; quiet(); if (C) back(.2, C.currentTime); }
 // pri 2 interrupts, 1 waits politely, 0 is skipped when someone is talking. Resolves to the seconds until the words end.
 export async function say(k, pri = 1, vol = 1) { if (Array.isArray(k)) k = k[Math.random() * k.length | 0]; if (!audible()) return 0; if (pri === 0 && speaking()) return 0; if (pri === 2) token++; const my = token, b = await clip(k); if (!b || my !== token) return 0; if (pri === 0 && speaking()) return 0; let at = C.currentTime; if (pri === 1 && until > at) at = Math.min(until + .08, at + 2.5); if (pri === 2) quiet(); cue(k, b, at, vol); return b.duration + at - C.currentTime; }
@@ -108,7 +121,7 @@ const SONG = {
   c: { bpm: 118, lead: 'bell', prog: [5, 3, 0, 4], mel: '2...4...7...6.5.4...2...4.......|5...7...9...8.7.6...4...7.......' },
   d: { bpm: 130, lead: 'marimba', prog: [0, 5, 1, 4], mel: '7.4.2.4.7.4.2.4.8.5.3.5.8.5.3.5.|9.7.4.7.9.7.4.7.8.6.4.6.7...-...' },
 };
-export const have = k => !!vb[k];
+export const shelf = () => ({ files: raw.size, unpacked: Math.round(secs), waiting: line.length + pulls }); // for the tests
 let song = null, step = 0, nextT = 0, key = 0, heat = 0, timer = 0, spb = .125;
 export function music(name, k = 0, where = name) { if (!C) return; place(where); song = name ? SONG[name] : null; key = k; step = 0; if (song) { spb = 60 / song.bpm / 4; song.m ||= song.mel.replace('|', ''); } nextT = C.currentTime + .08; clearInterval(timer); if (song) timer = setInterval(tick, 40); }
 export const setHeat = h => { heat = h; };

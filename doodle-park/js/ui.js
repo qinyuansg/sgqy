@@ -86,7 +86,7 @@ export function family() {
 }
 /** A sleeping sun and a real reason to stop: the grown-up decides when to go on. */
 export function rest(done) { const hr = new Date().getHours(); A.talk(hr >= 18 || hr < 5 ? ['rest', 'night'] : ['rest'], .5); const p = panel(`<div class="nap">${F('sun')}<h2 style="margin:12px 0 6px">画画们睡午觉啦</h2><p>看看窗外，喝口水，伸伸懒腰</p><button class="b sun" style="margin:0 auto" aria-label="家长长按继续">${ic('play')}<i class="hold"></i></button><p class="sm">家长长按 2 秒继续</p></div>`); hold($('button', p), () => { closePanel(); done(); }); note('rest'); }
-export function moods(faces4, done) { A.talk(['mood'], .3); const p = panel(`<h2>今天的心情？</h2>${X}<div class="moods"></div>`); const g = $('.moods', p); for (const [k, zh, c] of faces4) { const b = document.createElement('button'); b.setAttribute('aria-label', zh); b.append(c); b.onclick = () => { A.unlock(); A.fx.pop(); closePanel(); done(k); }; g.append(b); } }
+export function moods(faces4, done, hi) { const p = panel(`<h2>今天的心情？</h2>${X}<div class="moods"></div>`); Promise.resolve(hi).then(() => p.isConnected && A.talk(['mood'], .3)); const g = $('.moods', p); for (const [k, zh, c] of faces4) { const b = document.createElement('button'); b.setAttribute('aria-label', zh); b.append(c); b.onclick = () => { A.unlock(); A.fx.pop(); closePanel(); done(k); }; g.append(b); } }
 // Looking closely at what others made, and finding something kind to say about it.
 const seen = {};
 export function gallery(pals, react) {

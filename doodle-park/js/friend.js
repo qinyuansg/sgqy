@@ -84,7 +84,6 @@ export class Friend {
     if (P.pupL) { const k = .022; for (const [n, r] of [['pupL', R.pupL], ['pupR', R.pupR]]) { P[n].position.x = r.p.x + this.lx * k; P[n].position.y = r.p.y + this.ly * k; } }
     if (this.id === 'cloud') for (const n of ['eyeL', 'eyeR']) P[n].rotation.set(-this.ly * .5, this.lx * .6, 0);
     if (this.mouth) { const w = says ? lv > .16 : this.mood === 'wow' || (joy && !!this.acts.length); this.mouth.open.scale.set(1, says ? .55 + lv * .75 : 1, 1); this.mouth.smile.visible = !w; this.mouth.open.visible = w; this.mouth.smile.rotation.z = sad > .5 ? PI : 0; this.mouth.smile.position.y = sad > .5 ? -.07 : 0; }
-    if (P.hatch && this.hatchK !== undefined) P.hatch.rotation.y = this.hatchK * 1.9;
   }
   dispose() { this.o.removeFromParent(); scrap(this.o); if (this.bones) this.o.traverse(m => m.isSkinnedMesh && m.skeleton.dispose()); }
 }
