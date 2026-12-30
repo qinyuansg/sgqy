@@ -57,6 +57,10 @@ sh ios/check.sh "iPhone 17 Pro Max" result
 | 进度 | 存在 App 自己的文件夹，删除 App 时一起删除 | `SaveStore.swift` |
 | 隐私 | 隐私清单与离线隐私政策 | `PrivacyInfo.xcprivacy`、`web/privacy.html` |
 
+## 测过什么
+
+设备、版本、结果、失败和没测的项目，都在 `docs/ios-test-report.md`。到目前为止全部是模拟器结果，**还没有在真机上测过**。
+
 ## 依赖清单
 
 App 里只链接苹果系统框架：UIKit、WebKit、AVFoundation、Foundation、UniformTypeIdentifiers。游戏代码全部是本项目自己的，没有第三方 JavaScript 库。

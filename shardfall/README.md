@@ -182,6 +182,7 @@ shardfall/
     LICENCES.md  licences/          origin and licence of every borrowed file
     appstore-publish-sop.md         the same for the App Store (Chinese)
     rights.md                       what is known about the rights to the material, and what the owner has to confirm (Chinese)
+    ios-test-report.md              what the iOS app was tested on, results, failures, what was not tested (Chinese)
     iphone-playtest.md              how to test on real iPhones, and what counts as passed (Chinese)
     assets/                         store icons and listing screenshots
   ios/                 the iPhone app: Xcode project, Swift shell, privacy policy; its build copies the game from minigame/ and preview/

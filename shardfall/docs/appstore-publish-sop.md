@@ -16,6 +16,7 @@
 | 搜索结果图片候选 3840×2560，3 张，🧑 从中选一张 | `shardfall/docs/assets/appstore/search` |
 | 构建说明、独立工程包的制作脚本 | `shardfall/ios/BUILD.md`、`shardfall/ios/make-package.sh` |
 | 素材权利：已有依据与待确认 | `shardfall/docs/rights.md` |
+| iOS 版测试报告（全部是模拟器） | `shardfall/docs/ios-test-report.md` |
 | 商店文案、分级答案、审核备注 | 本文附录 |
 | 自动编译与模拟器试玩；可选的签名上传 | `.github/workflows/shardfall-ios.yml` |
 
@@ -99,7 +100,7 @@ A 注册开发者账号 → B 建立 App 记录 → C 编译并上传 → D Test
 
 ## D. TestFlight 真机试玩 🧑
 
-这一步不能省。游戏至今只在电脑浏览器和 iPhone 17 Pro Max 模拟器里测试过（大厅、四张地图、远行、沙暴和日蚀都能进入，画面正确，没有报错），**没有在真实 iPhone 上跑过**。模拟器跑在共享的虚拟机上，它的帧率和自动降低的画质不能代表真机。
+这一步不能省。游戏至今只在电脑浏览器和 iPhone 模拟器里测试过，**没有在真实 iPhone 上跑过**。模拟器测试的设备、版本和结果见 `ios-test-report.md`。模拟器跑在共享的虚拟机上，它的帧率和自动降低的画质不能代表真机。
 
 1. TestFlight → 内部测试 → 新建群组 → 加入自己的苹果账号 → 选构建版本。
 2. iPhone 安装 TestFlight，接受邀请，安装游戏。
