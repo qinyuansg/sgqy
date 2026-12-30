@@ -25,7 +25,7 @@ function geometry(d, R) {
 export function load(name) {
   return packs[name] ||= (async () => {
     const r = await fetch(`assets/m/${name}.json`); if (!r.ok) throw new Error(name + ' ' + r.status); const H = await r.json(), tex = H.tex ? await image('assets/m/' + H.tex) : null, R = reader(H.d), P = { name, parts: {}, skel: H.skel, inv: H.inv, tex };
-    for (const d of H.m) P.parts[d.n] = { n: d.n, geo: geometry(d, R), t: d.t, up: d.up, tex: !!d.x, two: !!d.d };
+    for (const d of H.m) P.parts[d.n] = { n: d.n, geo: Object.assign(geometry(d, R), { keep: true }), t: d.t, up: d.up, tex: !!d.x, two: !!d.d };
     P.mat = clay(); P.matD = clay({ side: THREE.DoubleSide }); P.matT = tex ? clay({ map: tex, own: 1, paint: PICT }) : null; packs[name].v = P; return P;
   })().catch(e => { delete packs[name]; throw e; });
 }

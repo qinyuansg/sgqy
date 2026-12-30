@@ -8,9 +8,8 @@ const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [..
 export const ic = n => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`, esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const wait = ms => new Promise(r => setTimeout(r, ms)), btn = (a, i, label, cls = '') => `<button class="b ${cls}" data-a="${a}" aria-label="${label}">${ic(i)}</button>`;
 export const on = {};                                         // callbacks, filled in by main.js
-const LOGO = `<div class="logo" aria-label="画画醒啦">${[...'画画醒啦'].map((c, i) => `<b data-c="${c}" style="--k:${['#f2574a', '#ff9a2e', '#3d9bf0', '#4fc06a'][i]}">${c}</b>`).join('')}</div>`;
-ui.innerHTML = `
-<section id="load" class="on">${LOGO}<div class="bar"><i></i></div><p></p></section>
+const LOGO = document.querySelector('#load .logo').outerHTML;
+ui.insertAdjacentHTML('beforeend', `
 <section id="title">${LOGO}<div class="by"></div><div class="gate"><button class="b" data-hold="parents" aria-label="给爸爸妈妈，长按两秒">${ic('gear')}<i class="hold"></i><span class="tip">家长长按 2 秒</span></button></div><div class="start">${btn('start', 'play', '开始玩', 'sun big')}</div></section>
 <section id="tale"><div class="cap" role="status"></div><div class="skip">${btn('skiptale', 'right', '跳过故事', 'sun')}</div></section>
 <section id="hub"><div class="row top"><button class="chip" data-a="who" aria-label="换人玩"><span class="f"></span>${ic('star')}<span class="n"></span></button><button class="b" data-hold="parents" aria-label="给爸爸妈妈，长按两秒">${ic('gear')}<i class="hold"></i><span class="tip">家长长按 2 秒</span></button></div>
@@ -21,13 +20,13 @@ ui.innerHTML = `
 <div id="steps"></div><div id="plan"></div><div id="bubble"><p></p><small></small><div class="loud"><i></i><i></i><i></i></div></div><div id="arrows">${btn('lf', 'lf', '往左', 'sky')}${btn('up', 'up', '往上', 'sun')}${btn('rt', 'rt', '往右', 'pink')}</div></section>
 <section id="res"><div class="card"></div></section>
 <section id="scene"><div class="row top"><span></span>${btn('leave', 'x', '回乐园')}</div><div class="breath"></div><div class="tray" hidden></div></section>
-<div id="hand"><i></i><svg viewBox="0 0 64 72"><use href="#i-hand"/></svg></div><section id="pan" role="dialog" aria-modal="true"></section>`;
+<div id="hand"><i></i><svg viewBox="0 0 64 72"><use href="#i-hand"/></svg></div><section id="pan" role="dialog" aria-modal="true"></section>`);
 ui.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; A.unlock(); const f = b.dataset.a; if (f === 'close') { A.fx.tap(); hush(); closePanel(); return; } if (f !== 'ear') A.fx.tap(); on[f]?.(b); });
 ui.addEventListener('contextmenu', e => e.preventDefault());
 // ---- pages ----
 export const shown = n => $('#' + n).classList.contains('on');
 export function show(n) { for (const s of $$('#ui>section')) if (s.id !== 'pan') s.classList.toggle('on', s.id === n); if (n !== 'hud') { hand(null); } }
-export const loading = (k, msg) => { $('#load i').style.width = round(k * 100) + '%'; if (msg != null) $('#load p').textContent = msg; };
+export const loading = (k, msg) => { const i = $('#load i'); i.className = ''; i.style.width = round(k * 100) + '%'; if (msg != null) $('#load p').textContent = msg; };
 export const calmClass = () => { document.body.classList.toggle('calm', calm()); document.body.classList.toggle('lively', save.calm === false); };
 /** Long press for grown-ups. A child's short taps only show a small hint. */
 export function hold(b, done, ms = 1600) {

@@ -1,6 +1,6 @@
 // Ten rides made of clay parts. Every solid part can be sliced, so a bump really takes a piece off and glue puts it back.
 import * as THREE from 'three';
-import { Kit, bake, slice, volume, bounds, OUT } from './kit.js';
+import { Kit, bake, slice, volume, bounds, OUT, keep } from './kit.js';
 import { clay } from './mat.js';
 const { PI } = Math, GOLD = 0xffc53a, INK = 0x33304a, WOOD = 0xe0a565, CREAM = 0xfff2dc;
 const D = {
@@ -33,4 +33,4 @@ export class Toy {
   dispose() { this.mesh.geometry.dispose(); this.o.removeFromParent(); }
 }
 /** The little cross plaster that shows where a piece was glued. */
-export function plaster() { return new Kit().cap(.09, .32, 0, 0, 0, 0xffd9b8, { rz: .8, sz: .4 }).cap(.09, .32, 0, 0, .012, 0xffe6cc, { rz: -.8, sz: .4 }).ball(.05, 0, 0, .05, 0xf2475f, { sz: .4 }).build({ ao: false, shadow: false }); }
+let PL; export function plaster() { PL ||= keep(new Kit().cap(.09, .32, 0, 0, 0, 0xffd9b8, { rz: .8, sz: .4 }).cap(.09, .32, 0, 0, .012, 0xffe6cc, { rz: -.8, sz: .4 }).ball(.05, 0, 0, .05, 0xf2475f, { sz: .4 }).geo({ ao: false })); return new THREE.Mesh(PL, clay()); }

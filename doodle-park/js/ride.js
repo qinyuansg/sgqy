@@ -1,7 +1,7 @@
 // One ride: wake the drawing, roll down the lane, dodge, collect, answer, reach the monkey, say the brave sentence, hug, play.
 import * as THREE from 'three';
 import { clay, flat, U } from './mat.js';
-import { Kit } from './kit.js';
+import { Kit, keep, scrap } from './kit.js';
 import { Toy, plaster } from './toys.js';
 import { Friend, Starlet, loadFriend, damp, clamp, lerp } from './friend.js';
 import { Hazards, decal, laneX, FAR } from './hazard.js';
@@ -15,7 +15,7 @@ import { FINALE } from './finale.js';
 import { note } from './save.js';
 import * as A from './audio.js';
 const { sin, cos, abs, max, min, PI, random, sign, tan, round } = Math, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), one = a => a[random() * a.length | 0];
-const STAR = (() => { let g; return () => g ||= new Kit().star(.5, .17, 0, 0, 0, 0xffc935, { k: .6, soft: .8, gl: .55, seg: 40 }).geo({ ao: false }); })();
+const STAR = (() => { let g; return () => g ||= keep(new Kit().star(.5, .17, 0, 0, 0, 0xffc935, { k: .6, soft: .8, gl: .55, seg: 40 }).geo({ ao: false })); })();
 export const NUM = n => 'c' + n;
 
 export class Ride {
@@ -147,5 +147,5 @@ export class Ride {
   // What a finger may do right now. A flick counts as a choice where there is no road to steer on.
   hands() { return { tap: (x, y, soft) => this.tap(x, y, soft), step: d => this.step(d), lane: () => this.lane, slide: l => this.ctl && this.setLane(l), flick: d => this.ctl || this.onKey?.(d), ...(this.raw ? { raw: this.raw } : {}) }; }
   setRaw(f) { this.raw = f; if (this.app.input.h) { if (f) this.app.input.h.raw = f; else delete this.app.input.h.raw; } }
-  dispose() { this.dead = true; this.jobs = []; this.app.input.disable(); A.hushVoice(); this.fx.clear(); this.g?.dispose(); this.fin?.dispose?.(); this.haz?.dispose(); this.friend?.dispose(); this.host?.forEach(f => f.dispose()); this.toy?.dispose(); this.gs?.dispose(); this.blobs?.dispose(); this.world.archShow(true); this.world.uR.uRain.value = 0; this.o.removeFromParent(); this.o.traverse(m => { if (m.isMesh && m.userData.own) { m.geometry.dispose(); m.material.dispose(); } }); }
+  dispose() { this.dead = true; this.jobs = []; this.app.input.disable(); A.hushVoice(); this.fx.clear(); this.g?.dispose(); this.fin?.dispose?.(); this.haz?.dispose(); this.friend?.dispose(); this.host?.forEach(f => f.dispose()); this.toy?.dispose(); this.gs?.dispose(); this.blobs?.dispose(); this.world.archShow(true); this.world.uR.uRain.value = 0; this.o.removeFromParent(); scrap(this.o); }
 }

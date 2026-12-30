@@ -1,7 +1,7 @@
 // The ten drawings as living clay friends. Body, head, tail and eyes move on their own, so everyone can look, blink, cheer and hug.
 import * as THREE from 'three';
 import { load, ready, matOf } from './pack.js';
-import { Kit, OUT } from './kit.js';
+import { Kit, OUT, keep, scrap } from './kit.js';
 import { clay } from './mat.js';
 const { sin, cos, PI, max, min, abs, exp } = Math, INK = 0x261d33;
 export const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a = 0, b = 1) => max(a, min(b, v)), damp = (a, b, r, dt) => lerp(a, b, 1 - exp(-r * dt));
@@ -25,8 +25,8 @@ export const friendReady = id => !!ready(packOf(id));
 const wob = { rays: clay({ side: 2, own: 1, vert: '{ float ra = length( position.xy ), an = atan( position.y, position.x ); transformed.xy += vec2( - position.y, position.x ) * sin( uTime * 2.4 + an * 3. ) * .045 * ra; transformed.z += sin( uTime * 1.7 + an * 5. ) * .05 * ra; }' }), flame: clay({ side: 2, own: 1, vert: '{ float d = - position.y; transformed.x += sin( uTime * 13. + position.z * 9. + d * 5. ) * .05 * d; transformed.z += cos( uTime * 11. + position.x * 9. + d * 6. ) * .05 * d; transformed.y -= ( .5 + .5 * sin( uTime * 17. + position.x * 14. ) ) * .10 * d; }' }) };
 // Front surface height of a mesh at (x, y).
 const surf = (geo, x, y) => { const p = geo.attributes.position.array, I = geo.index.array; let z = -9; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, d = (p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[c] - p[a]) * (p[b + 1] - p[a + 1]); if (abs(d) < 1e-9) continue; const u = ((x - p[a]) * (p[c + 1] - p[a + 1]) - (p[c] - p[a]) * (y - p[a + 1])) / d, v = ((p[b] - p[a]) * (y - p[a + 1]) - (x - p[a]) * (p[b + 1] - p[a + 1])) / d; if (u >= -.01 && v >= -.01 && u + v <= 1.01) z = max(z, p[a + 2] + u * (p[b + 2] - p[a + 2]) + v * (p[c + 2] - p[a + 2])); } return z < -8 ? 0 : z; };
-let ARC; const arcMesh = r => { ARC ||= new Kit().tor(1, .22, 0, -.35, 0, INK, { arc: PI, su: 14, seg: 6, gl: .5 }).geo({ ao: false }); const m = new THREE.Mesh(ARC, clay()); m.scale.setScalar(r); m.visible = false; return m; };
-const eyeGeo = {}; function eyeMesh(r) { const g = eyeGeo[r] ||= new Kit().ball(r, 0, 0, 0, INK, { sz: .55, seg: 14, gl: .85 }).ball(r * .3, -r * .32, r * .36, r * .46, 0xffffff, { seg: 8, sz: .5 }).ball(r * .14, r * .3, -r * .28, r * .5, 0xffffff, { seg: 6, sz: .5 }).geo({ ao: false }); const m = new THREE.Mesh(g, clay()); m.castShadow = false; return m; }
+let ARC; const arcMesh = r => { ARC ||= keep(new Kit().tor(1, .22, 0, -.35, 0, INK, { arc: PI, su: 14, seg: 6, gl: .5 }).geo({ ao: false })); const m = new THREE.Mesh(ARC, clay()); m.scale.setScalar(r); m.visible = false; return m; };
+const eyeGeo = {}; function eyeMesh(r) { const g = eyeGeo[r] ||= keep(new Kit().ball(r, 0, 0, 0, INK, { sz: .55, seg: 14, gl: .85 }).ball(r * .3, -r * .32, r * .36, r * .46, 0xffffff, { seg: 8, sz: .5 }).ball(r * .14, r * .3, -r * .28, r * .5, 0xffffff, { seg: 6, sz: .5 }).geo({ ao: false })); const m = new THREE.Mesh(g, clay()); m.castShadow = false; return m; }
 
 // Make-up: one transparent picture (500 x 396) laid over the monkey's face from the front. He wears it everywhere.
 const MK = { uPaint: { value: null }, uOn: { value: 0 } }; let faceMat; const painted = () => faceMat ||= clay({ own: 1, uniforms: MK, fdef: 'uniform sampler2D uPaint; uniform float uOn;', paint: 'if ( uOn > .5 ) { vec4 pt = texture2D( uPaint, vec2( ( vOb.x + .791 ) / 1.582, ( vOb.y + .297 ) / 1.235 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, pt.rgb, pt.a * smoothstep( -.05, .07, vOb.z ) ); }' });
@@ -85,7 +85,7 @@ export class Friend {
     if (this.mouth) { const w = this.mood === 'wow' || (joy && !!this.acts.length); this.mouth.smile.visible = !w; this.mouth.open.visible = w; this.mouth.smile.rotation.z = sad > .5 ? PI : 0; this.mouth.smile.position.y = sad > .5 ? -.07 : 0; }
     if (P.hatch && this.hatchK !== undefined) P.hatch.rotation.y = this.hatchK * 1.9;
   }
-  dispose() { this.o.removeFromParent(); if (this.bones) this.o.traverse(m => m.isSkinnedMesh && m.skeleton.dispose()); }
+  dispose() { this.o.removeFromParent(); scrap(this.o); if (this.bones) this.o.traverse(m => m.isSkinnedMesh && m.skeleton.dispose()); }
 }
 export const make = async id => { await loadFriend(id); return new Friend(id); };
 

@@ -1,14 +1,14 @@
 // A calm question: the car waits, two (or three) picture doors stand well apart, and nothing hurries.
 import * as THREE from 'three';
 import { clay, flat, U } from './mat.js';
-import { Kit } from './kit.js';
+import { Kit, keep } from './kit.js';
 import { thing, need } from './things.js';
 import { decal } from './hazard.js';
 import { damp, clamp, lerp } from './friend.js';
-const { sin, PI, max, min } = Math; const G = {}, geo = (k, f) => G[k] ||= (() => { const q = new Kit(); f(q); return q.geo({ ground: 0 }); })();
+const { sin, PI, max, min } = Math; const G = {}, geo = (k, f) => G[k] ||= (() => { const q = new Kit(); f(q); return keep(q.geo({ ground: 0 })); })();
 // A storybook door: rounded frame, paper leaf, two feet. Unit width 2.3, leaf is a separate mesh so it can roll up.
 const frame = c => k => { const W = 1.12, H = 2.0; k.tube([[-W, 0, 0], [-W, H * .5, 0], [-W, H, 0], [-W * .82, H + .62, 0], [-W * .4, H + 1.0, 0], [0, H + 1.1, 0], [W * .4, H + 1.0, 0], [W * .82, H + .62, 0], [W, H, 0], [W, H * .5, 0], [W, 0, 0]], .16, c, { su: 44, seg: 10, gl: .4 }); for (const s of [-1, 1]) k.cyl(.3, .22, s * W, .1, 0, 0xffc53a, { seg: 16, r: .07, gl: .5 }); };
-const leafShape = (() => { let g; return () => g ||= (() => { const W = 1.1, H = 2.0, s = new THREE.Shape(); s.moveTo(-W, .05); s.lineTo(-W, H); s.bezierCurveTo(-W, H + .7, -W * .55, H + 1.08, 0, H + 1.08); s.bezierCurveTo(W * .55, H + 1.08, W, H + .7, W, H); s.lineTo(W, .05); const q = new THREE.ShapeGeometry(s, 12); q.translate(0, -(H + 1.08), 0); return q; })(); })();
+const leafShape = (() => { let g; return () => g ||= (() => { const W = 1.1, H = 2.0, s = new THREE.Shape(); s.moveTo(-W, .05); s.lineTo(-W, H); s.bezierCurveTo(-W, H + .7, -W * .55, H + 1.08, 0, H + 1.08); s.bezierCurveTo(W * .55, H + 1.08, W, H + .7, W, H); s.lineTo(W, .05); const q = new THREE.ShapeGeometry(s, 12); q.translate(0, -(H + 1.08), 0); return keep(q); })(); })();
 // A door that was not the one draws its curtain and takes a nap: clear, and nobody is told off.
 const nap = k => { for (const s of [-1, 1]) k.tube([[s * .42 - .2, 0, 0], [s * .42 - .1, -.11, 0], [s * .42 + .1, -.11, 0], [s * .42 + .2, 0, 0]], .045, 0x3a3550, { su: 14, seg: 6 }).ball(.13, s * .66, -.3, -.03, 0xff9db4, { sz: .25, seg: 12 }); k.tube([[-.13, -.3, 0], [0, -.38, 0], [.13, -.3, 0]], .04, 0x3a3550, { su: 10, seg: 6 }); };
 export const DOORZ = -6.2;

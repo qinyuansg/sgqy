@@ -1,7 +1,7 @@
 // Ten little worlds on one gold-trimmed stage. The stage, the hills and all scenery scroll on the graphics chip.
 import * as THREE from 'three';
 import { U, clay, flat, skyDome } from './mat.js';
-import { Kit } from './kit.js';
+import { Kit, keep } from './kit.js';
 import { PROP, ARCH, RB, geoOf, packGeo } from './props.js';
 import { load } from './pack.js';
 export const LAP = 96, LANE = 2, HALF = 3.05, NEAR = 10;
@@ -71,7 +71,7 @@ const cache = {};
 export function prop(k, P) {
   const key = JSON.stringify(k); if (cache[key]) return cache[key]; let r;
   if (typeof k === 'string') { if (k[0] === '@') { const [n, s] = k.slice(1).split('*'); r = { geo: packGeo(S, n), s: +s, tex: P[S].parts[n].tex, sway: /tree/.test(n) ? .012 : 0, foot: /cot/.test(n) ? .5 : .32 }; } else if (k[0] === '$') r = { geo: packGeo('s_tiles', k.slice(1)), s: 4.4, y: 1.32, foot: .24, turn: .5 }; else if (k === '#straw') r = { many: [0, 1, 2, 3, 4, 5].map(i => ({ geo: packGeo('s_straw', 'straw' + i), s: 17, y: 1.7, foot: .09, turn: 9 })) }; else if (k === '%flake') r = { geo: packGeo('f_snow', 'body'), s: 1.5, y: 1.9, foot: .4, hang: 1 }; }
-  else { const [n, ...a] = k; r = { geo: geoOf(PROP[n](...a)), s: 1, sway: { flower: .05, pom: .03, balloon: .014, ztree: .012, tree: .012, fern: .05, tuft: .2, acacia: .006 }[n] || 0, turn: { blocks: .3, house: .16, light: .2, signal: .3, bigN: .3, cup: .5, snowman: .4, tent: .2, planet: .3, coaster: .6, lolly: .3, fstar: .3 }[n] ?? 9, foot: { house: 1.4, tent: 1.5, cup: 1.1, planet: .5, balloon: .45, coaster: 1.2, crater: 0, swing: 1.1, stone: .5 }[n] ?? .7 }; }
+  else { const [n, ...a] = k; r = { geo: keep(geoOf(PROP[n](...a))), s: 1, sway: { flower: .05, pom: .03, balloon: .014, ztree: .012, tree: .012, fern: .05, tuft: .2, acacia: .006 }[n] || 0, turn: { blocks: .3, house: .16, light: .2, signal: .3, bigN: .3, cup: .5, snowman: .4, tent: .2, planet: .3, coaster: .6, lolly: .3, fstar: .3 }[n] ?? 9, foot: { house: 1.4, tent: 1.5, cup: 1.1, planet: .5, balloon: .45, coaster: 1.2, crater: 0, swing: 1.1, stone: .5 }[n] ?? .7 }; }
   return cache[key] = r;
 }
 const blobTex = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.45, 'rgba(255,255,255,.72)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); };
@@ -111,7 +111,7 @@ export class World {
     if (T.fall || T.rain) this.fall(T); this.setDist(this.dist); return this;
   }
   fall(T) { const n = 90, g = T.fall ? new Kit().ball(.09, 0, 0, 0, 0xffffff, { seg: 6 }).geo({ ao: false }) : new Kit().cap(.025, .34, 0, 0, 0, 0xbfe8ff, { seg: 5, gl: .7 }).geo({ ao: false }), m = new THREE.InstancedMesh(g, clay({ own: 1, vert: `{ vec3 q = instanceMatrix[3].xyz; float k = fract( uTime * ${T.fall ? '.11' : '.5'} * ( .7 + .6 * fract( q.x * 7.1 ) ) + q.z * .13 ); transformed.y += 15. * ( 1. - k ) - q.y; transformed.x += ${T.fall ? 'sin( uTime * .8 + q.z ) * .9' : '0.'}; }` }), n), M = new THREE.Matrix4(); for (let i = 0; i < n; i++) { const x = (Math.random() - .5) * 34; m.setMatrixAt(i, M.makeTranslation(x + (abs(x) < 3.6 ? Math.sign(x) * 4 : 0), 0, 4 - Math.random() * 46)); } m.frustumCulled = false; this.o.add(m); this.dyn.push(m); }
-  clear() { for (const m of this.dyn) { m.removeFromParent(); m.dispose?.(); } this.dyn = []; this.road.material?.dispose?.(); this.land.material?.dispose?.(); }
+  clear() { for (const m of this.dyn) { m.removeFromParent(); if (!m.geometry.keep) m.geometry.dispose(); m.dispose?.(); } this.dyn = []; this.road.material?.dispose?.(); this.land.material?.dispose?.(); }
   setDist(d) { this.dist = d; U.uScroll.value = d % LAP; }
   /** Is an arch standing close to the camera, or will it be after d more metres? */
   archNear(d = 0) { return this.archM?.some(m => { const z = ((m + this.dist + d) % LAP + LAP) % LAP - LAP + NEAR; return z > -20 && z < 9.6; }); }

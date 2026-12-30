@@ -1,7 +1,7 @@
 // The playground: a ring of floating islands above the clouds, a big sketchbook where everyone lives, and a quiet studio.
 import * as THREE from 'three';
 import { clay, flat, rig, skyDome, U } from './mat.js';
-import { Kit, OUT } from './kit.js';
+import { Kit, OUT, scrap } from './kit.js';
 import { PROP, RB, geoOf } from './props.js';
 import { THEME } from './world.js';
 import { Isle, shape, easel } from './isle.js';
@@ -68,10 +68,12 @@ export class Hub {
   async story(say) {
     const F = this.friends, m = F.monkey || (await this.climb('monkey'), F.monkey), live = () => this.mode === 'story'; this.mode = 'story'; this.shot('s1'); await say(0); if (!live()) return; this.shot('s2'); const c = this.crayon; c.visible = true; m.act('hop'); const p0 = m.o.position.clone(), top = V3(0, 1.2, 1.2); await this.anim(.5, q => { m.o.position.lerpVectors(p0, top, ease(q)); m.setSize(lerp(1.6, 1.9, q)); }); if (!live()) return; const said = say(1), ink = ['#f2453d', '#ff9a2e', '#ffd23f', '#4fc06a', '#3d9bf0', '#9a62d6']; Object.values(F).forEach(f => f !== m && f.act('shy', 2).setMood('wow', 3)); A.fx.swing(0); await this.anim(2.6, q => { const a = q * 21, s = sin(a) > 0 ? 1 : 0, u = .5 + .42 * sin(a * 1.0), v = .12 + q * .7 + .05 * cos(a * 2.3), p = this.pages[u > .5 ? 1 : 0], x = (u > .5 ? (u - .5) : u) * 2 * 512, y = v * p.c.height; const g = p.x; g.lineCap = 'round'; g.lineWidth = 20; g.strokeStyle = ink[Math.floor(q * 17) % 6]; if (p.lx != null && this.lp === p) { g.beginPath(); g.moveTo(p.lx, p.ly); g.lineTo(x, y); g.stroke(); p.t.needsUpdate = true; } p.lx = x; p.ly = y; this.lp = p; void s; const w = p.g.localToWorld(V3(p.s * (p.PW / 2) + (x / 512 - .5) * p.PW, (1 - y / p.c.height) * p.PH, .3)); c.position.copy(w); c.rotation.set(-.5, 0, .35 + sin(a * 2) * .2); m.look(clamp(w.x / 3, -1, 1), clamp((w.y - 2) / 3, -1, 1)); }); await said; if (!live()) return; for (const id in F) if (F[id] !== m) this.back(id); await this.wait(.75); if (!live()) return; this.shot('s3'); c.position.set(1.3, .1, 1.6); c.rotation.set(0, 0, -1.2); const q0 = m.o.position.clone(); this.anim(.6, q => m.o.position.lerpVectors(q0, V3(0, 0, 1.1), ease(q))); m.setMood('sad', 9).look(0, -.6); await say(2); if (!live()) return; this.shot('s4'); const car = this.scar = new THREE.Group(), toy = new Toy('sun'), s = new Friend('sun'); car.add(toy.o); toy.seat.add(s.o); car.rotation.y = .5; car.scale.setScalar(.95); this.fam.add(car); this.sceneF = s; s.act('wave', 2).setMood('happy', 6); A.fx.brake(); this.anim(1.1, q => car.position.set(lerp(-8, -1.7, 1 - (1 - q) ** 3), 0, 2.0)); this.anim(.5, q => m.o.position.x = q * .9); await this.wait(.5); m.setMood('happy', 6).look(-.8, .1).act('wave', 2); await say(3); this.fx.burst('heart', 0, 2.6, 2.4, 10, { up: 2.4, g: .2, color: [0xff5f7e, 0xffb3c4] }); await this.wait(.8);
   }
-  leaveTitle() { if (!this.fam) return; for (const id in this.friends) this.friends[id].dispose(); this.friends = {}; this.sceneF?.dispose(); this.sceneF = null; this.fam.traverse(m => { if (m.material?.map) { m.material.map.dispose(); m.material.dispose(); } }); this.fam.removeFromParent(); this.fam = null; this.out = {}; }
+  leaveTitle() { if (!this.fam) return; scrap(this.fam); for (const id in this.friends) this.friends[id].dispose(); this.friends = {}; this.sceneF?.dispose(); this.sceneF = null; this.fam.traverse(m => { if (m.material?.map) { m.material.map.dispose(); m.material.dispose(); } }); this.fam.removeFromParent(); this.fam = null; this.out = {}; }
   // ---- islands ----
   home(i, now = true) { this.leaveTitle(); this.leaveNook(); this.mode = 'hub'; this.ring.visible = true; if (i != null) this.go(i, now); this.shot('hub', now); this.star.show = 0; this.near(); }
   /** Build the island in front first, then its neighbours, one at a time in quiet moments. */
+  /** Make the first islands ready while the title is still showing. */
+  warm(i) { if (this.mode === 'title' && i < N) { this.to = this.a = i; this.near(); } }
   near() {
     const i = this.i; this.want = [i, i + 1, i - 1, i + 2, i - 2].filter(k => k >= 0 && k < N); this.li = i; if (i >= N - 2) this.buildStudio(); if (i < N) this.isles[i].sharp();
     this.isles.forEach((q, k) => { if (!q.busy || abs(k - i) <= 3) return; q.dispose(); const n = this.isles[k] = new Isle(LEVELS[k]); n.o.position.copy(q.o.position); n.o.rotation.copy(q.o.rotation); this.ring.add(n.o); n.state(!!me().stars[n.id], this.open(k)); });
@@ -92,7 +94,7 @@ export class Hub {
   pickTool(x, y) { const P = [['draw', V3(-1.75, 1.6, -.9)], ['gallery', V3(1.75, 1.7, -.95)], ['makeup', V3(1.98, .9, .95)], ['family', V3(-2.05, .7, .85)], ['quiet', V3(0, 1.9, -1.75)], ['pal', V3(0, .5, 1.2)]].map(([k, v]) => { const [a, b] = this.screen(this.studio.localToWorld(v)); return [k, Math.hypot(a - x * this.W, b - y * this.H)]; }).sort((a, b) => a[1] - b[1]); return P[0][0]; }
   // ---- close-up corner ----
   enterNook(n) { this.leaveNook(); this.mode = 'nook'; this.nk1 = n; this.ring.visible = false; this.nook.visible = true; const f = new THREE.Mesh(shape('spot', k => { k.lathe([[0, -1.5], [.9, -1.3], [1.7, -.7], [2.0, -.28]], 0, 0, 0, 0xb9a2ee, { seg: 36 }).cyl(2.1, .3, 0, -.15, 0, 0xfff4dc, { seg: 40, r: .11, bs: 1 }).tor(2.11, .07, 0, -.24, 0, GOLD, { rx: PI / 2, su: 44, seg: 7, gl: .5 }); for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2; k.ball(.2, cos(a) * 2.0, -.24, sin(a) * 2.0, RB[i % 6], { seg: 9 }); } }, { ground: -9 }), clay()); f.receiveShadow = true; this.nook.add(f); }
-  leaveNook() { this.nf?.dispose(); this.nf = null; this.np = null; this.breath = 0; this.nook.clear(); this.nook.visible = false; this.nk1 = null; }
+  leaveNook() { this.nf?.dispose(); this.nf = null; this.np = null; this.breath = 0; scrap(this.nook); this.nook.clear(); this.nook.visible = false; this.nk1 = null; }
   async actor(id, size, y = 0) { await loadFriend(id); const f = this.nf = new Friend(id); f.setSize(size); f.o.position.y = y; this.nook.add(f.o); return f; }
   // ---- frame ----
   update(raw) {

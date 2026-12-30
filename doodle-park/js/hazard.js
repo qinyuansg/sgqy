@@ -2,7 +2,7 @@
 // waiting can never make it unfair: z = distance still to go.
 import * as THREE from 'three';
 import { clay, flat, U } from './mat.js';
-import { Kit, OUT } from './kit.js';
+import { Kit, OUT, keep } from './kit.js';
 import { PROP, RB } from './props.js';
 import { LANE } from './world.js';
 import { damp, clamp, lerp } from './friend.js';
@@ -17,7 +17,7 @@ const T = {
   arrow: () => can(128, 128, g => { g.lineCap = g.lineJoin = 'round'; for (const [c, w] of [['#ffffff', 40], ['#ffb81f', 26]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(28, 82); g.lineTo(64, 44); g.lineTo(100, 82); g.stroke(); } }),
   soft: () => can(64, 64, g => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, 'rgba(40,24,60,.62)'); r.addColorStop(.6, 'rgba(40,24,60,.34)'); r.addColorStop(1, 'rgba(40,24,60,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }),
 };
-const tex = {}, TX = n => tex[n] ||= T[n](), decalGeo = new THREE.PlaneGeometry(1, 1, 1, 8).rotateX(-PI / 2);
+const tex = {}, TX = n => tex[n] ||= T[n](), decalGeo = keep(new THREE.PlaneGeometry(1, 1, 1, 8).rotateX(-PI / 2));
 export const decal = (n, w, h, o = {}) => { const m = new THREE.Mesh(decalGeo, flat({ map: TX(n), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, ...o })); m.scale.set(w, 1, h); m.position.y = .03; m.renderOrder = 2; return m; };
 // ---- one model per level for things that stand, roll and fall ----
 const pom = (c, c2, r, x, y, z) => k => k.at(x, y, z, {}, q => { q.ball(r * .74, 0, 0, 0, c, { seg: 12 }); const D = [[0, 0, 1], [0, 1, .3], [0, -1, .3], [1, 0, .3], [-1, 0, .3], [0, 0, -1], [.7, .7, .2], [-.7, .7, .2]]; D.forEach(([a, b, d], i) => { const l = Math.hypot(a, b, d); q.puff(OUT.flower(r * .72, 7, .34), r * .2, a / l * r * .58, b / l * r * .58, d / l * r * .58, i % 2 ? c2 : c, { seg: 21, rings: 2, ry: Math.atan2(a, d), rx: -Math.asin(b / l), noao: 1 }); }); });
@@ -36,7 +36,7 @@ const M = {
 const INKS = { sun: [0xff8a2e, 0xffd23f], zebra: [0x2f2b3f, 0xffffff], cloud: [0x3d9bf0, 0xbfe6ff], dino: [0x2f9a58, 0xbff29a], giraffe: [0xf2574a, 0xffdf6a], teapot: [0xff6f95, 0xffffff], snow: [0x4f8fe0, 0xffffff], rocket: [0xf2453d, 0xffd23f], glove: [0xe64f8f, 0xffffff], monkey: [0x9a62d6, 0xffd23f] };
 // The magic crayon: stands on its tip and draws its way down one lane.
 const crayon = (c, c2) => k => k.cone(.46, .95, 0, .48, 0, c, { rx: PI, top: .16, r: .06, seg: 14 }).cyl(.5, 2.6, 0, 2.2, 0, c2, { seg: 14, r: .08, bs: 1, paint: (x, y) => abs(abs(y) - .9) < .16 ? c : null }).cyl(.44, .3, 0, 3.6, 0, c, { seg: 14, bs: 1, r: .08 });
-const geo = (() => { const c = {}; return (k, f) => c[k] ||= (() => { const q = new Kit(); f(q); return q.geo(); })(); })();
+const geo = (() => { const c = {}; return (k, f) => c[k] ||= (() => { const q = new Kit(); f(q); return keep(q.geo()); })(); })();
 
 export class Hazards {
   constructor(scene, id) { this.o = new THREE.Group(); scene.add(this.o); this.id = id; this.L = []; const m = M[id]; this.g = { block: geo(id + 'b', m.block), ball: geo(id + 'r', m.ball), pen: geo(id + 'p', crayon(...INKS[id])) }; this.ink = INKS[id]; }
@@ -62,7 +62,7 @@ export class Hazards {
   /** Is this lane going to be blocked within the next `s` metres? */
   busy(lane, s = 12) { return this.L.some(h => !h.gone && !h.done && h.lane === lane && h.m - this.dist < s && h.m - this.dist > -2); }
   bump(h, dir) { h.gone = .001; h.live = false; h.gx = dir * 6; h.gy = 8; }
-  free(h) { h.o.removeFromParent(); h.o.traverse(m => { if (m.isMesh && m !== h.b) m.material.dispose(); }); }
+  free(h) { h.o.removeFromParent(); h.line?.material.map.dispose(); h.o.traverse(m => { if (m.isMesh && m !== h.b) m.material.dispose(); }); }
   clear() { this.L.forEach(h => this.free(h)); this.L = []; }
   dispose() { this.clear(); this.o.removeFromParent(); }
 }

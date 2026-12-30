@@ -33,7 +33,7 @@ async function boot() {
   UI.calmClass(); document.fonts?.load('40px Doodle', '画').catch(() => { }); try { R = app.R = renderer(cv, 1); } catch { UI.loading(0, '这台设备打不开 3D 画面，请换个浏览器试试。'); return; }
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); }); let n = 0; const all = [...LEVELS.map(l => loadImg('tiny', l.paper)), ...['sun', 'monkey'].map(k => again3(() => loadFriend(k)))]; all.forEach(p => p.then(() => UI.loading(.08 + ++n / all.length * .86), () => { })); await Promise.all(all);
   if (ARTIST && !me().name && save.players[0] === me()) me().name = ARTIST; hub = app.hub = new Hub(app); Q = new Quality(save.tier || 0, tier); if (save.paint) wearPaint(save.paint); fit(); hub.title(); hub.update(.016); draw(); UI.setFaces(portrait); by(); UI.loading(1); mode = 'title'; UI.show('title'); busy = false; requestAnimationFrame(tick);
-  for (const id of IDS) await again3(() => loadFriend(id)).catch(() => { }); setTimeout(theStage, 400);
+  const E = IDS.map(id => () => again3(() => loadFriend(id)).catch(() => { })); for (const f of E.splice(0, 4)) await f(); setTimeout(() => mode === 'title' && hub.warm(startAt()), 200); for (const f of E) await f(); setTimeout(theStage, 400);
 }
 const by = () => { const n = save.players[0].name; document.querySelector('#title .by').innerHTML = n ? `<span>小画家 ${UI.esc(n)} 的画</span>` : ''; };
 // A round portrait of each friend; until the model is here, the drawing itself.

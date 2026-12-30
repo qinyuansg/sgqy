@@ -1,7 +1,7 @@
 // Ten floating islands, one for every drawing. Asleep they are plain clay; when the friend wakes up, colour flows out from the middle.
 import * as THREE from 'three';
 import { clay, flat } from './mat.js';
-import { Kit, OUT } from './kit.js';
+import { Kit, OUT, keep } from './kit.js';
 import { PROP, ARCH, RB, geoOf, packGeo } from './props.js';
 import { load, ready } from './pack.js';
 import { THEME, prop, packsOf } from './world.js';
@@ -17,7 +17,7 @@ export function merge(L) {
 }
 // Plain clay until the wave of colour has passed.
 const WAKE = '{ float wd = length( vOb.xz ) + vOb.y * .16, wq = smoothstep( uWake - .5, uWake + .05, wd ); vec3 wg = mix( vec3( dot( diffuseColor.rgb, vec3( .30, .56, .14 ) ) ), vec3( .74, .69, .62 ), .55 ); diffuseColor.rgb = mix( diffuseColor.rgb, wg, wq * .9 ); diffuseColor.rgb += vec3( .9, .75, .35 ) * exp( - abs( wd - uWake ) * 7. ) * step( .02, uWake ) * step( uWake, 5.9 ); }', KEY = 'if ( vMapUv.x < -.001 ) { diffuseColor.rgb = diffuseColor.rgb / max( sampledDiffuseColor.rgb, vec3( .003 ) ); }';
-const G = {}, geo = (k, f, o = {}) => G[k] ||= (() => { const q = new Kit(); f(q); return q.geo({ ground: 0, ...o }); })();
+const G = {}, geo = (k, f, o = {}) => G[k] ||= (() => { const q = new Kit(); f(q); return keep(q.geo({ ground: 0, ...o })); })();
 // A grassy top with a soft overhang, a gold hoop and a rounded clay underside.
 const base = (c, c2, side) => k => { k.lathe([[0, -2.5], [.7, -2.42], [1.5, -2.02], [2.3, -1.3], [2.86, -.62], [3.02, -.3]], 0, 0, 0, side, { seg: 40 }).cyl(3.16, .34, 0, -.17, 0, c, { seg: 44, r: .13, bs: 1 }).tor(3.17, .075, 0, -.27, 0, GOLD, { rx: PI / 2, su: 50, seg: 7, gl: .5 }); for (let i = 0; i < 17; i++) { const a = i / 17 * PI * 2, r = .26 + (i * 7 % 5) * .035; k.ball(r, cos(a) * 2.98, -.3, sin(a) * 2.98, i % 2 ? c : c2, { seg: 9, sy: .95 }); } for (const [a, r, y] of [[.5, .5, -1.15], [1.9, .42, -1.4], [3.2, .5, -1.0], [4.4, .4, -1.5], [5.5, .48, -1.2]]) k.ball(r, cos(a) * (2.5 + y * .52), y, sin(a) * (2.5 + y * .52), side, { seg: 9 }); };
 // Stepping stones in the colours of the ride's road.

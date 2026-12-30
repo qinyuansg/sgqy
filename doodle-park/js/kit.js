@@ -68,6 +68,9 @@ export class Kit {
   geo(o = {}) { if (o.ao !== false && !this.shaded) this.shade(o.ground); return bake(this.s); }
   build(o = {}) { const m = new THREE.Mesh(this.geo(o), o.mat || clay(o.look || {})); m.castShadow = o.shadow !== false; m.receiveShadow = true; return m; }
 }
+/** Shapes that are shared stay on the graphics card; everything that belonged to one scene alone is freed with it. */
+export const keep = g => { g.keep = true; return g; };
+export const scrap = o => o.traverse(m => { if (m.geometry && !m.geometry.keep) m.geometry.dispose(); });
 export function bake(S) {
   let n = 0, m = 0; for (const q of S) { n += q.P.length / 3; m += q.I.length; } const P = new Float32Array(n * 3), N = new Int8Array(n * 4), K = new Uint8Array(n * 4), A = new Uint8Array(n * 4), I = n > 65535 ? new Uint32Array(m) : new Uint16Array(m); let a = 0, b = 0;
   for (const q of S) { const c = q.P.length / 3; P.set(q.P, a * 3); for (let k = 0; k < c; k++) { for (let j = 0; j < 3; j++) { N[(a + k) * 4 + j] = q.N[k * 3 + j] * 127; K[(a + k) * 4 + j] = sqrt(max(0, q.K[k * 3 + j])) * 255; } K[(a + k) * 4 + 3] = 255; A[(a + k) * 4] = (q.A ? q.A[k] : 0) * 255; const g = q.G ? q.G[k] : q.gl; A[(a + k) * 4 + 1] = g * 255; A[(a + k) * 4 + 2] = q.fo * 255; A[(a + k) * 4 + 3] = 255 * (1 - g * .75); } for (let k = 0; k < q.I.length; k++) I[b + k] = q.I[k] + a; a += c; b += q.I.length; }

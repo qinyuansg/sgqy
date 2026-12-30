@@ -8,11 +8,43 @@
 <meta name="theme-color" content="#74c8f2">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">{"imports":{"three":"./js/vendor/three.module.min.js"}}</script>
+<link rel="modulepreload" href="js/vendor/three.module.min.js">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/mat.js">
+<link rel="modulepreload" href="js/kit.js">
+<link rel="modulepreload" href="js/hub.js">
+<link rel="modulepreload" href="js/isle.js">
+<link rel="modulepreload" href="js/world.js">
+<link rel="modulepreload" href="js/props.js">
+<link rel="modulepreload" href="js/pack.js">
+<link rel="modulepreload" href="js/paper.js">
+<link rel="modulepreload" href="js/friend.js">
+<link rel="modulepreload" href="js/toys.js">
+<link rel="modulepreload" href="js/things.js">
+<link rel="modulepreload" href="js/fx.js">
+<link rel="modulepreload" href="js/gate.js">
+<link rel="modulepreload" href="js/hazard.js">
+<link rel="modulepreload" href="js/ride.js">
+<link rel="modulepreload" href="js/finale.js">
+<link rel="modulepreload" href="js/stage.js">
+<link rel="modulepreload" href="js/levels.js">
+<link rel="modulepreload" href="js/meta.js">
+<link rel="modulepreload" href="js/input.js">
+<link rel="modulepreload" href="js/quality.js">
+<link rel="modulepreload" href="js/save.js">
+<link rel="modulepreload" href="js/artist.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/corners.js">
+<link rel="modulepreload" href="js/pal.js">
 </head>
 <body>
 <canvas id="c" aria-label="游戏画面"></canvas>
 <div id="touch" aria-hidden="true"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="g-hua" viewBox="-60 -60 1120 1120"><path d="M119 264 111 170 790 119 796 213ZM662 801H254L206 748L226 584L181 580L187 486L237 490L259 311L314 271L666 333L705 379L710 753ZM802 921H109L61 874L72 379L166 380L157 828H756L765 328L859 329L850 875ZM331 497 421 504 412 385 346 373ZM508 401 516 512 612 519 611 419ZM306 706H436L428 599L320 591ZM614 613 523 606 530 706H615Z"/></symbol>
+<symbol id="g-xing" viewBox="-60 -60 1120 1120"><path d="M549 449 504 407 473 166 518 112 837 104 885 156 854 412 807 454ZM35 740 61 737 34 396 75 345 155 337 154 227 68 221 74 127 433 149 427 244 359 240 360 316 424 309 477 356V889L428 935L119 927L73 885L68 832L47 834ZM765 359 785 199 573 205 579 255 737 225 754 317 591 348 592 356ZM250 327 265 326 264 234 249 233ZM363 541 382 540V407L361 409ZM156 432 132 434 155 727 354 705 364 799 163 821 164 835 382 840V634L319 639L269 592L266 420L250 422L252 674H158ZM478 629 533 462 623 492 607 540 642 538 644 467 738 470 736 533 852 526 858 620 734 627 733 671 820 662 829 756 730 766 729 827 873 816 880 911 507 937 499 844 635 834 636 775 527 785 518 691 639 680 640 633 575 636 567 659Z"/></symbol>
+<symbol id="g-la" viewBox="-60 -60 1120 1120"><path d="M511 266 515 172 622 177 615 107 708 97 717 181 863 186 860 281ZM440 364 451 531 486 523 506 616 458 626 470 811 448 853 312 944 260 867 373 791 364 646 292 661 272 569 358 551 346 364H291V269H340L330 111L423 104L434 269H507V364ZM50 836 27 251 72 202 222 198 271 247 260 826 216 872 100 881ZM142 783 166 781 176 294 123 296ZM496 843 688 830 747 339 841 351 785 823 887 816 893 911 502 937ZM538 411 632 393 698 743 606 761Z"/></symbol>
 <symbol id="i-play" viewBox="0 0 48 48"><path d="M15 8.5c0-2 2-3 3.7-2L39 21.500c1.7 1.2 1.7 3.8 0 5L18.7 41.500c-1.7 1-3.7 0-3.7-2z" fill="currentColor"/></symbol>
 <symbol id="i-left" viewBox="0 0 48 48"><path d="M30 9 15 24l15 15" fill="none" stroke="currentColor" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-right" viewBox="0 0 48 48"><path d="m18 9 15 15-15 15" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -45,7 +77,7 @@
 <symbol id="i-car" viewBox="0 0 48 48"><path d="M8 32h32c2 0 4-1 4-4v-3c0-3-2-4-4-5l-6-1-5-8c-1-1-2-2-4-2h-9c-2 0-3 1-4 3l-3 7-3 1c-2 1-4 2-4 5v3c0 3 2 4 6 4z" fill="currentColor"/><circle cx="15" cy="33" r="6" fill="#3a3550"/><circle cx="34" cy="33" r="6" fill="#3a3550"/><circle cx="15" cy="33" r="2.300" fill="#fff"/><circle cx="34" cy="33" r="2.300" fill="#fff"/></symbol>
 <symbol id="i-hug" viewBox="0 0 48 48"><path d="M24 42C10 32 4 25 5 16c1-9 13-11 19-2 6-9 18-7 19 2 1 9-5 16-19 26z" fill="currentColor"/><path d="M14 17c1-3 4-4 6-3" stroke="#fff" stroke-width="3.500" stroke-linecap="round" fill="none"/></symbol>
 </defs></svg>
-<div id="ui"></div>
+<div id="ui"><section id="load" class="on"><div class="logo" role="img" aria-label="画画醒啦"><svg style="--k:#f2574a"><use href="#g-hua"/></svg><svg style="--k:#ff9a2e"><use href="#g-hua"/></svg><svg style="--k:#3d9bf0"><use href="#g-xing"/></svg><svg style="--k:#4fc06a"><use href="#g-la"/></svg></div><div class="bar"><i class="go"></i></div><p></p></section></div>
 <canvas id="wipe" aria-hidden="true"></canvas>
 <div id="hold" aria-hidden="true"><i></i><i></i><i></i></div>
 <noscript>这个小游戏需要打开 JavaScript 才能玩。</noscript>

@@ -20,6 +20,9 @@ function hole(im, parts) {
   } return c;
 }
 /** { tex, empty, w, h, at: centre of the friend (0..1), fh: its height as a share of the paper } */
+const used = [];
 export function paperTex(L) {
+  // only the last few big pictures stay on the graphics card
+  const at = used.indexOf(L.id); if (at >= 0) used.splice(at, 1); used.push(L.id); while (used.length > 4) { const k = used.shift(), q = set[k]; q?.tex.dispose(); q?.empty.dispose(); delete set[k]; }
   return set[L.id] ||= (() => { const im = image('paper', L.paper), P = L.parts.map(n => META.place[n]).filter(Boolean); let at = [.5, .46], fh = .42; if (P.length) { const x0 = Math.min(...P.map(p => p[0])), y0 = Math.min(...P.map(p => p[1])), x1 = Math.max(...P.map(p => p[0] + p[2])), y1 = Math.max(...P.map(p => p[1] + p[3])); at = [(x0 + x1) / 2, (y0 + y1) / 2]; fh = y1 - y0; } return { tex: tex(im), empty: tex(hole(im, L.parts)), w: im.width || 7, h: im.height || 10, at, fh }; })();
 }

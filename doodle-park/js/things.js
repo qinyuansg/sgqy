@@ -1,13 +1,13 @@
 // Picture answers as things you can almost touch: a chunky crayon, n clay marbles, a letter, a friend, one of the reading-sheet tiles.
 import * as THREE from 'three';
 import { clay } from './mat.js';
-import { Kit, OUT } from './kit.js';
+import { Kit, OUT, keep } from './kit.js';
 import { PROP } from './props.js';
 import { load, piece } from './pack.js';
 import { loadFriend, Friend, IDS } from './friend.js';
 import { HEX } from './levels.js';
 const { PI } = Math, INK = 0x33304a, G = {};
-const geo = (k, f) => G[k] ||= (() => { const q = new Kit(); f(q); return q.geo(); })();
+const geo = (k, f) => G[k] ||= (() => { const q = new Kit(); f(q); return keep(q.geo()); })();
 const mesh = g => { const m = new THREE.Mesh(g, clay()); m.castShadow = m.receiveShadow = true; return m; };
 const TILE = { nose: 'nose', nail: 'nail', nest: 'nest', needle: 'needle', nine: 'nine', frog: 'frog', ball: 'egg', dinoc: 'sauropod' };
 const SPOT = { 1: [[0, 0]], 2: [[-1, 0], [1, 0]], 3: [[0, .95], [-1, -.75], [1, -.75]], 4: [[-1, .95], [1, .95], [-1, -.95], [1, -.95]], 5: [[-1.15, 1.1], [1.15, 1.1], [0, 0], [-1.15, -1.1], [1.15, -1.1]] };
