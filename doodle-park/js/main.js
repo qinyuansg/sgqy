@@ -16,7 +16,7 @@ import * as A from './audio.js';
 import * as UI from './ui.js';
 import * as C from './corners.js';
 const { min, max, abs, floor } = Math, on = UI.on, cv = document.getElementById('c'), TEST = location.hash.startsWith('#test'), input = new Input(document.getElementById('touch')); input.seen = UI.ring;
-let R, Q, hub, stage, ride = null, mode = 'load', busy = true, W = 1, H = 1, played = 0, cur = -1, idle = 0, nags = 0, jar0 = 0, again = null, asked = false;
+let R, Q, hub, stage, ride = null, mode = 'load', busy = true, W = 1, H = 1, played = 0, cur = -1, idle = 0, nags = 0, jar0 = 0, again = null, asked = false, told = false;
 const hex = n => '#' + n.toString(16).padStart(6, '0'), SOFT = ['#9fdcf6', '#ffd23f', '#ffb3c4', '#a6dc7c'], cols = id => { const T = THEME[id]; return [hex(T.sky[1]), hex(T.land[0]), hex(T.side), '#ffd23f']; };
 const app = { UI, input, calm, save, persist, W, H, quick: false };
 
@@ -57,10 +57,11 @@ const music = () => { A.music('park', 0); A.setHeat(0); };
 /** Change scenes behind the crayon curtain. Nothing can be pressed until it has opened again. */
 async function curtain(c, f) { busy = true; hold(); try { await UI.wipe(c, async () => { await f(); Q.hold(); draw(); }); } catch (e) { console.error(e); if (ride) endRide(); goHub(hub.i); } busy = false; hold(); }
 function goHub(i) { C.stop(); hub.hands = null; UI.tray(''); UI.breath(''); hub.home(i, true); hub.refresh(); mode = 'hub'; cur = -1; idle = 0; nags = 0; UI.show('hub'); music(); }
-on.start = () => { if (busy || mode !== 'title') return; A.unlock(); A.applyVolumes(); music(); if (!save.story) tale(); else { A.say('title', 2); curtain(SOFT, () => goHub(startAt())).then(hello); } };
+on.start = () => { if (busy || mode !== 'title') return; A.unlock(); A.applyVolumes(); music(); if (!save.story) tale(); else { const hi = A.talk(['hey', 'title'], .2); curtain(SOFT, () => goHub(startAt())).then(() => hi).then(hello); } };
 const startAt = () => { const n = hub.next(); return n >= 0 ? n : 0; };
-const TALE = ['有一本画本，里面住着十个好朋友。', '可是，小猴子拿走了魔法蜡笔，画得到处都是！', '其实，他也想一起玩，只是不知道怎么说。', '我们坐上小车，去告诉他，一起玩吧！'];
-async function tale() { mode = 'tale'; hold(); UI.caption(''); UI.show('tale'); A.prime('s1', 's2', 's3', 's4'); await hub.story(async k => { UI.caption(TALE[k]); await A.talk(['s' + (k + 1)], 3.4); }); if (mode === 'tale') on.skiptale(); }
+// Four pictures. The storyteller speaks, and the monkey answers with his own voice. The words on the page are the words that are spoken.
+const TALE = [[['hey', `嘿，${ARTIST || '小画家'}！`], ['s1', '嘘，你听！画本里，住着十个好朋友。']], [['s2', '可是呀，小猴子拿走了魔法蜡笔，画得到处都是！'], ['s2m', '嘿嘿，真好玩！']], [['s3m', '我也想，跟大家一起玩。'], ['s3', '原来呀，他只是不知道怎么说。']], [['s4', '走，我们坐上小车，去告诉他：一起玩吧！']]];
+async function tale() { mode = 'tale'; hold(); UI.caption(''); UI.show('tale'); A.prime(TALE.flat().map(l => l[0])); await hub.story(async k => { for (const [id, t] of TALE[k]) { if (mode !== 'tale') return; UI.caption(t, id.endsWith('m') && 'monkey'); await A.talk([id], .9 + t.length * .16); } }); if (mode === 'tale') on.skiptale(); }
 on.skiptale = () => { if (mode !== 'tale') return; mode = 'x'; hub.mode = 'hub'; A.hushVoice(); save.story = true; persist(); curtain(SOFT, () => goHub(startAt())); };
 on.story = () => curtain(SOFT, async () => { hub.leaveNook(); hub.leaveTitle(); hub.buildBook(); hub.ring.visible = false; hub.fam.visible = true; hub.mode = 'story'; for (const id of IDS) { hub.climb(id, true); } hub.shot('title', true); UI.show(null); }).then(tale);
 on.prev = () => { if (mode === 'hub' && hub.i > 0) { A.fx.swing(-.4); hub.go(hub.i - 1); idle = 0; } }; on.nextst = () => { if (mode === 'hub' && hub.i < STUDIO) { A.fx.swing(.4); hub.go(hub.i + 1); idle = 0; } }; on.studio = () => { if (mode === 'hub') { A.fx.swing(.4); hub.go(STUDIO); } };
@@ -108,7 +109,7 @@ let last = 0, acc = 0, odd = false; function tick(now) { requestAnimationFrame(t
 function frame(raw) {
   const dt = min(.05, raw); if (ride) { if (ride.paused) return; played += dt; ride.update(dt); if (!ride) return; R.shadowMap.autoUpdate = true; if (!app.blind) R.render(stage.scene, stage.cam); Q.frame(raw * 1000); return; } if (!hub) return;
   const still = UI.panelOn(); acc += dt; if (still && acc < .062) return; const d = acc; acc = 0; if (!still) played += dt; hub.update(d); R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = still || !(odd = !odd); if (!app.blind) R.render(hub.scene, hub.cam); if (!still) Q.frame(raw * 1000);
-  if (mode !== 'hub') return; if (hub.i !== cur) { cur = hub.i; UI.hand(null); UI.hub(cur, hub.open(cur), STUDIO + 1); idle = 0; nags = 0; } if (still || busy) return; idle += dt; const fresh = !Object.keys(me().stars).length; if (idle > (nags ? 22 : fresh ? 2.2 : 7) && nags < 3) { idle = 0; nags++; if (rest()) return; if (cur !== STUDIO && hub.open(cur) && !me().stars[LEVELS[cur].id]) { A.say('wake', 0); if (fresh) UI.handOn('play'); } }
+  if (mode !== 'hub') return; if (hub.i !== cur) { cur = hub.i; UI.hand(null); UI.hub(cur, hub.open(cur), STUDIO + 1); idle = 0; nags = 0; } if (still || busy) return; idle += dt; const fresh = !Object.keys(me().stars).length; if (idle > (nags ? 22 : fresh ? 2.2 : cur === STUDIO && !told ? 1.5 : 7) && nags < 3) { idle = 0; nags++; if (rest()) return; if (cur === STUDIO) { if (!told) { told = true; A.say('nook', 0); } } else if (hub.open(cur) && !me().stars[LEVELS[cur].id]) { A.say('go', 0); if (fresh) UI.handOn('play'); } }
 }
 if (TEST) window.game = { app, on, UI, A, save, LEVELS, C, input, launch, goHub, frame, get hub() { return hub; }, get ride() { return ride; }, get stage() { return stage; }, get mode() { return mode; }, get busy() { return busy; }, get R() { return R; }, get Q() { return Q; }, set played(v) { played = v; } };
 boot().catch(e => { console.error(e); UI.loading(1, '加载出错了，请刷新试试。'); });

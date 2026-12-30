@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { load, ready, matOf } from './pack.js';
 import { Kit, OUT, keep, scrap } from './kit.js';
 import { clay } from './mat.js';
+import { talker, level } from './audio.js';
 const { sin, cos, PI, max, min, abs, exp } = Math, INK = 0x261d33;
 export const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a = 0, b = 1) => max(a, min(b, v)), damp = (a, b, r, dt) => lerp(a, b, 1 - exp(-r * dt));
 // s: size when riding, c/y0: centre and sole in model units, yaw: turns the model so it faces the player.
@@ -66,7 +67,7 @@ export class Friend {
   update(dt, o = {}) {
     dt = min(dt, .05); const t = this.t += dt, calm = o.calm ? .45 : 1, c = this.c, R = this.rest, P = this.parts; if (this.moodT > 0 && (this.moodT -= dt) <= 0) this.mood = 'calm';
     this.lx = damp(this.lx, this.tx, 7, dt); this.ly = damp(this.ly, this.ty, 7, dt); let y = 0, sq = 0, rz = 0, rx = 0, ry = 0, sx = 1, arm = 0, headY = 0, headX = 0, headZ = 0;
-    const breathe = sin(t * 2.1) * .014; sq += breathe; if (c.float) y += sin(t * 1.6) * .06 * c.float;
+    const who = talker(), says = who && (who === this.id || (who === 'all' && this.id !== 'monkey')), lv = this.lv = damp(this.lv || 0, says ? level() : 0, 26, dt); const breathe = sin(t * 2.1) * .014; sq += breathe + lv * (this.mouth ? .05 : .08) * calm; headX -= lv * .10 * calm; if (c.float) y += sin(t * 1.6) * .06 * c.float;
     for (const a of this.acts) { a.t += dt; const k = clamp(a.t / a.d), e = sin(k * PI); if (a.n === 'hop') { y += e * .55 * calm; sq += (k < .15 ? -.16 * sin(k / .15 * PI) : k > .85 ? -.18 * sin((k - .85) / .15 * PI) : .1 * e) * calm; } if (a.n === 'cheer') { const q = (k * 3) % 1, s = sin(q * PI); y += s * .5 * calm; sq += (q < .16 ? -.14 : .08 * s) * calm; rz += sin(k * PI * 6) * .10 * calm; arm += 1.2 * e; } if (a.n === 'spin') { ry += (k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k)) * PI * 2; y += e * .3 * calm; } if (a.n === 'nod') headX += sin(k * PI * 4) * .22 * (1 - k * .5); if (a.n === 'shake') { headY += sin(k * PI * 5) * .5 * (1 - k); } if (a.n === 'wave') { arm += min(1, k * 6, (1 - k) * 6) * (1.1 + .35 * sin(a.t * 13)); rz += sin(a.t * 6) * .07 * calm * min(1, (1 - k) * 4); } if (a.n === 'bump') { rz += sin(k * PI * 4) * .22 * (1 - k) * calm; sq -= .12 * e * (1 - k); } if (a.n === 'love') { sq += sin(k * PI * 4) * .07; headZ += sin(k * PI * 2) * .18; } if (a.n === 'shy') { headX += .32 * e; rz += .08 * e; } if (a.n === 'stretch') { sq += .2 * e * calm; arm += e; } } this.acts = this.acts.filter(a => a.t < a.d);
     const sad = this.sadK = damp(this.sadK || 0, this.mood === 'sad' ? 1 : 0, 6, dt); sq -= .07 * sad; headX += .26 * sad; if (this.mood === 'sleep') { headX += .3; sq += sin(t * 1.3) * .03; }
     if (o.beat) { y += abs(sin(o.beat * PI)) * .07 * calm; rz += sin(o.beat * PI) * .045 * calm; }
@@ -82,7 +83,7 @@ export class Friend {
     this.blink -= dt; if (this.blink < -.13) this.blink = 1.8 + Math.random() * 3.4; const shut = this.mood === 'sleep' ? 1 : this.blink < 0 ? 1 : 0, joy = this.mood === 'happy'; for (const e of this.eyes) { const arc = e.arc && joy; e.ms.forEach((m, i) => { m.visible = !arc; const k = shut ? .1 : this.mood === 'wow' ? 1.18 : sad > .5 ? .8 : 1; m.scale.set(e.s[i].x * (this.mood === 'wow' ? 1.12 : 1), damp(m.scale.y, e.s[i].y * k, 40, dt), e.s[i].z); }); if (e.arc) e.arc.visible = arc; }
     if (P.pupL) { const k = .022; for (const [n, r] of [['pupL', R.pupL], ['pupR', R.pupR]]) { P[n].position.x = r.p.x + this.lx * k; P[n].position.y = r.p.y + this.ly * k; } }
     if (this.id === 'cloud') for (const n of ['eyeL', 'eyeR']) P[n].rotation.set(-this.ly * .5, this.lx * .6, 0);
-    if (this.mouth) { const w = this.mood === 'wow' || (joy && !!this.acts.length); this.mouth.smile.visible = !w; this.mouth.open.visible = w; this.mouth.smile.rotation.z = sad > .5 ? PI : 0; this.mouth.smile.position.y = sad > .5 ? -.07 : 0; }
+    if (this.mouth) { const w = says ? lv > .16 : this.mood === 'wow' || (joy && !!this.acts.length); this.mouth.open.scale.set(1, says ? .55 + lv * .75 : 1, 1); this.mouth.smile.visible = !w; this.mouth.open.visible = w; this.mouth.smile.rotation.z = sad > .5 ? PI : 0; this.mouth.smile.position.y = sad > .5 ? -.07 : 0; }
     if (P.hatch && this.hatchK !== undefined) P.hatch.rotation.y = this.hatchK * 1.9;
   }
   dispose() { this.o.removeFromParent(); scrap(this.o); if (this.bones) this.o.traverse(m => m.isSkinnedMesh && m.skeleton.dispose()); }
@@ -101,6 +102,6 @@ export class Starlet {
   update(dt) {
     this.t += dt; if (this.md > 0 && (this.md -= dt) <= 0) this.mood = 'calm'; const o = this.o, t = this.t; o.position.x = damp(o.position.x, this.p.x, 4, dt); o.position.y = damp(o.position.y, this.p.y, 4, dt); o.position.z = damp(o.position.z, this.p.z, 4, dt); this.k = damp(this.k, this.show, 9, dt); o.visible = this.k > .01; o.scale.setScalar(max(.001, this.k * (this.size || 1)));
     this.spinT = max(0, this.spinT - dt); const think = this.mood === 'think'; this.g.position.y = sin(t * 2.3) * .07; this.g.rotation.set(0, sin(t * 1.1) * .18 + this.spinT * this.spinT * 9.8, think ? sin(t * 5) * .16 : sin(t * 1.7) * .09); this.bulb.material.emissive.setScalar(0); this.bulb.material.emissive.set(0xffa040).multiplyScalar(think ? .5 + .5 * sin(t * 7) : this.mood === 'happy' ? .8 : .12);
-    this.blink -= dt; if (this.blink < -.12) this.blink = 2 + Math.random() * 3; for (const [e, a] of this.eyes) { const j = this.mood === 'happy'; e.visible = !j; a.visible = j; e.scale.y = this.blink < 0 ? .1 : 1; e.position.y = .06 + (think ? .02 : 0); } this.oh.visible = this.mood === 'oops' || think; this.smile.visible = !this.oh.visible;
+    this.blink -= dt; if (this.blink < -.12) this.blink = 2 + Math.random() * 3; for (const [e, a] of this.eyes) { const j = this.mood === 'happy'; e.visible = !j; a.visible = j; e.scale.y = this.blink < 0 ? .1 : 1; e.position.y = .06 + (think ? .02 : 0); } const says = talker() === 'star', lv = this.lv = damp(this.lv || 0, says ? level() : 0, 26, dt); this.oh.visible = says ? lv > .16 : this.mood === 'oops' || think; this.oh.scale.set(1, says ? .6 + lv * .9 : 1, 1); this.g.scale.setScalar(1 + lv * .06); this.smile.visible = !this.oh.visible;
   }
 }

@@ -26,7 +26,7 @@ class Fin {
       if (!q.length) { slow++; r.helper.show = 1; const h = hint(i); r.helper.to(h.x + .5, h.y + .7, h.z + .6, slow === 1); A.talk(['help'], .3); await r.wait(.8); r.helper.set('happy', 1); } else { slow = max(0, slow - 1); r.helper.show = 0; } const p = q.shift(); UI.hand(null); await act(i, p?.[0] ?? null, p?.[1] ?? null); UI.dots(i + 1, N);
     } r.onTap = r.onKey = null; UI.replay(null); r.helper.show = 0; UI.hand(null); await r.wait(.25);
   }
-  async cheer(id, x = 0, y = 2.6, z = .4) { const r = this.r; r.UI.dots(null); A.fx.fanfare(); r.fx.burst('paper', x, y, z, 46, { spread: 4.4, up: 6.4 }); r.fx.burst('heart', x, y - .6, z, 8, { up: 2.4, g: .2, color: [0xff5f7e, 0xffb3c4] }); [this.f, ...r.host].forEach(f => f.act('cheer', 1.8).setMood('happy', 9)); await A.talk(['g_' + r.L.id], 1.8); await r.wait(.7); }
+  async cheer(id, x = 0, y = 2.6, z = .4) { const r = this.r; r.UI.dots(null); A.fx.fanfare(); r.fx.burst('paper', x, y, z, 46, { spread: 4.4, up: 6.4 }); r.fx.burst('heart', x, y - .6, z, 8, { up: 2.4, g: .2, color: [0xff5f7e, 0xffb3c4] }); [this.f, ...r.host].forEach(f => f.act('cheer', 1.8).setMood('happy', 9)); await A.talk([.55, 'g_' + r.L.id], 1.8); await r.wait(.7); }
   update(dt) { this.t += dt; this.tick?.(dt); }
 }
 export const FINALE = {
