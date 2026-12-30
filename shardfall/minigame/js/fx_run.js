@@ -6,12 +6,13 @@
  */
 var M = require('./math');
 var S = require('./sprites');
+var Stands = require('./stands');
 
 var SAND = [0.50, 0.31, 0.14], PALE = [0.62, 0.45, 0.26], GOLD = [1, 0.72, 0.34], FIRE = [1, 0.46, 0.14], RED = [1, 0.30, 0.16], BONE = [1, 0.9, 0.72];
-var TAU = Math.PI * 2, rand = M.rand;
+var TAU = Math.PI * 2, rand = M.rand, m4 = M.m4;
 
 module.exports = function (FX) {
-  var update = FX.prototype.update, clear = FX.prototype.clear;
+  var update = FX.prototype.update, clear = FX.prototype.clear, solids = FX.prototype.drawSolids;
 
   /** How many of something that comes `rate` times a second fall into this moment. */
   function often(rate, dt) { var n = rate * dt, k = Math.floor(n); return k + (Math.random() < n - k ? 1 : 0); }
@@ -30,6 +31,8 @@ module.exports = function (FX) {
   FX.prototype.update = function (dt) {
     var W, i, j, w, k, n, r, a, e;
     update.call(this, dt);
+    W = this.pits;
+    for (i = W ? W.length - 1 : -1; i >= 0; i--) if (this.time - W[i].seen > 0.25 || W[i].t <= 0) { W[i] = W[W.length - 1]; W.pop(); }
     W = this.waves;
     if (!W || !W.length) return;
     for (i = W.length - 1; i >= 0; i--) {
@@ -40,7 +43,32 @@ module.exports = function (FX) {
     }
   };
 
-  FX.prototype.clear = function () { if (this.waves) this.waves.length = 0; clear.apply(this, arguments); };
+  FX.prototype.clear = function () {
+    if (this.waves) this.waves.length = 0;
+    this.douse();
+    if (this.pits) this.pits.length = 0;
+    clear.apply(this, arguments);
+  };
+
+  /** The lamp and the hollows of sand, as long as somebody keeps them up. */
+  FX.prototype.drawSolids = function (r) {
+    var T = this._t || (this._t = m4.create()), s = this.stand, i, q, h, k;
+    solids.call(this, r);
+    if (s && s.r === r) {
+      m4.fromTranslation(T, s.x, s.y, s.z);
+      r.draw(s.stand, T, 1, null, 0.1); r.draw(s.bronze, T, 1, null, 0.6); r.draw(s.wax, T, 0, null, 0.2);
+    }
+    if (!this.pits || !this.pits.length) return;
+    h = this.pit; if (!h || h.r !== r) h = this.pit = Stands.hollow(r);
+    for (i = 0; i < this.pits.length; i++) {
+      q = this.pits[i]; k = Math.min(1, (q.len - q.t) * 3.2 + 0.02) * Math.min(1, q.t * 2.2); k = k * (2 - k);
+      m4.fromTranslation(T, q.x, q.y + 0.03 - 0.10 * (1 - k), q.z); m4.rotateY(T, T, q.t * -2.8 + q.x); m4.scale(T, T, q.r * (0.5 + 0.5 * k), q.r * k + 0.02, q.r * (0.5 + 0.5 * k));
+      r.draw(h.sand, T, 0, null, 0);
+    }
+  };
+
+  /** The vigil is over and the court is wanted for something else. */
+  FX.prototype.douse = function () { if (this.stand) { Stands.drop(this.r, this.stand); this.stand = null; } };
 
   FX.prototype.wave = function (x, y, z, R, len, col) {
     var W = this.waves || (this.waves = []);
@@ -93,6 +121,9 @@ module.exports = function (FX) {
       return;
     }
     // sand that turns inwards and is gone in the middle
+    q.seen = this.time;
+    if (!this.pits) this.pits = [];
+    if (this.pits.indexOf(q) < 0) this.pits.push(q);
     for (n = often(20 * this.many * k, dt); n > 0; n--) {
       a = Math.random() * TAU; r = q.r * rand(0.45, 1.05); v = rand(1.6, 2.6);
       this._sandy(q.x + Math.cos(a) * r, q.y + 0.32, q.z + Math.sin(a) * r, -Math.cos(a) * v * 1.3 - Math.sin(a) * v * 1.6, rand(0, 0.25), -Math.sin(a) * v * 1.3 + Math.cos(a) * v * 1.6, rand(0.5, 0.9), 0.18, 0.5, 0.55);
@@ -147,18 +178,26 @@ module.exports = function (FX) {
 
   /** The lamp of a vigil: candles stand around the place one has to hold, and more of them burn the longer one has held it. */
   FX.prototype.lamp = function (l, dt) {
-    var n = this.tier ? 28 : 20, i, a, k = l.t / l.need, lit, f, on = l.on ? 1 : 0;
+    var n, i, j, a, k = l.t / l.need, lit, f, on = l.on ? 1 : 0, s = this.stand, x, y, z, self = this;
+    if (this.r && this.r.createMesh && (!s || s.l !== l || s.r !== this.r)) {
+      if (s) Stands.drop(this.r, s);
+      s = this.stand = Stands.lamp(this.r, l, function (gx, gy, gz) { return self._foot(gx, gy + 0.6, gz); }); s.l = l; s.x = l.x; s.y = l.y; s.z = l.z;
+    }
+    n = s ? s.at.length / 3 : Stands.CANDLES[this.tier ? 1 : 0];
     l.glow = M.damp(l.glow || 0, on, 5, dt);
     for (i = 0; i < n; i++) {
-      a = i / n * TAU; lit = i < k * n; f = 0.75 + 0.25 * Math.sin(this.time * 11 + i * 2.4);
-      this._now(S.GLOW, l.x + Math.cos(a) * l.r, l.y + 0.10, l.z + Math.sin(a) * l.r, lit ? 0.16 * f : 0.07, lit ? GOLD : (on ? BONE : RED), lit ? 1.5 * f : 0.75);
-      if (lit) this._now(S.GLOW, l.x + Math.cos(a) * l.r, l.y + 0.09, l.z + Math.sin(a) * l.r, 0.035, BONE, 2.4);
+      a = i / n * TAU; lit = i < k * n; f = 0.8 + 0.2 * Math.sin(this.time * 11 + i * 2.4);
+      x = l.x + (s ? s.at[i * 3] : Math.cos(a) * l.r); y = l.y + (s ? s.at[i * 3 + 1] : 0.1); z = l.z + (s ? s.at[i * 3 + 2] : Math.sin(a) * l.r);
+      if (lit) { this._now(S.GLOW, x, y + 0.012, z, 0.15 * f, GOLD, 1.3 * f); this._now(S.GLOW, x, y, z, 0.032, BONE, 2.4); this._now(S.GLOW, x, y + 0.028, z, 0.02, FIRE, 2); }
+      else this._now(S.GLOW, x, y, z, 0.022, RED, 0.8);
     }
     // the lamp itself
-    for (i = often(26 * (0.5 + 0.5 * l.glow), dt); i > 0; i--) this._fire(l.x + rand(-0.05, 0.05), l.y + 0.75, l.z + rand(-0.05, 0.05), 0, rand(0.5, 1.2), 0, rand(0.24, 0.4), 0.06, 0.15 + 0.07 * l.glow, 0.45);
-    this._now(S.GLOW, l.x, l.y + 0.95, l.z, 0.9 + 0.5 * l.glow, GOLD, 0.4 + 0.5 * l.glow);
-    if (often(5, dt)) this.light(l.x, l.y + 1.1, l.z, l.r * 1.5, GOLD, 0.7 + 0.7 * l.glow, 0.42);
-    if (l.glow > 0.5 && often(5, dt)) this.P.add(this.K.ember, l.x, l.y + 1, l.z, rand(-0.4, 0.4), rand(1, 2.4), rand(-0.4, 0.4), rand(0.9, 1.8), 0.002, 0.0045);
+    for (i = often(34 * (0.45 + 0.55 * l.glow) * this.many, dt); i > 0; i--) this._fire(l.x + rand(-0.13, 0.13), l.y + 1.06, l.z + rand(-0.13, 0.13), 0, rand(0.6, 1.5), 0, rand(0.28, 0.5), 0.10, 0.20 + 0.12 * l.glow, rand(0.40, 0.56));
+    this._now(S.GLOW, l.x, l.y + 1.28, l.z, 1.0 + 0.7 * l.glow, GOLD, 0.22 + 0.3 * l.glow);
+    if (often(5, dt)) this.light(l.x, l.y + 1.5, l.z, l.r * 1.9, GOLD, 0.9 + 0.9 * l.glow, 0.42);
+    if (l.glow > 0.5 && often(5, dt)) this.P.add(this.K.ember, l.x, l.y + 1.2, l.z, rand(-0.4, 0.4), rand(1, 2.4), rand(-0.4, 0.4), rand(0.9, 1.8), 0.002, 0.0045);
+    // the last candle lights: all of them answer
+    j = Math.floor(k * n); if (l.lit !== undefined && j > l.lit && s && j <= n) { i = (j - 1) * 3; this.light(l.x + s.at[i], l.y + s.at[i + 1] + 0.1, l.z + s.at[i + 2], 1.6, GOLD, 1, 0.35); } l.lit = j;
   };
 
   /** Light on a blade or an arrowhead: this one is about to strike. */

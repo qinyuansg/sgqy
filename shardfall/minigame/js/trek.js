@@ -86,6 +86,7 @@ Trek.prototype._sweep = function () {
   for (i = 1; i < m.actors.length; i++) { m._hush(m.actors[i]); m.actors[i].alive = false; }
   m.actors.length = 1; m.teams.b.length = 0;
   this.host.length = 0; this.boss = null; this.lamp = null; this.turns = 0;
+  if (m.fx.douse) m.fx.douse();
 };
 
 /** Card i of the offer. Returns false if there is none. */
@@ -248,6 +249,7 @@ Trek.prototype.update = function (dt, rawDt) {
   if ((l = this.lamp)) {
     l.on = p.alive && M.len(p.x - l.x, 0, p.z - l.z) < l.r && Math.abs(p.y - l.y) < 1.6;
     l.t = M.clamp(l.t + (l.on ? dt : -dt * 0.35), 0, l.need);
+    for (i = 0; i < m.actors.length; i++) this._round(m.actors[i], l);
     if (m.fx.lamp) m.fx.lamp(l, dt);
     if (l.t >= l.need) this.win();
   }
@@ -257,6 +259,13 @@ Trek.prototype.update = function (dt, rawDt) {
     i = M.len(l[0].x - p.x, 0, l[0].z - p.z) > 9 ? l[0] : m.world.spawns[this.wall === 'a' ? 'b' : 'a'][0];
     b.reset(i.x, i.y, i.z, i.yaw); b.bot.reset(); m._freshPerk(b);
   }
+};
+
+/** Nobody walks through the stand of the lamp. */
+Trek.prototype._round = function (a, l) {
+  var x = a.x - l.x, z = a.z - l.z, d = Math.sqrt(x * x + z * z), r = 0.66;
+  if (!a.alive || d >= r || d < 0.001 || a.y > l.y + 1.05 || a.y < l.y - 1.5) return;
+  a.x = l.x + x / d * r; a.z = l.z + z / d * r;
 };
 
 /** A warden fights in chapters: at each he takes a breath nobody can disturb, throws one back and calls for something. */
