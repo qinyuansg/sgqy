@@ -182,6 +182,15 @@
       setTimeout(function () { if (qs.indexOf('failpack=' + o.name) >= 0) { if (o.fail) o.fail({}); } else if (o.success) o.success({}); }, 30);
       return { onProgressUpdate: function (cb) { setTimeout(function () { cb({ progress: 100 }); }, 20); } };
     },
+    copyText: function (text, then) {
+      function old() {                                                      // where the page may not use the clipboard directly
+        var a = document.createElement('textarea'), ok = false;
+        a.value = text; a.style.cssText = 'position:fixed;left:0;top:0;opacity:0'; document.body.appendChild(a); a.select();
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(a); then(ok);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { then(true); }, old); else old();
+    },
     createWebAudioContext: function () {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;

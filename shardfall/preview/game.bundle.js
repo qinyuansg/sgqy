@@ -199,6 +199,13 @@ P.storageSet = function (key, str) {
   tryCall(function () { wx.setStorageSync(key, str); });
 };
 
+/**
+ * Puts a text on the clipboard, in the iOS app and in a browser only: those two offer wx.copyText. In WeChat the clipboard is one of the
+ * interfaces that have to be declared, and this game declares none (docs/wechat-publish-sop.md, C-6). then(true) once it is there.
+ */
+P.canCopy = function () { return !!wx.copyText; };
+P.copy = function (text, then) { if (tryCall(function () { wx.copyText(text, then); return true; }, false) !== true) then(false); };
+
 /** The privacy policy as a page of the app around the game (iOS); WeChat shows the one of its console by itself. */
 P.hasPolicy = function () { return !!wx.openPolicy; };
 /** China's age mark. In the iOS app the App Store shows an age rating of its own, with other steps. */
@@ -1838,6 +1845,71 @@ module.exports = {
 };
 
 }, {"./data":"js/data.js","./folds":"js/folds.js"}];
+defs["js/diary.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * The record of trials: what happened in the last duels, in figures, so that two versions, two people or two settings can be compared.
+ * It stays in the storage of this device. Nothing here sends anything anywhere: whoever wants to pass it on copies it by hand
+ * (settings, "Play record") and can erase it there. No names, no numbers that identify a device, only the size of its screen.
+ */
+var P = require('./platform');
+
+var KEY = 'shardfall_trials_v1', MOST = 40, EDITION = 5, FEW = 3, LAST = 10;
+var list = null;
+
+var Diary = {};
+
+function load() {
+  if (list) return list;
+  list = [];
+  try { var l = JSON.parse(P.storageGet(KEY) || '[]'); if (Array.isArray(l)) list = l.filter(function (e) { return e && typeof e === 'object' && e.at; }).slice(-MOST); } catch (e) { list = []; }
+  return list;
+}
+function r1(v) { return Math.round(v * 10) / 10; }
+function two(n) { return (n < 10 ? '0' : '') + n; }
+
+/** One finished duel. res as from Match._buildResult, s = settings, ui = where it was drawn. */
+Diary.add = function (res, s, ui) {
+  var c = res.coach, d = new Date(P.now()), m = res.meter || { n: 0, t: 0, slow: 0, worst: 0 }, f = c && c.first, e;
+  if (!c) return null;
+  e = {
+    v: EDITION, old: s.classic ? 1 : 0, at: d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()),
+    by: res.desk ? 'mouse' : 'touch', map: res.map, mode: res.mode, ranked: res.ranked ? 1 : 0, won: res.won ? 1 : 0, quit: res.quit ? 1 : 0, score: res.roundsWon + ':' + res.roundsLost, sec: Math.round(c.t),
+    see1: f ? r1(f.sight) : -1, hit1: f ? r1(f.hit) : -1, see: r1(c.sight), hit: r1(c.hit),                                       // first round, then the average of all; -1 = never
+    shots: c.shots, hits: Math.round(c.hits), acc: Math.round(c.acc * 100), cover: Math.round(c.cover), taken: Math.round(c.taken), unseen: Math.round(c.unseen), slips: res.slips || 0,
+    fps: m.t > 0 ? Math.round(m.n / m.t) : 0, slow: m.n ? r1(100 * m.slow / m.n) : 0, worst: Math.round(m.worst * 1000),
+    sens: Math.round(s.sens * 100), auto: (res.desk ? s.mouseAuto : s.autoFire) ? 1 : 0, help: (res.desk ? s.mouseAssist : s.aimAssist) ? 1 : 0, calm: s.motion === false ? 1 : 0, size: Math.round((s.btnScale || 1) * 100), q: s.quality,
+    screen: ui ? Math.round(ui.W) + 'x' + Math.round(ui.H) + '@' + r1(ui.s) : ''
+  };
+  load().push(e);
+  while (list.length > MOST) list.shift();
+  Diary.save();
+  return e;
+};
+
+Diary.save = function () { P.storageSet(KEY, JSON.stringify(list || [])); };
+Diary.all = function () { return load(); };
+Diary.erase = function () { list = []; Diary.save(); };
+Diary.forget = function () { list = null; };             // for tests: read the storage again
+
+/** How it usually goes: average accuracy and time to the first hit of the last duels with the same input, or null as long as there are too few. */
+Diary.usual = function (by) {
+  var l = load().filter(function (e) { return e.by === by && !e.old && !e.quit && e.shots >= 5; }).slice(-LAST), a = 0, h = 0, n = 0, i;
+  if (l.length < FEW) return null;
+  for (i = 0; i < l.length; i++) { a += l[i].acc; if (l[i].hit >= 0) { h += l[i].hit; n++; } }
+  return { n: l.length, acc: a / l.length / 100, hit: n ? h / n : -1 };
+};
+
+var COLS = ['v', 'old', 'at', 'by', 'map', 'mode', 'ranked', 'won', 'quit', 'score', 'sec', 'see1', 'hit1', 'see', 'hit', 'shots', 'hits', 'acc', 'cover', 'taken', 'unseen', 'slips', 'fps', 'slow', 'worst', 'sens', 'auto', 'help', 'calm', 'size', 'q', 'screen'];
+/** The whole record as a table that any spreadsheet opens. */
+Diary.text = function () {
+  return COLS.join(',') + '\n' + load().map(function (e) { return COLS.map(function (k) { return e[k] === undefined ? '' : e[k]; }).join(','); }).join('\n');
+};
+Diary.COLS = COLS;
+
+module.exports = Diary;
+
+}, {"./platform":"js/platform.js"}];
 defs["js/save.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -1847,6 +1919,7 @@ defs["js/save.js"] = [function (require, module, exports) {
 var P = require('./platform');
 var D = require('./data');
 var C = require('./crossing');
+var Diary = require('./diary');
 
 var KEY = 'shardfall_save_v1';
 var COUNTS = ['xp', 'shards', 'cores', 'capsules', 'rating', 'peak', 'matches', 'wins', 'kills', 'deaths', 'headshots', 'streak', 'bestStreak', 'tutorial', 'shardsTaken', 'coresSeen'];
@@ -1895,9 +1968,13 @@ function defaults() {
     // the Crossing: runs, records, highest wind level open and the one picked, the Wind of the Day, folds met so far, best wind per
     // weapon (one more than the level), and the run that waits to be taken up again, as text
     crossing: { runs: 0, wins: 0, best: 0, wind: 0, pick: 0, fast: 0, score: 0, day: 0, dayScore: 0, dayStage: 0, dayTries: 0, seen: {}, arms: {}, run: '' },
+    yard: { find: { best: 0, marks: 0, tries: 0 }, track: { best: 0, marks: 0, tries: 0 }, peek: { best: 0, marks: 0, tries: 0 } },      // practice: personal bests and the marks that have been paid
     shardsTaken: 0,
     coresSeen: 0,                         // how many seals he had when he last looked into the armoury
-    settings: { sens: 0.5, autoFire: true, aimAssist: true, sfx: 0.8, music: 0.5, haptics: true, motion: true, mirror: false, btnScale: 1, quality: -1, lang: '' }      // motion false: the view does not sway, roll, shake or zoom; mirror: stick right, buttons left
+    settings: { sens: 0.5, autoFire: true, aimAssist: true, sfx: 0.8, music: 0.5, haptics: true, motion: true, mirror: false, btnScale: 1, quality: -1, lang: '',      // motion false: the view does not sway, roll, shake or zoom; mirror: stick right, buttons left
+      mouseAuto: false, mouseAssist: true,    // the same two for a caught mouse (WeChat on a computer, the preview)
+      ears: true,                             // strokes around the sights show where a rival was heard
+      classic: false }                        // true: without the help this edition brought, to compare the two under the same conditions
   };
 }
 
@@ -1980,8 +2057,21 @@ S.reset = function () {
   S.d = defaults();
   S.d.settings = keep;
   S.refreshDaily();
+  Diary.erase();
   S.save();
 };
+
+/* --------------------------------------------------------------- practice */
+
+/** An exercise in the yard is over. Every mark is paid once; the score itself is only for the player. */
+S.bookYard = function (id, score, marks) {
+  var y = S.d.yard[id], out = { score: score, was: y.best, best: Math.max(y.best, score), marks: marks, fresh: Math.max(0, marks - y.marks), tries: y.tries + 1, xp: 0, shards: 0, ups: [] };
+  y.tries++; y.best = out.best;
+  if (out.fresh) { y.marks = marks; out.xp = 40 * out.fresh; out.shards = 20 * out.fresh; out.ups = S.grant({ xp: out.xp, shards: out.shards }); }
+  S.save();
+  return out;
+};
+S.yardMarks = function () { var y = S.d.yard, n = 0, k; for (k in y) n += y[k].marks || 0; return n; };
 
 /* ---------------------------------------------------------------- currency */
 
@@ -2235,6 +2325,11 @@ S.applyMatch = function (res) {
   xp('Hits to the mask', res.headshots * 8);
   if (res.won) xp('Duel won', 120);
   xp('Honours', res.medalXp || 0);
+  // whoever did better than he usually does is told so and gets a little for it, defeat or not
+  var c = res.coach, u = c && !res.quit && c.shots >= 5 ? Diary.usual(res.desk ? 'mouse' : 'touch') : null;
+  if (c && !res.quit) out.skill = { acc: c.acc, hit: c.hit, shots: c.shots, was: u };
+  if (u && c.acc > u.acc + 0.02) xp('Better aim than usual', 25);
+  if (u && u.hit > 0 && c.hit >= 0 && c.hit < u.hit * 0.9) xp('Quicker to the first hit', 25);
   if (res.mode === 'arcade' && res.won && d.arcade.date !== t) { xp('First win in Today\'s Twist', 150); d.arcade.date = t; }
   var mid, nMedals = 0;
   for (mid in (res.medals || {})) {
@@ -2410,7 +2505,7 @@ S.dayNumber = function () { return dayNumber(today()); };
 
 module.exports = S;
 
-}, {"./platform":"js/platform.js","./data":"js/data.js","./crossing":"js/crossing.js"}];
+}, {"./platform":"js/platform.js","./data":"js/data.js","./crossing":"js/crossing.js","./diary":"js/diary.js"}];
 defs["js/i18n.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -2458,6 +2553,10 @@ var ZH = {
   'Button size': '按钮大小', 'Mirror the controls': '左右对调', 'Stick on the right, buttons on the left': '摇杆在右，按钮在左',
   'Sound effects': '音效', 'Music': '音乐', 'Vibration': '震动',
   'Reduce motion': '减少镜头晃动', 'The view stays calm': '奔跑、开火时画面更稳',
+  'Auto-fire (mouse)': '自动射击（鼠标）', 'Aim assist (mouse)': '辅助瞄准（鼠标）', 'Show where sounds come from': '显示声音方向', 'Play record': '试玩记录',
+  'Behind cover': '被掩体挡住', 'Your rival starts over there': '对手从这边来', 'You hear him over there': '听见他在这边',
+  'Tap: straight into the next round': '点一下，立刻再来', 'Two rounds lost: you start with a layer of paper armour': '连输两局：这一局开场送你一层护纸',
+  'Hold the mouse button and drag to look around': '按住鼠标拖动，转动视角', 'Better aim than usual': '比平时更准', 'Quicker to the first hit': '首次命中更快',
   'Graphics': '画质', 'Auto': '自动', 'Low': '低', 'Medium': '中', 'High': '高', 'Language': '语言',
   'Reset progress': '重置进度', 'Tap again to erase everything': '再点一次，清空全部进度', 'Progress erased': '进度已清空',
   'Age rating': '适龄提示',
@@ -3245,7 +3344,9 @@ function surfaceFS(o, dev) {
       } else c.push('  sp += (amb * 0.7 + SKYC * 0.3) * occ * envF(f0, rough, nv);');
       if (cloth) c.push('  sp += sqrt(base) * df * (pow(1.0 - nv, 4.0) * 0.22);');
       c.push('  vec3 col = base * df + sp + em;');
-      if (dyn) c.push('  col += RIM * pow(1.0 - nv, 3.0);');
+      // light around a figure. Far away the outline is thinner than a pixel, so there the light reaches further in and is stronger: who stands
+      // before a dark wall, or before cloth of his own colour, stays a figure
+      if (dyn) c.push('  float af = clamp((dist - 5.0) * 0.06, 0.0, 1.0);', '  col += RIM * (pow(1.0 - nv, mix(3.0, 1.15, af)) * (1.0 + 0.8 * af));');
     } else {
       // mirrors and cubes: matte light only, and metals as if they reflected the open sky
       c.push('  vec3 col = base * (df * (1.0 - metal) + amb * metal) + em;');
@@ -4051,21 +4152,25 @@ defs["js/looks.js"] = [function (require, module, exports) {
  * One entry per scene id. Fields of env (sunCol, sky, ground, fog, exposure, grade, wind) replace those of the file, also the single
  * fields inside fog and grade; what is missing stays. lm = factor for baked light, light map and probes alike: the shade of the older
  * courts was measured under blue skies. The skies that belong to it are painted by tools/art/regrade.py.
+ * foe = the light along the outline of a rival: vermilion before snow and at night, bone where the walls themselves are red or brown.
  */
 module.exports = {
   court: {
+    foe: [1.5, 0.5, 0.2],
     lm: [1.07, 1.0, 0.80], sunCol: [3.25, 2.85, 2.25], sky: [0.74, 0.725, 0.69], ground: [0.49, 0.47, 0.44],
     fog: { col: [0.93, 0.905, 0.85], sunCol: [1.06, 0.95, 0.78] }, grade: { sat: 0.92, con: 1.04, tint: [1, 0.997, 0.985] }
   },
   foundry: {
+    foe: [1.05, 0.62, 0.34],
     lm: [1.07, 1.0, 0.78], sunCol: [3.45, 2.75, 1.9], sky: [0.76, 0.655, 0.475], ground: [0.50, 0.35, 0.24],
     fog: { col: [0.72, 0.60, 0.42], sunCol: [1.35, 1.08, 0.72], den: 0.0055 }, grade: { sat: 0.82, con: 1.06, tint: [1, 0.997, 0.98] }
   },
   hollow: {
+    foe: [1.5, 0.5, 0.2],
     lm: [1.0, 0.985, 0.74], sunCol: [0.60, 0.59, 0.56], sky: [0.086, 0.085, 0.081], ground: [0.034, 0.033, 0.031],
     fog: { col: [0.050, 0.049, 0.046], sunCol: [0.105, 0.102, 0.095] }, grade: { sat: 0.86, con: 1.12, tint: [1, 0.997, 0.98] }
   },
-  sunken: { lm: [1.85, 1.84, 1.80], grade: { sat: 0.86, con: 1.1 } },      // more of the sand's own light in the shade: a rival has to stand out against the walls
+  sunken: { foe: [1.05, 0.62, 0.34], lm: [1.85, 1.84, 1.80], grade: { sat: 0.86, con: 1.1 } },      // more of the sand's own light in the shade: a rival has to stand out against the walls
   lobby: { lm: [1, 1, 1] }
 };
 
@@ -8652,6 +8757,10 @@ I.skull = function (B) { B.f([32, 6, 58, 32, 32, 32]); B.tone(0.66).f([32, 6, 6,
 I.fold = I.skull;
 
 /* ----------------------------------------------------------------- system */
+I.wall = function (B) { // a screen, and the dart that stands in it
+  B.f([34, 8, 58, 8, 58, 56, 34, 56]); B.cut(); B.s([35, 24, 57, 24], 2.6); B.s([35, 40, 57, 40], 2.6); B.s([46, 9, 46, 23], 2.6); B.s([46, 41, 46, 55], 2.6);
+  B.ink(); B.s([4, 32, 32, 32], 4.6); B.f([20, 22, 33, 32, 20, 42]);
+};
 I.sound = function (B) { B.f([7, 25, 19, 24, 34, 11, 34, 54, 19, 41, 7, 40]); B.ring(34, 32, 11, -PI * 0.32, PI * 0.32, 3, 6, 3); B.ring(34, 32, 21, -PI * 0.32, PI * 0.32, 3, 6, 3); };
 I.music = function (B) { // bamboo flute and a note of breath
   B.s([6, 50, 46, 20], 8, 8, 8); B.cut(); B.disc(18, 41, 2.2); B.disc(26, 35, 2.2); B.disc(34, 29, 2.2); B.ink(); B.s([46, 38, 54, 34, 58, 42, 52, 52], 3, 5, 2); B.s([40, 52, 46, 50, 48, 57], 2, 4, 2);
@@ -21093,7 +21202,7 @@ var TAILS = {
 var SECOND = 0.86;                                          // the other tail is shorter
 var SILK = 0.3;                                             // share of light given off that a tail gets: it shines all over, the body only where it is painted to; more washes its colour out
 /** Thin light around the outline: enough to tell sides apart at a glance, never a glow. As seen on the screen, see edge(). */
-var RIM = { friend: [0.05, 0.13, 0.17], foe: [0.26, 0.11, 0.05], none: [0.05, 0.05, 0.05], paper: [0.26, 0.19, 0.09] };
+var RIM = { friend: [0.05, 0.13, 0.17], foe: [1.5, 0.5, 0.2], none: [0.05, 0.05, 0.05], paper: [0.5, 0.36, 0.17] };       // foe: every court has its own, see looks.js
 var PAPER = [0.80, 0.70, 0.50], ZERO = [0, 0, 0];
 
 /* ----------------------------------------------------- what all fighters share */
@@ -21471,7 +21580,8 @@ ActorView.prototype.draw = function (r, time, opts) {
     if (a.folded) B.fold = Math.max(B.fold, 0.035 + 0.02 * Math.sin(time * 9 + B.seed * 5) + 0.012 * Math.sin(time * 21 + B.seed));       // a soldier of paper is never quite still
     if (a.veilT > 0) B.fold = Math.max(B.fold, 0.55 * Math.min(1, a.veilT * 3));
     B.flash = a.hitFlash > 0 ? Math.min(0.1, a.hitFlash) : 0;                              // more would turn a dark robe white
-    s = this.stage ? RIM.none : (a.friendly ? RIM.friend : (a.folded ? RIM.paper : RIM.foe)); i = lift(r); edge(B, s, i); edge(W, s, i);
+    s = this.stage ? RIM.none : (a.friendly ? RIM.friend : (a.folded ? RIM.paper : RIM.foe)); i = lift(r);
+    f = this.stage || a.friendly ? i : i * M.lerp(0.34, 1, M.clamp01((this.depth - 4) / 14)); edge(B, s, f); edge(W, s, f);       // close by he is easy to see, and the cloth keeps its own colour
     B.shadow = W.shadow = this.sash.shadow = this.only ? 2 : shade(B.fold);
     e = a.overT > 0 ? Math.min(1, a.overT * 2) * (0.7 + 0.3 * Math.sin(time * 9)) * i : 0;         // the crane's gift: warm light in the cloth
     this.glow[0] = 0.16 * e; this.glow[1] = 0.095 * e; this.glow[2] = 0.025 * e; B.em = e > 0 ? this.glow : null;
@@ -21962,7 +22072,7 @@ ActorView.prototype.defeat = function (fx, dx, dz, power) {
   this.seen = -9;                                          // from now on the others draw it, starting with this picture
 };
 
-ActorView.Fall = Fall; ActorView.gear = gear; ActorView.TAILS = TAILS;
+ActorView.Fall = Fall; ActorView.gear = gear; ActorView.TAILS = TAILS; ActorView.RIM = RIM;
 
 module.exports = ActorView;
 
@@ -22522,7 +22632,7 @@ Ballistics.prototype._new = function (type, owner, def, x, y, z, vx, vy, vz) {
   p.ox = 0; p.oy = 0; p.oz = 0;
   p.glances = 0; p.wet = false; p.heard = false; p.roll = false; p.spin = Math.random() * 6; p.wob = Math.random() * 6;
   p.mesh = null;
-  p.mul = 1; p.soft = ''; p.seek = null; p.bend = 0;
+  p.mul = 1; p.soft = ''; p.seek = null; p.bend = 0; p.told = false;
   p.hum = HUM[def.id] || null;
   if (p.hum) p.loop = p.hum[0] + p.num;
   this.live.push(p);
@@ -22711,6 +22821,7 @@ function knock(name, p, nx, ny, nz, e) { Audio.play3d(name, p.x + nx * 0.1, p.y 
 /** Meets a wall: stand in soft material, glance off hard material at a flat angle, or break. True = flies on. */
 Ballistics.prototype._hitWall = function (p, surf, i, nx, ny, nz, ux, uy, uz) {
   var g = this.m, e = kinetic(p), w = g.world, v = ny > 0.5 ? vat(g, i) : null, into;
+  if (g.coach && p.owner === g.player && p.type === BULLET && surf !== 'air' && g.coach.wall(p) && g.hud.covered) g.hud.covered();
   if (p.type === ROCKET) { g.explode(p.x + nx * 0.08, p.y + ny * 0.08, p.z + nz * 0.08, p.def, p.owner, p.mul); return false; }
   if (surf === 'air') return false;
   if (v && within(p, v)) {
@@ -25735,30 +25846,50 @@ function quote(pair) { return T.lang === 'zh' ? '「' + T.of(pair) + '」' : '\u
 
 module.exports = function (HUD) {
 
+  /**
+   * What folded the player and, once the round is over, the one thing that would have helped (coach.js). The sentence also comes when he
+   * still stands and the round is lost on time. A tap goes on at once.
+   */
   HUD.prototype._deathPanel = function () {
-    var ui = this.ui, m = this.m, d = this.death, W = ui.W, H = ui.H;
-    if (!d) return;
-    var w = 376, x = W / 2 - w / 2, y = H - 76, sp = m.specTarget, def = D.WEAPONS[d.weapon];
-    ui.alpha = M.clamp01(d.t / 0.3);
-    ui.sheet(x, y, w, 54, { corner: 0 });
-    ui.icon('fold', x + 30, y + 27, 30, C.red);
-    ui.text(T('Folded by'), x + 56, y + 17, 11, C.soft, { st: 1 });
-    ui.text(d.killer ? T.who(d.killer.name) : T('your own blast'), x + 56, y + 36, 18, C.ink, { st: 2, maxW: 150 });
-    if (def) {
-      var wx = x + w - (d.killer ? 128 : 54);
-      this._weaponSign(d.weapon, wx, y + 20, 46, C.ink, 1);
-      ui.text(T(def.name), wx, y + 41, 10.5, C.soft, { al: 'c', st: 1, maxW: 74 });
+    var ui = this.ui, m = this.m, d = this.death, W = ui.W, H = ui.H, tip = m.phase === 'roundEnd' && m.coach ? m.coach.tip : null;
+    if (!d && !tip) return;
+    var w = Math.min(430, W - ui.safeL - ui.safeR - 20), x = W / 2 - w / 2, lines = tip ? ui.wrap(T.of(tip.text), 13.5, 1, w - 74, true) : null, th = tip ? 20 + lines.length * 19 : 0, dh = d ? 54 : 0, h = dh + th, y = H - 22 - h, i, ty;
+    ui.alpha = M.clamp01((d ? d.t : this.roundMsg ? this.roundMsg.t : 1) / 0.3);
+    ui.sheet(x, y, w, h, { corner: 0 });
+    if (tip) {
+      ty = y + dh;
+      if (d) ui.rect(x + 14, ty, w - 28, 1, C.leaf2, { a: 0.7 });
+      ui.icon(tip.icon, x + 30, ty + th / 2, 24, C.red);
+      for (i = 0; i < lines.length; i++) ui.text(lines[i], x + 56, ty + th / 2 + (i - (lines.length - 1) / 2) * 19, 13.5, C.ink, { st: 1 });
     }
-    if (d.killer) {
-      ui.text(T('Health left'), x + w - 16, y + 17, 11, C.soft, { al: 'r', st: 1 });
-      ui.text(String(d.hp), x + w - 16, y + 36, 18, C.red, { al: 'r', st: 2 });
+    if (d) this._foldedBy(d, x, y, w);
+    if (tip && !m.matchWinner && this.roundMsg && this.roundMsg.t > 0.9) {
+      var go = T('Tap: straight into the next round'), gw = ui.measure(go, 12, 1);
+      ui.rect(W / 2 - gw / 2 - 14, y - 27, gw + 28, 21, WASH, { a: 0.5, soft: 7, r: 9 });
+      ui.text(go, W / 2, y - 16, 12, WHITE, { al: 'c', st: 1, ol: 0.4 });
     }
-    if (sp && sp.friendly && m.phase === 'live') {
+    var sp = m.specTarget;
+    if (d && sp && sp.friendly && m.phase === 'live') {
       var s = T('Watching') + '  ' + T.who(sp.name), sw = ui.measure(s, 12.5, 1);
       ui.icon('eye', W / 2 - sw / 2 - 13, y - 15, 17, C.ally, 1, 0, OL);
       ui.text(s, W / 2 + 4, y - 15, 12.5, C.ally, { al: 'c', st: 1, ol: 0.6 });
     }
     ui.alpha = 1;
+  };
+
+  HUD.prototype._foldedBy = function (d, x, y, w) {
+    var ui = this.ui, def = D.WEAPONS[d.weapon];
+    ui.icon('fold', x + 30, y + 27, 30, C.red);
+    ui.text(T('Folded by'), x + 56, y + 17, 11, C.soft, { st: 1 });
+    ui.text(d.killer ? T.who(d.killer.name) : T('your own blast'), x + 56, y + 36, 18, C.ink, { st: 2, maxW: 150 });
+    if (def) {
+      var wx = x + w - (d.killer ? 140 : 54);
+      this._weaponSign(d.weapon, wx, y + 20, 46, C.ink, 1);
+      ui.text(T(def.name), wx, y + 41, 10.5, C.soft, { al: 'c', st: 1, maxW: 74 });
+    }
+    if (!d.killer) return;
+    ui.text(T('Health left'), x + w - 16, y + 17, 11, C.soft, { al: 'r', st: 1 });
+    ui.text(String(d.hp), x + w - 16, y + 36, 18, C.red, { al: 'r', st: 2 });
   };
 
   /** Small line under a banner, on a breath of ink so that it reads on snow. */
@@ -25797,6 +25928,7 @@ module.exports = function (HUD) {
       ui.rect(cx - 100, H * 0.225 - 16, 200, 32, WASH, { a: 0.42 * M.clamp01(m.phaseT), soft: 26, r: 16 });
       ui.text(T('Round {n}', T.num(m.round)), cx, H * 0.225, 20, WHITE, { al: 'c', st: 2, ol: 0.3, ls: zh ? 4 : 1 });
       if (last) under(ui, T('This round can decide it'), cx, H * 0.225 + 31);
+      else if (m.mercy) under(ui, T('Two rounds lost: you start with a layer of paper armour'), cx, H * 0.225 + 31);
       else if (m.warmup && m.round === 1) under(ui, T('Your first duel is a warm-up: rivals go easy on you'), cx, H * 0.225 + 31);
       if (n >= 1 && n <= 3) ui.text(zh ? COUNT_ZH[n] : String(n), cx, H * 0.44, 74, WHITE, { al: 'c', st: zh ? 3 : 2, ol: 0.45, sc: M.lerp(1.35, 0.95, M.easeOut(fr)), a: 1 - fr * fr * 0.85 });
     }
@@ -25814,7 +25946,7 @@ module.exports = function (HUD) {
       if (rm.line) under(ui, rm.line, cx, yy + 52);
       ui.alpha = 1;
       // from now on a tap goes on, see Match.skipRound(); after a few matches everybody knows
-      if (rm.t > 1.2 && S.d && S.d.matches < 3) ui.text(T('Tap to continue'), ui.W - ui.safeR - 22, H - 15, 11, WHITE, { al: 'r', st: 1, ol: 0.5, a: 0.9 * M.clamp01((rm.t - 1.2) / 0.2) });
+      if (rm.t > 1.2 && S.d && S.d.matches < 3 && !(m.coach && m.coach.tip && !big)) ui.text(T('Tap to continue'), ui.W - ui.safeR - 22, H - 15, 11, WHITE, { al: 'r', st: 1, ol: 0.5, a: 0.9 * M.clamp01((rm.t - 1.2) / 0.2) });
     }
   };
 
@@ -25903,10 +26035,11 @@ module.exports = function (HUD) {
   HUD.prototype._lesson = function () {
     var tu = this.tut, kb = P.hasKeyboard, lock = P.mouse.locked, step = tu.step;
     if (step === 0) { SAY.ic = 'road'; SAY.on = 'stick'; return T(kb ? 'Move with W A S D' : 'Drag here to move'); }
-    if (step === 1) { SAY.ic = 'eye'; SAY.on = 'look'; return T(lock ? 'Look around with the mouse' : (kb ? 'Click the game, then aim with the mouse' : 'Drag here to look around')); }
+    if (step === 1) { SAY.ic = 'eye'; SAY.on = 'look'; return T(lock ? 'Look around with the mouse' : (!kb ? 'Drag here to look around' : (this.lockT && this.time - this.lockT > 0.8 ? 'Hold the mouse button and drag to look around' : 'Click the game, then aim with the mouse'))); }
     if (step === 2) {                // while the mouse is caught the red seal is not on the screen, and nothing fires by itself
-      SAY.ic = 'aim'; SAY.on = this.m.settings.autoFire || lock ? '' : 'fire';
-      return T(lock ? 'Aim at your rival and hold the left mouse button' : (SAY.on ? 'Aim at your rival and hold the red seal' : 'Aim at your rival: it shoots by itself'));
+      SAY.ic = 'aim'; var self = lock ? this.m.settings.mouseAuto : this.m.settings.autoFire;
+      SAY.on = self || lock ? '' : 'fire';
+      return T(lock && !self ? 'Aim at your rival and hold the left mouse button' : (SAY.on ? 'Aim at your rival and hold the red seal' : 'Aim at your rival: it shoots by itself'));
     }
     if (step === 3) { SAY.ic = SAY.on = 'jump'; return T(kb ? 'Press Space to jump' : 'Tap here to jump'); }
     if (step === 4) { SAY.ic = 'slide'; SAY.on = 'crouch'; return T(kb ? 'Run, then press Shift or C to slide' : 'Run, then tap here to slide'); }
@@ -25992,10 +26125,13 @@ module.exports = function (HUD) {
   };
 
   // texts: what can be switched in the middle of a duel, its setting, and whether the switch works the other way round
-  var SWITCHES = [['Auto-fire', 'autoFire'], ['Aim assist', 'aimAssist'], ['Reduce motion', 'motion', true], ['Mirror the controls', 'mirror']];
+  // text, setting, setting the other way round; thumbs and mouse have their own two
+  var SWITCHES = [['Auto-fire', 'autoFire'], ['Aim assist', 'aimAssist'], ['Reduce motion', 'motion', true], ['Mirror the controls', 'mirror'], ['Show where sounds come from', 'ears']];
+  // texts: the same for a caught mouse
+  var MOUSE = [['Auto-fire (mouse)', 'mouseAuto'], ['Aim assist (mouse)', 'mouseAssist'], SWITCHES[2], SWITCHES[4]];
 
   HUD.prototype._pause = function () {
-    var ui = this.ui, m = this.m, W = ui.W, H = ui.H, s = m.settings, w = Math.min(540, W - ui.safeL - ui.safeR - 20), h = 300, x = W / 2 - w / 2, y = H / 2 - h / 2, p = 24, zh = T.lang === 'zh', before = JSON.stringify(s), was = s.btnScale, side = s.mirror;
+    var ui = this.ui, m = this.m, W = ui.W, H = ui.H, s = m.settings, w = Math.min(540, W - ui.safeL - ui.safeR - 20), list = this.desk ? MOUSE : SWITCHES, h = list.length > 4 ? 340 : 300, x = W / 2 - w / 2, y = H / 2 - h / 2, p = 24, zh = T.lang === 'zh', before = JSON.stringify(s), was = s.btnScale, side = s.mirror;
     ui.rect(0, 0, W, H, 0x080504, { a: 0.74 });
     ui.sheet(x, y, w, h, {});
     ui.text(T('Paused'), W / 2, y + 27, 21, C.ink, { al: 'c', st: 2, ls: zh ? 6 : 1 });
@@ -26005,8 +26141,8 @@ module.exports = function (HUD) {
     s.sens = ui.slider('sens', x + p + cw - sl, ry, sl, s.sens);
     ui.text(T('Button size'), x2, ry + 11, 13.5, C.ink, { st: 1, maxW: cw - sl - 48 });
     HUD.sizeSlider(ui, s, x2 + cw - sl, ry, sl);
-    for (i = 0; i < SWITCHES.length; i++) {
-      q = SWITCHES[i]; qx = i % 2 ? x2 : x + p; if (i % 2 === 0) ry += 44;
+    for (i = 0; i < list.length; i++) {
+      q = list[i]; qx = i % 2 ? x2 : x + p; if (i % 2 === 0) ry += list.length > 4 ? 41 : 44;
       ui.text(T(q[0]), qx, ry + 11, 13.5, C.ink, { st: 1, maxW: cw - 54 });
       on = ui.toggle(qx + cw - 44, ry, q[2] ? !s[q[1]] : s[q[1]]);
       s[q[1]] = q[2] ? !on : on;
@@ -26015,7 +26151,7 @@ module.exports = function (HUD) {
     if (JSON.stringify(s) !== before) this.unsaved = true;
     if (this.unsaved && !ui.ptr.down) { this.unsaved = false; m.g.saveSettings(); }      // once the finger has left the slider
     ry += 42;
-    if (ui.button(x + p, ry, w - p * 2, 42, { label: m.trek ? T.of(['接着走', 'Go on']) : T('Back to the duel'), size: 17, ls: zh ? 2 : 0.3 })) m.setPaused(false);
+    if (ui.button(x + p, ry, w - p * 2, 42, { label: m.trek ? T.of(['接着走', 'Go on']) : (m.yard ? T.of(['接着练', 'Go on']) : T('Back to the duel')), size: 17, ls: zh ? 2 : 0.3 })) m.setPaused(false);
     ry += 51;
     if (m.trek) {
       var hw = (w - p * 2 - 12) / 2;
@@ -26024,8 +26160,8 @@ module.exports = function (HUD) {
         if (this.confirmLeave) { m.paused = false; m.trek.giveUp(); return; }
         this.confirmLeave = true;
       }
-    } else if (ui.ghost(x + p, ry, w - p * 2, 36, { label: T(this.confirmLeave ? 'Tap again: leaving counts as a loss' : 'Leave the duel'), icon: 'exit', tcol: this.confirmLeave ? 0xfcefd9 : C.red, sel: this.confirmLeave, size: 13, snd: 'back' })) {
-      if (this.confirmLeave) { m.paused = false; m.finish(true); } else this.confirmLeave = true;
+    } else if (ui.ghost(x + p, ry, w - p * 2, 36, { label: m.yard ? T.of(['离开试弩场', 'Leave the yard']) : T(this.confirmLeave ? 'Tap again: leaving counts as a loss' : 'Leave the duel'), icon: 'exit', tcol: this.confirmLeave ? 0xfcefd9 : C.red, sel: this.confirmLeave, size: 13, snd: 'back' })) {
+      if (this.confirmLeave || m.yard) { m.paused = false; m.finish(true); } else this.confirmLeave = true;
     }
     if (this.showT > 0) HUD.sample(ui, s, Math.min(1, this.showT / 0.4));
   };
@@ -26350,6 +26486,426 @@ module.exports = function (HUD) {
 };
 
 }, {"./math":"js/math.js","./data":"js/data.js","./ui":"js/ui.js","./crossing":"js/crossing.js","./folds":"js/folds.js","./i18n":"js/i18n.js","./assets":"js/assets.js","./audio":"js/audio.js"}];
+defs["js/soldier.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * A paper soldier: folded in a moment, brave, not clever. He comes straight at the courier in the sand-coloured dress of the
+ * paper he was cut from, lifts his blade where everybody can see it, and strikes. Every fourth or so carries a small crossbow
+ * and stays back. He drives his Actor through the same input as a player and the bots do (see bot.js, whose interface this has).
+ *
+ * Fairness: a blow is announced for almost half a second, a dart for a whole one, and never more than two of the host strike at
+ * the same time (match.trek.turns).
+ */
+var M = require('./math');
+var B = require('./ballistics');
+var Audio = require('./audio');
+
+var _at = [0, 0, 0], _aim = [0, 0, 0];
+var RISE = 0.75, WIND = 0.42, DRAW = 0.85;
+
+function Soldier(actor, match) {
+  this.a = actor; this.m = match;
+  this.path = []; this.pi = 0;
+  actor.bot = this;
+  this.skill = 0.2; this.spreadMul = 1.6; this.slack = 0;
+  this.archer = false;
+  this.reset();
+}
+
+Soldier.prototype.reset = function () {
+  this.target = null; this.body = null; this.visible = false; this.seeT = 0;
+  this.mx = this.my = this.mz = 0; this.memT = 9; this.holdT = 0; this.utilT = 9;
+  this.path.length = 0; this.pi = 0; this.pathT = 0; this.senseT = Math.random() * 0.2;
+  this.state = 'come'; this.t = 0; this.rest = M.rand(0.2, 0.8); this.side = Math.random() < 0.5 ? -1 : 1;
+  this.stuckT = 0; this.sx = this.a.x; this.sz = this.a.z; this.turn = false;
+};
+Soldier.prototype.onHurt = function () {};
+Soldier.prototype._remember = function (o) { this.mx = o.x; this.my = o.y; this.mz = o.z; this.memT = 0; };
+
+/** Leaves his place in the line of those who may strike. */
+Soldier.prototype.drop = function () { if (this.turn) { this.turn = false; this.m.trek.turns--; } };
+
+Soldier.prototype._go = function (x, y, z) {
+  var nav = this.m.nav, a = this.a;
+  nav.path(nav.nearest(a.x, a.y, a.z), nav.nearest(x, y, z), this.path, null);
+  this.pi = 0;
+};
+
+Soldier.prototype._sense = function () {
+  var a = this.a, p = this.m.player, e = p.echo, o = p, d;
+  if (e && e.live && M.len(e.x - a.x, 0, e.z - a.z) < M.len(p.x - a.x, 0, p.z - a.z)) o = e;       // he falls for a paper double
+  this.target = p.alive ? p : null; this.body = o;
+  d = M.len(o.x - a.x, 0, o.z - a.z);
+  this.visible = false;
+  if (!p.alive || p.veilT > 0 && d > 2.5 || d > this.m.sight + 2) return;
+  o.spot(false, _at);
+  this.visible = this.m.world.clear(a.x, a.eyeY(), a.z, _at[0], _at[1], _at[2]);
+  if (this.visible) this._remember(o); else if (this.memT > 1.2) this._remember(o);
+};
+
+Soldier.prototype.update = function (dt) {
+  var a = this.a, m = this.m, inp = a.input, o, dx, dz, d, yaw, k;
+  inp.fire = inp.ads = inp.crouch = false; inp.mx = inp.mz = 0;
+  if (!a.alive || m.phase !== 'live') { this.drop(); return; }
+  if (a.spawnT < RISE) return;                                                  // he is still being folded
+  this.memT += dt; this.t += dt; this.rest -= dt; this.pathT -= dt;
+  if ((this.senseT -= dt) <= 0) { this.senseT = 0.16 + Math.random() * 0.06; this._sense(); }
+  o = this.body;
+  if (!o || !this.target) return;
+  if (this.visible) this.seeT += dt; else this.seeT = 0;
+  if (a.slot !== (this.archer ? 1 : 2) && a.meleeT <= 0) inp.slot = this.archer ? 1 : 2;
+  dx = (this.visible ? o.x : this.mx) - a.x; dz = (this.visible ? o.z : this.mz) - a.z; d = Math.sqrt(dx * dx + dz * dz) || 1;
+  yaw = M.yawTo(dx, dz);
+  if (this.archer) yaw = this._bow(dt, o, d, yaw); else this._blade(dt, o, d);
+  this._walk(dt);
+  if (this.state === 'come' && a.speed > 1 && !(this.visible && d < 7)) yaw = M.yawTo(a.vx, a.vz);
+  k = (this.state === 'come' ? 7 : 4.2) * dt * (a.stun > 0 ? 0.3 : 1);
+  a.yaw = M.wrapAngle(a.yaw + M.clamp(M.angleDiff(a.yaw, yaw), -k, k));
+  if (!this.archer || this.state === 'come') a.pitch = M.damp(a.pitch, M.clamp(M.pitchTo(dx, (o.y + 1.1) - a.eyeY(), dz), -0.9, 0.9), 8, dt);
+};
+
+/** Run up, wait for a turn, lift the blade, strike, step back. */
+Soldier.prototype._blade = function (dt, o, d) {
+  var a = this.a, m = this.m, inp = a.input, reach = a.slots[2].def.reach, x, z, k;
+  if (this.state === 'wind') {
+    if (a.stun > 0 || d > reach + 1.9) { this.state = 'come'; this.drop(); this.rest = 0.5; return; }
+    if (d > reach * 0.72) { inp.mx = (o.x - a.x) / d; inp.mz = (o.z - a.z) / d; }                  // the last step belongs to the blow
+    if (this.t > WIND) { inp.fire = true; if (a.meleeT > 0) { this.state = 'back'; this.t = 0; this.rest = M.rand(0.7, 1.5); } else if (this.t > WIND + 0.4) { this.state = 'come'; this.drop(); } }
+    return;
+  }
+  if (this.state === 'back') {
+    if (this.t > 0.35) this.drop();
+    if (this.t > 0.7) this.state = 'come';
+    else if (this.t > 0.3) { inp.mx = -(o.x - a.x) / d * 0.5; inp.mz = -(o.z - a.z) / d * 0.5; }
+    this.path.length = this.pi = 0;
+    return;
+  }
+  if (this.visible && d < reach + 0.7 && Math.abs(o.y - a.y) < 1.3) {
+    this.path.length = this.pi = 0;
+    if (this.rest <= 0 && a.stun <= 0 && a.fireT <= 0 && m.trek.turns < 2) {
+      this.state = 'wind'; this.t = 0; this.turn = true; m.trek.turns++;
+      if (m.fx.glint) m.fx.glint(a);
+      Audio.play3d('robe', a.x, a.y + 1.4, a.z, 0.7, 1.15);
+      return;
+    }
+    // not his turn yet: he circles
+    x = (o.z - a.z) / d * this.side; z = -(o.x - a.x) / d * this.side; inp.mx = x * 0.55; inp.mz = z * 0.55;
+    return;
+  }
+  if (this.pathT <= 0 || this.pi >= this.path.length) {
+    this.pathT = M.clamp(d * 0.07, 0.3, 0.9) + Math.random() * 0.15;
+    // the host does not come in single file: from further off everybody heads for his own side
+    k = d > 6 ? Math.min(3, d * 0.25) * this.side : 0;
+    this._go(this.mx + (this.mz - a.z) / d * k, this.my, this.mz - (this.mx - a.x) / d * k);
+  }
+};
+
+/** Keep a dozen metres away, stand, draw for everybody to see, loose one dart. */
+Soldier.prototype._bow = function (dt, o, d, yaw) {
+  var a = this.a, inp = a.input, def = a.slots[1].def, e;
+  if (this.state === 'wind') {
+    inp.ads = true;
+    if (!this.visible || a.stun > 0) { this.state = 'come'; this.rest = 0.6; return yaw; }
+    o.spot(false, _at);
+    // he aims where one was a moment ago: whoever keeps moving is missed
+    if (this.t < DRAW * 0.72) { this.ax = _at[0]; this.ay = _at[1]; this.az = _at[2]; this.lx = o.vx * 0.35; this.lz = o.vz * 0.35; }
+    B.aim(def, a.x, a.eyeY(), a.z, this.ax, this.ay, this.az, this.lx, 0, this.lz, _aim);
+    a.pitch = M.damp(a.pitch, _aim[1], 12, dt);
+    if (this.t > DRAW) { inp.fire = true; this.state = 'come'; this.rest = M.rand(1.3, 2.4); this.side = -this.side; this.pathT = 0; }
+    return _aim[0];
+  }
+  if (this.visible && d > 5 && d < 24 && this.rest <= 0 && a.cur().def === def && a.swapT <= 0) {
+    this.state = 'wind'; this.t = 0; this.path.length = this.pi = 0;
+    if (this.m.fx.glint) this.m.fx.glint(a);
+    return yaw;
+  }
+  if (a.cur().ammo <= 2 && !a.reloading) inp.reload = true;
+  if (this.pathT <= 0 || (this.pi >= this.path.length && this.rest > 0.5)) {
+    this.pathT = 1.4;
+    if (!this.visible || d > 15) this._go(this.mx, this.my, this.mz);
+    else {
+      e = d < 7 ? -4.5 : 0.5;                                                     // too near: back off; otherwise to the side
+      this._go(a.x + (o.x - a.x) / d * e + (o.z - a.z) / d * this.side * 4, a.y, a.z + (o.z - a.z) / d * e - (o.x - a.x) / d * this.side * 4);
+    }
+  }
+  if (this.visible && d < 13 && d > 7 && this.rest < 0.4) this.path.length = this.pi = 0;
+  return yaw;
+};
+
+Soldier.prototype._walk = function (dt) {
+  var a = this.a, nav = this.m.nav, inp = a.input, i, n, dx, dz, d;
+  if (this.pi < this.path.length) {
+    if (a.onGround) for (i = Math.min(this.path.length - 1, this.pi + 4); i > this.pi; i -= 2) if (nav.lineWalk(a.x, a.y, a.z, this.path[i])) { this.pi = i; break; }
+    n = this.path[this.pi]; dx = nav.px[n] - a.x; dz = nav.pz[n] - a.z; d = Math.sqrt(dx * dx + dz * dz);
+    if (d < 0.35 && ++this.pi < this.path.length) { n = this.path[this.pi]; dx = nav.px[n] - a.x; dz = nav.pz[n] - a.z; d = Math.sqrt(dx * dx + dz * dz); }
+    if (d > 0.01 && this.pi < this.path.length) { inp.mx = dx / d; inp.mz = dz / d; }
+  }
+  if ((this.stuckT += dt) > 0.7) {
+    if (Math.abs(a.x - this.sx) + Math.abs(a.z - this.sz) < 0.25 && (inp.mx || inp.mz) && !a.mantle) { inp.jump = true; this.path.length = this.pi = 0; this.pathT = 0; this.side = -this.side; }
+    this.stuckT = 0; this.sx = a.x; this.sz = a.z;
+  }
+};
+
+module.exports = Soldier;
+
+}, {"./math":"js/math.js","./ballistics":"js/ballistics.js","./audio":"js/audio.js"}];
+defs["js/yard.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * The practice yard: three short exercises against figures of paper, each for one thing a duel asks for. They run in a real court with
+ * the real controls, sounds and flight of the darts, so what is learnt here counts there. Nobody can lose anything: no renown,
+ * no win streak, no defeat; a personal best and three marks each, which are paid once.
+ *
+ *   find    a figure stands somewhere out of sight and is heard: turn to the sound, find it, hit it
+ *   track   a figure paces to and fro in the open: keep the sights on it
+ *   peek    a figure with a bow behind cover: shoot, and do not be where the dart arrives
+ *
+ * It stands to the match as trek.js does; hud_yard.js draws it. Everybody uses the Wayfarer's first crossbow, so that figures can be compared.
+ */
+var M = require('./math');
+var T = require('./i18n');
+var S = require('./save');
+var Actor = require('./actor');
+var ActorView = require('./actor_view');
+var Soldier = require('./soldier');
+var Audio = require('./audio');
+
+var READY = 2, ORDER = ['find', 'track', 'peek'], _reach = [];
+
+/** time: seconds; marks: what the three cranes ask for */
+var DRILLS = {
+  find: { icon: 'sound', time: 40, marks: [3, 6, 9], name: ['寻声', 'Listen'], unit: ['找到', 'Found'],
+    how: ['朝白弧转身，找到纸人，射一箭。', 'Turn to the white strokes, find the paper figure, hit it once.'], what: ['找到对手', 'Finding your rival'] },
+  track: { icon: 'eye', time: 30, marks: [30, 60, 100], name: ['随影', 'Follow'], unit: ['命中', 'Hits'],
+    how: ['纸人来回走。准星跟住它，一直射。', 'The figure paces to and fro. Keep your sights on it and shoot.'], what: ['跟住移动的人', 'Following a moving rival'] },
+  peek: { icon: 'wall', time: 45, marks: [4, 10, 18], name: ['隐射', 'Step and shoot'], unit: ['得分', 'Score'],
+    how: ['折一个纸弓手得一分，挨一箭扣一分。弓弦亮起就横移。', 'One point for every archer you fold, one less for every dart you take. Step aside when his bow lights up.'], what: ['打一下就躲', 'Hitting without being hit'] }
+};
+
+function Yard(match, id) {
+  this.m = match; this.id = DRILLS[id] ? id : 'find'; this.d = DRILLS[this.id];
+  this.clock = 0; this.score = 0; this.folds = 0; this.hurts = 0; this.shots = 0; this.hits = 0; this.soundT = 0; this.goneT = 0;
+  this.foe = null; this.end = null; this.next = ''; this.spot = null; this.dir = 1; this.turnT = 0;
+}
+
+/** From the constructor of the match, when everything else exists. */
+Yard.prototype.begin = function () {
+  var m = this.m, p = m.player, a;
+  p.arm(0, 'pulsar', p.finishes.pulsar || 'stock'); m.view.reset(p);
+  a = this.foe = new Actor({ id: 1, name: T('Paper soldier'), team: 'b', rating: 0, courier: p.courier === 'hart' ? 'ibis' : 'hart', palette: 'glacier',
+    loadout: { primary: 'pulsar', secondary: 'sidekick', melee: 'shiv', utility: 'frag' }, finishes: {}, maxHp: 100 });
+  a.view = new ActorView(a); a.ai = true; a.title = ''; a.folded = true;
+  new Soldier(a, m);
+  a.bot.archer = this.id === 'peek';
+  if (this.id !== 'peek') a.bot.update = function () {};               // it goes where the exercise wants it
+  m.actors.push(a); m.teams.b.push(a);
+  m.introLen = 0.05; m.vsLen = 0;
+  m.craneT = 1e9;
+};
+
+/** (Again) to the start: a countdown, then the clock runs. */
+Yard.prototype.arrive = function (id) {
+  var m = this.m, p = m.player, sp = m.world.spawns.a[0], n;
+  if (id) { this.id = id; this.d = DRILLS[id]; this.foe.bot.archer = id === 'peek'; this.foe.bot.update = id === 'peek' ? Soldier.prototype.update : function () {}; }
+  this.clock = this.d.time; this.score = this.folds = this.hurts = this.shots = this.hits = 0; this.end = null; this.goneT = 0; this.soundT = 0.6; this.spot = null;
+  m.shots.clear(); m._clearPerks(); m.props.reset(); m.feed.length = 0;
+  p.reset(sp.x, sp.y, sp.z, sp.yaw); m._hush(p);
+  if (this.id === 'track' && (n = this._stage())) p.reset(n.px, n.py, n.pz, n.yaw);
+  m.phase = 'countdown'; m.phaseT = READY; m.lastBeep = -1; m.round = 1;
+  m.roundTime = 999; m.roundWinner = m.byTime = m.matchWinner = null; m.killer = m.specTarget = null; m.timeScale = 1; m.slowT = 0;
+  m.view.reset(p);
+  m.crane = m.shard = null; m.craneT = 1e9; m.endOmen(true);
+  m.hud.onRoundStart(); m.ears.round();
+  this.foe.alive = false; this.foe.goneT = -9;
+  this._place();
+  m._level();
+};
+
+Yard.prototype.go = function () {};
+
+/* ------------------------------------------------------------------ places */
+
+/** An open stretch: somewhere to stand, and a line across the view, ten metres off, all of which can be seen from there. */
+Yard.prototype._stage = function () {
+  var nav = this.m.nav, w = this.m.world, i, j, a, b, dx, dz, d, ok, x, z, best = null;
+  for (i = 0; i < 900 && !best; i++) {
+    a = Math.floor(Math.random() * nav.px.length); b = Math.floor(Math.random() * nav.px.length);
+    dx = nav.px[b] - nav.px[a]; dz = nav.pz[b] - nav.pz[a]; d = Math.sqrt(dx * dx + dz * dz);
+    if (d < 9 || d > 12 || !nav.open[a] || !nav.open[b] || nav.wet[a] > 0.15 || nav.wet[b] > 0.15 || Math.abs(nav.py[a] - nav.py[b]) > 0.4) continue;
+    dx /= d; dz /= d;
+    for (ok = true, j = -3; j <= 3 && ok; j++) {
+      x = nav.px[b] - dz * j * 1.1; z = nav.pz[b] + dx * j * 1.1;
+      ok = w.free(x, z, 0.45, nav.py[b] + 0.3, nav.py[b] + 1.8) && Math.abs(w.support(x, z, 0.3, nav.py[b] + 0.4) - nav.py[b]) < 0.12 &&
+        w.clear(nav.px[a], nav.py[a] + 1.6, nav.pz[a], x, nav.py[b] + 0.5, z) && w.clear(nav.px[a], nav.py[a] + 1.6, nav.pz[a], x, nav.py[b] + 1.5, z);
+    }
+    if (ok) best = { px: nav.px[a], py: nav.py[a], pz: nav.pz[a], yaw: M.yawTo(dx, dz), x: nav.px[b], y: nav.py[b], z: nav.pz[b], ax: -dz, az: dx };
+  }
+  return (this.spot = best);
+};
+
+/** Where the next figure rises: out of sight for the first exercise, some way off for the third. */
+Yard.prototype._place = function () {
+  var m = this.m, nav = m.nav, p = m.player, a = this.foe, w = m.world, s = this.spot, best = -1, bs = -1e9, i, n, d, k, seen;
+  if (this.id === 'track' && s) { a.maxHp = 1e6; a.reset(s.x, s.y, s.z, s.yaw + Math.PI); }
+  else {
+    nav.reach(nav.nearest(p.x, p.y, p.z), 24, _reach);
+    for (i = 0; i < 60 && _reach.length; i++) {
+      n = _reach[Math.floor(Math.random() * _reach.length)]; d = M.len(nav.px[n] - p.x, 0, nav.pz[n] - p.z);
+      if (d < 7 || d > 17 || nav.wet[n] > 0.15 || !nav.open[n]) continue;
+      seen = w.clear(p.x, p.eyeY(), p.z, nav.px[n], nav.py[n] + 1.4, nav.pz[n]) && Math.abs(M.angleDiff(p.yaw, M.yawTo(nav.px[n] - p.x, nav.pz[n] - p.z))) < 0.8;
+      k = -Math.abs(d - 11) * 0.3 + Math.random() * 3 + (this.id === 'find' ? (seen ? -12 : 0) : (seen ? 5 : 0));
+      if (k > bs) { bs = k; best = n; }
+    }
+    if (best < 0) best = nav.nearest(w.spawns.b[0].x, w.spawns.b[0].y, w.spawns.b[0].z);
+    a.maxHp = this.id === 'find' ? 1 : 40;
+    a.reset(nav.px[best], nav.py[best], nav.pz[best], M.yawTo(p.x - nav.px[best], p.z - nav.pz[best]));
+  }
+  a.hp = a.maxHp; a.slot = 1; a.bot.reset(); m._hush(a);
+  this.turnT = 0.8; this.soundT = Math.min(this.soundT, 0.7);
+  Audio.play3d(Audio.has && Audio.has('paper_soldier_rise') ? 'paper_soldier_rise' : 'echo_make', a.x, a.y + 1, a.z, 1, 1);
+};
+
+/* ------------------------------------------------------------- every frame */
+
+Yard.prototype.update = function (dt, rawDt) {
+  var m = this.m, p = m.player, a = this.foe, s = this.spot, t;
+  if (m.phase === 'camp') { m.phaseT += rawDt; if (this.next) { t = this.next; this.next = ''; this.arrive(t); } return; }
+  if (m.phase !== 'live') return;
+  t = Math.ceil(this.clock); this.clock -= dt;
+  if (this.clock < 5 && Math.ceil(this.clock) !== t && this.clock > 0) Audio.play('count', 0.4, 1.12);
+  if (this.clock <= 0) { this.finish(); return; }
+  if (p.hp < p.maxHp && p.lastHurtT > 1) p.hp = Math.min(p.maxHp, p.hp + 60 * dt);
+  if (!a.alive) { if ((this.goneT += dt) > 0.45) { this.goneT = 0; this._place(); } return; }
+  if (this.id === 'find') {
+    this.soundT -= dt;
+    a.yaw = M.yawTo(p.x - a.x, p.z - a.z);
+    if (this.soundT <= 0) {                                                       // it treads on the spot
+      this.soundT = 1.5;
+      Audio.play3d(Audio.has && Audio.has('paper_soldier_step') ? 'paper_soldier_step' : 'robe', a.x, a.y, a.z, 1.4, M.rand(0.93, 1.07));
+      m.ears.hear(a, 'step', 40);
+    }
+  } else if (this.id === 'track' && s) {
+    this.turnT -= dt;
+    t = (a.x - s.x) * s.ax + (a.z - s.z) * s.az;
+    if (this.turnT <= 0 || t * this.dir > 2.7) { this.dir = t > 1.8 ? -1 : (t < -1.8 ? 1 : -this.dir); this.turnT = M.rand(0.8, 1.9); }
+    a.input.mx = s.ax * this.dir * 0.62 + (s.x - a.x + s.ax * t) * 0.6; a.input.mz = s.az * this.dir * 0.62 + (s.z - a.z + s.az * t) * 0.6;
+    a.yaw = M.yawTo(p.x - a.x, p.z - a.z); a.hp = a.maxHp;
+  }
+};
+
+/** Everything the player hits here is a figure of paper; what it did before it fell counts, not its defeat. */
+Yard.prototype.hit = function () { this.hits++; if (this.id === 'track') this.score++; };
+Yard.prototype.shot = function () { this.shots++; };
+Yard.prototype.hurt = function () { this.hurts++; if (this.id === 'peek') this.score = Math.max(0, this.score - 1); };
+/** The player himself never falls in the yard. */
+Yard.prototype.spare = function (o) { if (o !== this.m.player) return false; o.hp = 1; return true; };
+Yard.prototype.folded = function (o) { if (o === this.foe) { this.folds++; this.goneT = 0; if (this.id !== 'track') this.score++; } };
+
+/** The time is up: the board with what it was worth. A new exercise begins from there at once, without loading anything. */
+Yard.prototype.finish = function () {
+  var m = this.m;
+  this.clock = 0;
+  this.end = S.bookYard(this.id, this.score, Yard.count(this.score, this.d.marks));
+  this.ups = (this.ups || []).concat(this.end.ups);
+  m.phase = 'camp'; m.phaseT = 0; m.shots.clear();
+  m.hud.releaseAll(); if (m.hud.yardDone) m.hud.yardDone();
+  Audio.play(this.end.fresh || this.end.score > this.end.was ? 'round_win' : 'round_lose', 0.5);
+  require('./platform').exitPointerLock();
+};
+
+Yard.prototype.result = function () { return { id: this.id, ups: this.ups || [], to: this.to || '' }; };
+
+/** How many of the three marks a score is worth. */
+Yard.count = function (score, marks) { var n = 0; while (n < 3 && score >= marks[n]) n++; return n; };
+/** Which exercise comes after this one. */
+Yard.after = function (id) { return ORDER[(ORDER.indexOf(id) + 1) % ORDER.length]; };
+Yard.DRILLS = DRILLS; Yard.ORDER = ORDER;
+
+module.exports = Yard;
+
+}, {"./math":"js/math.js","./i18n":"js/i18n.js","./save":"js/save.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./soldier":"js/soldier.js","./audio":"js/audio.js","./platform":"js/platform.js"}];
+defs["js/hud_yard.js"] = [function (require, module, exports) {
+'use strict';
+/** The practice yard on the screen, mixed into HUD: the line at the top, the title before the clock runs, and the board at the end. Rules: yard.js. */
+var M = require('./math');
+var UI = require('./ui');
+var Yard = require('./yard');
+var T = require('./i18n');
+
+var C = UI.COL, WHITE = 0xfbf1de, GOLD = 0xf0cd80, HOT = 0xff8a66, WASH = 0x140f0e, OL = { ol: 0.5 };
+var GUARD = 0.7;                                       // seconds in which the board does not listen yet: the thumbs are still at work
+
+function of(zh, en) { return T.of([zh, en]); }
+
+module.exports = function (HUD) {
+  HUD.prototype.yardDone = function () { this.boardT = 0; };
+
+  /** Three cranes, golden when earned, with what each asks for beneath. */
+  HUD.prototype._cranes = function (cx, y, size, have, marks, a, step) {
+    var i, ui = this.ui, x;
+    for (i = 0; i < 3; i++) {
+      x = cx + (i - 1) * step;
+      ui.icon('crane', x, y, size, i < have ? GOLD : WHITE, (i < have ? 1 : 0.3) * a, 0, OL);
+      if (marks) ui.text(String(marks[i]), x, y + size * 0.78, 10.5, i < have ? GOLD : C.soft, { al: 'c', st: 1, a: a });
+    }
+  };
+
+  HUD.prototype._yardBar = function () {
+    var ui = this.ui, m = this.m, y = m.yard, cx = ui.W / 2, left = Math.max(0, Math.ceil(m.phase === 'live' ? y.clock : y.d.time)), have = Yard.count(y.score, y.d.marks), next = have < 3 ? y.d.marks[have] : 0;
+    ui.rect(cx - 96, -15, 192, 62, WASH, { a: 0.42, soft: 22, r: 20 });
+    ui.text(left + (T.lang === 'zh' ? ' 秒' : ' s'), cx - 52, 18, 15, left <= 5 && m.phase === 'live' ? HOT : WHITE, { al: 'c', st: 2, ol: 0.35 });
+    ui.text(String(y.score), cx, 17, 25, WHITE, { al: 'c', st: 2, ol: 0.35 });
+    ui.text(next ? '/ ' + next : '', cx + 32, 19, 12, GOLD, { al: 'c', st: 1, ol: 0.4 });
+    ui.icon('crane', cx + 60, 17, 17, have ? GOLD : WHITE, have ? 1 : 0.5, 0, OL);
+    if (have) ui.text('×' + have, cx + 77, 19, 11, GOLD, { al: 'c', st: 1, ol: 0.4 });
+  };
+
+  HUD.prototype._yardTitle = function () {
+    var ui = this.ui, m = this.m, d = m.yard.d, cx = ui.W / 2, H = ui.H, zh = T.lang === 'zh', n, l, i, w;
+    if (m.phase === 'countdown') {
+      n = Math.ceil(m.phaseT); l = ui.wrap(T.of(d.how), 13.5, 1, Math.min(460, ui.W - 80), true); w = 0;
+      for (i = 0; i < l.length; i++) w = Math.max(w, ui.measure(l[i], 13.5, 1));
+      ui.rect(cx - Math.max(110, w / 2 + 20), H * 0.225 - 18, Math.max(220, w + 40), 46 + l.length * 19, WASH, { a: 0.5, soft: 24, r: 18 });
+      ui.text(T.of(d.name), cx, H * 0.225, 21, WHITE, { al: 'c', st: 2, ol: 0.3, ls: zh ? 6 : 1 });
+      for (i = 0; i < l.length; i++) ui.text(l[i], cx, H * 0.225 + 27 + i * 19, 13.5, WHITE, { al: 'c', st: 1, ol: 0.4 });
+      if (n >= 1) ui.text(String(n), cx, H * 0.56, 54, WHITE, { al: 'c', st: 2, ol: 0.45, a: 0.4 + 0.6 * (n - m.phaseT < 0.5 ? 1 : 0.6) });
+    }
+  };
+
+  /** What it was worth, how far it is to the next mark, and on: once more, the next exercise, or into a duel. */
+  HUD.prototype._yardBoard = function () {
+    var ui = this.ui, m = this.m, y = m.yard, e = y.end, d = y.d, W = ui.W, H = ui.H, cx = W / 2, w = Math.min(500, W - ui.safeL - ui.safeR - 24), h = 252, x = cx - w / 2, t = m.phaseT, a = M.easeOut(M.clamp01(t / 0.3)), y0 = H / 2 - h / 2 + (1 - a) * 14, by = y0 + h - 56, on = ui.inputOn, line, bw, nx;
+    if (!e) return;
+    ui.rect(0, 0, W, H, 0x080504, { a: 0.62 * a });
+    ui.alpha = a;
+    ui.sheet(x, y0, w, h, {});
+    ui.text(of('试弩场', 'Practice yard') + '  ·  ' + T.of(d.name), cx, y0 + 24, 15, C.soft, { al: 'c', st: 2, ls: T.lang === 'zh' ? 2 : 0 });
+    ui.text(String(e.score), cx - 92, y0 + 80, 52, C.ink, { al: 'c', st: 2 });
+    ui.text(T.of(d.unit), cx - 92, y0 + 117, 11.5, C.soft, { al: 'c', st: 1 });
+    this._cranes(cx + 76, y0 + 72, 34, Math.max(e.marks, 0), d.marks, 1, 52);
+    line = e.tries < 2 ? of('第一次的成绩，记下了', 'Your first result is noted') : (e.score > e.was ? of('新的个人最好，比之前多 ' + (e.score - e.was), 'A new personal best, ' + (e.score - e.was) + ' more than before') :
+      of('个人最好 ' + e.best, 'Personal best ' + e.best));
+    ui.text(line, cx + 76, y0 + 118, 12, e.score > e.was && e.tries > 1 ? GOLD : C.soft, { al: 'c', st: 1, maxW: w / 2 - 10 });
+    if (y.id === 'track') line = y.shots ? of('射出 ' + y.shots + ' 箭，命中率 ' + Math.round(100 * Math.min(1, y.hits / y.shots)) + '%', y.shots + ' shots, ' + Math.round(100 * Math.min(1, y.hits / y.shots)) + '% on target') : '';
+    else if (y.id === 'peek') line = of('折了 ' + y.folds + ' 个，挨了 ' + y.hurts + ' 箭', y.folds + ' folded, ' + y.hurts + ' darts taken');
+    else line = e.score ? of('平均 ' + (d.time / e.score).toFixed(1) + ' 秒找到一个', 'One every ' + (d.time / e.score).toFixed(1) + ' s') : of('还没找到。停下来，看白弧在哪边', 'None yet. Stand still and see where the white strokes are');
+    ui.text(line, cx, y0 + 146, 13, C.ink, { al: 'c', st: 1, maxW: w - 40 });
+    if (e.fresh) line = of('新得 ' + e.fresh + ' 枚鹤印：+' + e.xp + ' 经验，+' + e.shards + ' 碎星', e.fresh + (e.fresh > 1 ? ' new marks' : ' new mark') + ': +' + e.xp + ' XP, +' + e.shards + ' shards');
+    else if (e.marks < 3) line = of('再多 ' + (d.marks[e.marks] - e.score) + '，就是第 ' + (e.marks + 1) + ' 枚鹤印', (d.marks[e.marks] - e.score) + ' more for mark ' + (e.marks + 1));
+    else line = of('三枚鹤印都到手了', 'All three marks are yours');
+    ui.text(line, cx, y0 + 169, 13, e.fresh ? GOLD : C.soft, { al: 'c', st: 1, maxW: w - 40 });
+    if (t < GUARD) ui.inputOn = false;
+    bw = (w - 32 - 30) / 4; nx = Yard.after(y.id);
+    if (ui.ghost(x + 16, by, bw - 14, 40, { label: T('Lobby'), size: 13.5, snd: 'back' })) { y.to = ''; m.finish(true); }
+    else if (ui.ghost(x + 16 + bw - 4, by, bw + 8, 40, { label: of('练', 'Try ') + T.of(Yard.DRILLS[nx].name), size: 13.5 })) y.next = nx;
+    else if (ui.button(x + 16 + 2 * bw + 14, by, bw, 40, { label: of('去决斗', 'Duel'), kind: 'ink', size: 15 })) { y.to = 'duel'; m.finish(true); }
+    else if (ui.button(x + 16 + 3 * bw + 24, by, bw + 6, 40, { label: of('再练一次', 'Once more'), size: 15 })) y.next = y.id;
+    ui.inputOn = on;
+    ui.alpha = 1;
+  };
+};
+
+}, {"./math":"js/math.js","./ui":"js/ui.js","./yard":"js/yard.js","./i18n":"js/i18n.js"}];
 defs["js/hud.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -26405,6 +26961,14 @@ function HUD(match, ui) {
   this.hit = { t: 0, head: false, kill: false, big: 0 };
   this.flashCol = 0xffffff; this.flashA = 0;
   this.hurts = [];
+  this.ears = [];       // sounds of rivals outside the picture, see ears.js
+  this.helpA = 0;       // how clearly the help with aiming shows itself
+  this.told = match.learner;                  // the first matches: signs say what they mean
+  this.slips = 0;       // taps that just missed a button
+  this.lockT = 0;       // when he asked for the mouse to be caught; not every window allows it
+  this.coverT = 0;      // his last shot ended on what the rival stands behind
+  this.mercyT = 0;      // the ward for whoever lost two rounds running is being announced
+  this.desk = false;    // a mouse was at work last: the pause sheet shows its switches
   this.hurtA = 0;
   this.nums = [];
   this.banner = null;
@@ -26473,6 +27037,12 @@ HUD.prototype._hit = function (x, y) {
   return best;
 };
 
+/** Just past the edge of a button: most likely meant for it. Only counted, for the record of trials. */
+HUD.prototype._beside = function (x, y) {
+  for (var k in this.btn) { var b = this.btn[k], dx = x - b.x, dy = y - b.y, d = Math.sqrt(dx * dx + dy * dy) - b.r; if (d >= 9 && d < 20) return true; }
+  return false;
+};
+
 HUD.prototype.releaseAll = function () {
   this.ui.letGo();
   this.touches = {};
@@ -26520,8 +27090,9 @@ HUD.prototype.readInput = function (dt) {
         if (role === 'pause') { inp.pause = true; role = 'none'; }
         else if (role && role.charAt(0) === 's' && role.length === 5) { inp.slot = +role.charAt(4); this.pressT[role] = 0.18; role = 'none'; }
         else if (!role) {
+          if (m.phase === 'live' && this._beside(x, y)) this.slips++;
           role = this._free(e.id, x, y);
-          if (role === 'look' && P.hasKeyboard && m.phase !== 'roundEnd' && m.player.alive) P.requestPointerLock();
+          if (role === 'look' && P.hasKeyboard && m.phase !== 'roundEnd' && m.player.alive) { this.lockT = this.lockT || this.time + 0.01; P.requestPointerLock(); }
         } else {
           this.pressT[role] = 0.18;
           if (role === 'fire') this.fireHeld = this.fireTap = true;
@@ -26594,7 +27165,7 @@ HUD.prototype.readInput = function (dt) {
     fireMouse = P.mouse.left; adsMouse = P.mouse.right;
     if (fireMouse && !this.clicked && m.phase === 'roundEnd') m.skipRound();
     this.clicked = fireMouse;
-    this.wasLocked = true;
+    this.wasLocked = this.desk = true;
   } else if (this.wasLocked) {
     // pointer lock lost (Esc in a browser): open the pause menu instead of leaving the player helpless
     this.wasLocked = false;
@@ -26655,10 +27226,12 @@ HUD.prototype.announce = function (kind, actor) {
 HUD.prototype.onRoundStart = function () {
   this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0; this.ann = null; this.note = null;
   this.crouchOn = false; this.adsOn = false; this.death = null; this.roundMsg = null; this.banner = null;
-  this.folds.length = 0; this.wadeT = 0;
+  this.folds.length = 0; this.wadeT = 0; this.coverT = 0;
   this.releaseAll();
 };
 HUD.prototype.onGo = function () { this.goT = 0.9; };
+/** The player's shot was right but for the thing in its way. */
+HUD.prototype.covered = function () { if (!this.m.settings.classic) this.coverT = 0.8; };
 HUD.prototype.onRoundEnd = function (winner) {
   var m = this.m, by = m.byTime, line = '';
   // under the verdict: what decided when time ran out, the own side first; otherwise what the next round can bring
@@ -26683,6 +27256,8 @@ HUD.prototype.update = function (dt) {
   this.flashA = Math.max(0, this.flashA - dt * (this.flashA > 0.5 ? 0.9 : 1.6));
   this.hurtA = Math.max(0, this.hurtA - dt * 1.4);
   if (this.goT > 0) this.goT -= dt;
+  if (this.coverT > 0) this.coverT -= dt;
+  this.helpA = M.damp(this.helpA, m.phase === 'live' && m.aimHelp ? m.helpK : 0, 12, dt);
   for (i = this.hurts.length - 1; i >= 0; i--) { this.hurts[i].t -= dt; if (this.hurts[i].t <= 0) this.hurts.splice(i, 1); }
   for (i = this.nums.length - 1; i >= 0; i--) { this.nums[i].t += dt; if (this.nums[i].t > 0.9) this.nums.splice(i, 1); }
   if (this.banner) { this.banner.t += dt; if (this.banner.t > 2.4) this.banner = null; }
@@ -26725,28 +27300,28 @@ HUD.prototype.draw = function () {
 
   // hurt and nearly folded: ink creeps in from the edges
   if (play && p.alive) {
-    var low = p.hp < 50 ? (1 - p.hp / 50) * (0.56 + 0.08 * Math.sin(this.time * 5)) : 0, va = Math.min(0.80, this.hurtA * 0.8 + low);
+    var low = p.hp < 50 ? (1 - p.hp / 50) * (0.56 + (m.settings.motion === false ? 0 : 0.08 * Math.sin(this.time * 5))) : 0, va = Math.min(0.80, this.hurtA * 0.8 + low);
     if (va > 0.01) ui.vignette(0x0a0506, va, 0.78 - low * 0.16, 1.26 - low * 0.10, 0.55);
     if (p.healLeft > 0) ui.vignette(0xbfe3c4, 0.26, 0.74, 1.35, 0.4);
     if (p.stun > 0) { _a.a = Math.min(0.6, p.stun * 0.32); ui.rect(0, 0, W, H, 0xf6ecd6, _a); }
   }
   if (this.flashA > 0.01) { _a.a = Math.min(0.9, this.flashA); ui.rect(0, 0, W, H, this.flashCol, _a); }
 
-  if (phase === 'camp') { this._stopScreen(); this.hintR.w = 0; return; }
+  if (phase === 'camp') { if (m.yard) this._yardBoard(); else this._stopScreen(); this.hintR.w = 0; return; }
   if (fp && p.alive && phase !== 'countdown') this._crosshair(scoped, def);
   if (play) {
-    if (m.trek) { this._runBoard(); this._runPointer(); } else this._scoreboard();
+    if (m.trek) { this._runBoard(); this._runPointer(); } else if (m.yard) this._yardBar(); else this._scoreboard();
     this._events();
-    if (p.alive) this._hurtArcs();
-    this._feed();
-    if (p.alive) { this._status(); if (!P.mouse.locked) this._controls(); }
+    if (p.alive) { this._ears(); this._hurtArcs(); }
+    if (!m.yard) this._feed();
+    if (p.alive && !(phase === 'roundEnd' && m.coach && m.coach.tip)) { this._status(); if (!P.mouse.locked) this._controls(); }
     else if (!m.trek) this._deathPanel();
     var pr = this.pauseR, px = pr.x + pr.w / 2, py = pr.y + pr.h / 2;
     ui.icon('pause', px, py, 17, WHITE, 0.8, 0, OL);
   }
 
-  if (m.trek) this._runTitle(); else { this._banners(); this._note(); }
-  if (phase === 'intro') { if (m.trek) this._runIntro(); else this._intro(); }
+  if (m.trek) this._runTitle(); else if (m.yard) this._yardTitle(); else { this._banners(); this._note(); }
+  if (phase === 'intro' && !m.yard) { if (m.trek) this._runIntro(); else this._intro(); }
   if (phase === 'victory') this._victory();
   this.hintR.w = 0;
   if (this.tut.step < 99 && phase === 'live' && p.alive && !m.paused) this._tutorial();
@@ -26787,13 +27362,14 @@ HUD.prototype._worldTags = function () {
     var t = n.t, sc = t < 0.13 ? M.lerp(n.head ? 2 : 1.6, 1, M.easeOut(t / 0.13)) : 1, al = t > 0.55 ? 1 - (t - 0.55) / 0.35 : 1, nx = _p[0] * W + n.ox, ny = Math.max(m.trek ? 74 : 56, _p[1] * H - 13);      // above the health line, below the score
     if (n.fresh) { n.fresh = false; n.side = n.side || (Math.abs(nx - W / 2) < 40 && Math.abs(ny - H / 2) < 30); }
     if (n.side) { nx = W / 2 + 41 + n.ox * 0.4; ny = H / 2 - 12 - t * 16; }                   // never on the crosshair, but beside it
-    ui.text(String(n.amount), nx, ny, n.head ? 19 : 15, n.head ? GOLD : WHITE, tx('c', 2, 0.65, al * stage, sc));
+    ui.text(String(n.amount), nx, ny, n.head ? 20 : 15, WHITE, tx('c', 2, 0.65, al * stage, sc));
+    if (n.head) ui.icon('head', nx - 8 - 5.5 * String(n.amount).length, ny, 15, WHITE, al * stage, 0, OL);
   }
   // the place Paper Echo would take the player back to
   var ec = p.echo;
   if (ec && p.alive && m.fpView && cam.project(_p, ec.x, ec.y + 2.1, ec.z)) {
     var ex = M.clamp(_p[0] * W, ui.safeL + 60, W - ui.safeR - 60), ey = M.clamp(_p[1] * H, 60, H - 130);
-    ui.icon('echo', ex, ey, 21, GOLD, ec.live ? 0.95 : 0.5, 0, OL);
+    ui.icon('echo', ex, ey, 21, WHITE, ec.live ? 0.95 : 0.5, 0, OL);
   }
 };
 
@@ -26848,29 +27424,34 @@ HUD.prototype._crosshair = function (scoped, def) {
       }
       lines(1);
       ui.circle(cx, cy, 2.4, 0x0c0807, 0.4); ui.circle(cx, cy, 1.4, col, 0.96);
-      // gravity is real: with slow projectiles a gold dot shows where a shot lands at long range
+      // gravity is real: with slow projectiles a small ring shows where a shot lands at long range
       var d = Math.tan(this._drop(def)) * px;
-      if (d > gap + len + 3) { ui.circle(cx, cy + d, 2, 0x0c0807, 0.35); ui.circle(cx, cy + d, 1.15, GOLD, 0.95); }
+      if (d > gap + len + 3) { ui.circle(cx, cy + d, 2.4, 0x0c0807, 0.4); ui.circle(cx, cy + d, 1.5, WHITE, 0.95, 0.9); }
     }
   }
   if (climb) {
     var mt = M.clamp01(p.mantle.t / (p.mantle.dur || 0.45));
-    ui.icon('climb', cx, cy, 24, WHITE, 0.9, 0, OL); ui.arc(cx, cy, 20, 2, 0, M.TAU * mt, GOLD, 0.9);
+    ui.icon('climb', cx, cy, 24, WHITE, 0.9, 0, OL); ui.arc(cx, cy, 20, 2, 0, M.TAU * mt, WHITE, 0.9);
   } else if (p.drinkT > 0 || (p.reloading && def.reload)) {
     // both hands are busy: with the gourd or with the magazine
     var tea = p.drinkT > 0, t = M.clamp01(1 - (tea ? p.drinkT / (p.util.def.drink || 1.2) : p.reloadT * p.loadK / (def.reload * (m.reloadK || 1))));
     ui.arc(cx, cy, 24, 4, 0, M.TAU, 0x0c0807, 0.28);
-    ui.arc(cx, cy, 24, 2, 0, M.TAU * t, GOLD, 0.95);
+    ui.arc(cx, cy, 24, 2.4, 0, M.TAU * t, WHITE, 0.95);
     ui.text(T(tea ? 'Drinking' : 'Reloading'), cx, cy + 39, 11, WHITE, tx('c', 1, 0.6, 0.9));
   } else if (def.mag && p.cur().ammo === 0) ui.text(T('Empty'), cx, cy + 39, 12, HOT, tx('c', 1, 0.65));
+  else if (this.coverT > 0 && m.phase === 'live') {
+    var ca = M.clamp01(this.coverT / 0.25), cs = T('Behind cover'), cw = ui.measure(cs, 11.5, 1);
+    ui.icon('wall', cx - cw / 2 - 5, cy + 39, 15, WHITE, ca, 0, OL); ui.text(cs, cx + 7, cy + 39, 11.5, WHITE, tx('c', 1, 0.65, ca));
+  }
+  this._help(cx, cy, scoped || climb);
 
-  // hit confirm: four slips of paper snap shut around the point and spring open again; gold for the mask, vermilion for the last one
+  // hit confirm: four slips of paper snap shut around the point and spring open again; with folded corners for the mask, golden for the last one
   var h = this.hit;
   if (h.t <= 0) return;
   var dur = h.kill ? 0.5 : 0.26, t0 = dur - h.t, in0 = h.kill ? 0.055 : 0.04, e = t0 < in0 ? 1 - t0 / in0 : 0, k = M.clamp01((t0 - in0) / (dur - in0)), wide = h.kill ? 12 : 3 + 3 * h.big;
-  var r0 = 5.5 + e * (h.kill ? 26 : 13) + M.easeOut(k) * wide, r1 = r0 + (h.kill ? 10 : 6 + 2.5 * h.big), ha = (1 - k * k * k) * (1 - e * 0.55), hc = h.kill ? HOT : (h.head ? GOLD : WHITE), lw = (h.kill ? 3.4 : (h.head ? 2.9 : 2.1)) * (1 - 0.45 * k);
+  var r0 = 5.5 + e * (h.kill ? 26 : 13) + M.easeOut(k) * wide, r1 = r0 + (h.kill ? 10 : 6 + 2.5 * h.big), ha = (1 - k * k * k) * (1 - e * 0.55), hc = h.kill ? GOLD : WHITE, lw = (h.kill ? 3.4 : (h.head ? 2.9 : 2.1)) * (1 - 0.45 * k);
   if (h.kill) {
-    ui.circle(cx, cy, 9 + M.easeOut(k) * 27, 0x0c0807, 0.35 * (1 - k), 4 * (1 - k) + 1); ui.circle(cx, cy, 9 + M.easeOut(k) * 27, HOT, 0.85 * (1 - k), 2.4 * (1 - k) + 0.5);
+    ui.circle(cx, cy, 9 + M.easeOut(k) * 27, 0x0c0807, 0.35 * (1 - k), 4 * (1 - k) + 1); ui.circle(cx, cy, 9 + M.easeOut(k) * 27, GOLD, 0.85 * (1 - k), 2.4 * (1 - k) + 0.5);
   }
   for (i = 0; i < 4; i++) {
     var sx = i < 2 ? 1 : -1, sy = i % 2 ? 1 : -1;
@@ -26891,6 +27472,49 @@ HUD.prototype._hurtArcs = function () {
     ui.arc(cx, cy, 64.6, 1.5, a - 0.19, a + 0.19, 0xffb59c, al * 0.8);
   }
 };
+
+/**
+ * The rivals' sounds: strokes of paper white on a ring of their own, outside that of the wounds. Steps are two thin strokes, a shot three,
+ * the side where they start or were last heard one wide one with a point. A direction, not a place.
+ */
+HUD.prototype._ears = function () {
+  var ui = this.ui, L = this.ears, cx = ui.W / 2, cy = ui.H / 2, yaw = this.m.fpView ? this.m.player.yaw : this.m.cam.yaw, i, j, e, a, al, n, w, r;
+  for (i = 0; i < L.length; i++) {
+    e = L[i]; a = -M.angleDiff(yaw, e.yaw);
+    al = Math.min(1, (e.len - e.t) / 0.12) * M.clamp01(e.t / 0.45) * (0.62 + 0.38 * e.k);
+    n = e.kind === 'shot' ? 3 : (e.kind === 'step' ? 2 : 1); w = n === 1 ? 0.34 : 0.17;
+    for (j = 0; j < n; j++) {
+      r = 78 + j * 6;
+      ui.arc(cx, cy, r, 4.6, a - w - j * 0.045 - 0.02, a + w + j * 0.045 + 0.02, 0x0c0807, al * 0.42);
+      ui.arc(cx, cy, r, n === 1 ? 2.8 : 2.2, a - w - j * 0.045, a + w + j * 0.045, WHITE, al * (1 - j * 0.2));
+    }
+    if (n > 1) continue;
+    ui.icon('next', cx + Math.sin(a) * 90, cy - Math.cos(a) * 90, 12, WHITE, al, a - Math.PI / 2, OL);
+    if (this.told) this._sideWord(e, a, cx, cy, al);
+  }
+};
+/** In the first matches the stroke says what it is. */
+HUD.prototype._sideWord = function (e, a, cx, cy, al) {
+  var ui = this.ui, s = T(e.kind === 'start' ? 'Your rival starts over there' : 'You hear him over there'), w = ui.measure(s, 12, 1), x = cx + Math.sin(a) * 104, y = cy - Math.cos(a) * 104;
+  x = Math.sin(a) >= 0 ? x + w / 2 * Math.min(1, Math.abs(Math.sin(a)) * 1.6) : x - w / 2 * Math.min(1, Math.abs(Math.sin(a)) * 1.6);
+  haze(ui, x, y, w + 18, 20, 0.42 * al);
+  ui.text(s, x, y, 12, WHITE, tx('c', 1, 0.55, al));
+};
+
+/** The help with aiming shows itself: four small corners draw in on the rival while it holds him; under the mouse a word when auto-fire shoots. */
+HUD.prototype._help = function (cx, cy, off) {
+  var ui = this.ui, m = this.m, k = this.helpA, i, x, y, r;
+  if (m.settings.classic) return;
+  if (off || k < 0.06) return;
+  r = M.lerp(32, 25, k);
+  for (i = 0; i < 4; i++) {
+    x = cx + (i < 2 ? r : -r); y = cy + (i % 2 ? r : -r) * 0.86;
+    HOLD.a = 0.62 * M.clamp01(k * 1.8);
+    ui.rect(i < 2 ? x - 6 : x, y - 0.6, 6, 1.4, WHITE, HOLD); ui.rect(x - 0.7, i % 2 ? y - 6 : y, 1.4, 6, WHITE, HOLD);
+  }
+  if (m.autoShot && P.mouse.locked) ui.text(T('Auto'), cx, cy + 39, 11, WHITE, tx('c', 1, 0.6, 0.9));
+};
+var HOLD = { a: 0.6 }, AUTO0 = { a: 0.55, r: 7 }, AUTO1 = { a: 0.95, r: 7 };
 
 HUD.prototype._scoreboard = function () {
   var ui = this.ui, m = this.m, cx = ui.W / 2, y = 5, i, n = m.mode.target, na = m.teams.a.length, w = 118 + na * 34;
@@ -27060,7 +27684,7 @@ HUD.prototype._weaponSign = function (id, cx, cy, w, col, a) {
 /** Health, ammunition and the three weapons at the bottom centre: numbers and hairlines straight on the picture. */
 HUD.prototype._status = function () {
   var ui = this.ui, p = this.m.player, i, s0 = this.slotR[0], s2 = this.slotR[2], x0 = s0.x, x1 = s2.x + s2.w, y = s0.y - 17, r, sl, on;
-  var hp = Math.max(0, this.hpShown), cur = p.cur(), col = hp > 75 ? WHITE : (hp > 40 ? GOLD : HOT);
+  var hp = Math.max(0, this.hpShown), cur = p.cur(), col = hp > 40 ? WHITE : HOT;
   wash(ui, x0 - 10, y - 8, x1 - x0 + 20, 60, 0.34);
   if (hp !== this._hpv) { this._hpv = hp; this._hps = String(Math.ceil(hp)); }
   ui.text(this._hps, x0 + 30, y + 1, 20, col, tx('r', 2, 0.45));
@@ -27068,7 +27692,7 @@ HUD.prototype._status = function () {
   ui.rect(bx, y, bw, 3, WHITE, HPBED);
   if (this.hpLag > hp + 0.5) ui.rect(bx, y, bw * M.clamp01(this.hpLag / full), 3, HOT, LAG);
   if (hp > 0.5) ui.rect(bx, y, bw * M.clamp01(hp / full), 3, col);
-  if (shield) ui.rect(bx, y - 3.6, Math.min(bw, bw * shield / full), 1.8, this.blockT > 0 ? WHITE : GOLD);
+  if (shield) ui.rect(bx, y - 3.6, Math.min(bw, bw * shield / full), 1.8, this.blockT > 0 ? HOT : BONE);
   if (this.m.trek) for (i = 0; i < this.m.trek.run.refolds; i++) ui.icon('crane', bx + 6 + i * 13, y - 10, 12, GOLD, 0.95, 0, OL);
   if (cur.def.mag) {
     if (cur.ammo !== this._am) { this._am = cur.ammo; this._ams = String(cur.ammo); }
@@ -27090,11 +27714,11 @@ HUD.prototype._status = function () {
   }
   for (i = 0; i < 3; i++) {
     r = this.slotR[i]; sl = p.slots[i]; on = p.slot === i;
-    if (P.hasKeyboard) ui.text(KEYS[i], r.x + 6, r.y + 8, 9.5, on ? GOLD : C.dim, tx('l', 1, 0.5));
+    if (P.hasKeyboard) ui.text(KEYS[i], r.x + 6, r.y + 8, 9.5, on ? WHITE : C.dim, tx('l', 1, 0.5));
     if (sl.def.mag && !on) ui.text(String(sl.ammo), r.x + r.w - 5, r.y + r.h - 7, 10, sl.ammo === 0 ? HOT : SPARE, tx('r', 1, 0.6));
   }
 };
-var CARD0 = { a: 0.16, r: 2 }, HPBED = { a: 0.22 }, LAG = { a: 0.55 }, KEYS = ['1', '2', '3'], SLOT = ['slot0', 'slot1', 'slot2'], SPARE = 0xe9dcc2;
+var BONE = 0xe9dcc2, CARD0 = { a: 0.16, r: 2 }, HPBED = { a: 0.22 }, LAG = { a: 0.55 }, KEYS = ['1', '2', '3'], SLOT = ['slot0', 'slot1', 'slot2'], SPARE = 0xe9dcc2;
 
 /** Round control: ink wash, gold hairline, brush sign. */
 HUD.prototype._button = function (key, active) {
@@ -27122,6 +27746,12 @@ HUD.prototype._controls = function () {
   ui.circle(f.x, f.y, fr, fd ? 0xd8482c : 0x9c2f1c, fd ? 0.86 : 0.6, 0, 1);
   ui.circle(f.x, f.y, fr - 0.6, 0xffd9c0, fd ? 1 : 0.6, 1);
   ui.icon(def.kind === 'melee' ? 'blade' : 'fire', f.x, f.y, f.r * 1.026, WHITE, 1, 0, OL);
+  // auto-fire says that it is there, and lights up while it is the one that shoots
+  if (this.m.autoOn && !this.m.settings.classic) {
+    var af = this.m.autoShot, aw = ui.measure(T('Auto'), 10.5, 1) + 14;
+    ui.rect(f.x - aw / 2, f.y + f.r - 9, aw, 15, af ? 0xffd9c0 : WASH, af ? AUTO1 : AUTO0);
+    ui.text(T('Auto'), f.x, f.y + f.r - 1.5, 10.5, af ? 0x7a1d0c : WHITE, tx('c', 1, 0, af ? 1 : 0.85));
+  }
   this._button('jump', false);
   this._button('crouch', this.crouchOn || p.sliding);
   if (def.kind !== 'melee') { this._button('ads', this.adsOn); this._button('reload', p.reloading); }
@@ -27135,18 +27765,18 @@ HUD.prototype._utility = function (p) {
   if (ec) {
     if (ec.t > this.echoMax) this.echoMax = ec.t;
     var pl = ec.live ? 0.8 + 0.2 * Math.sin(this.time * 9) : 0.55;
-    ui.circle(u.x, u.y, u.r, down ? 0x6a2a1c : 0x7a5314, 0.62, 0, 1);
-    ui.arc(u.x, u.y, u.r, 2.6, 0, M.TAU * M.clamp01(ec.t / this.echoMax), GOLD, pl);
-    ui.icon('swap', u.x, u.y, u.r * 1.12, 0xffe9bd, ec.live ? 1 : 0.6, 0, OL);
-    ui.text(T('Swap'), u.x, u.y - u.r - 9, 11.5, GOLD, tx('c', 1, 0.6, pl));
+    ui.circle(u.x, u.y, u.r, down ? 0x6a2a1c : WASH, 0.62, 0, 1);
+    ui.arc(u.x, u.y, u.r, 2.6, 0, M.TAU * M.clamp01(ec.t / this.echoMax), WHITE, pl);
+    ui.icon('swap', u.x, u.y, u.r * 1.12, WHITE, ec.live ? 1 : 0.6, 0, OL);
+    ui.text(T('Swap'), u.x, u.y - u.r - 9, 11.5, WHITE, tx('c', 1, 0.6, pl));
     return;
   }
   var ready = cd <= 0;
   ui.circle(u.x, u.y, u.r, down ? 0x6a2a1c : WASH, down ? 0.62 : 0.42, 0, 1);
-  ui.circle(u.x, u.y, u.r - 0.5, ready ? GOLD : WHITE, ready ? 0.95 : 0.24, 1.1);
-  ui.icon(u.icon, u.x, u.y, u.r * 1.12, ready ? 0xffe9bd : WHITE, ready ? 1 : 0.34, 0, OL);
+  ui.circle(u.x, u.y, u.r - 0.5, WHITE, ready ? 0.95 : 0.24, ready ? 1.6 : 1.1);
+  ui.icon(u.icon, u.x, u.y, u.r * 1.12, WHITE, ready ? 1 : 0.34, 0, OL);
   if (ready) return;
-  ui.arc(u.x, u.y, u.r, 2.4, 0, M.TAU * M.clamp01(1 - cd / ud.cd), GOLD, 0.9);
+  ui.arc(u.x, u.y, u.r, 2.4, 0, M.TAU * M.clamp01(1 - cd / ud.cd), WHITE, 0.85);
   var c = Math.ceil(cd);
   if (c !== this._cd) { this._cd = c; this._cds = String(c); }
   ui.text(this._cds, u.x, u.y, 16, WHITE, tx('c', 2, 0.65));
@@ -27175,173 +27805,11 @@ HUD.sizeSlider = function (ui, settings, x, y, w) {
 
 require('./hud2')(HUD);
 require('./hud_run')(HUD);
+require('./hud_yard')(HUD);
 
 module.exports = HUD;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./assets":"js/assets.js","./i18n":"js/i18n.js","./hud2":"js/hud2.js","./hud_run":"js/hud_run.js"}];
-defs["js/soldier.js"] = [function (require, module, exports) {
-'use strict';
-/**
- * A paper soldier: folded in a moment, brave, not clever. He comes straight at the courier in the sand-coloured dress of the
- * paper he was cut from, lifts his blade where everybody can see it, and strikes. Every fourth or so carries a small crossbow
- * and stays back. He drives his Actor through the same input as a player and the bots do (see bot.js, whose interface this has).
- *
- * Fairness: a blow is announced for almost half a second, a dart for a whole one, and never more than two of the host strike at
- * the same time (match.trek.turns).
- */
-var M = require('./math');
-var B = require('./ballistics');
-var Audio = require('./audio');
-
-var _at = [0, 0, 0], _aim = [0, 0, 0];
-var RISE = 0.75, WIND = 0.42, DRAW = 0.85;
-
-function Soldier(actor, match) {
-  this.a = actor; this.m = match;
-  this.path = []; this.pi = 0;
-  actor.bot = this;
-  this.skill = 0.2; this.spreadMul = 1.6; this.slack = 0;
-  this.archer = false;
-  this.reset();
-}
-
-Soldier.prototype.reset = function () {
-  this.target = null; this.body = null; this.visible = false; this.seeT = 0;
-  this.mx = this.my = this.mz = 0; this.memT = 9; this.holdT = 0; this.utilT = 9;
-  this.path.length = 0; this.pi = 0; this.pathT = 0; this.senseT = Math.random() * 0.2;
-  this.state = 'come'; this.t = 0; this.rest = M.rand(0.2, 0.8); this.side = Math.random() < 0.5 ? -1 : 1;
-  this.stuckT = 0; this.sx = this.a.x; this.sz = this.a.z; this.turn = false;
-};
-Soldier.prototype.onHurt = function () {};
-Soldier.prototype._remember = function (o) { this.mx = o.x; this.my = o.y; this.mz = o.z; this.memT = 0; };
-
-/** Leaves his place in the line of those who may strike. */
-Soldier.prototype.drop = function () { if (this.turn) { this.turn = false; this.m.trek.turns--; } };
-
-Soldier.prototype._go = function (x, y, z) {
-  var nav = this.m.nav, a = this.a;
-  nav.path(nav.nearest(a.x, a.y, a.z), nav.nearest(x, y, z), this.path, null);
-  this.pi = 0;
-};
-
-Soldier.prototype._sense = function () {
-  var a = this.a, p = this.m.player, e = p.echo, o = p, d;
-  if (e && e.live && M.len(e.x - a.x, 0, e.z - a.z) < M.len(p.x - a.x, 0, p.z - a.z)) o = e;       // he falls for a paper double
-  this.target = p.alive ? p : null; this.body = o;
-  d = M.len(o.x - a.x, 0, o.z - a.z);
-  this.visible = false;
-  if (!p.alive || p.veilT > 0 && d > 2.5 || d > this.m.sight + 2) return;
-  o.spot(false, _at);
-  this.visible = this.m.world.clear(a.x, a.eyeY(), a.z, _at[0], _at[1], _at[2]);
-  if (this.visible) this._remember(o); else if (this.memT > 1.2) this._remember(o);
-};
-
-Soldier.prototype.update = function (dt) {
-  var a = this.a, m = this.m, inp = a.input, o, dx, dz, d, yaw, k;
-  inp.fire = inp.ads = inp.crouch = false; inp.mx = inp.mz = 0;
-  if (!a.alive || m.phase !== 'live') { this.drop(); return; }
-  if (a.spawnT < RISE) return;                                                  // he is still being folded
-  this.memT += dt; this.t += dt; this.rest -= dt; this.pathT -= dt;
-  if ((this.senseT -= dt) <= 0) { this.senseT = 0.16 + Math.random() * 0.06; this._sense(); }
-  o = this.body;
-  if (!o || !this.target) return;
-  if (this.visible) this.seeT += dt; else this.seeT = 0;
-  if (a.slot !== (this.archer ? 1 : 2) && a.meleeT <= 0) inp.slot = this.archer ? 1 : 2;
-  dx = (this.visible ? o.x : this.mx) - a.x; dz = (this.visible ? o.z : this.mz) - a.z; d = Math.sqrt(dx * dx + dz * dz) || 1;
-  yaw = M.yawTo(dx, dz);
-  if (this.archer) yaw = this._bow(dt, o, d, yaw); else this._blade(dt, o, d);
-  this._walk(dt);
-  if (this.state === 'come' && a.speed > 1 && !(this.visible && d < 7)) yaw = M.yawTo(a.vx, a.vz);
-  k = (this.state === 'come' ? 7 : 4.2) * dt * (a.stun > 0 ? 0.3 : 1);
-  a.yaw = M.wrapAngle(a.yaw + M.clamp(M.angleDiff(a.yaw, yaw), -k, k));
-  if (!this.archer || this.state === 'come') a.pitch = M.damp(a.pitch, M.clamp(M.pitchTo(dx, (o.y + 1.1) - a.eyeY(), dz), -0.9, 0.9), 8, dt);
-};
-
-/** Run up, wait for a turn, lift the blade, strike, step back. */
-Soldier.prototype._blade = function (dt, o, d) {
-  var a = this.a, m = this.m, inp = a.input, reach = a.slots[2].def.reach, x, z, k;
-  if (this.state === 'wind') {
-    if (a.stun > 0 || d > reach + 1.9) { this.state = 'come'; this.drop(); this.rest = 0.5; return; }
-    if (d > reach * 0.72) { inp.mx = (o.x - a.x) / d; inp.mz = (o.z - a.z) / d; }                  // the last step belongs to the blow
-    if (this.t > WIND) { inp.fire = true; if (a.meleeT > 0) { this.state = 'back'; this.t = 0; this.rest = M.rand(0.7, 1.5); } else if (this.t > WIND + 0.4) { this.state = 'come'; this.drop(); } }
-    return;
-  }
-  if (this.state === 'back') {
-    if (this.t > 0.35) this.drop();
-    if (this.t > 0.7) this.state = 'come';
-    else if (this.t > 0.3) { inp.mx = -(o.x - a.x) / d * 0.5; inp.mz = -(o.z - a.z) / d * 0.5; }
-    this.path.length = this.pi = 0;
-    return;
-  }
-  if (this.visible && d < reach + 0.7 && Math.abs(o.y - a.y) < 1.3) {
-    this.path.length = this.pi = 0;
-    if (this.rest <= 0 && a.stun <= 0 && a.fireT <= 0 && m.trek.turns < 2) {
-      this.state = 'wind'; this.t = 0; this.turn = true; m.trek.turns++;
-      if (m.fx.glint) m.fx.glint(a);
-      Audio.play3d('robe', a.x, a.y + 1.4, a.z, 0.7, 1.15);
-      return;
-    }
-    // not his turn yet: he circles
-    x = (o.z - a.z) / d * this.side; z = -(o.x - a.x) / d * this.side; inp.mx = x * 0.55; inp.mz = z * 0.55;
-    return;
-  }
-  if (this.pathT <= 0 || this.pi >= this.path.length) {
-    this.pathT = M.clamp(d * 0.07, 0.3, 0.9) + Math.random() * 0.15;
-    // the host does not come in single file: from further off everybody heads for his own side
-    k = d > 6 ? Math.min(3, d * 0.25) * this.side : 0;
-    this._go(this.mx + (this.mz - a.z) / d * k, this.my, this.mz - (this.mx - a.x) / d * k);
-  }
-};
-
-/** Keep a dozen metres away, stand, draw for everybody to see, loose one dart. */
-Soldier.prototype._bow = function (dt, o, d, yaw) {
-  var a = this.a, inp = a.input, def = a.slots[1].def, e;
-  if (this.state === 'wind') {
-    inp.ads = true;
-    if (!this.visible || a.stun > 0) { this.state = 'come'; this.rest = 0.6; return yaw; }
-    o.spot(false, _at);
-    // he aims where one was a moment ago: whoever keeps moving is missed
-    if (this.t < DRAW * 0.72) { this.ax = _at[0]; this.ay = _at[1]; this.az = _at[2]; this.lx = o.vx * 0.35; this.lz = o.vz * 0.35; }
-    B.aim(def, a.x, a.eyeY(), a.z, this.ax, this.ay, this.az, this.lx, 0, this.lz, _aim);
-    a.pitch = M.damp(a.pitch, _aim[1], 12, dt);
-    if (this.t > DRAW) { inp.fire = true; this.state = 'come'; this.rest = M.rand(1.3, 2.4); this.side = -this.side; this.pathT = 0; }
-    return _aim[0];
-  }
-  if (this.visible && d > 5 && d < 24 && this.rest <= 0 && a.cur().def === def && a.swapT <= 0) {
-    this.state = 'wind'; this.t = 0; this.path.length = this.pi = 0;
-    if (this.m.fx.glint) this.m.fx.glint(a);
-    return yaw;
-  }
-  if (a.cur().ammo <= 2 && !a.reloading) inp.reload = true;
-  if (this.pathT <= 0 || (this.pi >= this.path.length && this.rest > 0.5)) {
-    this.pathT = 1.4;
-    if (!this.visible || d > 15) this._go(this.mx, this.my, this.mz);
-    else {
-      e = d < 7 ? -4.5 : 0.5;                                                     // too near: back off; otherwise to the side
-      this._go(a.x + (o.x - a.x) / d * e + (o.z - a.z) / d * this.side * 4, a.y, a.z + (o.z - a.z) / d * e - (o.x - a.x) / d * this.side * 4);
-    }
-  }
-  if (this.visible && d < 13 && d > 7 && this.rest < 0.4) this.path.length = this.pi = 0;
-  return yaw;
-};
-
-Soldier.prototype._walk = function (dt) {
-  var a = this.a, nav = this.m.nav, inp = a.input, i, n, dx, dz, d;
-  if (this.pi < this.path.length) {
-    if (a.onGround) for (i = Math.min(this.path.length - 1, this.pi + 4); i > this.pi; i -= 2) if (nav.lineWalk(a.x, a.y, a.z, this.path[i])) { this.pi = i; break; }
-    n = this.path[this.pi]; dx = nav.px[n] - a.x; dz = nav.pz[n] - a.z; d = Math.sqrt(dx * dx + dz * dz);
-    if (d < 0.35 && ++this.pi < this.path.length) { n = this.path[this.pi]; dx = nav.px[n] - a.x; dz = nav.pz[n] - a.z; d = Math.sqrt(dx * dx + dz * dz); }
-    if (d > 0.01 && this.pi < this.path.length) { inp.mx = dx / d; inp.mz = dz / d; }
-  }
-  if ((this.stuckT += dt) > 0.7) {
-    if (Math.abs(a.x - this.sx) + Math.abs(a.z - this.sz) < 0.25 && (inp.mx || inp.mz) && !a.mantle) { inp.jump = true; this.path.length = this.pi = 0; this.pathT = 0; this.side = -this.side; }
-    this.stuckT = 0; this.sx = a.x; this.sz = a.z;
-  }
-};
-
-module.exports = Soldier;
-
-}, {"./math":"js/math.js","./ballistics":"js/ballistics.js","./audio":"js/audio.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./assets":"js/assets.js","./i18n":"js/i18n.js","./hud2":"js/hud2.js","./hud_run":"js/hud_run.js","./hud_yard":"js/hud_yard.js"}];
 defs["js/trek.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -27787,6 +28255,256 @@ Trek.F = F;
 module.exports = Trek;
 
 }, {"./math":"js/math.js","./data":"js/data.js","./crossing":"js/crossing.js","./folds":"js/folds.js","./i18n":"js/i18n.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./bot":"js/bot.js","./soldier":"js/soldier.js","./audio":"js/audio.js","./save":"js/save.js","./platform":"js/platform.js"}];
+defs["js/ears.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * What the ears tell, for the eyes: whenever a rival outside the picture makes a sound that carries as far as the player, a stroke
+ * on the ring around the sights shows roughly where it came from. It is the sound a player with headphones hears anyway, and it
+ * obeys the same distances by which the rivals hear the player (Actor.noise, see bot.js). It gives a direction, a little blurred, and
+ * nothing else: no distance, no place, nothing through walls that could not be heard through them.
+ *
+ * At the start of a round it points to the side the rivals start from, which whoever knows the court knows. When for a while nobody
+ * has seen anybody, the cloth of the nearest rival is heard once in a while; the rivals have such a hunch too (Bot._nextPost).
+ *
+ * Each entry of `list` is read by HUD._ears(): { yaw, t: seconds left, len, kind: 'step' | 'shot' | 'start' | 'lost', k: 0..1 how near }
+ */
+var M = require('./math');
+var Audio = require('./audio');
+
+var LOST = 9, AGAIN = 4.5;                   // seconds without contact until the first hint, and between the following ones
+var MOST = 3;                                // strokes at the same time
+var LEN = { step: 1.1, shot: 1.5, start: 3.4, lost: 2.2 };
+
+function Ears(match) { this.m = match; this.list = []; this.quiet = 0; this.next = LOST; }
+
+Ears.prototype.off = function () { var s = this.m.settings; return s.ears === false || s.classic === true; };
+
+Ears.prototype.round = function () { this.list.length = 0; this.quiet = 0; this.next = LOST; };
+
+/** Could the player see him right now? Whoever stands in the picture needs no sign. */
+Ears.prototype.inPicture = function (o) {
+  var m = this.m, p = m.player, dx = o.x - p.x, dz = o.z - p.z, d = Math.sqrt(dx * dx + dz * dz), half;
+  if (d > (m.sight || 1e9)) return false;
+  if (d > 0.8) {
+    half = Math.atan(Math.tan((m.cam.fovY || 1.047) / 2) * (m.cam.aspect || m.ui.W / m.ui.H || 1.78));
+    if (Math.abs(M.angleDiff(p.yaw, M.yawTo(dx, dz))) > half) return false;
+  }
+  return m.world.clear(p.x, p.eyeY(), p.z, o.x, o.y + o.h * 0.9, o.z) || m.world.clear(p.x, p.eyeY(), p.z, o.x, o.y + o.h * 0.6, o.z);
+};
+
+/** A rival has made a sound that carries `reach` metres. */
+Ears.prototype.hear = function (o, kind, reach) {
+  var m = this.m, p = m.player, dx, dz, d;
+  if (m.phase !== 'live' || !p || !p.alive || !o.alive || o.team === p.team || this.off()) return;
+  dx = o.x - p.x; dz = o.z - p.z; d = Math.sqrt(dx * dx + dz * dz);
+  if (d > reach || d < 0.8 || this.inPicture(o)) return;
+  this._add(kind, M.yawTo(dx, dz), 0.1 + 0.009 * d, 1 - d / reach, o);
+};
+
+Ears.prototype._add = function (kind, yaw, blur, k, from) {
+  var L = this.list, i, e;
+  yaw = M.wrapAngle(yaw + M.rand(-1, 1) * Math.min(0.27, blur));
+  for (i = 0; i < L.length; i++) {
+    e = L[i];
+    if (e.from !== from) continue;
+    if (e.kind === 'shot' && kind === 'step' && e.t > 0.4) return;                 // the louder one is still on the ring
+    if (kind === 'step' && e.kind === 'step' && e.t > 0.55) return;                // one stroke for several steps, or it trembles
+    L.splice(i, 1); break;
+  }
+  if (L.length >= MOST) L.shift();
+  L.push({ kind: kind, yaw: yaw, t: LEN[kind], len: LEN[kind], k: M.clamp01(k), from: from, asked: false });
+};
+
+/** The round begins: where the others start is no secret. */
+Ears.prototype.go = function () {
+  var m = this.m, p = m.player, l = m.teams.b, x = 0, z = 0, n = 0, i;
+  if (this.off() || !p.alive || m.trek || m.yard) return;
+  for (i = 0; i < l.length; i++) if (l[i].alive) { x += l[i].x; z += l[i].z; n++; }
+  if (n) this._add('start', M.yawTo(x / n - p.x, z / n - p.z), 0, 1, null);
+};
+
+Ears.prototype.update = function (dt) {
+  var m = this.m, p = m.player, L = this.list, i, o, best = null, bd = 1e9, d;
+  for (i = L.length - 1; i >= 0; i--) if ((L[i].t -= dt) <= 0) L.splice(i, 1);
+  if (m.phase !== 'live' || !p.alive || m.trek || m.yard || this.off()) return;
+  this.quiet += dt;
+  if (this.quiet < this.next) return;
+  for (i = 0; i < m.teams.b.length; i++) {
+    o = m.teams.b[i];
+    if (!o.alive) continue;
+    d = M.len(o.x - p.x, 0, o.z - p.z);
+    if (d < bd) { bd = d; best = o; }
+  }
+  this.next = this.quiet + AGAIN;
+  if (!best) return;
+  Audio.play3d('hit_cloth', best.x, best.y + 1, best.z, 1, 0.82);
+  this._add('lost', M.yawTo(best.x - p.x, best.z - p.z), 0.27, 0.5, best);
+};
+
+/** Somebody has been seen or somebody has been hit: nobody is lost. */
+Ears.prototype.contact = function () { this.quiet = 0; this.next = LOST; };
+
+module.exports = Ears;
+
+}, {"./math":"js/math.js","./audio":"js/audio.js"}];
+defs["js/coach.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Counts what happens to the player in a duel and says afterwards, in one sentence, what would have helped most. Every sentence
+ * rests on something that was counted in this round and names it; when nothing stands out it says how close it was. It also keeps
+ * the few figures by which a player can see that he gets better, and those of the record of trials (diary.js).
+ *
+ * A tip is { id, icon, text: [Chinese, English], drill: 'find' | 'track' | 'peek' | '' }: the drill of the practice yard that trains it.
+ */
+var M = require('./math');
+
+var TICK = 0.1, NEAR = 0.105;                // s between two looks; radians: a shot this close to a rival was meant for him
+
+function blank() {
+  return { n: 0, t: 0, sight: -1, hit: -1, hurt: -1, shots: 0, hits: 0, heads: 0, dealt: 0, taken: 0, unseen: 0, cover: 0, far: 0, farD: 0, wide: 0, see: 0, still: 0, reload: 0, empty: 0, tea: 0, foeHp: 0, close: 0,
+    blind: 0, late: 0, lost: 0, won: 0 };
+}
+
+function Coach(match) { this.m = match; this.rounds = []; this.r = null; this.tip = null; this.told = ''; this.tickT = 0; this.seen = false; this.seenAt = -9; this.volT = -9; this.volN = 0; }
+
+Coach.prototype.round = function () { this.r = blank(); this.r.n = 1; this.tip = null; this.tickT = 0; this.seen = false; this.who = null; };
+
+/** The nearest rival in the picture, looked up ten times a second. */
+Coach.prototype.update = function (dt) {
+  var m = this.m, r = this.r, p = m.player, i, o, d, bd = 1e9, was = this.seen;
+  if (!r || m.phase !== 'live') return;
+  r.t += dt;
+  if (!p.alive) return;
+  if (r.see && this.seen) { r.see += dt; if (p.speed < 0.6 && p.lastHurtT < 2 && !p.reloading) r.still += dt; }
+  if (p.hp < 60 && p.util.def.kind === 'heal' && p.util.cd <= 0 && p.drinkT <= 0) r.tea += dt;
+  if ((this.tickT -= dt) > 0) return;
+  this.tickT = TICK;
+  this.seen = false; this.who = null;
+  for (i = 0; i < m.teams.b.length; i++) {
+    o = m.teams.b[i];
+    if (!o.alive || !m.ears.inPicture(o)) continue;
+    this.seen = true; this.seenAt = m.time; m.ears.contact();
+    d = M.len(o.x - p.x, 0, o.z - p.z);
+    if (d < bd) { bd = d; this.who = o; }
+  }
+  if (this.seen && !was && r.sight < 0) { r.sight = r.t; r.see = 0.001; }
+};
+
+/** The player has shot. */
+Coach.prototype.shot = function (def) {
+  var r = this.r, p = this.m.player, o = this.who, d;
+  if (!r) return;
+  r.shots++;
+  if (!o || !def.range) return;
+  d = M.len(o.x - p.x, 0, o.z - p.z);
+  if (d > def.range[1] * 0.9) { r.far++; r.farD += d; }
+};
+
+/** One of his shots has ended on something. True when it was meant for a rival whom something in front of him shields. */
+Coach.prototype.wall = function (s) {
+  var m = this.m, r = this.r, p = m.player, i, o, dx, dz, d, off, best = null, bd = 0.2, far, n;
+  if (!r || !p.alive || s.told) return false;
+  s.told = true;
+  for (i = 0; i < m.teams.b.length; i++) {
+    o = m.teams.b[i];
+    if (!o.alive) continue;
+    dx = o.x - p.x; dz = o.z - p.z; d = Math.sqrt(dx * dx + dz * dz);
+    off = Math.abs(M.angleDiff(M.yawTo(s.x - p.x, s.z - p.z), M.yawTo(dx, dz)));
+    if (off < bd) { bd = off; best = o; far = d; }
+  }
+  if (!best || m.time - this.seenAt > 1) return false;                         // only what he has just seen: this must not give anybody away
+  d = M.len(s.x - p.x, 0, s.z - p.z);
+  if (d < far - 1.1 && bd < Math.max(NEAR, 0.7 / far)) {
+    n = s.def.pellets || 1; r.cover += 1 / n;
+    if (m.time - this.volT > 0.25) { this.volT = m.time; this.volN = 0; }
+    return ++this.volN > n * 0.6;                                             // of a handful of pellets a few always end somewhere
+  }
+  r.wide += 1 / (s.def.pellets || 1);
+  return false;
+};
+
+Coach.prototype.hit = function (target, amount, head, pellets) {
+  var r = this.r;
+  if (!r) return;
+  if (r.hit < 0) r.hit = r.t;
+  r.hits += 1 / (pellets || 1); r.dealt += amount; if (head) r.heads += 1 / (pellets || 1);
+  this.m.ears.contact();
+};
+
+Coach.prototype.hurt = function (attacker, amount) {
+  var r = this.r, p = this.m.player, seen;
+  if (!r || attacker === p) return;
+  seen = attacker && this.m.ears.inPicture(attacker);
+  if (r.hurt < 0) { r.hurt = r.t; r.blind = seen ? 0 : 1; }
+  r.taken += amount; if (!seen) r.unseen += amount;
+  if (p.hp <= 0 && attacker) {
+    if (p.reloading) r.reload = 1; else if (p.cur().def.mag && p.cur().ammo <= 0) r.empty = 1;
+    r.close = M.len(attacker.x - p.x, 0, attacker.z - p.z);
+  }
+  this.m.ears.contact();
+};
+
+/** The round is over. */
+Coach.prototype.end = function (winner) {
+  var m = this.m, r = this.r, i, hp = 0;
+  if (!r) return;
+  for (i = 0; i < m.teams.b.length; i++) if (m.teams.b[i].alive) hp += Math.max(1, Math.round(m.teams.b[i].hp));
+  r.foeHp = hp; r.won = winner === 'a' ? 1 : 0; r.lost = winner === 'b' ? 1 : 0;
+  r.late = r.hurt >= 0 && (r.hit < 0 || r.hurt < r.hit) ? 1 : 0;
+  this.rounds.push(r); this.r = null;
+  this.tip = r.won || m.settings.classic ? null : this.judge(r, 1, this.told);
+  if (this.tip) this.told = this.tip.id;
+};
+
+function add(list, score, id, icon, drill, zh, en) { list.push({ score: score, id: id, icon: icon, drill: drill, text: [zh, en] }); }
+function sec(t) { return t < 10 ? t.toFixed(1) : String(Math.round(t)); }
+
+/**
+ * What stands out in a round, or with k rounds in the sum of a duel. told: what was said last; it has to be clearly the worst again to be
+ * said twice.
+ */
+Coach.prototype.judge = function (r, k, told) {
+  var L = [], p = this.m.player, def = p.slots[0].def, acc = r.shots ? r.hits / r.shots : 0, desk = !!this.desk, auto = this.auto !== false, i, best = null, n;
+  if (r.sight < 0) add(L, 100, 'lost', 'sound', 'find', '这一局没有见到对手。准星外的白弧是他的声音，朝它转过去。', 'You never saw your rival. The white strokes around your sights are his sounds: turn towards them.');
+  else if (r.see > 2.5 * k && r.shots < 1) add(L, 80, 'shy', 'fire', 'track', '对手在画面里待了 ' + sec(r.see) + ' 秒，你还没有出手。' + (desk ? '按住左键就能射。' : (auto ? '把准星放到他身上，会自动射。' : '按住红印就能射。')),
+    'He stood in your picture for ' + sec(r.see) + ' s and you never fired. ' + (desk ? 'Hold the left button.' : (auto ? 'Rest your aim on him and it shoots.' : 'Hold the red seal.')));
+  if (r.unseen >= 30 * k && r.unseen >= r.taken * 0.4) add(L, 58 + Math.min(30, r.unseen / k * 0.3), 'blind', 'eye', 'find', '有 ' + Math.round(r.unseen) + ' 点伤害来自画面外。红弧在哪边，先往哪边转。', Math.round(r.unseen) + ' damage came from outside your view. Turn to the side of the red stroke first.');
+  if (r.cover >= 3 * k && r.cover > r.shots * 0.15) add(L, 56 + Math.min(30, r.cover / k * 2.2), 'cover', 'wall', 'peek', '有 ' + Math.round(r.cover) + ' 箭打在掩体上。先横移一步，准星变红再射。', Math.round(r.cover) + ' shots ended on cover. Step aside first and fire when the sights turn red.');
+  if (k === 1 && r.reload) add(L, 72, 'reload', 'reload', 'peek', '你在装箭时被折。先退到掩体后再装，或者换副手兵器接着射。', 'You were folded while reloading. Reload behind cover, or switch to your second weapon.');
+  if (k === 1 && r.empty) add(L, 70, 'empty', 'swap', 'peek', '箭射空了还在对峙。这时换副手兵器，比装箭快。', 'Your magazine was empty. Switching to your second weapon is quicker than reloading.');
+  if (r.still >= 1.4 * k && r.taken >= 40 * k) add(L, 50 + Math.min(25, r.still / k * 5), 'still', 'slide', 'peek', '挨打时你有 ' + sec(r.still) + ' 秒站着没动。边横移边射，他更难打中你。', 'You stood still for ' + sec(r.still) + ' s under fire. Shoot while stepping sideways: you are harder to hit.');
+  if (r.shots >= 8 * k && acc < 0.28) add(L, 54 + (0.28 - acc) * 60, 'wide', 'aim', 'track', '射出 ' + Math.round(r.shots) + ' 箭，中了 ' + Math.round(r.hits) + ' 箭。先让准星贴住他，再跟着他走。', 'You hit with ' + Math.round(r.hits) + ' of ' + Math.round(r.shots) + ' shots. Bring your aim to rest on him first, then follow.');
+  if (r.far >= 4 * k && r.far > r.shots * 0.4) { n = Math.round(r.farD / r.far); add(L, 52, 'far', 'road', 'track', '离他有 ' + n + ' 米，这把兵器在 ' + def.range[0] + ' 米内最有力。再近几步。', 'He was ' + n + ' m away; this weapon is at its best within ' + def.range[0] + ' m. Get closer.'); }
+  if (r.tea > 1.5 * k && r.lost) add(L, 48, 'tea', 'gourd', '', '茶还没有喝。血量过半时躲起来喝一口，能多撑一轮。', 'Your tea was still full. Drink it behind cover once your health is down to half.');
+  if (k === 1 && r.foeHp > 0 && r.foeHp <= 45) { n = Math.max(1, Math.ceil(r.foeHp / Math.max(1, def.dmg * (def.pellets || 1)))); add(L, 57, 'close', 'aim', '', '他只剩 ' + r.foeHp + ' 点。再中 ' + n + ' 箭，这一局就是你的。', 'He had ' + r.foeHp + ' health left: ' + n + ' more hit' + (n > 1 ? 's' : '') + ' and the round was yours.'); }
+  if (r.late && r.hurt >= 0) add(L, 30, 'late', 'eye', 'find', r.hit < 0 ? '他先出手，你还没有打中他。先找掩体，看清他在哪边再露头。' : '他第 ' + sec(r.hurt / k) + ' 秒先打中你，你第 ' + sec(r.hit / k) + ' 秒才还手。看见白弧就先转身。',
+    r.hit < 0 ? 'He struck first and you had no hit. Take cover, find out where he is, then show yourself.' : 'He hit you after ' + sec(r.hurt / k) + ' s, you hit him after ' + sec(r.hit / k) + ' s. Turn as soon as you see a white stroke.');
+  add(L, 5, 'again', 'aim', '', '打出了 ' + Math.round(r.dealt) + ' 点伤害。换一条路靠近他，再试一次。', 'You dealt ' + Math.round(r.dealt) + ' damage. Try another way in.');
+  for (i = 0; i < L.length; i++) {
+    if (L[i].id === told && L[i].id !== 'lost') L[i].score -= 18;
+    if (!best || L[i].score > best.score) best = L[i];
+  }
+  return best;
+};
+
+/** The whole duel for the results: figures, and the sentence that fits it best. */
+Coach.prototype.sum = function () {
+  var R = this.rounds, s = blank(), i, k, n = R.length, see = 0, seen = 0, hit = 0, hits = 0;
+  for (i = 0; i < n; i++) {
+    for (k in s) if (k !== 'sight' && k !== 'hit' && k !== 'hurt') s[k] += R[i][k];
+    if (R[i].sight >= 0) { see += R[i].sight; seen++; }
+    if (R[i].hit >= 0) { hit += R[i].hit; hits++; }
+  }
+  s.sight = seen ? see / seen : -1; s.hit = hits ? hit / hits : -1; s.hurt = -1;
+  s.first = n ? { sight: R[0].sight, hit: R[0].hit, hurt: R[0].hurt, t: R[0].t } : null;
+  s.acc = s.shots ? Math.min(1, s.hits / s.shots) : 0;
+  s.tip = s.lost ? this.judge(s, Math.max(1, n * 0.55), '') : null;
+  return s;
+};
+
+module.exports = Coach;
+
+}, {"./math":"js/math.js"}];
 defs["js/combat.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -27866,6 +28584,7 @@ module.exports = function (Match) {
     }
     a.lastShotT = this.time;
     a.noise = def.powder || def.kind === 'launcher' ? 45 : 28;
+    if (!isP) this.ears.hear(a, 'shot', a.noise); else if (this.coach) this.coach.shot(def); else if (this.yard) this.yard.shot();
   };
 
   /** A projectile reached a body. q = share of its muzzle energy that is left; zone 0 torso, 1 head, 2 arms and legs. mul, soft: see perks.js. */
@@ -28148,6 +28867,8 @@ module.exports = function (Match) {
     }
     if (target.bot) target.bot.onHurt(attacker);
     if (isP) this.hud.damageNumber(target, amount, isHead, soft);
+    if (this.coach) { if (isP) this.coach.hit(target, amount, isHead, def.pellets); else if (target === this.player && !self) this.coach.hurt(attacker, amount + Math.min(0, target.hp)); }
+    if (this.yard && !self) { if (isP) this.yard.hit(); else this.yard.hurt(); }
     if (target === this.player) this._hurtMe(attacker, amount, quiet);
     if (target.hp <= 0) this.kill(target, attacker, info);
     if (attacker.perk && !self) this._perkHit(target, amount, attacker, def, isHead, soft, x, y, z);
@@ -28166,6 +28887,7 @@ module.exports = function (Match) {
 
   Match.prototype.kill = function (target, attacker, info) {
     if (this.trek && this.trek.spare(target, attacker, info)) return;        // refolded, or the end of a warden's chapter
+    if (this.yard && this.yard.spare(target)) return;
     target.hp = 0;
     target.alive = false;
     this.tearEcho(target, 0, 0); target.mantle = null; target.keepToss();
@@ -28188,14 +28910,14 @@ module.exports = function (Match) {
     } else {
       Audio.play3d('defeat', target.x, target.y + 1, target.z, 1.2);
       if (attacker === this.player && !self) {
-        this.hud.killBanner(target, !!info.head);
-        this._killMedals(target, info);
+        if (!this.yard) { this.hud.killBanner(target, !!info.head); this._killMedals(target, info); }
         this._foldedOne(target, !!info.head, info.soft);
       }
     }
     this.lastKill = { victim: target, killer: attacker, t: this.time };
     if (attacker.perk && !self) this._perkKill(target, attacker, info.soft);
     if (this.trek) this.trek.folded(target, attacker, info);
+    if (this.yard) this.yard.folded(target);
     this.checkRoundEnd();
   };
 
@@ -28276,6 +28998,7 @@ module.exports = function (Match) {
         if (def.lunge && a.input.fire) this._lunge(a, def);
         break;
     }
+    if (!isP && a.noise > 3 && ev !== 'swap' && ev !== 'empty') this.ears.hear(a, 'step', a.noise);
   };
 
   /** The fan strikes with a step: only from the ground, only towards somebody who is a step too far away. */
@@ -29432,10 +30155,16 @@ var Assets = require('./assets');
 var Audio = require('./audio');
 
 var Trek = require('./trek');
+var Ears = require('./ears');
+var Coach = require('./coach');
+var Yard = require('./yard');
+var Looks = require('./looks');
 
 var T = require('./i18n');
 var ROUND_TIME = 90;
 var _m = m4.create(), _f = [0, 0, 0], _pr = [0, 0, 0], _aim = [0, 0, 0], _s = [0, 0, 0], _show = { emote: 0 };
+
+var OLD_RIM = [0.26, 0.11, 0.05];                       // for the comparison with the version before
 
 function Match(game, cfg) {
   this.g = game;
@@ -29451,10 +30180,12 @@ function Match(game, cfg) {
   this.mapId = cfg.map;
   this.settings = cfg.settings;
   this.firstMatch = !!cfg.firstMatch;
+  this.learner = !!cfg.learner;            // one of the first matches: signs say what they mean
 
   this.world = WorldMod.buildMap(cfg.map);
   this.nav = new Nav(this.world);
   this.scene = Scene.create(this.r, cfg.map, this.world);
+  ActorView.RIM.foe = cfg.settings.classic ? OLD_RIM : ((Looks[cfg.map] || Looks.court).foe);
   this.world.meshes = null;
   this.r.setScene(this.scene);
   this.fx.clear();
@@ -29463,6 +30194,9 @@ function Match(game, cfg) {
   this.props = new Props(this.world);
   this.scene.props = this.props;
 
+  this.ears = new Ears(this);
+  this.yard = cfg.yard ? new Yard(this, cfg.yard) : null;                     // an exercise against figures of paper, see yard.js
+  this.coach = cfg.run || cfg.yard ? null : new Coach(this);                              // counts what happens to the player and says what would have helped
   this.trek = cfg.run ? new Trek(this, cfg.run) : null;                       // the Crossing: other people at every stage, see trek.js
   this.actors = [];
   this.teams = { a: [], b: [] };
@@ -29486,13 +30220,16 @@ function Match(game, cfg) {
   this.shots = new Ballistics(this);
   this.projectiles = this.shots.live;      // everything in the air right now
   if (this.fx.attach) this.fx.attach(this);
-  this.aimHelp = false;                    // touch aim with assistance switched on
+  this.aimHelp = false;                    // assistance switched on for the input in use
+  this.autoOn = false;                     // and auto-fire
+  this.helpK = 0;                          // how much of the help is at work this moment, 0..1: the HUD shows it
+  this.autoShot = false;                   // the last shot was one that auto-fire let go
   this.help = { yaw: 0, pitch: 0, on: null, vx: 0, vz: 0 };      // lead and drop correction for the local player's shots
   this.feed = [];
   this.lastKill = null;
   this.cam = new R.Camera();
   this.view = new View(this);
-  this.hud = new HUD(this, this.ui);
+  this.hud = new HUD(this, this.ui); this.hud.ears = this.ears.list;
 
   this.phase = 'intro';
   this.phaseT = 0;
@@ -29522,6 +30259,7 @@ function Match(game, cfg) {
   this.hold = false;                       // a blast is being dealt with: see explode()
   this.buzzT = -1; this.buzzK = 0;         // time and strength of the last vibration of the phone
   this.camMode = 'intro';
+  this.meter = { n: 0, t: 0, slow: 0, worst: 0 };      // frames while it counts, for the record of trials (diary.js)
   var self = this;
   this._drawFx = function (r) { self.fx.draw(r); };
   this._drawVm = function (r) { self.fx.drawVm(r); };
@@ -29532,9 +30270,11 @@ function Match(game, cfg) {
   this._placeAll();
   this.introLen = 0;
   for (i = 0; i < this.world.shots.length; i++) this.introLen += this.world.shots[i].dur;
+  if (cfg.quick && !this.story && !this.settings.classic) this.introLen = 0;        // "Play again": he knows the court, straight to who stands against whom
   this.introLen += this.story ? 4.2 : 2.6;
   this.vsLen = this.story ? 4.2 : 2.6;
   if (this.trek) this.trek.begin();
+  if (this.yard) this.yard.begin();
   // flight tables now rather than at the first shot
   for (i = 0; i < this.actors.length; i++) for (t = 0; t < 2; t++) Ballistics.table(this.actors[i].slots[t].def);
   Audio.mood(this.mood);
@@ -29677,6 +30417,8 @@ Match.prototype.startRound = function () {
   this.lastBeep = -1;
   this.view.reset(this.player);
   this.hud.onRoundStart();
+  this.ears.round(); if (this.coach) this.coach.round();
+  this._mercy();
   this._roundEvents();
   this._roundOmen();
   if (Audio.sting && this.round > 1 && this.score.a === this.mode.target - 1 && this.score.b === this.score.a) Audio.sting('last');      // the next round decides
@@ -29694,6 +30436,16 @@ Match.prototype._hold = function () {
   for (i = 0; i < this.actors.length; i++) if ((b = this.actors[i].bot)) { b.seeT = 0; b.utilT = Math.max(b.utilT, 1); }        // they need their time to react to that
 };
 
+var WARD = 35;
+/** Casual duels: whoever has lost two rounds running enters the next one with a layer of paper armour. Everybody can see it, and it is said aloud; ranked duels have none. */
+Match.prototype._mercy = function () {
+  var c = this.coach, R = c && c.rounds, n = R ? R.length : 0, p = this.player;
+  this.mercy = false;
+  if (!n || this.ranked || this.trek || this.yard || this.settings.classic || this.mode.team > 1) return;
+  if (n < 2 || R[n - 1].won || R[n - 2].won || !R[n - 1].lost || !R[n - 2].lost) return;
+  p.ward = p.wardMax = WARD; this.mercy = true;
+};
+
 Match.prototype.aliveCount = function (team) {
   var n = 0, l = this.teams[team];
   for (var i = 0; i < l.length; i++) if (l[i].alive) n++;
@@ -29703,6 +30455,7 @@ Match.prototype.aliveCount = function (team) {
 Match.prototype.checkRoundEnd = function () {
   if (this.phase !== 'live' || this.hold) return;
   if (this.trek) { this.trek.check(); return; }
+  if (this.yard) return;
   var a = this.aliveCount('a'), b = this.aliveCount('b');
   if (a > 0 && b > 0) return;
   this.endRound(a > 0 ? 'a' : (b > 0 ? 'b' : null));                          // nobody is left after one blast: a draw
@@ -29718,7 +30471,8 @@ Match.prototype.endRound = function (winner) {
     if (this.score[winner] >= this.mode.target) this.matchWinner = winner;
   }
   this._roundMedals(winner);
-  this.phaseT = this.matchWinner ? 3.6 : 3.2;
+  if (this.coach) this.coach.end(winner);
+  this.phaseT = this.matchWinner ? 3.6 : (this.coach && this.coach.tip ? 4.4 : 3.2);          // a sentence wants to be read; a tap goes on at once
   this.timeScale = 0.25; this.slowT = this.matchWinner ? 1.1 : 0.7;
   this.hud.onRoundEnd(winner);
   if (winner === 'a') Audio.play('round_win', 0.6); else if (winner === 'b') Audio.play('round_lose', 0.6);
@@ -29728,7 +30482,7 @@ Match.prototype.endRound = function (winner) {
 
 /** A tap on the result of a round: the next one begins at once, or the winners are shown. Not in its first second, which belongs to the last blow. True if it did. */
 Match.prototype.skipRound = function () {
-  if (this.phase !== 'roundEnd' || this.paused || (this.trek && this.phaseT > 1) || this.phaseT > (this.matchWinner ? 2.4 : 2.2)) return false;
+  if (this.phase !== 'roundEnd' || this.paused || (this.trek && this.phaseT > 1) || this.phaseT > (this.matchWinner ? 2.4 : (this.coach && this.coach.tip ? 3.4 : 2.2))) return false;
   this.phaseT = 0;                                                           // the next update goes on, in its own order
   return true;
 };
@@ -29815,8 +30569,8 @@ Match.prototype._buildResult = function (quit) {
     mode: this.modeId, ranked: this.ranked, map: this.mapId, won: won, quit: !!quit,
     roundsWon: this.score.a, roundsLost: this.score.b, kills: st.kills, deaths: st.deaths, headshots: st.headshots, damage: Math.round(st.damage),
     bySlot: st.bySlot, byWeapon: st.byWeapon, utilityUsed: st.utility, flawless: this.flawless, board: board,
-    medals: this.medals, medalXp: this.medalXp, shards: this.shardsTaken, mut: this.mutId,
-    story: this.story ? this.story.index : -1, crossing: this.trek ? this.trek.result(quit) : null, paper: this.trek ? this.trek.paper : 0
+    medals: this.medals, medalXp: this.medalXp, shards: this.shardsTaken, mut: this.mutId, coach: this.coach ? this.coach.sum() : null,
+    story: this.story ? this.story.index : -1, crossing: this.trek ? this.trek.result(quit) : null, yard: this.yard ? this.yard.result() : null, meter: this.meter, desk: this.hud.desk, slips: this.hud.slips, paper: this.trek ? this.trek.paper : 0
   };
 };
 
@@ -29848,21 +30602,20 @@ Match.prototype.update = function (rawDt) {
   if (this.slowT > 0) { this.slowT -= rawDt; if (this.slowT <= 0) this.timeScale = 1; }
   var dt = rawDt * this.timeScale * this._breath(rawDt);
   this.time += dt;
-  var w = this.world, p = this.player;
+  var w = this.world, p = this.player, mt = this.meter;
+  if (this.phase === 'live') { mt.n++; mt.t += rawDt; if (rawDt > 0.034) mt.slow++; if (rawDt > mt.worst) mt.worst = rawDt; }
   if (!this.nav.ready) this.nav.survey(24);
 
   if (this.phase === 'intro') {
     this.introT += rawDt;
-    if (this.introT > this.introLen || (hud.inp.skip && this.introT > 0.6)) { if (this.trek) this.trek.arrive(); else this.startRound(); }
+    if (this.introT > this.introLen || (hud.inp.skip && this.introT > 0.6)) { if (this.trek) this.trek.arrive(); else if (this.yard) this.yard.arrive(); else this.startRound(); }
   } else if (this.phase === 'countdown') {
     this.phaseT -= dt;
     var sec = Math.ceil(this.phaseT);
     if (sec !== this.lastBeep && sec >= 1 && sec <= 3) { this.lastBeep = sec; Audio.play('count', 0.7); }
-    if (this.phaseT <= 0) { this.phase = 'live'; this.phaseT = 0; Audio.play('go', 0.8); hud.onGo(); if (this.trek) this.trek.go(); }
-  } else if (this.phase === 'live' && this.trek) {
-    this.trek.update(dt, rawDt);
-  } else if (this.phase === 'camp') {
-    this.trek.update(dt, rawDt);
+    if (this.phaseT <= 0) { this.phase = 'live'; this.phaseT = 0; Audio.play('go', 0.8); hud.onGo(); if (this.trek) this.trek.go(); else this.ears.go(); }
+  } else if (this.phase === 'camp' || (this.phase === 'live' && (this.trek || this.yard))) {
+    (this.trek || this.yard).update(dt, rawDt);
   } else if (this.phase === 'live') {
     this.roundTime -= dt;
     if (this.truce) this._hold();
@@ -29912,6 +30665,8 @@ Match.prototype.update = function (rawDt) {
 
   for (i = this.feed.length - 1; i >= 0; i--) { this.feed[i].t += rawDt; if (this.feed[i].t > 6) this.feed.splice(i, 1); }
 
+  if (this.coach) { this.coach.desk = P.mouse.locked; this.coach.auto = this.autoOn; this.coach.update(dt); }
+  this.ears.update(dt);
   this._updateOmens(dt);
   this._updateEvents(dt, rawDt);
   for (i = 0; i < this.actors.length; i++) { a = this.actors[i]; a.view.update(dt, w); if (a.alive) a.readBody(); if (a.echo) a.echo.readBody(); }
@@ -29951,8 +30706,10 @@ Match.prototype._foe = function (i) {
 Match.prototype._playerInput = function (dt, rawDt) {
   var p = this.player, h = this.hud.inp, inp = p.input, s = this.settings, live = this.phase === 'live', i, o;
   if (!p.alive) return;
-  var def = p.cur().def, zoom = M.lerp(1, def.zoom || 1, p.ads), touch = !P.mouse.locked;
-  this.aimHelp = touch && s.aimAssist;
+  var def = p.cur().def, zoom = M.lerp(1, def.zoom || 1, p.ads), touch = !P.mouse.locked, hold = touch ? 1 : 0.55;
+  // thumbs and mouse have switches of their own: what the menu shows as on is on
+  this.aimHelp = touch ? s.aimAssist : (s.mouseAssist !== false && !s.classic); this.autoOn = touch ? s.autoFire : (!!s.mouseAuto && !s.classic);
+  this.helpK = 0;
 
   // ---- aim assist: find the enemy closest to the crosshair; the flying crane counts when nobody else is near it
   M.forward(_f, p.yaw, p.pitch + p.kick);
@@ -29968,11 +30725,12 @@ Match.prototype._playerInput = function (dt, rawDt) {
   this._lead(best, def, ex, ey, ez, dt);
   var friction = 1;
   if (best && this.aimHelp && live) {
-    friction = M.lerp(0.5, 1, ang / 0.16);
+    friction = M.lerp(1 - 0.5 * hold, 1, ang / 0.16);
+    this.helpK = 1 - ang / 0.16;
     var active = h.fire || p.ads > 0.5 || Math.abs(h.mx) + Math.abs(h.my) > 0.2 || Math.abs(h.lookX) + Math.abs(h.lookY) > 0.2;
     if (active && ang > 0.012 && best !== this.crane) {
       aimSpot(best, _s); dx = _s[0] - ex; dy = _s[1] - ey; dz = _s[2] - ez;
-      k = (def.kind === 'melee' ? 1.4 : 0.42) * dt * (1 - ang / 0.16);
+      k = (def.kind === 'melee' ? 1.4 : 0.42) * hold * dt * (1 - ang / 0.16);
       p.yaw = M.wrapAngle(p.yaw + M.clamp(M.angleDiff(p.yaw, M.yawTo(dx, dz)), -k, k));
       p.pitch += M.clamp(M.pitchTo(dx, dy, dz) - p.pitch, -k * 0.7, k * 0.7);
     }
@@ -30010,7 +30768,8 @@ Match.prototype._playerInput = function (dt, rawDt) {
   }
   this.onTarget = on;
   if (on) this.autoT += rawDt; else this.autoT = 0;
-  if (s.autoFire && touch && on && this.autoT > 0.09 && !(def.scope && p.ads <= 0.85) && !(def.kind === 'launcher' && bd <= 5)) fire = true;
+  this.autoShot = false;
+  if (this.autoOn && on && this.autoT > 0.09 && !(def.scope && p.ads <= 0.85) && !(def.kind === 'launcher' && bd <= 5)) this.autoShot = !fire, fire = true;
   inp.fire = fire;
 };
 
@@ -30132,7 +30891,7 @@ Match.prototype._orbitCam = function (fx, fy, fz, yaw, pitch, dist, fov, out) {
 Match.prototype._setupCamera = function () {
   var cam = this.cam, p = this.player, w = this.world, i;
   this.fpView = false;
-  if (this.phase === 'camp' || (this.trek && this.phase === 'intro')) { this.camMode = 'intro'; this.trek.camera(cam); return; }
+  if (this.trek && (this.phase === 'camp' || this.phase === 'intro')) { this.camMode = 'intro'; this.trek.camera(cam); return; }
   if (this.phase === 'intro') {
     this.camMode = 'intro';
     var t = this.introT, shot = null, k = 0, vs = t - (this.introLen - this.vsLen);
@@ -30220,7 +30979,7 @@ Match.prototype.render = function () {
 
 module.exports = Match;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./scene":"js/scene.js","./world":"js/world.js","./nav":"js/nav.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./props":"js/props.js","./bot":"js/bot.js","./ballistics":"js/ballistics.js","./view":"js/view.js","./hud":"js/hud.js","./assets":"js/assets.js","./audio":"js/audio.js","./trek":"js/trek.js","./i18n":"js/i18n.js","./combat":"js/combat.js","./events":"js/events.js","./omens":"js/omens.js","./feel":"js/feel.js","./perks":"js/perks.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./scene":"js/scene.js","./world":"js/world.js","./nav":"js/nav.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./props":"js/props.js","./bot":"js/bot.js","./ballistics":"js/ballistics.js","./view":"js/view.js","./hud":"js/hud.js","./assets":"js/assets.js","./audio":"js/audio.js","./trek":"js/trek.js","./ears":"js/ears.js","./coach":"js/coach.js","./yard":"js/yard.js","./looks":"js/looks.js","./i18n":"js/i18n.js","./combat":"js/combat.js","./events":"js/events.js","./omens":"js/omens.js","./feel":"js/feel.js","./perks":"js/perks.js"}];
 defs["js/lobby.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -30955,6 +31714,7 @@ module.exports = function (Screens) {
     var by = H - 52, ready = t > 0.8, nextUp = chap && won && res.story + 1 < D.STORY.length && res.story + 1 <= S.d.story.done;
     // taps left over from the fight do nothing
     if (!ready) ui.inputOn = false;
+    if (!S.d.settings.classic) this._next(W / 2 + 192, by, W - ui.safeR - 16 - W / 2 - 192, t);
     if (ui.ghost(W / 2 - 176, by, 148, 40, { label: T(chap ? 'The Letter' : 'Lobby'), icon: 'back', size: 14.5, st: 2, dk: true, snd: 'back' })) { this._leaveResults(); return; }
     if (ui.button(W / 2 - 14, by, 190, 40, { label: T(nextUp ? 'Next fold' : (chap ? 'Duel again' : 'Play again')), size: 18, ls: zh ? 3 : 0.5, a: ready ? 1 : 0.75 })) {
       if (nextUp) { this.result = null; this.go('story'); this.storySel = res.story + 1; this._startChapter(res.story + 1); }
@@ -31003,12 +31763,13 @@ module.exports = function (Screens) {
       ui.textBox(quote(won ? chap.win : chap.lose), x + p, fy + 24, 12, C.ink, pw - p * 2, y0 + ph - fy - 32, { st: 0, lh: 1.4, bal: true });
     }
     if (chap) return false;
-    var end = y0 + ph - 12, em = Math.min(out.missions.length, 3);
+    var hl = S.d.settings.classic ? 0 : this._lesson(0, 0, pw - p * 2, res, out, false), end = y0 + ph - 12 - (hl ? hl + 4 : 0), em = Math.min(out.missions.length, 3);
     if (em && end - fy >= 20 + em * 17) {
       this._head('Errands', x + p, fy + 7);
       errands(ui, x + p, fy + 28, pw - p * 2, out.missions, em, 17, 11);
       fy += 22 + em * 17; told = true;
     }
+    if (hl) { this._lesson(x + p, y0 + ph - 8, pw - p * 2, res, out, true); return told; }
     var lw = ui.measure(T('Tip'), 11, 2) + 9, tip = ui.wrap(T.of(D.TIPS[S.d.matches % D.TIPS.length]), 10.5, 0, pw - p * 2 - lw, true), th = tip.length * 15;
     if (end - fy >= th + 14) {
       ui.rule(x + pw / 2, end - th - 7, pw - p * 2, C.leaf2, 0.7);
@@ -31780,7 +32541,9 @@ module.exports = function (Screens) {
     y += 40;
     hair(ui, x, y, w);
     var mut = D.MUTATORS[D.arcadeOf(S.dayNumber())], bonus = d.arcade.date !== S.today();
-    if (row(ui, x, y, w, Math.min(38, by - y - 8), T("Today's Twist"), T(mut.name), { size: 14, next: 1, news: bonus && d.matches > 1 })) this.popups.push({ type: 'twist', mut: mut, bonus: bonus, t: 0 });
+    var rh = Math.min(38, by - y - 8), two = by - y - 8 >= 72, yw = two ? w : w * 0.42, marks = S.yardMarks();
+    if (row(ui, x, y, two ? w : w * 0.52, rh, T("Today's Twist"), two ? T(mut.name) : '', { size: 14, next: 1, news: bonus && d.matches > 1 })) this.popups.push({ type: 'twist', mut: mut, bonus: bonus, t: 0 });
+    if (row(ui, two ? x : x + w - yw, two ? y + rh : y, yw, rh, of(['试弩场', 'Practice']), marks ? marks + ' / 9' : '', { size: 14, next: 1 })) this.popups.push({ type: 'yard', t: 0 });
     if (ui.button(x, by, w, bh, { label: of(['出发', 'Duel']), size: z ? 21 : 18, ls: z ? 10 : 0.5, snd: 'tap' })) { this.g.startMatch(); return true; }
     return false;
   };
@@ -31945,6 +32708,150 @@ module.exports = function (Screens) {
 };
 
 }, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./save":"js/save.js","./crossing":"js/crossing.js","./folds":"js/folds.js","./audio":"js/audio.js","./i18n":"js/i18n.js"}];
+defs["js/screens5.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Menu screens, part five: what a duel teaches. The advice of the coach on the results page with the way into the exercise for it, how this
+ * duel compares with the usual ones, what lies nearest, the choice of exercises, and the record of trials.
+ */
+var M = require('./math');
+var D = require('./data');
+var UI = require('./ui');
+var S = require('./save');
+var P = require('./platform');
+var Audio = require('./audio');
+var Diary = require('./diary');
+var Yard = require('./yard');
+var T = require('./i18n');
+
+var C = UI.COL, GOLD = 0xf0cd80;
+
+function of(zh, en) { return T.of([zh, en]); }
+function sec(t) { return t.toFixed(1); }
+
+/** What lies nearest: an errand, a page of the book, a level, a step of renown. { icon, text, part: how much of it is done } */
+function nextGoal() {
+  var d = S.d, best = null, i, m, def, ss, t, n;
+  function offer(part, icon, text) { if (part < 1 && (!best || part > best.part)) best = { part: part, icon: icon, text: text }; }
+  for (i = 0; i < d.daily.list.length; i++) {
+    m = d.daily.list[i]; def = S.missionDef(m.id);
+    if (def && !m.claimed && m.prog < def.goal) offer(m.prog / def.goal + 0.02, 'list', T(def.text, UI.fmt(def.goal)) + '  ' + UI.fmt(m.prog) + ' / ' + UI.fmt(def.goal));
+  }
+  ss = S.seasonState();
+  if (ss.tier < ss.max) { n = UI.fmt(ss.per - ss.into); offer(ss.into / ss.per, 'star', of('再得 ' + n + ' 经验，折火册翻到第 ' + (ss.tier + 1) + ' 页', n + ' XP to page ' + (ss.tier + 1) + ' of the book')); }
+  t = D.xpForLevel(d.lvl); n = UI.fmt(t - d.xp);
+  offer(d.xp / t, 'up', of('再得 ' + n + ' 经验，升到 ' + (d.lvl + 1) + ' 级', n + ' XP to level ' + (d.lvl + 1)));
+  t = D.tierOf(d.rating);
+  if (d.ranked && t.next) { n = UI.fmt(Math.ceil(t.next - d.rating)); offer(t.prog - 0.05, 'trophy', of('再得 ' + n + ' 声望，上一阶', n + ' renown to the next step')); }
+  return best;
+}
+
+module.exports = function (Screens) {
+  var popup = Screens.prototype._popup;
+  Screens.nextGoal = nextGoal;
+
+  /* --------------------------------------------------------------- results */
+
+  /**
+   * At the foot of the left sheet: this duel beside the usual ones, and the advice with the exercise for it. Returns the height it needs, or
+   * draws it upwards from `end` if draw is true.
+   */
+  Screens.prototype._lesson = function (x, end, w, res, out, draw) {
+    var ui = this.ui, tip = res.coach && res.coach.tip, k = out.skill, u = k && k.was, bw = tip && tip.drill ? 74 : 0, lines = tip ? ui.wrap(T.of(tip.text), 12, 1, w - 26 - (bw ? bw + 8 : 0), true) : null;
+    var th = tip ? Math.max(bw ? 34 : 0, lines.length * 16) + 10 : 0, kh = k && k.shots ? 22 : 0, i, y, s, cw, better;
+    if (!draw) return th + kh;
+    y = end - th - kh;
+    if (kh) {
+      ui.rule(x + w / 2, y, w, C.leaf2, 0.7);
+      cw = w / 2; better = u && k.acc > u.acc + 0.02;
+      s = of('命中率 ', 'Accuracy ') + Math.round(k.acc * 100) + '%';
+      i = ui.text(s, x, y + 12, 12, better ? GOLD : C.ink, { st: 1 });
+      if (u) ui.text(of('平时 ', 'usual ') + Math.round(u.acc * 100) + '%', x + i + 7, y + 12.5, 10, C.soft, { st: 0, maxW: cw - i - 12 });
+      better = u && u.hit > 0 && k.hit >= 0 && k.hit < u.hit * 0.9;
+      s = k.hit >= 0 ? of('首次命中 ', 'First hit ') + sec(k.hit) + of(' 秒', ' s') : of('没有命中', 'No hit');
+      i = ui.text(s, x + cw, y + 12, 12, better ? GOLD : C.ink, { st: 1 });
+      if (u && u.hit > 0) ui.text(of('平时 ', 'usual ') + sec(u.hit) + of(' 秒', ' s'), x + cw + i + 7, y + 12.5, 10, C.soft, { st: 0, maxW: cw - i - 8 });
+      y += kh;
+    }
+    if (tip) {
+      ui.rule(x + w / 2, y, w, C.leaf2, 0.7);
+      ui.icon(tip.icon, x + 8, y + 6 + (th - 6) / 2, 18, C.red);
+      for (i = 0; i < lines.length; i++) ui.text(lines[i], x + 26, y + 6 + (th - 6) / 2 + (i - (lines.length - 1) / 2) * 16, 12, C.ink, { st: 1 });
+      if (bw && ui.ghost(x + w - bw, y + 6 + (th - 6) / 2 - 16, bw, 32, { label: of('练一练', 'Practise'), size: 13 }) && this.result.t > 0.8) { this.result = null; this.g.startMatch({ yard: tip.drill }); }
+    }
+    return th + kh;
+  };
+
+  /** Beside the buttons at the foot of the results: the next thing within reach. */
+  Screens.prototype._next = function (x, y, w, t) {
+    var ui = this.ui, g = this.result.goal || (this.result.goal = nextGoal()), l, a = M.clamp01((t - 1.2) / 0.4), i;
+    if (!g || w < 120) return;
+    ui.text(of('下一个目标', 'Next goal'), x, y + 7, 10.5, C.dim, { st: 1, sh: 0.6, a: a });
+    l = ui.wrap(g.text, 12, 1, w, true);
+    for (i = 0; i < Math.min(2, l.length); i++) ui.text(l[i], x, y + 22 + i * 15, 12, C.text, { st: 1, sh: 0.6, a: a, maxW: w });
+    ui.alpha = a; ui.bar(x, y + 24 + Math.min(2, l.length) * 14, Math.min(w, 170), 2.4, Math.min(1, g.part), GOLD, { dk: 1 }); ui.alpha = 1;
+  };
+
+  /* ---------------------------------------------------------------- popups */
+
+  Screens.prototype._popup = function () {
+    var p = this.popups[0];
+    if (p.type === 'yard') this._yardChoice(p); else if (p.type === 'diary') this._diary(p); else popup.call(this);
+  };
+
+  /** Three exercises: what each is for, the personal best, the marks. */
+  Screens.prototype._yardChoice = function (p) {
+    var ui = this.ui, W = ui.W, w = Math.min(560, W - 40), h = 256, i, k, id, d, y, x, r, held, go = '';
+    this._letter(w, h, p.t, true); if (this.popups[0] !== p) { ui.alpha = 1; return; }
+    x = this._lx; y = this._ly;
+    ui.text(of('试弩场', 'Practice yard'), W / 2, y + 25, 19, C.ink, { al: 'c', st: 2, ls: T.lang === 'zh' ? 4 : 0 });
+    ui.text(of('半分钟一项。没有输赢，不影响声望。', 'Half a minute each. Nothing to lose, no renown at stake.'), W / 2, y + 47, 11, C.soft, { al: 'c', st: 0 });
+    for (i = 0; i < Yard.ORDER.length; i++) {
+      id = Yard.ORDER[i]; d = Yard.DRILLS[id]; r = S.d.yard[id]; k = y + 64 + i * 60; held = ui.held(x + 16, k, w - 32, 54);
+      ui.slip(x + 16, k, w - 32, 54, { held: held });
+      ui.icon(d.icon, x + 42, k + 27, 25, C.red);
+      ui.text(T.of(d.name), x + 66, k + 18, 15.5, C.ink, { st: 2 });
+      ui.text(T.of(d.what), x + 66, k + 38, 11, C.soft, { st: 0, maxW: w - 300 });
+      ui.text(r.tries ? of('最好 ', 'Best ') + r.best : of('还没练过', 'Not tried yet'), x + w - 176, k + 27, 12, C.soft, { al: 'r', st: 1 });
+      for (var j = 0; j < 3; j++) ui.icon('crane', x + w - 146 + j * 30, k + 24, 21, j < r.marks ? GOLD : C.faint, j < r.marks ? 1 : 0.55);
+      ui.icon('next', x + w - 34, k + 27, 11, C.soft);
+      if (p.t > 0.25 && ui.tapped(x + 16, k, w - 32, 54)) go = id;
+    }
+    ui.alpha = 1;
+    if (go) { Audio.play('tap', 0.6); this.popups.shift(); this.g.startMatch({ yard: go }); }
+  };
+
+  /** The last duels in figures, on this device only: read them, copy them, erase them; and the switch that takes the new help away for a comparison. */
+  Screens.prototype._diary = function (p) {
+    var ui = this.ui, W = ui.W, H = ui.H, w = Math.min(660, W - 30), h = Math.min(H - 14, 344), l = Diary.all(), n, i, k, e, x, y, s = S.d.settings, self = this, ry, was = s.classic, rows, cols;
+    this._letter(w, h, p.t, true); if (this.popups[0] !== p) { ui.alpha = 1; return; }
+    x = this._lx; y = this._ly;
+    ui.text(T('Play record'), W / 2, y + 23, 17, C.ink, { al: 'c', st: 2, ls: T.lang === 'zh' ? 3 : 0 });
+    ui.text(of('只存在这台设备上，不会上传。最多留最近 40 局。', 'Kept on this device only and never sent. The last 40 duels at most.'), W / 2, y + 42, 10.5, C.soft, { al: 'c', st: 0, maxW: w - 40 });
+    cols = [[of('时间', 'When'), 0], [of('操作', 'Input'), 0.17], [of('比分', 'Score'), 0.28], [of('首见', 'Seen'), 0.40], [of('首中', 'Hit'), 0.50], [of('命中率', 'Accuracy'), 0.60], [of('掩体', 'Cover'), 0.72], [of('误触', 'Slips'), 0.81], [of('帧率', 'fps'), 0.90]];
+    for (k = 0; k < cols.length; k++) ui.text(cols[k][0], x + 20 + cols[k][1] * (w - 40), y + 62, 10.5, C.red, { st: 1 });
+    rows = Math.floor((h - 72 - 96) / 17); n = Math.min(rows, l.length);
+    for (i = 0; i < n; i++) {
+      e = l[l.length - 1 - i]; ry = y + 80 + i * 17;
+      if (i % 2 === 0) ui.rect(x + 14, ry - 8.5, w - 28, 17, 0xf0dcb8, { a: 0.04 });
+      [e.at.slice(5), (e.by === 'mouse' ? of('鼠标', 'mouse') : of('触屏', 'touch')) + (e.old ? of(' 旧', ' old') : ''), e.score + (e.quit ? of(' 退', ' left') : ''), e.see1 < 0 ? '–' : sec(e.see1), e.hit1 < 0 ? '–' : sec(e.hit1), e.acc + '%', String(e.cover), String(e.slips), String(e.fps)].forEach(function (v, q) {
+        ui.text(v, x + 20 + cols[q][1] * (w - 40), ry, 11, C.ink, { st: 0 });
+      });
+    }
+    if (!n) ui.text(of('还没有记录，先打一局。', 'Nothing yet. Play a duel first.'), W / 2, y + 100, 13, C.soft, { al: 'c', st: 1 });
+    ry = y + h - 88;
+    ui.rule(W / 2, ry - 2, w - 40, C.leaf2, 0.7);
+    ui.text(of('旧版对照', 'Compare with the old version'), x + 20, ry + 15, 13, C.ink, { st: 1 });
+    ui.text(of('打开后没有声音方向、对手描边、失败建议、护纸和鼠标辅助，用来同条件比较。', 'On: no sound directions, rival outlines, advice, paper ward or mouse help, to compare like with like.'), x + 20, ry + 31, 10, C.soft, { st: 0, maxW: w - 100 });
+    s.classic = ui.toggle(x + w - 64, ry + 9, s.classic);
+    if (s.classic !== was) this.g.saveSettings();
+    if (P.canCopy() && ui.button(x + w - 20 - 150, y + h - 43, 150, 32, { label: of('复制全部', 'Copy all'), size: 13.5, dis: !l.length })) P.copy(Diary.text(), function (ok) { self.say(ok ? of('已复制，可以粘贴到备忘录或表格', 'Copied: paste it into a note or a spreadsheet') : of('这台设备不允许复制', 'This device does not allow copying')); });
+    if (ui.ghost(x + 20, y + h - 43, 150, 32, { label: p.sure ? of('再按一次清空', 'Tap again to erase') : of('清空记录', 'Erase the record'), size: 12.5, tcol: C.red, dis: !l.length })) { if (p.sure) { Diary.erase(); p.sure = false; } else p.sure = true; }
+    ui.alpha = 1;
+  };
+};
+
+}, {"./math":"js/math.js","./data":"js/data.js","./ui":"js/ui.js","./save":"js/save.js","./platform":"js/platform.js","./audio":"js/audio.js","./diary":"js/diary.js","./yard":"js/yard.js","./i18n":"js/i18n.js"}];
 defs["js/screens.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -32272,9 +33179,10 @@ Screens.prototype._settings = function () {
   y += rh;
   // at the foot: what the game is, whose work is in it, and the way to begin again, whose question takes both places
   var fh = Math.max(44, y0 + h - 9 - y), rw = 186, ry = y + fh / 2 - 16, r1 = 72, pol = P.hasPolicy() ? 80 : 0;
-  ui.textBox(T(ABOUT), lx, y + 1, 10.5, C.soft, w - p * 2 - rw - pol - 18, fh, { st: 0, lh: 1.42 });
+  ui.textBox(T(ABOUT), lx, y + 1, 10.5, C.soft, w - p * 2 - rw - pol - 110, fh, { st: 0, lh: 1.42 });
   if (pol && !self.confirmReset && ui.ghost(x + w - p - rw - pol, ry, 72, 32, { label: T('Privacy'), size: 12.5 })) P.openPolicy(T.lang);
   if (!self.confirmReset && ui.ghost(x + w - p - rw, ry, r1, 32, { label: T('Credits'), size: 12.5 })) this.popups.push({ type: 'credits', t: 0 });
+  if (!self.confirmReset && ui.ghost(x + w - p - rw - pol - 92, ry, 84, 32, { label: T('Play record'), size: 12.5 })) this.popups.push({ type: 'diary', t: 0 });
   if (ui.ghost(x + w - p - (self.confirmReset ? rw : rw - r1 - 8), ry, self.confirmReset ? rw : rw - r1 - 8, 32, { label: self.confirmReset ? T('Tap again to erase everything') : T('Reset progress'), size: 12, tcol: C.red })) {
     if (self.confirmReset) { S.reset(); self.confirmReset = false; self.lobby.refresh(); self.say(T('Progress erased'), C.red); } else self.confirmReset = true;
   }
@@ -32427,10 +33335,11 @@ Screens.prototype._popup = function () {
 require('./screens2')(Screens);
 require('./screens3')(Screens);
 require('./screens4')(Screens);
+require('./screens5')(Screens);
 
 module.exports = Screens;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./save":"js/save.js","./hud":"js/hud.js","./lobby":"js/lobby.js","./art":"js/art.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./texts":"js/texts.js","./credits":"js/credits.js","./screens2":"js/screens2.js","./screens3":"js/screens3.js","./screens4":"js/screens4.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./save":"js/save.js","./hud":"js/hud.js","./lobby":"js/lobby.js","./art":"js/art.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./texts":"js/texts.js","./credits":"js/credits.js","./screens2":"js/screens2.js","./screens3":"js/screens3.js","./screens4":"js/screens4.js","./screens5":"js/screens5.js"}];
 defs["js/splash.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -32595,6 +33504,7 @@ var Splash = require('./js/splash');
 var pace = new (require('./js/pace'))();
 var Loader = require('./js/loader');
 var Crossing = require('./js/crossing');
+var Diary = require('./js/diary');
 
 var C = UI.COL;
 /**
@@ -32766,8 +33676,9 @@ function guessNext(won) {
 G.startMatch = function (opts) {
   if (G.state !== 'menu') return;
   if (opts && opts.run) { G.lastOpts = null; travel(opts.run); return; }
-  var d = S.d, map, mode = d.mode, ranked = d.ranked, mut = '', story = null;
+  var d = S.d, map, mode = d.mode, ranked = d.ranked, mut = '', story = null, quick = !!(opts && opts.again);
   if (opts && opts.again) opts = G.lastOpts;
+  if (opts && opts.yard) { practise(opts.yard); return; }
   G.lastOpts = opts || null;
   map = d.matches === 0 ? 'court' : G.nextMap;
   if (opts && opts.arcade) { mode = 'arcade'; ranked = false; mut = D.arcadeOf(S.dayNumber()); }
@@ -32779,12 +33690,31 @@ G.startMatch = function (opts) {
   G.pending = {
     mode: mode, ranked: ranked, map: map, mut: mut, story: story,
     roster: Match.makeRoster(d, mode, ranked, { mut: mut, chapter: story && story.chapter, index: story ? story.index : 0 }),
-    settings: d.settings, firstMatch: d.tutorial === 0
+    settings: d.settings, firstMatch: d.tutorial === 0, learner: d.matches < 3, quick: quick
   };
   G.state = 'load';
   G.loadT = 0;
   if (Audio.space) Audio.space(map);                      // the sounds of the court unpack behind the loading screen
 };
+
+/** An exercise in the practice yard: always the same court, nobody else there. */
+function practise(id) {
+  G.lastMap = 'court';
+  G.pending = {
+    mode: 'duel', ranked: false, map: 'court', mut: '', story: null, yard: id,
+    roster: Match.makeRoster(S.d, 'duel', false, { run: true }), settings: S.d.settings, firstMatch: false, learner: true
+  };
+  G.state = 'load'; G.loadT = 0;
+  if (Audio.space) Audio.space('court');
+}
+
+/** Out of the yard: nothing to book any more. Into a duel at once, in the court that is loaded, if that was the wish. */
+function leaveYard(y) {
+  G.nextMap = y.to === 'duel' ? 'court' : guessNext(false);
+  G.menuT = 0; G.retryAt = 0; G.state = 'menu'; G.fade = 1;
+  G.screens.enter('lobby'); G.screens.pushLevelUps(y.ups);
+  if (y.to === 'duel') G.startMatch({ again: true });
+}
 
 /** On to the court in which the run goes on. */
 function travel(run) {
@@ -32824,7 +33754,9 @@ function endMatch() {
   G.match = null;
   m.dispose();
   if (res.crossing) { endStage(res); return; }
+  if (res.yard) { leaveYard(res.yard); return; }
   var out = S.applyMatch(res);
+  Diary.add(res, S.d.settings, G.ui);                          // stays on this device
   if (settingsQuality() === -1) {
     if (G.goal !== G.step) { applyQuality(G.goal); G.qSince = 0; }
     P.storageSet(AUTO_KEY, String(G.step));
@@ -33037,7 +33969,7 @@ function boot() {
 
 boot();
 
-}, {"./js/platform":"js/platform.js","./js/math":"js/math.js","./js/data":"js/data.js","./js/save":"js/save.js","./js/i18n":"js/i18n.js","./js/renderer":"js/renderer.js","./js/scene":"js/scene.js","./js/ui":"js/ui.js","./js/fx":"js/fx.js","./js/audio":"js/audio.js","./js/assets":"js/assets.js","./js/match":"js/match.js","./js/screens":"js/screens.js","./js/splash":"js/splash.js","./js/pace":"js/pace.js","./js/loader":"js/loader.js","./js/crossing":"js/crossing.js"}];
+}, {"./js/platform":"js/platform.js","./js/math":"js/math.js","./js/data":"js/data.js","./js/save":"js/save.js","./js/i18n":"js/i18n.js","./js/renderer":"js/renderer.js","./js/scene":"js/scene.js","./js/ui":"js/ui.js","./js/fx":"js/fx.js","./js/audio":"js/audio.js","./js/assets":"js/assets.js","./js/match":"js/match.js","./js/screens":"js/screens.js","./js/splash":"js/splash.js","./js/pace":"js/pace.js","./js/loader":"js/loader.js","./js/crossing":"js/crossing.js","./js/diary":"js/diary.js"}];
 if (typeof window !== "undefined") window.__req = load;   // preview only: used by automated tests
 load("game.js");
 })();

@@ -26,6 +26,7 @@
   wx.vibrateShort = function (o) { send({ do: 'tap', kind: o && o.type || 'light' }); };
   wx.setKeepScreenOn = function (o) { send({ do: 'awake', on: !!(o && o.keepScreenOn) }); };
   wx.restartMiniProgram = function () { if (port) send({ do: 'reload' }); else location.reload(); };
+  wx.copyText = function (text, then) { send({ do: 'copy', text: String(text) }); then(!!port); };
   wx.openPolicy = function (lang) { send({ do: 'policy', lang: lang }); };
   wx.onShow = on('show'); wx.onHide = on('hide');
   wx.onMemoryWarning = on('memory');

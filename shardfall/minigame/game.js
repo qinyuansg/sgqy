@@ -24,6 +24,7 @@ var Splash = require('./js/splash');
 var pace = new (require('./js/pace'))();
 var Loader = require('./js/loader');
 var Crossing = require('./js/crossing');
+var Diary = require('./js/diary');
 
 var C = UI.COL;
 /**
@@ -195,8 +196,9 @@ function guessNext(won) {
 G.startMatch = function (opts) {
   if (G.state !== 'menu') return;
   if (opts && opts.run) { G.lastOpts = null; travel(opts.run); return; }
-  var d = S.d, map, mode = d.mode, ranked = d.ranked, mut = '', story = null;
+  var d = S.d, map, mode = d.mode, ranked = d.ranked, mut = '', story = null, quick = !!(opts && opts.again);
   if (opts && opts.again) opts = G.lastOpts;
+  if (opts && opts.yard) { practise(opts.yard); return; }
   G.lastOpts = opts || null;
   map = d.matches === 0 ? 'court' : G.nextMap;
   if (opts && opts.arcade) { mode = 'arcade'; ranked = false; mut = D.arcadeOf(S.dayNumber()); }
@@ -208,12 +210,31 @@ G.startMatch = function (opts) {
   G.pending = {
     mode: mode, ranked: ranked, map: map, mut: mut, story: story,
     roster: Match.makeRoster(d, mode, ranked, { mut: mut, chapter: story && story.chapter, index: story ? story.index : 0 }),
-    settings: d.settings, firstMatch: d.tutorial === 0
+    settings: d.settings, firstMatch: d.tutorial === 0, learner: d.matches < 3, quick: quick
   };
   G.state = 'load';
   G.loadT = 0;
   if (Audio.space) Audio.space(map);                      // the sounds of the court unpack behind the loading screen
 };
+
+/** An exercise in the practice yard: always the same court, nobody else there. */
+function practise(id) {
+  G.lastMap = 'court';
+  G.pending = {
+    mode: 'duel', ranked: false, map: 'court', mut: '', story: null, yard: id,
+    roster: Match.makeRoster(S.d, 'duel', false, { run: true }), settings: S.d.settings, firstMatch: false, learner: true
+  };
+  G.state = 'load'; G.loadT = 0;
+  if (Audio.space) Audio.space('court');
+}
+
+/** Out of the yard: nothing to book any more. Into a duel at once, in the court that is loaded, if that was the wish. */
+function leaveYard(y) {
+  G.nextMap = y.to === 'duel' ? 'court' : guessNext(false);
+  G.menuT = 0; G.retryAt = 0; G.state = 'menu'; G.fade = 1;
+  G.screens.enter('lobby'); G.screens.pushLevelUps(y.ups);
+  if (y.to === 'duel') G.startMatch({ again: true });
+}
 
 /** On to the court in which the run goes on. */
 function travel(run) {
@@ -253,7 +274,9 @@ function endMatch() {
   G.match = null;
   m.dispose();
   if (res.crossing) { endStage(res); return; }
+  if (res.yard) { leaveYard(res.yard); return; }
   var out = S.applyMatch(res);
+  Diary.add(res, S.d.settings, G.ui);                          // stays on this device
   if (settingsQuality() === -1) {
     if (G.goal !== G.step) { applyQuality(G.goal); G.qSince = 0; }
     P.storageSet(AUTO_KEY, String(G.step));

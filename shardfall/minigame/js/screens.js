@@ -324,9 +324,10 @@ Screens.prototype._settings = function () {
   y += rh;
   // at the foot: what the game is, whose work is in it, and the way to begin again, whose question takes both places
   var fh = Math.max(44, y0 + h - 9 - y), rw = 186, ry = y + fh / 2 - 16, r1 = 72, pol = P.hasPolicy() ? 80 : 0;
-  ui.textBox(T(ABOUT), lx, y + 1, 10.5, C.soft, w - p * 2 - rw - pol - 18, fh, { st: 0, lh: 1.42 });
+  ui.textBox(T(ABOUT), lx, y + 1, 10.5, C.soft, w - p * 2 - rw - pol - 110, fh, { st: 0, lh: 1.42 });
   if (pol && !self.confirmReset && ui.ghost(x + w - p - rw - pol, ry, 72, 32, { label: T('Privacy'), size: 12.5 })) P.openPolicy(T.lang);
   if (!self.confirmReset && ui.ghost(x + w - p - rw, ry, r1, 32, { label: T('Credits'), size: 12.5 })) this.popups.push({ type: 'credits', t: 0 });
+  if (!self.confirmReset && ui.ghost(x + w - p - rw - pol - 92, ry, 84, 32, { label: T('Play record'), size: 12.5 })) this.popups.push({ type: 'diary', t: 0 });
   if (ui.ghost(x + w - p - (self.confirmReset ? rw : rw - r1 - 8), ry, self.confirmReset ? rw : rw - r1 - 8, 32, { label: self.confirmReset ? T('Tap again to erase everything') : T('Reset progress'), size: 12, tcol: C.red })) {
     if (self.confirmReset) { S.reset(); self.confirmReset = false; self.lobby.refresh(); self.say(T('Progress erased'), C.red); } else self.confirmReset = true;
   }
@@ -479,5 +480,6 @@ Screens.prototype._popup = function () {
 require('./screens2')(Screens);
 require('./screens3')(Screens);
 require('./screens4')(Screens);
+require('./screens5')(Screens);
 
 module.exports = Screens;

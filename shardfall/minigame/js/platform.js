@@ -188,6 +188,13 @@ P.storageSet = function (key, str) {
   tryCall(function () { wx.setStorageSync(key, str); });
 };
 
+/**
+ * Puts a text on the clipboard, in the iOS app and in a browser only: those two offer wx.copyText. In WeChat the clipboard is one of the
+ * interfaces that have to be declared, and this game declares none (docs/wechat-publish-sop.md, C-6). then(true) once it is there.
+ */
+P.canCopy = function () { return !!wx.copyText; };
+P.copy = function (text, then) { if (tryCall(function () { wx.copyText(text, then); return true; }, false) !== true) then(false); };
+
 /** The privacy policy as a page of the app around the game (iOS); WeChat shows the one of its console by itself. */
 P.hasPolicy = function () { return !!wx.openPolicy; };
 /** China's age mark. In the iOS app the App Store shows an age rating of its own, with other steps. */

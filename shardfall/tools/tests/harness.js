@@ -66,7 +66,7 @@ exports.load = function (dir) {
   function AV(a) { this.a = a; }
   AV.prototype = methods('update draw defeat');
   AV.prototype.socket = function (n, o) { o[0] = this.a.x; o[1] = this.a.y + 1.4; o[2] = this.a.z; return o; };
-  put(f('actor_view'), AV);
+  AV.RIM = {}; put(f('actor_view'), AV);
   // a court without pictures; counts how often its cloth is pushed
   var pokes = { poke: 0, blast: 0 };
   put(f('scene'), { create: function (r, id, world) {

@@ -6,6 +6,7 @@
 var P = require('./platform');
 var D = require('./data');
 var C = require('./crossing');
+var Diary = require('./diary');
 
 var KEY = 'shardfall_save_v1';
 var COUNTS = ['xp', 'shards', 'cores', 'capsules', 'rating', 'peak', 'matches', 'wins', 'kills', 'deaths', 'headshots', 'streak', 'bestStreak', 'tutorial', 'shardsTaken', 'coresSeen'];
@@ -54,9 +55,13 @@ function defaults() {
     // the Crossing: runs, records, highest wind level open and the one picked, the Wind of the Day, folds met so far, best wind per
     // weapon (one more than the level), and the run that waits to be taken up again, as text
     crossing: { runs: 0, wins: 0, best: 0, wind: 0, pick: 0, fast: 0, score: 0, day: 0, dayScore: 0, dayStage: 0, dayTries: 0, seen: {}, arms: {}, run: '' },
+    yard: { find: { best: 0, marks: 0, tries: 0 }, track: { best: 0, marks: 0, tries: 0 }, peek: { best: 0, marks: 0, tries: 0 } },      // practice: personal bests and the marks that have been paid
     shardsTaken: 0,
     coresSeen: 0,                         // how many seals he had when he last looked into the armoury
-    settings: { sens: 0.5, autoFire: true, aimAssist: true, sfx: 0.8, music: 0.5, haptics: true, motion: true, mirror: false, btnScale: 1, quality: -1, lang: '' }      // motion false: the view does not sway, roll, shake or zoom; mirror: stick right, buttons left
+    settings: { sens: 0.5, autoFire: true, aimAssist: true, sfx: 0.8, music: 0.5, haptics: true, motion: true, mirror: false, btnScale: 1, quality: -1, lang: '',      // motion false: the view does not sway, roll, shake or zoom; mirror: stick right, buttons left
+      mouseAuto: false, mouseAssist: true,    // the same two for a caught mouse (WeChat on a computer, the preview)
+      ears: true,                             // strokes around the sights show where a rival was heard
+      classic: false }                        // true: without the help this edition brought, to compare the two under the same conditions
   };
 }
 
@@ -139,8 +144,21 @@ S.reset = function () {
   S.d = defaults();
   S.d.settings = keep;
   S.refreshDaily();
+  Diary.erase();
   S.save();
 };
+
+/* --------------------------------------------------------------- practice */
+
+/** An exercise in the yard is over. Every mark is paid once; the score itself is only for the player. */
+S.bookYard = function (id, score, marks) {
+  var y = S.d.yard[id], out = { score: score, was: y.best, best: Math.max(y.best, score), marks: marks, fresh: Math.max(0, marks - y.marks), tries: y.tries + 1, xp: 0, shards: 0, ups: [] };
+  y.tries++; y.best = out.best;
+  if (out.fresh) { y.marks = marks; out.xp = 40 * out.fresh; out.shards = 20 * out.fresh; out.ups = S.grant({ xp: out.xp, shards: out.shards }); }
+  S.save();
+  return out;
+};
+S.yardMarks = function () { var y = S.d.yard, n = 0, k; for (k in y) n += y[k].marks || 0; return n; };
 
 /* ---------------------------------------------------------------- currency */
 
@@ -394,6 +412,11 @@ S.applyMatch = function (res) {
   xp('Hits to the mask', res.headshots * 8);
   if (res.won) xp('Duel won', 120);
   xp('Honours', res.medalXp || 0);
+  // whoever did better than he usually does is told so and gets a little for it, defeat or not
+  var c = res.coach, u = c && !res.quit && c.shots >= 5 ? Diary.usual(res.desk ? 'mouse' : 'touch') : null;
+  if (c && !res.quit) out.skill = { acc: c.acc, hit: c.hit, shots: c.shots, was: u };
+  if (u && c.acc > u.acc + 0.02) xp('Better aim than usual', 25);
+  if (u && u.hit > 0 && c.hit >= 0 && c.hit < u.hit * 0.9) xp('Quicker to the first hit', 25);
   if (res.mode === 'arcade' && res.won && d.arcade.date !== t) { xp('First win in Today\'s Twist', 150); d.arcade.date = t; }
   var mid, nMedals = 0;
   for (mid in (res.medals || {})) {

@@ -76,6 +76,7 @@ module.exports = function (Match) {
     }
     a.lastShotT = this.time;
     a.noise = def.powder || def.kind === 'launcher' ? 45 : 28;
+    if (!isP) this.ears.hear(a, 'shot', a.noise); else if (this.coach) this.coach.shot(def); else if (this.yard) this.yard.shot();
   };
 
   /** A projectile reached a body. q = share of its muzzle energy that is left; zone 0 torso, 1 head, 2 arms and legs. mul, soft: see perks.js. */
@@ -358,6 +359,8 @@ module.exports = function (Match) {
     }
     if (target.bot) target.bot.onHurt(attacker);
     if (isP) this.hud.damageNumber(target, amount, isHead, soft);
+    if (this.coach) { if (isP) this.coach.hit(target, amount, isHead, def.pellets); else if (target === this.player && !self) this.coach.hurt(attacker, amount + Math.min(0, target.hp)); }
+    if (this.yard && !self) { if (isP) this.yard.hit(); else this.yard.hurt(); }
     if (target === this.player) this._hurtMe(attacker, amount, quiet);
     if (target.hp <= 0) this.kill(target, attacker, info);
     if (attacker.perk && !self) this._perkHit(target, amount, attacker, def, isHead, soft, x, y, z);
@@ -376,6 +379,7 @@ module.exports = function (Match) {
 
   Match.prototype.kill = function (target, attacker, info) {
     if (this.trek && this.trek.spare(target, attacker, info)) return;        // refolded, or the end of a warden's chapter
+    if (this.yard && this.yard.spare(target)) return;
     target.hp = 0;
     target.alive = false;
     this.tearEcho(target, 0, 0); target.mantle = null; target.keepToss();
@@ -398,14 +402,14 @@ module.exports = function (Match) {
     } else {
       Audio.play3d('defeat', target.x, target.y + 1, target.z, 1.2);
       if (attacker === this.player && !self) {
-        this.hud.killBanner(target, !!info.head);
-        this._killMedals(target, info);
+        if (!this.yard) { this.hud.killBanner(target, !!info.head); this._killMedals(target, info); }
         this._foldedOne(target, !!info.head, info.soft);
       }
     }
     this.lastKill = { victim: target, killer: attacker, t: this.time };
     if (attacker.perk && !self) this._perkKill(target, attacker, info.soft);
     if (this.trek) this.trek.folded(target, attacker, info);
+    if (this.yard) this.yard.folded(target);
     this.checkRoundEnd();
   };
 
@@ -486,6 +490,7 @@ module.exports = function (Match) {
         if (def.lunge && a.input.fire) this._lunge(a, def);
         break;
     }
+    if (!isP && a.noise > 3 && ev !== 'swap' && ev !== 'empty') this.ears.hear(a, 'step', a.noise);
   };
 
   /** The fan strikes with a step: only from the ground, only towards somebody who is a step too far away. */

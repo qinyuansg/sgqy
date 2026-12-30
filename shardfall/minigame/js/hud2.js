@@ -19,30 +19,50 @@ function quote(pair) { return T.lang === 'zh' ? '「' + T.of(pair) + '」' : '\u
 
 module.exports = function (HUD) {
 
+  /**
+   * What folded the player and, once the round is over, the one thing that would have helped (coach.js). The sentence also comes when he
+   * still stands and the round is lost on time. A tap goes on at once.
+   */
   HUD.prototype._deathPanel = function () {
-    var ui = this.ui, m = this.m, d = this.death, W = ui.W, H = ui.H;
-    if (!d) return;
-    var w = 376, x = W / 2 - w / 2, y = H - 76, sp = m.specTarget, def = D.WEAPONS[d.weapon];
-    ui.alpha = M.clamp01(d.t / 0.3);
-    ui.sheet(x, y, w, 54, { corner: 0 });
-    ui.icon('fold', x + 30, y + 27, 30, C.red);
-    ui.text(T('Folded by'), x + 56, y + 17, 11, C.soft, { st: 1 });
-    ui.text(d.killer ? T.who(d.killer.name) : T('your own blast'), x + 56, y + 36, 18, C.ink, { st: 2, maxW: 150 });
-    if (def) {
-      var wx = x + w - (d.killer ? 128 : 54);
-      this._weaponSign(d.weapon, wx, y + 20, 46, C.ink, 1);
-      ui.text(T(def.name), wx, y + 41, 10.5, C.soft, { al: 'c', st: 1, maxW: 74 });
+    var ui = this.ui, m = this.m, d = this.death, W = ui.W, H = ui.H, tip = m.phase === 'roundEnd' && m.coach ? m.coach.tip : null;
+    if (!d && !tip) return;
+    var w = Math.min(430, W - ui.safeL - ui.safeR - 20), x = W / 2 - w / 2, lines = tip ? ui.wrap(T.of(tip.text), 13.5, 1, w - 74, true) : null, th = tip ? 20 + lines.length * 19 : 0, dh = d ? 54 : 0, h = dh + th, y = H - 22 - h, i, ty;
+    ui.alpha = M.clamp01((d ? d.t : this.roundMsg ? this.roundMsg.t : 1) / 0.3);
+    ui.sheet(x, y, w, h, { corner: 0 });
+    if (tip) {
+      ty = y + dh;
+      if (d) ui.rect(x + 14, ty, w - 28, 1, C.leaf2, { a: 0.7 });
+      ui.icon(tip.icon, x + 30, ty + th / 2, 24, C.red);
+      for (i = 0; i < lines.length; i++) ui.text(lines[i], x + 56, ty + th / 2 + (i - (lines.length - 1) / 2) * 19, 13.5, C.ink, { st: 1 });
     }
-    if (d.killer) {
-      ui.text(T('Health left'), x + w - 16, y + 17, 11, C.soft, { al: 'r', st: 1 });
-      ui.text(String(d.hp), x + w - 16, y + 36, 18, C.red, { al: 'r', st: 2 });
+    if (d) this._foldedBy(d, x, y, w);
+    if (tip && !m.matchWinner && this.roundMsg && this.roundMsg.t > 0.9) {
+      var go = T('Tap: straight into the next round'), gw = ui.measure(go, 12, 1);
+      ui.rect(W / 2 - gw / 2 - 14, y - 27, gw + 28, 21, WASH, { a: 0.5, soft: 7, r: 9 });
+      ui.text(go, W / 2, y - 16, 12, WHITE, { al: 'c', st: 1, ol: 0.4 });
     }
-    if (sp && sp.friendly && m.phase === 'live') {
+    var sp = m.specTarget;
+    if (d && sp && sp.friendly && m.phase === 'live') {
       var s = T('Watching') + '  ' + T.who(sp.name), sw = ui.measure(s, 12.5, 1);
       ui.icon('eye', W / 2 - sw / 2 - 13, y - 15, 17, C.ally, 1, 0, OL);
       ui.text(s, W / 2 + 4, y - 15, 12.5, C.ally, { al: 'c', st: 1, ol: 0.6 });
     }
     ui.alpha = 1;
+  };
+
+  HUD.prototype._foldedBy = function (d, x, y, w) {
+    var ui = this.ui, def = D.WEAPONS[d.weapon];
+    ui.icon('fold', x + 30, y + 27, 30, C.red);
+    ui.text(T('Folded by'), x + 56, y + 17, 11, C.soft, { st: 1 });
+    ui.text(d.killer ? T.who(d.killer.name) : T('your own blast'), x + 56, y + 36, 18, C.ink, { st: 2, maxW: 150 });
+    if (def) {
+      var wx = x + w - (d.killer ? 140 : 54);
+      this._weaponSign(d.weapon, wx, y + 20, 46, C.ink, 1);
+      ui.text(T(def.name), wx, y + 41, 10.5, C.soft, { al: 'c', st: 1, maxW: 74 });
+    }
+    if (!d.killer) return;
+    ui.text(T('Health left'), x + w - 16, y + 17, 11, C.soft, { al: 'r', st: 1 });
+    ui.text(String(d.hp), x + w - 16, y + 36, 18, C.red, { al: 'r', st: 2 });
   };
 
   /** Small line under a banner, on a breath of ink so that it reads on snow. */
@@ -81,6 +101,7 @@ module.exports = function (HUD) {
       ui.rect(cx - 100, H * 0.225 - 16, 200, 32, WASH, { a: 0.42 * M.clamp01(m.phaseT), soft: 26, r: 16 });
       ui.text(T('Round {n}', T.num(m.round)), cx, H * 0.225, 20, WHITE, { al: 'c', st: 2, ol: 0.3, ls: zh ? 4 : 1 });
       if (last) under(ui, T('This round can decide it'), cx, H * 0.225 + 31);
+      else if (m.mercy) under(ui, T('Two rounds lost: you start with a layer of paper armour'), cx, H * 0.225 + 31);
       else if (m.warmup && m.round === 1) under(ui, T('Your first duel is a warm-up: rivals go easy on you'), cx, H * 0.225 + 31);
       if (n >= 1 && n <= 3) ui.text(zh ? COUNT_ZH[n] : String(n), cx, H * 0.44, 74, WHITE, { al: 'c', st: zh ? 3 : 2, ol: 0.45, sc: M.lerp(1.35, 0.95, M.easeOut(fr)), a: 1 - fr * fr * 0.85 });
     }
@@ -98,7 +119,7 @@ module.exports = function (HUD) {
       if (rm.line) under(ui, rm.line, cx, yy + 52);
       ui.alpha = 1;
       // from now on a tap goes on, see Match.skipRound(); after a few matches everybody knows
-      if (rm.t > 1.2 && S.d && S.d.matches < 3) ui.text(T('Tap to continue'), ui.W - ui.safeR - 22, H - 15, 11, WHITE, { al: 'r', st: 1, ol: 0.5, a: 0.9 * M.clamp01((rm.t - 1.2) / 0.2) });
+      if (rm.t > 1.2 && S.d && S.d.matches < 3 && !(m.coach && m.coach.tip && !big)) ui.text(T('Tap to continue'), ui.W - ui.safeR - 22, H - 15, 11, WHITE, { al: 'r', st: 1, ol: 0.5, a: 0.9 * M.clamp01((rm.t - 1.2) / 0.2) });
     }
   };
 
@@ -187,10 +208,11 @@ module.exports = function (HUD) {
   HUD.prototype._lesson = function () {
     var tu = this.tut, kb = P.hasKeyboard, lock = P.mouse.locked, step = tu.step;
     if (step === 0) { SAY.ic = 'road'; SAY.on = 'stick'; return T(kb ? 'Move with W A S D' : 'Drag here to move'); }
-    if (step === 1) { SAY.ic = 'eye'; SAY.on = 'look'; return T(lock ? 'Look around with the mouse' : (kb ? 'Click the game, then aim with the mouse' : 'Drag here to look around')); }
+    if (step === 1) { SAY.ic = 'eye'; SAY.on = 'look'; return T(lock ? 'Look around with the mouse' : (!kb ? 'Drag here to look around' : (this.lockT && this.time - this.lockT > 0.8 ? 'Hold the mouse button and drag to look around' : 'Click the game, then aim with the mouse'))); }
     if (step === 2) {                // while the mouse is caught the red seal is not on the screen, and nothing fires by itself
-      SAY.ic = 'aim'; SAY.on = this.m.settings.autoFire || lock ? '' : 'fire';
-      return T(lock ? 'Aim at your rival and hold the left mouse button' : (SAY.on ? 'Aim at your rival and hold the red seal' : 'Aim at your rival: it shoots by itself'));
+      SAY.ic = 'aim'; var self = lock ? this.m.settings.mouseAuto : this.m.settings.autoFire;
+      SAY.on = self || lock ? '' : 'fire';
+      return T(lock && !self ? 'Aim at your rival and hold the left mouse button' : (SAY.on ? 'Aim at your rival and hold the red seal' : 'Aim at your rival: it shoots by itself'));
     }
     if (step === 3) { SAY.ic = SAY.on = 'jump'; return T(kb ? 'Press Space to jump' : 'Tap here to jump'); }
     if (step === 4) { SAY.ic = 'slide'; SAY.on = 'crouch'; return T(kb ? 'Run, then press Shift or C to slide' : 'Run, then tap here to slide'); }
@@ -276,10 +298,13 @@ module.exports = function (HUD) {
   };
 
   // texts: what can be switched in the middle of a duel, its setting, and whether the switch works the other way round
-  var SWITCHES = [['Auto-fire', 'autoFire'], ['Aim assist', 'aimAssist'], ['Reduce motion', 'motion', true], ['Mirror the controls', 'mirror']];
+  // text, setting, setting the other way round; thumbs and mouse have their own two
+  var SWITCHES = [['Auto-fire', 'autoFire'], ['Aim assist', 'aimAssist'], ['Reduce motion', 'motion', true], ['Mirror the controls', 'mirror'], ['Show where sounds come from', 'ears']];
+  // texts: the same for a caught mouse
+  var MOUSE = [['Auto-fire (mouse)', 'mouseAuto'], ['Aim assist (mouse)', 'mouseAssist'], SWITCHES[2], SWITCHES[4]];
 
   HUD.prototype._pause = function () {
-    var ui = this.ui, m = this.m, W = ui.W, H = ui.H, s = m.settings, w = Math.min(540, W - ui.safeL - ui.safeR - 20), h = 300, x = W / 2 - w / 2, y = H / 2 - h / 2, p = 24, zh = T.lang === 'zh', before = JSON.stringify(s), was = s.btnScale, side = s.mirror;
+    var ui = this.ui, m = this.m, W = ui.W, H = ui.H, s = m.settings, w = Math.min(540, W - ui.safeL - ui.safeR - 20), list = this.desk ? MOUSE : SWITCHES, h = list.length > 4 ? 340 : 300, x = W / 2 - w / 2, y = H / 2 - h / 2, p = 24, zh = T.lang === 'zh', before = JSON.stringify(s), was = s.btnScale, side = s.mirror;
     ui.rect(0, 0, W, H, 0x080504, { a: 0.74 });
     ui.sheet(x, y, w, h, {});
     ui.text(T('Paused'), W / 2, y + 27, 21, C.ink, { al: 'c', st: 2, ls: zh ? 6 : 1 });
@@ -289,8 +314,8 @@ module.exports = function (HUD) {
     s.sens = ui.slider('sens', x + p + cw - sl, ry, sl, s.sens);
     ui.text(T('Button size'), x2, ry + 11, 13.5, C.ink, { st: 1, maxW: cw - sl - 48 });
     HUD.sizeSlider(ui, s, x2 + cw - sl, ry, sl);
-    for (i = 0; i < SWITCHES.length; i++) {
-      q = SWITCHES[i]; qx = i % 2 ? x2 : x + p; if (i % 2 === 0) ry += 44;
+    for (i = 0; i < list.length; i++) {
+      q = list[i]; qx = i % 2 ? x2 : x + p; if (i % 2 === 0) ry += list.length > 4 ? 41 : 44;
       ui.text(T(q[0]), qx, ry + 11, 13.5, C.ink, { st: 1, maxW: cw - 54 });
       on = ui.toggle(qx + cw - 44, ry, q[2] ? !s[q[1]] : s[q[1]]);
       s[q[1]] = q[2] ? !on : on;
@@ -299,7 +324,7 @@ module.exports = function (HUD) {
     if (JSON.stringify(s) !== before) this.unsaved = true;
     if (this.unsaved && !ui.ptr.down) { this.unsaved = false; m.g.saveSettings(); }      // once the finger has left the slider
     ry += 42;
-    if (ui.button(x + p, ry, w - p * 2, 42, { label: m.trek ? T.of(['接着走', 'Go on']) : T('Back to the duel'), size: 17, ls: zh ? 2 : 0.3 })) m.setPaused(false);
+    if (ui.button(x + p, ry, w - p * 2, 42, { label: m.trek ? T.of(['接着走', 'Go on']) : (m.yard ? T.of(['接着练', 'Go on']) : T('Back to the duel')), size: 17, ls: zh ? 2 : 0.3 })) m.setPaused(false);
     ry += 51;
     if (m.trek) {
       var hw = (w - p * 2 - 12) / 2;
@@ -308,8 +333,8 @@ module.exports = function (HUD) {
         if (this.confirmLeave) { m.paused = false; m.trek.giveUp(); return; }
         this.confirmLeave = true;
       }
-    } else if (ui.ghost(x + p, ry, w - p * 2, 36, { label: T(this.confirmLeave ? 'Tap again: leaving counts as a loss' : 'Leave the duel'), icon: 'exit', tcol: this.confirmLeave ? 0xfcefd9 : C.red, sel: this.confirmLeave, size: 13, snd: 'back' })) {
-      if (this.confirmLeave) { m.paused = false; m.finish(true); } else this.confirmLeave = true;
+    } else if (ui.ghost(x + p, ry, w - p * 2, 36, { label: m.yard ? T.of(['离开试弩场', 'Leave the yard']) : T(this.confirmLeave ? 'Tap again: leaving counts as a loss' : 'Leave the duel'), icon: 'exit', tcol: this.confirmLeave ? 0xfcefd9 : C.red, sel: this.confirmLeave, size: 13, snd: 'back' })) {
+      if (this.confirmLeave || m.yard) { m.paused = false; m.finish(true); } else this.confirmLeave = true;
     }
     if (this.showT > 0) HUD.sample(ui, s, Math.min(1, this.showT / 0.4));
   };

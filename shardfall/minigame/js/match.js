@@ -23,10 +23,16 @@ var Assets = require('./assets');
 var Audio = require('./audio');
 
 var Trek = require('./trek');
+var Ears = require('./ears');
+var Coach = require('./coach');
+var Yard = require('./yard');
+var Looks = require('./looks');
 
 var T = require('./i18n');
 var ROUND_TIME = 90;
 var _m = m4.create(), _f = [0, 0, 0], _pr = [0, 0, 0], _aim = [0, 0, 0], _s = [0, 0, 0], _show = { emote: 0 };
+
+var OLD_RIM = [0.26, 0.11, 0.05];                       // for the comparison with the version before
 
 function Match(game, cfg) {
   this.g = game;
@@ -42,10 +48,12 @@ function Match(game, cfg) {
   this.mapId = cfg.map;
   this.settings = cfg.settings;
   this.firstMatch = !!cfg.firstMatch;
+  this.learner = !!cfg.learner;            // one of the first matches: signs say what they mean
 
   this.world = WorldMod.buildMap(cfg.map);
   this.nav = new Nav(this.world);
   this.scene = Scene.create(this.r, cfg.map, this.world);
+  ActorView.RIM.foe = cfg.settings.classic ? OLD_RIM : ((Looks[cfg.map] || Looks.court).foe);
   this.world.meshes = null;
   this.r.setScene(this.scene);
   this.fx.clear();
@@ -54,6 +62,9 @@ function Match(game, cfg) {
   this.props = new Props(this.world);
   this.scene.props = this.props;
 
+  this.ears = new Ears(this);
+  this.yard = cfg.yard ? new Yard(this, cfg.yard) : null;                     // an exercise against figures of paper, see yard.js
+  this.coach = cfg.run || cfg.yard ? null : new Coach(this);                              // counts what happens to the player and says what would have helped
   this.trek = cfg.run ? new Trek(this, cfg.run) : null;                       // the Crossing: other people at every stage, see trek.js
   this.actors = [];
   this.teams = { a: [], b: [] };
@@ -77,13 +88,16 @@ function Match(game, cfg) {
   this.shots = new Ballistics(this);
   this.projectiles = this.shots.live;      // everything in the air right now
   if (this.fx.attach) this.fx.attach(this);
-  this.aimHelp = false;                    // touch aim with assistance switched on
+  this.aimHelp = false;                    // assistance switched on for the input in use
+  this.autoOn = false;                     // and auto-fire
+  this.helpK = 0;                          // how much of the help is at work this moment, 0..1: the HUD shows it
+  this.autoShot = false;                   // the last shot was one that auto-fire let go
   this.help = { yaw: 0, pitch: 0, on: null, vx: 0, vz: 0 };      // lead and drop correction for the local player's shots
   this.feed = [];
   this.lastKill = null;
   this.cam = new R.Camera();
   this.view = new View(this);
-  this.hud = new HUD(this, this.ui);
+  this.hud = new HUD(this, this.ui); this.hud.ears = this.ears.list;
 
   this.phase = 'intro';
   this.phaseT = 0;
@@ -113,6 +127,7 @@ function Match(game, cfg) {
   this.hold = false;                       // a blast is being dealt with: see explode()
   this.buzzT = -1; this.buzzK = 0;         // time and strength of the last vibration of the phone
   this.camMode = 'intro';
+  this.meter = { n: 0, t: 0, slow: 0, worst: 0 };      // frames while it counts, for the record of trials (diary.js)
   var self = this;
   this._drawFx = function (r) { self.fx.draw(r); };
   this._drawVm = function (r) { self.fx.drawVm(r); };
@@ -123,9 +138,11 @@ function Match(game, cfg) {
   this._placeAll();
   this.introLen = 0;
   for (i = 0; i < this.world.shots.length; i++) this.introLen += this.world.shots[i].dur;
+  if (cfg.quick && !this.story && !this.settings.classic) this.introLen = 0;        // "Play again": he knows the court, straight to who stands against whom
   this.introLen += this.story ? 4.2 : 2.6;
   this.vsLen = this.story ? 4.2 : 2.6;
   if (this.trek) this.trek.begin();
+  if (this.yard) this.yard.begin();
   // flight tables now rather than at the first shot
   for (i = 0; i < this.actors.length; i++) for (t = 0; t < 2; t++) Ballistics.table(this.actors[i].slots[t].def);
   Audio.mood(this.mood);
@@ -268,6 +285,8 @@ Match.prototype.startRound = function () {
   this.lastBeep = -1;
   this.view.reset(this.player);
   this.hud.onRoundStart();
+  this.ears.round(); if (this.coach) this.coach.round();
+  this._mercy();
   this._roundEvents();
   this._roundOmen();
   if (Audio.sting && this.round > 1 && this.score.a === this.mode.target - 1 && this.score.b === this.score.a) Audio.sting('last');      // the next round decides
@@ -285,6 +304,16 @@ Match.prototype._hold = function () {
   for (i = 0; i < this.actors.length; i++) if ((b = this.actors[i].bot)) { b.seeT = 0; b.utilT = Math.max(b.utilT, 1); }        // they need their time to react to that
 };
 
+var WARD = 35;
+/** Casual duels: whoever has lost two rounds running enters the next one with a layer of paper armour. Everybody can see it, and it is said aloud; ranked duels have none. */
+Match.prototype._mercy = function () {
+  var c = this.coach, R = c && c.rounds, n = R ? R.length : 0, p = this.player;
+  this.mercy = false;
+  if (!n || this.ranked || this.trek || this.yard || this.settings.classic || this.mode.team > 1) return;
+  if (n < 2 || R[n - 1].won || R[n - 2].won || !R[n - 1].lost || !R[n - 2].lost) return;
+  p.ward = p.wardMax = WARD; this.mercy = true;
+};
+
 Match.prototype.aliveCount = function (team) {
   var n = 0, l = this.teams[team];
   for (var i = 0; i < l.length; i++) if (l[i].alive) n++;
@@ -294,6 +323,7 @@ Match.prototype.aliveCount = function (team) {
 Match.prototype.checkRoundEnd = function () {
   if (this.phase !== 'live' || this.hold) return;
   if (this.trek) { this.trek.check(); return; }
+  if (this.yard) return;
   var a = this.aliveCount('a'), b = this.aliveCount('b');
   if (a > 0 && b > 0) return;
   this.endRound(a > 0 ? 'a' : (b > 0 ? 'b' : null));                          // nobody is left after one blast: a draw
@@ -309,7 +339,8 @@ Match.prototype.endRound = function (winner) {
     if (this.score[winner] >= this.mode.target) this.matchWinner = winner;
   }
   this._roundMedals(winner);
-  this.phaseT = this.matchWinner ? 3.6 : 3.2;
+  if (this.coach) this.coach.end(winner);
+  this.phaseT = this.matchWinner ? 3.6 : (this.coach && this.coach.tip ? 4.4 : 3.2);          // a sentence wants to be read; a tap goes on at once
   this.timeScale = 0.25; this.slowT = this.matchWinner ? 1.1 : 0.7;
   this.hud.onRoundEnd(winner);
   if (winner === 'a') Audio.play('round_win', 0.6); else if (winner === 'b') Audio.play('round_lose', 0.6);
@@ -319,7 +350,7 @@ Match.prototype.endRound = function (winner) {
 
 /** A tap on the result of a round: the next one begins at once, or the winners are shown. Not in its first second, which belongs to the last blow. True if it did. */
 Match.prototype.skipRound = function () {
-  if (this.phase !== 'roundEnd' || this.paused || (this.trek && this.phaseT > 1) || this.phaseT > (this.matchWinner ? 2.4 : 2.2)) return false;
+  if (this.phase !== 'roundEnd' || this.paused || (this.trek && this.phaseT > 1) || this.phaseT > (this.matchWinner ? 2.4 : (this.coach && this.coach.tip ? 3.4 : 2.2))) return false;
   this.phaseT = 0;                                                           // the next update goes on, in its own order
   return true;
 };
@@ -406,8 +437,8 @@ Match.prototype._buildResult = function (quit) {
     mode: this.modeId, ranked: this.ranked, map: this.mapId, won: won, quit: !!quit,
     roundsWon: this.score.a, roundsLost: this.score.b, kills: st.kills, deaths: st.deaths, headshots: st.headshots, damage: Math.round(st.damage),
     bySlot: st.bySlot, byWeapon: st.byWeapon, utilityUsed: st.utility, flawless: this.flawless, board: board,
-    medals: this.medals, medalXp: this.medalXp, shards: this.shardsTaken, mut: this.mutId,
-    story: this.story ? this.story.index : -1, crossing: this.trek ? this.trek.result(quit) : null, paper: this.trek ? this.trek.paper : 0
+    medals: this.medals, medalXp: this.medalXp, shards: this.shardsTaken, mut: this.mutId, coach: this.coach ? this.coach.sum() : null,
+    story: this.story ? this.story.index : -1, crossing: this.trek ? this.trek.result(quit) : null, yard: this.yard ? this.yard.result() : null, meter: this.meter, desk: this.hud.desk, slips: this.hud.slips, paper: this.trek ? this.trek.paper : 0
   };
 };
 
@@ -439,21 +470,20 @@ Match.prototype.update = function (rawDt) {
   if (this.slowT > 0) { this.slowT -= rawDt; if (this.slowT <= 0) this.timeScale = 1; }
   var dt = rawDt * this.timeScale * this._breath(rawDt);
   this.time += dt;
-  var w = this.world, p = this.player;
+  var w = this.world, p = this.player, mt = this.meter;
+  if (this.phase === 'live') { mt.n++; mt.t += rawDt; if (rawDt > 0.034) mt.slow++; if (rawDt > mt.worst) mt.worst = rawDt; }
   if (!this.nav.ready) this.nav.survey(24);
 
   if (this.phase === 'intro') {
     this.introT += rawDt;
-    if (this.introT > this.introLen || (hud.inp.skip && this.introT > 0.6)) { if (this.trek) this.trek.arrive(); else this.startRound(); }
+    if (this.introT > this.introLen || (hud.inp.skip && this.introT > 0.6)) { if (this.trek) this.trek.arrive(); else if (this.yard) this.yard.arrive(); else this.startRound(); }
   } else if (this.phase === 'countdown') {
     this.phaseT -= dt;
     var sec = Math.ceil(this.phaseT);
     if (sec !== this.lastBeep && sec >= 1 && sec <= 3) { this.lastBeep = sec; Audio.play('count', 0.7); }
-    if (this.phaseT <= 0) { this.phase = 'live'; this.phaseT = 0; Audio.play('go', 0.8); hud.onGo(); if (this.trek) this.trek.go(); }
-  } else if (this.phase === 'live' && this.trek) {
-    this.trek.update(dt, rawDt);
-  } else if (this.phase === 'camp') {
-    this.trek.update(dt, rawDt);
+    if (this.phaseT <= 0) { this.phase = 'live'; this.phaseT = 0; Audio.play('go', 0.8); hud.onGo(); if (this.trek) this.trek.go(); else this.ears.go(); }
+  } else if (this.phase === 'camp' || (this.phase === 'live' && (this.trek || this.yard))) {
+    (this.trek || this.yard).update(dt, rawDt);
   } else if (this.phase === 'live') {
     this.roundTime -= dt;
     if (this.truce) this._hold();
@@ -503,6 +533,8 @@ Match.prototype.update = function (rawDt) {
 
   for (i = this.feed.length - 1; i >= 0; i--) { this.feed[i].t += rawDt; if (this.feed[i].t > 6) this.feed.splice(i, 1); }
 
+  if (this.coach) { this.coach.desk = P.mouse.locked; this.coach.auto = this.autoOn; this.coach.update(dt); }
+  this.ears.update(dt);
   this._updateOmens(dt);
   this._updateEvents(dt, rawDt);
   for (i = 0; i < this.actors.length; i++) { a = this.actors[i]; a.view.update(dt, w); if (a.alive) a.readBody(); if (a.echo) a.echo.readBody(); }
@@ -542,8 +574,10 @@ Match.prototype._foe = function (i) {
 Match.prototype._playerInput = function (dt, rawDt) {
   var p = this.player, h = this.hud.inp, inp = p.input, s = this.settings, live = this.phase === 'live', i, o;
   if (!p.alive) return;
-  var def = p.cur().def, zoom = M.lerp(1, def.zoom || 1, p.ads), touch = !P.mouse.locked;
-  this.aimHelp = touch && s.aimAssist;
+  var def = p.cur().def, zoom = M.lerp(1, def.zoom || 1, p.ads), touch = !P.mouse.locked, hold = touch ? 1 : 0.55;
+  // thumbs and mouse have switches of their own: what the menu shows as on is on
+  this.aimHelp = touch ? s.aimAssist : (s.mouseAssist !== false && !s.classic); this.autoOn = touch ? s.autoFire : (!!s.mouseAuto && !s.classic);
+  this.helpK = 0;
 
   // ---- aim assist: find the enemy closest to the crosshair; the flying crane counts when nobody else is near it
   M.forward(_f, p.yaw, p.pitch + p.kick);
@@ -559,11 +593,12 @@ Match.prototype._playerInput = function (dt, rawDt) {
   this._lead(best, def, ex, ey, ez, dt);
   var friction = 1;
   if (best && this.aimHelp && live) {
-    friction = M.lerp(0.5, 1, ang / 0.16);
+    friction = M.lerp(1 - 0.5 * hold, 1, ang / 0.16);
+    this.helpK = 1 - ang / 0.16;
     var active = h.fire || p.ads > 0.5 || Math.abs(h.mx) + Math.abs(h.my) > 0.2 || Math.abs(h.lookX) + Math.abs(h.lookY) > 0.2;
     if (active && ang > 0.012 && best !== this.crane) {
       aimSpot(best, _s); dx = _s[0] - ex; dy = _s[1] - ey; dz = _s[2] - ez;
-      k = (def.kind === 'melee' ? 1.4 : 0.42) * dt * (1 - ang / 0.16);
+      k = (def.kind === 'melee' ? 1.4 : 0.42) * hold * dt * (1 - ang / 0.16);
       p.yaw = M.wrapAngle(p.yaw + M.clamp(M.angleDiff(p.yaw, M.yawTo(dx, dz)), -k, k));
       p.pitch += M.clamp(M.pitchTo(dx, dy, dz) - p.pitch, -k * 0.7, k * 0.7);
     }
@@ -601,7 +636,8 @@ Match.prototype._playerInput = function (dt, rawDt) {
   }
   this.onTarget = on;
   if (on) this.autoT += rawDt; else this.autoT = 0;
-  if (s.autoFire && touch && on && this.autoT > 0.09 && !(def.scope && p.ads <= 0.85) && !(def.kind === 'launcher' && bd <= 5)) fire = true;
+  this.autoShot = false;
+  if (this.autoOn && on && this.autoT > 0.09 && !(def.scope && p.ads <= 0.85) && !(def.kind === 'launcher' && bd <= 5)) this.autoShot = !fire, fire = true;
   inp.fire = fire;
 };
 
@@ -723,7 +759,7 @@ Match.prototype._orbitCam = function (fx, fy, fz, yaw, pitch, dist, fov, out) {
 Match.prototype._setupCamera = function () {
   var cam = this.cam, p = this.player, w = this.world, i;
   this.fpView = false;
-  if (this.phase === 'camp' || (this.trek && this.phase === 'intro')) { this.camMode = 'intro'; this.trek.camera(cam); return; }
+  if (this.trek && (this.phase === 'camp' || this.phase === 'intro')) { this.camMode = 'intro'; this.trek.camera(cam); return; }
   if (this.phase === 'intro') {
     this.camMode = 'intro';
     var t = this.introT, shot = null, k = 0, vs = t - (this.introLen - this.vsLen);

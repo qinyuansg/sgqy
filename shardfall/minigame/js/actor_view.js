@@ -49,7 +49,7 @@ var TAILS = {
 var SECOND = 0.86;                                          // the other tail is shorter
 var SILK = 0.3;                                             // share of light given off that a tail gets: it shines all over, the body only where it is painted to; more washes its colour out
 /** Thin light around the outline: enough to tell sides apart at a glance, never a glow. As seen on the screen, see edge(). */
-var RIM = { friend: [0.05, 0.13, 0.17], foe: [0.26, 0.11, 0.05], none: [0.05, 0.05, 0.05], paper: [0.26, 0.19, 0.09] };
+var RIM = { friend: [0.05, 0.13, 0.17], foe: [1.5, 0.5, 0.2], none: [0.05, 0.05, 0.05], paper: [0.5, 0.36, 0.17] };       // foe: every court has its own, see looks.js
 var PAPER = [0.80, 0.70, 0.50], ZERO = [0, 0, 0];
 
 /* ----------------------------------------------------- what all fighters share */
@@ -427,7 +427,8 @@ ActorView.prototype.draw = function (r, time, opts) {
     if (a.folded) B.fold = Math.max(B.fold, 0.035 + 0.02 * Math.sin(time * 9 + B.seed * 5) + 0.012 * Math.sin(time * 21 + B.seed));       // a soldier of paper is never quite still
     if (a.veilT > 0) B.fold = Math.max(B.fold, 0.55 * Math.min(1, a.veilT * 3));
     B.flash = a.hitFlash > 0 ? Math.min(0.1, a.hitFlash) : 0;                              // more would turn a dark robe white
-    s = this.stage ? RIM.none : (a.friendly ? RIM.friend : (a.folded ? RIM.paper : RIM.foe)); i = lift(r); edge(B, s, i); edge(W, s, i);
+    s = this.stage ? RIM.none : (a.friendly ? RIM.friend : (a.folded ? RIM.paper : RIM.foe)); i = lift(r);
+    f = this.stage || a.friendly ? i : i * M.lerp(0.34, 1, M.clamp01((this.depth - 4) / 14)); edge(B, s, f); edge(W, s, f);       // close by he is easy to see, and the cloth keeps its own colour
     B.shadow = W.shadow = this.sash.shadow = this.only ? 2 : shade(B.fold);
     e = a.overT > 0 ? Math.min(1, a.overT * 2) * (0.7 + 0.3 * Math.sin(time * 9)) * i : 0;         // the crane's gift: warm light in the cloth
     this.glow[0] = 0.16 * e; this.glow[1] = 0.095 * e; this.glow[2] = 0.025 * e; B.em = e > 0 ? this.glow : null;
@@ -918,6 +919,6 @@ ActorView.prototype.defeat = function (fx, dx, dz, power) {
   this.seen = -9;                                          // from now on the others draw it, starting with this picture
 };
 
-ActorView.Fall = Fall; ActorView.gear = gear; ActorView.TAILS = TAILS;
+ActorView.Fall = Fall; ActorView.gear = gear; ActorView.TAILS = TAILS; ActorView.RIM = RIM;
 
 module.exports = ActorView;

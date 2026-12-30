@@ -189,7 +189,7 @@ Ballistics.prototype._new = function (type, owner, def, x, y, z, vx, vy, vz) {
   p.ox = 0; p.oy = 0; p.oz = 0;
   p.glances = 0; p.wet = false; p.heard = false; p.roll = false; p.spin = Math.random() * 6; p.wob = Math.random() * 6;
   p.mesh = null;
-  p.mul = 1; p.soft = ''; p.seek = null; p.bend = 0;
+  p.mul = 1; p.soft = ''; p.seek = null; p.bend = 0; p.told = false;
   p.hum = HUM[def.id] || null;
   if (p.hum) p.loop = p.hum[0] + p.num;
   this.live.push(p);
@@ -378,6 +378,7 @@ function knock(name, p, nx, ny, nz, e) { Audio.play3d(name, p.x + nx * 0.1, p.y 
 /** Meets a wall: stand in soft material, glance off hard material at a flat angle, or break. True = flies on. */
 Ballistics.prototype._hitWall = function (p, surf, i, nx, ny, nz, ux, uy, uz) {
   var g = this.m, e = kinetic(p), w = g.world, v = ny > 0.5 ? vat(g, i) : null, into;
+  if (g.coach && p.owner === g.player && p.type === BULLET && surf !== 'air' && g.coach.wall(p) && g.hud.covered) g.hud.covered();
   if (p.type === ROCKET) { g.explode(p.x + nx * 0.08, p.y + ny * 0.08, p.z + nz * 0.08, p.def, p.owner, p.mul); return false; }
   if (surf === 'air') return false;
   if (v && within(p, v)) {

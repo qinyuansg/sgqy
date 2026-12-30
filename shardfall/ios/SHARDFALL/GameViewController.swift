@@ -101,6 +101,8 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             #if DEBUG
             Rehearsal.run(on: web)
             #endif
+        case "copy":
+            if let text = body["text"] as? String { UIPasteboard.general.string = text }
         case "policy":
             present(PolicyViewController(language: body["lang"] as? String ?? "en"), animated: true)
         case "reload":

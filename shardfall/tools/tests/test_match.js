@@ -164,7 +164,7 @@ module.exports = function (T, H) {
       m.at(me, 0, 0, 0); m.at(he, 0, -0.8, 0); me.hp = he.hp = 20; m.explode(0, 0.5, -0.4, D.WEAPONS.frag, me);
       T.ok(!me.alive && !he.alive && m.phase === 'roundEnd' && m.roundWinner === null && m.score.a === 0 && m.score.b === 0, side + ': ' + me.alive + he.alive + ' ' + m.roundWinner + ' ' + m.score.a + ':' + m.score.b);
       T.ok(me.stats.kills === 1 && he.stats.kills === 0 && me.stats.deaths === 1 && he.stats.deaths === 1, 'scores'); T.ok(m.hold === false, 'still held');
-      m.run(4); T.ok(m.phase !== 'roundEnd' && me.alive && he.alive, 'goes on with ' + m.phase);
+      m.run(5); T.ok(m.phase !== 'roundEnd' && me.alive && he.alive, 'goes on with ' + m.phase);
       // the blow of the rocket alone would do; its own blast still takes the shooter with it
       m = pair({ loadout: { primary: 'comet' }, enemy: { primary: 'comet' } }); me = side === 'a' ? m.me : m.foe; he = side === 'a' ? m.foe : m.me; m.at(me, 0, 0, 0); m.at(he, 0, -1.1, 0); me.hp = he.hp = 5; s = D.WEAPONS.comet;
       m.shots.fire(me, s, 0, 1.2, -0.3, 0, 0, -1, null); m.run(0.1); T.ok(!me.alive && !he.alive && m.roundWinner === null, side + ': rocket at arm\'s length');
@@ -391,7 +391,7 @@ module.exports = function (T, H) {
       m.at(a, 0, 4.6, 0); m.at(o, 12, 20, 0); ready = how[k](a);
       while (!ready(t) && t < 3) { m.update(1 / 60); t += 1 / 60; }
       T.ok(t < 3, k + ' never happened'); m.damage(a, 999, o, m._hit(D.WEAPONS.zip, false, a.x, a.y + 1, a.z, 0, 0, 1, false)); T.ok(!a.alive && m.phase === 'roundEnd', k + ': alive');
-      m.run(2.9); T.ok(!a.alive && a.hp === 0 && !m.shots.live.length, k + ': goes on after the end'); m.run(1); T.ok(m.phase === 'countdown' && a.alive, k + ': no next round');
+      m.run(2.9); T.ok(!a.alive && a.hp === 0 && !m.shots.live.length, k + ': goes on after the end'); m.run(a === m.me ? 2.2 : 1); T.ok(m.phase === 'countdown' && a.alive, k + ': no next round');
       T.ok(a.hp === D.MAX_HP && !a.mantle && !a.sliding && !a.crouching && a.drinkT <= 0 && a.healLeft === 0 && a.tossT === 0 && a.drawT <= 0 && !a.reloading && a.slot === 0 && a.meleeT <= 0 && a.parryT <= 0 && a.stun <= 0 && a.h === 1.78 && Math.abs(a.eye - 1.62) < 0.01 && a.y === 0, k + ': something is left over');
     }); });
   });

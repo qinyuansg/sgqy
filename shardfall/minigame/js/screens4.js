@@ -221,7 +221,9 @@ module.exports = function (Screens) {
     y += 40;
     hair(ui, x, y, w);
     var mut = D.MUTATORS[D.arcadeOf(S.dayNumber())], bonus = d.arcade.date !== S.today();
-    if (row(ui, x, y, w, Math.min(38, by - y - 8), T("Today's Twist"), T(mut.name), { size: 14, next: 1, news: bonus && d.matches > 1 })) this.popups.push({ type: 'twist', mut: mut, bonus: bonus, t: 0 });
+    var rh = Math.min(38, by - y - 8), two = by - y - 8 >= 72, yw = two ? w : w * 0.42, marks = S.yardMarks();
+    if (row(ui, x, y, two ? w : w * 0.52, rh, T("Today's Twist"), two ? T(mut.name) : '', { size: 14, next: 1, news: bonus && d.matches > 1 })) this.popups.push({ type: 'twist', mut: mut, bonus: bonus, t: 0 });
+    if (row(ui, two ? x : x + w - yw, two ? y + rh : y, yw, rh, of(['试弩场', 'Practice']), marks ? marks + ' / 9' : '', { size: 14, next: 1 })) this.popups.push({ type: 'yard', t: 0 });
     if (ui.button(x, by, w, bh, { label: of(['出发', 'Duel']), size: z ? 21 : 18, ls: z ? 10 : 0.5, snd: 'tap' })) { this.g.startMatch(); return true; }
     return false;
   };

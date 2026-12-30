@@ -339,6 +339,7 @@ module.exports = function (Screens) {
     var by = H - 52, ready = t > 0.8, nextUp = chap && won && res.story + 1 < D.STORY.length && res.story + 1 <= S.d.story.done;
     // taps left over from the fight do nothing
     if (!ready) ui.inputOn = false;
+    if (!S.d.settings.classic) this._next(W / 2 + 192, by, W - ui.safeR - 16 - W / 2 - 192, t);
     if (ui.ghost(W / 2 - 176, by, 148, 40, { label: T(chap ? 'The Letter' : 'Lobby'), icon: 'back', size: 14.5, st: 2, dk: true, snd: 'back' })) { this._leaveResults(); return; }
     if (ui.button(W / 2 - 14, by, 190, 40, { label: T(nextUp ? 'Next fold' : (chap ? 'Duel again' : 'Play again')), size: 18, ls: zh ? 3 : 0.5, a: ready ? 1 : 0.75 })) {
       if (nextUp) { this.result = null; this.go('story'); this.storySel = res.story + 1; this._startChapter(res.story + 1); }
@@ -387,12 +388,13 @@ module.exports = function (Screens) {
       ui.textBox(quote(won ? chap.win : chap.lose), x + p, fy + 24, 12, C.ink, pw - p * 2, y0 + ph - fy - 32, { st: 0, lh: 1.4, bal: true });
     }
     if (chap) return false;
-    var end = y0 + ph - 12, em = Math.min(out.missions.length, 3);
+    var hl = S.d.settings.classic ? 0 : this._lesson(0, 0, pw - p * 2, res, out, false), end = y0 + ph - 12 - (hl ? hl + 4 : 0), em = Math.min(out.missions.length, 3);
     if (em && end - fy >= 20 + em * 17) {
       this._head('Errands', x + p, fy + 7);
       errands(ui, x + p, fy + 28, pw - p * 2, out.missions, em, 17, 11);
       fy += 22 + em * 17; told = true;
     }
+    if (hl) { this._lesson(x + p, y0 + ph - 8, pw - p * 2, res, out, true); return told; }
     var lw = ui.measure(T('Tip'), 11, 2) + 9, tip = ui.wrap(T.of(D.TIPS[S.d.matches % D.TIPS.length]), 10.5, 0, pw - p * 2 - lw, true), th = tip.length * 15;
     if (end - fy >= th + 14) {
       ui.rule(x + pw / 2, end - th - 7, pw - p * 2, C.leaf2, 0.7);

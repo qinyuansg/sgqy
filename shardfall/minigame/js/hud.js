@@ -52,6 +52,14 @@ function HUD(match, ui) {
   this.hit = { t: 0, head: false, kill: false, big: 0 };
   this.flashCol = 0xffffff; this.flashA = 0;
   this.hurts = [];
+  this.ears = [];       // sounds of rivals outside the picture, see ears.js
+  this.helpA = 0;       // how clearly the help with aiming shows itself
+  this.told = match.learner;                  // the first matches: signs say what they mean
+  this.slips = 0;       // taps that just missed a button
+  this.lockT = 0;       // when he asked for the mouse to be caught; not every window allows it
+  this.coverT = 0;      // his last shot ended on what the rival stands behind
+  this.mercyT = 0;      // the ward for whoever lost two rounds running is being announced
+  this.desk = false;    // a mouse was at work last: the pause sheet shows its switches
   this.hurtA = 0;
   this.nums = [];
   this.banner = null;
@@ -120,6 +128,12 @@ HUD.prototype._hit = function (x, y) {
   return best;
 };
 
+/** Just past the edge of a button: most likely meant for it. Only counted, for the record of trials. */
+HUD.prototype._beside = function (x, y) {
+  for (var k in this.btn) { var b = this.btn[k], dx = x - b.x, dy = y - b.y, d = Math.sqrt(dx * dx + dy * dy) - b.r; if (d >= 9 && d < 20) return true; }
+  return false;
+};
+
 HUD.prototype.releaseAll = function () {
   this.ui.letGo();
   this.touches = {};
@@ -167,8 +181,9 @@ HUD.prototype.readInput = function (dt) {
         if (role === 'pause') { inp.pause = true; role = 'none'; }
         else if (role && role.charAt(0) === 's' && role.length === 5) { inp.slot = +role.charAt(4); this.pressT[role] = 0.18; role = 'none'; }
         else if (!role) {
+          if (m.phase === 'live' && this._beside(x, y)) this.slips++;
           role = this._free(e.id, x, y);
-          if (role === 'look' && P.hasKeyboard && m.phase !== 'roundEnd' && m.player.alive) P.requestPointerLock();
+          if (role === 'look' && P.hasKeyboard && m.phase !== 'roundEnd' && m.player.alive) { this.lockT = this.lockT || this.time + 0.01; P.requestPointerLock(); }
         } else {
           this.pressT[role] = 0.18;
           if (role === 'fire') this.fireHeld = this.fireTap = true;
@@ -241,7 +256,7 @@ HUD.prototype.readInput = function (dt) {
     fireMouse = P.mouse.left; adsMouse = P.mouse.right;
     if (fireMouse && !this.clicked && m.phase === 'roundEnd') m.skipRound();
     this.clicked = fireMouse;
-    this.wasLocked = true;
+    this.wasLocked = this.desk = true;
   } else if (this.wasLocked) {
     // pointer lock lost (Esc in a browser): open the pause menu instead of leaving the player helpless
     this.wasLocked = false;
@@ -302,10 +317,12 @@ HUD.prototype.announce = function (kind, actor) {
 HUD.prototype.onRoundStart = function () {
   this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0; this.ann = null; this.note = null;
   this.crouchOn = false; this.adsOn = false; this.death = null; this.roundMsg = null; this.banner = null;
-  this.folds.length = 0; this.wadeT = 0;
+  this.folds.length = 0; this.wadeT = 0; this.coverT = 0;
   this.releaseAll();
 };
 HUD.prototype.onGo = function () { this.goT = 0.9; };
+/** The player's shot was right but for the thing in its way. */
+HUD.prototype.covered = function () { if (!this.m.settings.classic) this.coverT = 0.8; };
 HUD.prototype.onRoundEnd = function (winner) {
   var m = this.m, by = m.byTime, line = '';
   // under the verdict: what decided when time ran out, the own side first; otherwise what the next round can bring
@@ -330,6 +347,8 @@ HUD.prototype.update = function (dt) {
   this.flashA = Math.max(0, this.flashA - dt * (this.flashA > 0.5 ? 0.9 : 1.6));
   this.hurtA = Math.max(0, this.hurtA - dt * 1.4);
   if (this.goT > 0) this.goT -= dt;
+  if (this.coverT > 0) this.coverT -= dt;
+  this.helpA = M.damp(this.helpA, m.phase === 'live' && m.aimHelp ? m.helpK : 0, 12, dt);
   for (i = this.hurts.length - 1; i >= 0; i--) { this.hurts[i].t -= dt; if (this.hurts[i].t <= 0) this.hurts.splice(i, 1); }
   for (i = this.nums.length - 1; i >= 0; i--) { this.nums[i].t += dt; if (this.nums[i].t > 0.9) this.nums.splice(i, 1); }
   if (this.banner) { this.banner.t += dt; if (this.banner.t > 2.4) this.banner = null; }
@@ -372,28 +391,28 @@ HUD.prototype.draw = function () {
 
   // hurt and nearly folded: ink creeps in from the edges
   if (play && p.alive) {
-    var low = p.hp < 50 ? (1 - p.hp / 50) * (0.56 + 0.08 * Math.sin(this.time * 5)) : 0, va = Math.min(0.80, this.hurtA * 0.8 + low);
+    var low = p.hp < 50 ? (1 - p.hp / 50) * (0.56 + (m.settings.motion === false ? 0 : 0.08 * Math.sin(this.time * 5))) : 0, va = Math.min(0.80, this.hurtA * 0.8 + low);
     if (va > 0.01) ui.vignette(0x0a0506, va, 0.78 - low * 0.16, 1.26 - low * 0.10, 0.55);
     if (p.healLeft > 0) ui.vignette(0xbfe3c4, 0.26, 0.74, 1.35, 0.4);
     if (p.stun > 0) { _a.a = Math.min(0.6, p.stun * 0.32); ui.rect(0, 0, W, H, 0xf6ecd6, _a); }
   }
   if (this.flashA > 0.01) { _a.a = Math.min(0.9, this.flashA); ui.rect(0, 0, W, H, this.flashCol, _a); }
 
-  if (phase === 'camp') { this._stopScreen(); this.hintR.w = 0; return; }
+  if (phase === 'camp') { if (m.yard) this._yardBoard(); else this._stopScreen(); this.hintR.w = 0; return; }
   if (fp && p.alive && phase !== 'countdown') this._crosshair(scoped, def);
   if (play) {
-    if (m.trek) { this._runBoard(); this._runPointer(); } else this._scoreboard();
+    if (m.trek) { this._runBoard(); this._runPointer(); } else if (m.yard) this._yardBar(); else this._scoreboard();
     this._events();
-    if (p.alive) this._hurtArcs();
-    this._feed();
-    if (p.alive) { this._status(); if (!P.mouse.locked) this._controls(); }
+    if (p.alive) { this._ears(); this._hurtArcs(); }
+    if (!m.yard) this._feed();
+    if (p.alive && !(phase === 'roundEnd' && m.coach && m.coach.tip)) { this._status(); if (!P.mouse.locked) this._controls(); }
     else if (!m.trek) this._deathPanel();
     var pr = this.pauseR, px = pr.x + pr.w / 2, py = pr.y + pr.h / 2;
     ui.icon('pause', px, py, 17, WHITE, 0.8, 0, OL);
   }
 
-  if (m.trek) this._runTitle(); else { this._banners(); this._note(); }
-  if (phase === 'intro') { if (m.trek) this._runIntro(); else this._intro(); }
+  if (m.trek) this._runTitle(); else if (m.yard) this._yardTitle(); else { this._banners(); this._note(); }
+  if (phase === 'intro' && !m.yard) { if (m.trek) this._runIntro(); else this._intro(); }
   if (phase === 'victory') this._victory();
   this.hintR.w = 0;
   if (this.tut.step < 99 && phase === 'live' && p.alive && !m.paused) this._tutorial();
@@ -434,13 +453,14 @@ HUD.prototype._worldTags = function () {
     var t = n.t, sc = t < 0.13 ? M.lerp(n.head ? 2 : 1.6, 1, M.easeOut(t / 0.13)) : 1, al = t > 0.55 ? 1 - (t - 0.55) / 0.35 : 1, nx = _p[0] * W + n.ox, ny = Math.max(m.trek ? 74 : 56, _p[1] * H - 13);      // above the health line, below the score
     if (n.fresh) { n.fresh = false; n.side = n.side || (Math.abs(nx - W / 2) < 40 && Math.abs(ny - H / 2) < 30); }
     if (n.side) { nx = W / 2 + 41 + n.ox * 0.4; ny = H / 2 - 12 - t * 16; }                   // never on the crosshair, but beside it
-    ui.text(String(n.amount), nx, ny, n.head ? 19 : 15, n.head ? GOLD : WHITE, tx('c', 2, 0.65, al * stage, sc));
+    ui.text(String(n.amount), nx, ny, n.head ? 20 : 15, WHITE, tx('c', 2, 0.65, al * stage, sc));
+    if (n.head) ui.icon('head', nx - 8 - 5.5 * String(n.amount).length, ny, 15, WHITE, al * stage, 0, OL);
   }
   // the place Paper Echo would take the player back to
   var ec = p.echo;
   if (ec && p.alive && m.fpView && cam.project(_p, ec.x, ec.y + 2.1, ec.z)) {
     var ex = M.clamp(_p[0] * W, ui.safeL + 60, W - ui.safeR - 60), ey = M.clamp(_p[1] * H, 60, H - 130);
-    ui.icon('echo', ex, ey, 21, GOLD, ec.live ? 0.95 : 0.5, 0, OL);
+    ui.icon('echo', ex, ey, 21, WHITE, ec.live ? 0.95 : 0.5, 0, OL);
   }
 };
 
@@ -495,29 +515,34 @@ HUD.prototype._crosshair = function (scoped, def) {
       }
       lines(1);
       ui.circle(cx, cy, 2.4, 0x0c0807, 0.4); ui.circle(cx, cy, 1.4, col, 0.96);
-      // gravity is real: with slow projectiles a gold dot shows where a shot lands at long range
+      // gravity is real: with slow projectiles a small ring shows where a shot lands at long range
       var d = Math.tan(this._drop(def)) * px;
-      if (d > gap + len + 3) { ui.circle(cx, cy + d, 2, 0x0c0807, 0.35); ui.circle(cx, cy + d, 1.15, GOLD, 0.95); }
+      if (d > gap + len + 3) { ui.circle(cx, cy + d, 2.4, 0x0c0807, 0.4); ui.circle(cx, cy + d, 1.5, WHITE, 0.95, 0.9); }
     }
   }
   if (climb) {
     var mt = M.clamp01(p.mantle.t / (p.mantle.dur || 0.45));
-    ui.icon('climb', cx, cy, 24, WHITE, 0.9, 0, OL); ui.arc(cx, cy, 20, 2, 0, M.TAU * mt, GOLD, 0.9);
+    ui.icon('climb', cx, cy, 24, WHITE, 0.9, 0, OL); ui.arc(cx, cy, 20, 2, 0, M.TAU * mt, WHITE, 0.9);
   } else if (p.drinkT > 0 || (p.reloading && def.reload)) {
     // both hands are busy: with the gourd or with the magazine
     var tea = p.drinkT > 0, t = M.clamp01(1 - (tea ? p.drinkT / (p.util.def.drink || 1.2) : p.reloadT * p.loadK / (def.reload * (m.reloadK || 1))));
     ui.arc(cx, cy, 24, 4, 0, M.TAU, 0x0c0807, 0.28);
-    ui.arc(cx, cy, 24, 2, 0, M.TAU * t, GOLD, 0.95);
+    ui.arc(cx, cy, 24, 2.4, 0, M.TAU * t, WHITE, 0.95);
     ui.text(T(tea ? 'Drinking' : 'Reloading'), cx, cy + 39, 11, WHITE, tx('c', 1, 0.6, 0.9));
   } else if (def.mag && p.cur().ammo === 0) ui.text(T('Empty'), cx, cy + 39, 12, HOT, tx('c', 1, 0.65));
+  else if (this.coverT > 0 && m.phase === 'live') {
+    var ca = M.clamp01(this.coverT / 0.25), cs = T('Behind cover'), cw = ui.measure(cs, 11.5, 1);
+    ui.icon('wall', cx - cw / 2 - 5, cy + 39, 15, WHITE, ca, 0, OL); ui.text(cs, cx + 7, cy + 39, 11.5, WHITE, tx('c', 1, 0.65, ca));
+  }
+  this._help(cx, cy, scoped || climb);
 
-  // hit confirm: four slips of paper snap shut around the point and spring open again; gold for the mask, vermilion for the last one
+  // hit confirm: four slips of paper snap shut around the point and spring open again; with folded corners for the mask, golden for the last one
   var h = this.hit;
   if (h.t <= 0) return;
   var dur = h.kill ? 0.5 : 0.26, t0 = dur - h.t, in0 = h.kill ? 0.055 : 0.04, e = t0 < in0 ? 1 - t0 / in0 : 0, k = M.clamp01((t0 - in0) / (dur - in0)), wide = h.kill ? 12 : 3 + 3 * h.big;
-  var r0 = 5.5 + e * (h.kill ? 26 : 13) + M.easeOut(k) * wide, r1 = r0 + (h.kill ? 10 : 6 + 2.5 * h.big), ha = (1 - k * k * k) * (1 - e * 0.55), hc = h.kill ? HOT : (h.head ? GOLD : WHITE), lw = (h.kill ? 3.4 : (h.head ? 2.9 : 2.1)) * (1 - 0.45 * k);
+  var r0 = 5.5 + e * (h.kill ? 26 : 13) + M.easeOut(k) * wide, r1 = r0 + (h.kill ? 10 : 6 + 2.5 * h.big), ha = (1 - k * k * k) * (1 - e * 0.55), hc = h.kill ? GOLD : WHITE, lw = (h.kill ? 3.4 : (h.head ? 2.9 : 2.1)) * (1 - 0.45 * k);
   if (h.kill) {
-    ui.circle(cx, cy, 9 + M.easeOut(k) * 27, 0x0c0807, 0.35 * (1 - k), 4 * (1 - k) + 1); ui.circle(cx, cy, 9 + M.easeOut(k) * 27, HOT, 0.85 * (1 - k), 2.4 * (1 - k) + 0.5);
+    ui.circle(cx, cy, 9 + M.easeOut(k) * 27, 0x0c0807, 0.35 * (1 - k), 4 * (1 - k) + 1); ui.circle(cx, cy, 9 + M.easeOut(k) * 27, GOLD, 0.85 * (1 - k), 2.4 * (1 - k) + 0.5);
   }
   for (i = 0; i < 4; i++) {
     var sx = i < 2 ? 1 : -1, sy = i % 2 ? 1 : -1;
@@ -538,6 +563,49 @@ HUD.prototype._hurtArcs = function () {
     ui.arc(cx, cy, 64.6, 1.5, a - 0.19, a + 0.19, 0xffb59c, al * 0.8);
   }
 };
+
+/**
+ * The rivals' sounds: strokes of paper white on a ring of their own, outside that of the wounds. Steps are two thin strokes, a shot three,
+ * the side where they start or were last heard one wide one with a point. A direction, not a place.
+ */
+HUD.prototype._ears = function () {
+  var ui = this.ui, L = this.ears, cx = ui.W / 2, cy = ui.H / 2, yaw = this.m.fpView ? this.m.player.yaw : this.m.cam.yaw, i, j, e, a, al, n, w, r;
+  for (i = 0; i < L.length; i++) {
+    e = L[i]; a = -M.angleDiff(yaw, e.yaw);
+    al = Math.min(1, (e.len - e.t) / 0.12) * M.clamp01(e.t / 0.45) * (0.62 + 0.38 * e.k);
+    n = e.kind === 'shot' ? 3 : (e.kind === 'step' ? 2 : 1); w = n === 1 ? 0.34 : 0.17;
+    for (j = 0; j < n; j++) {
+      r = 78 + j * 6;
+      ui.arc(cx, cy, r, 4.6, a - w - j * 0.045 - 0.02, a + w + j * 0.045 + 0.02, 0x0c0807, al * 0.42);
+      ui.arc(cx, cy, r, n === 1 ? 2.8 : 2.2, a - w - j * 0.045, a + w + j * 0.045, WHITE, al * (1 - j * 0.2));
+    }
+    if (n > 1) continue;
+    ui.icon('next', cx + Math.sin(a) * 90, cy - Math.cos(a) * 90, 12, WHITE, al, a - Math.PI / 2, OL);
+    if (this.told) this._sideWord(e, a, cx, cy, al);
+  }
+};
+/** In the first matches the stroke says what it is. */
+HUD.prototype._sideWord = function (e, a, cx, cy, al) {
+  var ui = this.ui, s = T(e.kind === 'start' ? 'Your rival starts over there' : 'You hear him over there'), w = ui.measure(s, 12, 1), x = cx + Math.sin(a) * 104, y = cy - Math.cos(a) * 104;
+  x = Math.sin(a) >= 0 ? x + w / 2 * Math.min(1, Math.abs(Math.sin(a)) * 1.6) : x - w / 2 * Math.min(1, Math.abs(Math.sin(a)) * 1.6);
+  haze(ui, x, y, w + 18, 20, 0.42 * al);
+  ui.text(s, x, y, 12, WHITE, tx('c', 1, 0.55, al));
+};
+
+/** The help with aiming shows itself: four small corners draw in on the rival while it holds him; under the mouse a word when auto-fire shoots. */
+HUD.prototype._help = function (cx, cy, off) {
+  var ui = this.ui, m = this.m, k = this.helpA, i, x, y, r;
+  if (m.settings.classic) return;
+  if (off || k < 0.06) return;
+  r = M.lerp(32, 25, k);
+  for (i = 0; i < 4; i++) {
+    x = cx + (i < 2 ? r : -r); y = cy + (i % 2 ? r : -r) * 0.86;
+    HOLD.a = 0.62 * M.clamp01(k * 1.8);
+    ui.rect(i < 2 ? x - 6 : x, y - 0.6, 6, 1.4, WHITE, HOLD); ui.rect(x - 0.7, i % 2 ? y - 6 : y, 1.4, 6, WHITE, HOLD);
+  }
+  if (m.autoShot && P.mouse.locked) ui.text(T('Auto'), cx, cy + 39, 11, WHITE, tx('c', 1, 0.6, 0.9));
+};
+var HOLD = { a: 0.6 }, AUTO0 = { a: 0.55, r: 7 }, AUTO1 = { a: 0.95, r: 7 };
 
 HUD.prototype._scoreboard = function () {
   var ui = this.ui, m = this.m, cx = ui.W / 2, y = 5, i, n = m.mode.target, na = m.teams.a.length, w = 118 + na * 34;
@@ -707,7 +775,7 @@ HUD.prototype._weaponSign = function (id, cx, cy, w, col, a) {
 /** Health, ammunition and the three weapons at the bottom centre: numbers and hairlines straight on the picture. */
 HUD.prototype._status = function () {
   var ui = this.ui, p = this.m.player, i, s0 = this.slotR[0], s2 = this.slotR[2], x0 = s0.x, x1 = s2.x + s2.w, y = s0.y - 17, r, sl, on;
-  var hp = Math.max(0, this.hpShown), cur = p.cur(), col = hp > 75 ? WHITE : (hp > 40 ? GOLD : HOT);
+  var hp = Math.max(0, this.hpShown), cur = p.cur(), col = hp > 40 ? WHITE : HOT;
   wash(ui, x0 - 10, y - 8, x1 - x0 + 20, 60, 0.34);
   if (hp !== this._hpv) { this._hpv = hp; this._hps = String(Math.ceil(hp)); }
   ui.text(this._hps, x0 + 30, y + 1, 20, col, tx('r', 2, 0.45));
@@ -715,7 +783,7 @@ HUD.prototype._status = function () {
   ui.rect(bx, y, bw, 3, WHITE, HPBED);
   if (this.hpLag > hp + 0.5) ui.rect(bx, y, bw * M.clamp01(this.hpLag / full), 3, HOT, LAG);
   if (hp > 0.5) ui.rect(bx, y, bw * M.clamp01(hp / full), 3, col);
-  if (shield) ui.rect(bx, y - 3.6, Math.min(bw, bw * shield / full), 1.8, this.blockT > 0 ? WHITE : GOLD);
+  if (shield) ui.rect(bx, y - 3.6, Math.min(bw, bw * shield / full), 1.8, this.blockT > 0 ? HOT : BONE);
   if (this.m.trek) for (i = 0; i < this.m.trek.run.refolds; i++) ui.icon('crane', bx + 6 + i * 13, y - 10, 12, GOLD, 0.95, 0, OL);
   if (cur.def.mag) {
     if (cur.ammo !== this._am) { this._am = cur.ammo; this._ams = String(cur.ammo); }
@@ -737,11 +805,11 @@ HUD.prototype._status = function () {
   }
   for (i = 0; i < 3; i++) {
     r = this.slotR[i]; sl = p.slots[i]; on = p.slot === i;
-    if (P.hasKeyboard) ui.text(KEYS[i], r.x + 6, r.y + 8, 9.5, on ? GOLD : C.dim, tx('l', 1, 0.5));
+    if (P.hasKeyboard) ui.text(KEYS[i], r.x + 6, r.y + 8, 9.5, on ? WHITE : C.dim, tx('l', 1, 0.5));
     if (sl.def.mag && !on) ui.text(String(sl.ammo), r.x + r.w - 5, r.y + r.h - 7, 10, sl.ammo === 0 ? HOT : SPARE, tx('r', 1, 0.6));
   }
 };
-var CARD0 = { a: 0.16, r: 2 }, HPBED = { a: 0.22 }, LAG = { a: 0.55 }, KEYS = ['1', '2', '3'], SLOT = ['slot0', 'slot1', 'slot2'], SPARE = 0xe9dcc2;
+var BONE = 0xe9dcc2, CARD0 = { a: 0.16, r: 2 }, HPBED = { a: 0.22 }, LAG = { a: 0.55 }, KEYS = ['1', '2', '3'], SLOT = ['slot0', 'slot1', 'slot2'], SPARE = 0xe9dcc2;
 
 /** Round control: ink wash, gold hairline, brush sign. */
 HUD.prototype._button = function (key, active) {
@@ -769,6 +837,12 @@ HUD.prototype._controls = function () {
   ui.circle(f.x, f.y, fr, fd ? 0xd8482c : 0x9c2f1c, fd ? 0.86 : 0.6, 0, 1);
   ui.circle(f.x, f.y, fr - 0.6, 0xffd9c0, fd ? 1 : 0.6, 1);
   ui.icon(def.kind === 'melee' ? 'blade' : 'fire', f.x, f.y, f.r * 1.026, WHITE, 1, 0, OL);
+  // auto-fire says that it is there, and lights up while it is the one that shoots
+  if (this.m.autoOn && !this.m.settings.classic) {
+    var af = this.m.autoShot, aw = ui.measure(T('Auto'), 10.5, 1) + 14;
+    ui.rect(f.x - aw / 2, f.y + f.r - 9, aw, 15, af ? 0xffd9c0 : WASH, af ? AUTO1 : AUTO0);
+    ui.text(T('Auto'), f.x, f.y + f.r - 1.5, 10.5, af ? 0x7a1d0c : WHITE, tx('c', 1, 0, af ? 1 : 0.85));
+  }
   this._button('jump', false);
   this._button('crouch', this.crouchOn || p.sliding);
   if (def.kind !== 'melee') { this._button('ads', this.adsOn); this._button('reload', p.reloading); }
@@ -782,18 +856,18 @@ HUD.prototype._utility = function (p) {
   if (ec) {
     if (ec.t > this.echoMax) this.echoMax = ec.t;
     var pl = ec.live ? 0.8 + 0.2 * Math.sin(this.time * 9) : 0.55;
-    ui.circle(u.x, u.y, u.r, down ? 0x6a2a1c : 0x7a5314, 0.62, 0, 1);
-    ui.arc(u.x, u.y, u.r, 2.6, 0, M.TAU * M.clamp01(ec.t / this.echoMax), GOLD, pl);
-    ui.icon('swap', u.x, u.y, u.r * 1.12, 0xffe9bd, ec.live ? 1 : 0.6, 0, OL);
-    ui.text(T('Swap'), u.x, u.y - u.r - 9, 11.5, GOLD, tx('c', 1, 0.6, pl));
+    ui.circle(u.x, u.y, u.r, down ? 0x6a2a1c : WASH, 0.62, 0, 1);
+    ui.arc(u.x, u.y, u.r, 2.6, 0, M.TAU * M.clamp01(ec.t / this.echoMax), WHITE, pl);
+    ui.icon('swap', u.x, u.y, u.r * 1.12, WHITE, ec.live ? 1 : 0.6, 0, OL);
+    ui.text(T('Swap'), u.x, u.y - u.r - 9, 11.5, WHITE, tx('c', 1, 0.6, pl));
     return;
   }
   var ready = cd <= 0;
   ui.circle(u.x, u.y, u.r, down ? 0x6a2a1c : WASH, down ? 0.62 : 0.42, 0, 1);
-  ui.circle(u.x, u.y, u.r - 0.5, ready ? GOLD : WHITE, ready ? 0.95 : 0.24, 1.1);
-  ui.icon(u.icon, u.x, u.y, u.r * 1.12, ready ? 0xffe9bd : WHITE, ready ? 1 : 0.34, 0, OL);
+  ui.circle(u.x, u.y, u.r - 0.5, WHITE, ready ? 0.95 : 0.24, ready ? 1.6 : 1.1);
+  ui.icon(u.icon, u.x, u.y, u.r * 1.12, WHITE, ready ? 1 : 0.34, 0, OL);
   if (ready) return;
-  ui.arc(u.x, u.y, u.r, 2.4, 0, M.TAU * M.clamp01(1 - cd / ud.cd), GOLD, 0.9);
+  ui.arc(u.x, u.y, u.r, 2.4, 0, M.TAU * M.clamp01(1 - cd / ud.cd), WHITE, 0.85);
   var c = Math.ceil(cd);
   if (c !== this._cd) { this._cd = c; this._cds = String(c); }
   ui.text(this._cds, u.x, u.y, 16, WHITE, tx('c', 2, 0.65));
@@ -822,5 +896,6 @@ HUD.sizeSlider = function (ui, settings, x, y, w) {
 
 require('./hud2')(HUD);
 require('./hud_run')(HUD);
+require('./hud_yard')(HUD);
 
 module.exports = HUD;
