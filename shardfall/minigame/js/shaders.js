@@ -28,11 +28,11 @@ function J(a) { return a.join('\n') + '\n'; }
 /* ------------------------------------------------------------------ blocks */
 
 var FRAME = J([
-  'uniform vec4 uF[16];',
+  'uniform vec4 uF[17];',
   '#define EYE uF[0].xyz',
   '#define EXPO uF[0].w',
   '#define SUN uF[1].xyz',
-  '#define LMR uF[1].w',            // lightmap range
+  '#define LMR uF[16].rgb',         // what full white in the light map stands for
   '#define SUNC uF[2].rgb',
   '#define AMBREF uF[2].w',         // brightness of an open spot: reflections fade in darker corners
   '#define FOGC uF[3].rgb',
