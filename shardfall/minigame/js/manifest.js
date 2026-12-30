@@ -4,12 +4,7 @@ module.exports = {
   art: { main: true, files: [
     ['art/icon_ink.png', 152694],
     ['art/key1_title.jpg', 196984],
-    ['art/key2_court.jpg', 164436],
-    ['art/key3_foundry.jpg', 182251],
-    ['art/key4_hollow.jpg', 174433],
-    ['art/key5_duo.jpg', 94764],
-    ['art/key7_echo.jpg', 119423],
-    ['art/key8_fan.jpg', 161176]
+    ['art/key5_duo.jpg', 94764]
   ] },
   arms: { files: [
     ['sub/arms/arm_bell_a.jpg', 114352],
@@ -51,6 +46,7 @@ module.exports = {
     ['sub/arms/props.bin', 16648]
   ] },
   core: { files: [
+    ['sub/core/amb.mp3', 197302],
     ['sub/core/clips.bin', 206894],
     ['sub/core/fx_a.jpg', 105845],
     ['sub/core/fx_b.jpg', 179024],
@@ -84,7 +80,7 @@ module.exports = {
     ['sub/core/scarf_hart_n.jpg', 17968],
     ['sub/core/scarf_ibis_a.jpg', 18936],
     ['sub/core/scarf_ibis_n.jpg', 17993],
-    ['sub/core/sfx.bin', 1528172],
+    ['sub/core/sfx.bin', 2024862],
     ['sub/core/sky_lobby.jpg', 34015],
     ['sub/core/sun_lobby.jpg', 31964]
   ] },
@@ -118,7 +114,7 @@ module.exports = {
     ['sub/court/snow_a.jpg', 9371],
     ['sub/court/snow_n.jpg', 9969],
     ['sub/court/sun.jpg', 457155],
-    ['sub/court/tail.bin', 136376]
+    ['sub/court/tail.bin', 134360]
   ] },
   foundry: { files: [
     ['sub/foundry/amb.mp3', 338233],
@@ -156,7 +152,7 @@ module.exports = {
     ['sub/foundry/scene3.bin', 14988],
     ['sub/foundry/sky.jpg', 251584],
     ['sub/foundry/sun.jpg', 337344],
-    ['sub/foundry/tail.bin', 94508],
+    ['sub/foundry/tail.bin', 95656],
     ['sub/foundry/timber_a.jpg', 47793],
     ['sub/foundry/timber_n.jpg', 25707]
   ] },
@@ -200,17 +196,36 @@ module.exports = {
     ['sub/hollow/slab_a.jpg', 27851],
     ['sub/hollow/slab_n.jpg', 53024],
     ['sub/hollow/sun.jpg', 287050],
-    ['sub/hollow/tail.bin', 62548],
+    ['sub/hollow/tail.bin', 61108],
     ['sub/hollow/wall_a.jpg', 46011],
     ['sub/hollow/wall_n.jpg', 23167],
     ['sub/hollow/wood_a.jpg', 7929],
     ['sub/hollow/wood_n.jpg', 7568]
   ] },
+  keys: { files: [
+    ['sub/keys/key2_court.jpg', 164436],
+    ['sub/keys/key3_foundry.jpg', 182251],
+    ['sub/keys/key4_hollow.jpg', 174433],
+    ['sub/keys/key7_echo.jpg', 119423],
+    ['sub/keys/key8_fan.jpg', 161176]
+  ] },
   score: { files: [
-    ['sub/score/boss.mp3', 81502],
+    ['sub/score/blaze.mp3', 241580],
+    ['sub/score/boss.mp3', 121626],
+    ['sub/score/eclipse.mp3', 106422],
     ['sub/score/fold.mp3', 108460],
-    ['sub/score/foot.mp3', 241580],
-    ['sub/score/thread.mp3', 210285],
-    ['sub/score/veil.mp3', 422765]
+    ['sub/score/mix.mp3', 180360],
+    ['sub/score/pulse.mp3', 71314],
+    ['sub/score/road.mp3', 241580],
+    ['sub/score/sand.mp3', 161541],
+    ['sub/score/stings.bin', 232212],
+    ['sub/score/veil.mp3', 362371],
+    ['sub/score/voice.mp3', 211382],
+    ['sub/score/war.mp3', 282697]
+  ] },
+  sunken: { files: [
+    ['sub/sunken/amb.mp3', 338233],
+    ['sub/sunken/ir.mp3', 42213],
+    ['sub/sunken/tail.bin', 120540]
   ] }
 };

@@ -128,7 +128,7 @@ function Match(game, cfg) {
   if (this.trek) this.trek.begin();
   // flight tables now rather than at the first shot
   for (i = 0; i < this.actors.length; i++) for (t = 0; t < 2; t++) Ballistics.table(this.actors[i].slots[t].def);
-  if (Audio.mood) Audio.mood(this.mood); else Audio.setIntensity(0);
+  Audio.mood(this.mood);
   Audio.music(this.trek ? 'road' : (this.story ? 'boss' : 'battle'));
   if (Audio.space) Audio.space(this.mapId);
   if (Audio.setOcclusion) Audio.setOcclusion(function (x, y, z) { return self._muffle(x, y, z); });
@@ -238,6 +238,8 @@ Match.prototype._placeAll = function () {
 Match.prototype.dispose = function () {
   // sound first: after a broken frame or lost graphics the rest may fail
   Audio.duck(1);
+  if (Audio.storm) Audio.storm(0);
+  this._clearPerks();
   if (Audio.setOcclusion) Audio.setOcclusion(null);
   for (var i = 0; i < this.actors.length; i++) this._hush(this.actors[i]);
   this.scene.release();
@@ -266,6 +268,7 @@ Match.prototype.startRound = function () {
   this.hud.onRoundStart();
   this._roundEvents();
   this._roundOmen();
+  if (Audio.sting && this.round > 1 && this.score.a === this.mode.target - 1 && this.score.b === this.score.a) Audio.sting('last');      // the next round decides
   for (var i = 0; i < this.actors.length; i++) this.actors[i].damagedThisRound = false;
 };
 
@@ -307,7 +310,8 @@ Match.prototype.endRound = function (winner) {
   this.phaseT = this.matchWinner ? 3.6 : 3.2;
   this.timeScale = 0.25; this.slowT = this.matchWinner ? 1.1 : 0.7;
   this.hud.onRoundEnd(winner);
-  if (winner === 'a') Audio.play('round_win', 0.8); else if (winner === 'b') Audio.play('round_lose', 0.8);
+  if (winner === 'a') Audio.play('round_win', 0.6); else if (winner === 'b') Audio.play('round_lose', 0.6);
+  if (winner === 'a' && Audio.sting) Audio.sting('round');
   this._level();
 };
 
@@ -334,6 +338,7 @@ Match.prototype.onPlayerDeath = function (attacker) {
   this.nemesis = this.killer;
   this.pStreak = 0;
   this.specTarget = null;
+  if (Audio.sting) Audio.sting('death');
   this.hud.onDeath(this.killer);
   P.exitPointerLock();
 };
@@ -382,7 +387,8 @@ Match.prototype._startVictory = function () {
     out[i].emote = 2;
   }
   this.hud.onVictory(win === 'a');
-  Audio.play(win === 'a' ? 'victory' : 'loss', 0.9);
+  Audio.play(win === 'a' ? 'victory' : 'loss', 0.6);
+  if (Audio.sting) Audio.sting(win === 'a' ? 'win' : 'lose');
   Audio.music('end');
   this._level();
   P.exitPointerLock();

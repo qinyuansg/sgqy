@@ -98,6 +98,7 @@ module.exports = function (Match) {
       this.shots.windX = Math.cos(this.windA) * v; this.shots.windZ = Math.sin(this.windA) * v;
       if (w) { w[0] = this.shots.windX; w[1] = this.shots.windZ; }           // leaves, cloth and scarves lean with it
     }
+    if (this.r.omen && this.r.omen.sand) v += 13 * this.r.omen.sand;
     if (Audio.setWind) Audio.setWind(v);
   };
 
@@ -214,6 +215,7 @@ module.exports = function (Match) {
     if (a === this.player) {
       this.shardsTaken++;
       Audio.play('crane_get', 0.9);
+      if (Audio.sting) Audio.sting('crane');
       this.hud.announce('over');
       this.hud.flash(0xffe9a8, 0.3);
       this.view.fovKick = 5;

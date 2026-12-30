@@ -44,6 +44,10 @@ exports.load = function (dir) {
   audio.loop = function (id, n, x, y, z, v) { audio.loops[id] = { name: n, x: x, y: y, z: z, vol: v }; heard(n, v); };
   audio.loopStop = function (id) { delete audio.loops[id]; };
   audio.setIntensity = function (v) { audio.intensity = v; };
+  audio.mood = function (m) { for (var k in m) if (!(m[k] >= 0 && m[k] <= 1)) throw new Error('mood ' + k + ' = ' + m[k]); audio.intensity = m.heat; };
+  audio.stings = {}; audio.sting = function (n) { audio.stings[n] = (audio.stings[n] || 0) + 1; };
+  audio.storm = function (k) { audio.storming = k; };
+  audio.prepare = NOOP;
   ['music', 'duck', 'setListener', 'space', 'setOcclusion', 'suspend', 'resume', 'setVolumes'].forEach(function (n) { audio[n] = NOOP; });
   put(f('audio'), audio);
   var assets = { r: null, props: {}, fpArm: null, weapon: function () { return { count: 0, bounds: [0, 0, 0, 0, 0, 0] }; }, striker: function () { return {}; }, model: function () { return null; } };

@@ -46,7 +46,7 @@ module.exports = function (Match) {
   /** Nothing of the last round stays in the air or on the ground. */
   Match.prototype._clearPerks = function () {
     while (this.flock.length) this.spareCranes.push(this.flock.pop());
-    this.zones.length = 0;
+    this._quench();
   };
 
   /**
@@ -370,9 +370,15 @@ module.exports = function (Match) {
   /** Ground that burns ('fire') or swallows ('maw') for t seconds. */
   Match.prototype.zone = function (kind, x, y, z, r, t, dps, a) {
     var Z = this.zones, w = this.world, g = w.support(x, z, 0.2, y + 0.3);
-    if (Z.length > 22) Z.shift();
+    if (Z.length > 22) { if (Z[0].roar) Audio.loopStop(Z[0].roar); Z.shift(); }
     Z.push({ kind: kind, x: x, y: g > y - 2 ? g : y, z: z, r: r, t: t, len: t, dps: dps, by: a, tick: 0.25 });
     if (kind === 'maw') play3d('sand_burst', 'land_sand', x, y, z, 1);
+  };
+
+  /** All ground is ground again. */
+  Match.prototype._quench = function () {
+    for (var i = 0; i < this.zones.length; i++) if (this.zones[i].roar) Audio.loopStop(this.zones[i].roar);
+    this.zones.length = 0;
   };
 
   Match.prototype._updateZones = function (dt) {
@@ -380,7 +386,12 @@ module.exports = function (Match) {
     for (i = Z.length - 1; i >= 0; i--) {
       q = Z[i]; q.t -= dt; q.tick -= dt; hit = q.tick <= 0;
       if (hit) q.tick += 0.25;
-      if (q.t <= 0 || this.phase !== 'live') { Z.splice(i, 1); continue; }
+      if (q.t <= 0 || this.phase !== 'live') { if (q.roar) Audio.loopStop(q.roar); Z.splice(i, 1); continue; }
+      if (q.kind === 'fire' && Audio.loop) {
+        // the three youngest fires are heard
+        if (i >= Z.length - 3) Audio.loop(q.roar = q.roar || 'fire' + (this.fires = ((this.fires || 0) + 1) % 1000), 'burn', q.x, q.y + 0.4, q.z, Math.min(1, q.t * 2) * 0.9, 10);
+        else if (q.roar) { Audio.loopStop(q.roar); q.roar = ''; }
+      }
       if (this.fx.ground) this.fx.ground(q, dt);
       for (j = 0; j < this.actors.length; j++) {
         o = this.actors[j];

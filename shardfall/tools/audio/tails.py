@@ -23,11 +23,11 @@ KINDS = {
     'rocket': ([('shot_comet', 0, 0)], .7, 1.8, None),
     'string': ([('shot_pulsar', 0, 1)], .25, 1.0, None),
     'clang': ([('parry', 0, 0)], .4, 1.3, None),
-    'bell': ([('bell_hit', 2, 0)], .8, 2.6, ('court',)),
-    'gong': ([('gong_hit', 2, 0)], .8, 2.4, ('court',)),
+    'bell': ([('bell_hit', 2, 0)], .8, 2.6, ('court', 'sunken')),
+    'gong': ([('gong_hit', 2, 0)], .8, 2.4, ('court', 'sunken')),
 }
 # court: ratio of the squeeze, ms after which the far echo begins, its loudest 50 ms below the direct sound in dB
-PLACE = {'court': (1.6, 1150, -26), 'foundry': (1.45, 90, -18), 'hollow': (1.25, 0, 0)}
+PLACE = {'court': (1.6, 1150, -26), 'foundry': (1.45, 90, -18), 'hollow': (1.25, 0, 0), 'sunken': (1.35, 0, 0)}
 KBPS, RATE = 64, 32000
 
 

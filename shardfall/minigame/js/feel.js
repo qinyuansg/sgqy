@@ -18,13 +18,12 @@ var HOLD = 0.05;                                                // how fast time
 var REST = 0.14;                                                // s between two holds that no folding asked for
 var c01 = M.clamp01;
 
-function play(name, other, vol, rate) { if (!Audio.has || Audio.has(name)) Audio.play(name, vol, rate); else if (other) Audio.play(other, vol, rate); }
-
 module.exports = function (Match) {
 
   Match.prototype._initFeel = function () {
     this.holdT = 0; this.holdRest = 0; this.tapT = 0;
     this.heat = 0; this.lullT = 0;                               // what has happened lately; seconds without a shot
+    this.pulseT = 0;                                             // s until the next beat of the heart
     this.mood = { heat: 0, dread: 0, hush: 0, edge: 0, dark: 0 };
   };
 
@@ -46,7 +45,7 @@ module.exports = function (Match) {
 
   /** What a hit sounds and feels like for whoever dealt it. */
   Match.prototype._landed = function (target, attacker, amount, head, info) {
-    if (!info.splash) Audio.play3d('flesh', info.x, info.y, info.z, 0.8, M.rand(0.93, 1.07));
+    if (!info.splash && attacker !== this.player) Audio.play3d('flesh', info.x, info.y, info.z, 0.8, M.rand(0.93, 1.07));
     this.heat += amount / 220;
     if (attacker !== this.player || target === attacker) return;
     var over = target.hp <= 0, kind = info.def ? info.def.kind : '', w;
@@ -54,7 +53,7 @@ module.exports = function (Match) {
     w = c01(amount / 95) * 0.7 + (head ? 0.3 : 0) + (kind === 'melee' ? 0.25 : 0);
     if (info.soft) w *= 0.35;
     this.hud.hitMarker(head, over, amount);
-    play(head ? 'hit_mask' : 'hit_body', head ? 'head' : 'tick', (head ? 0.8 : 0.5) + 0.2 * w, M.rand(0.96, 1.05) - 0.10 * w);
+    Audio.play(head ? 'hit_mask' : 'hit_body', head ? 0.75 + 0.35 * w : M.clamp(amount / 50, 0.3, 1.2) * (info.soft ? 0.5 : 1), M.rand(0.96, 1.05) - 0.06 * w);
     this.view.strike(over ? 1 : 0.16 + 0.6 * w, info.dx || 0, info.dz || 0);
     if (over) return;                                            // kill() has more to say
     if (w > 0.32) this.freeze(0.018 + 0.034 * c01(w));
@@ -67,7 +66,7 @@ module.exports = function (Match) {
     this.heat += paper ? 0.16 : 0.45;
     this.freeze(soft ? 0.02 : (paper ? 0.036 : 0.075), !paper);
     if (!soft || !paper) { this.buzz('heavy'); this.tapT = 0.085; }
-    play(n > 1 ? 'kill_multi' : 'kill_confirm', 'kill', paper ? 0.55 : 0.85, Math.min(1.5, 1 + 0.07 * (n - 1)) * (head ? 1.04 : 1));
+    Audio.play(n > 1 && !paper ? 'kill_multi' : 'kill_confirm', paper ? 0.5 : 0.95, Math.min(1.3, 1 + 0.06 * (n - 1)) * (head ? 1.04 : 1));
     if (Audio.sting && !paper) Audio.sting(n > 1 ? 'multi' : 'kill', n - 1);
   };
 
@@ -102,12 +101,18 @@ module.exports = function (Match) {
       }
       hush = c01((this.lullT - 7) / 9) * 0.7 * (1 - dread) * (1 - near);
     } else if (this.phase === 'countdown') { hush = 0.8; edge = !tr && (this.score.a === tgt - 1 || this.score.b === tgt - 1) ? 0.6 : 0; }
+    // hardly anything left: he hears his own heart, faster the worse it stands
+    if (live && p.alive && p.hp < full * 0.3 && !this.paused) {
+      if (this.pulseT <= 0) { this.pulseT = 0.62 + 0.4 * p.hp / (full * 0.3); Audio.play('heartbeat', 0.65 + 0.35 * (1 - p.hp / (full * 0.3)), 1); }
+      this.pulseT -= rawDt;
+    } else this.pulseT = 0;
     m.heat = M.damp(m.heat, c01(heat), heat > m.heat ? 3.2 : 0.7, rawDt);              // it flares up at once and cools slowly
     m.dread = M.damp(m.dread, c01(dread), dread > m.dread ? 4 : 0.9, rawDt);
     m.hush = M.damp(m.hush, hush, 1.4, rawDt);
     m.edge = c01(edge);
     m.dark = o ? o.ink : 0;
+    if (p.alive && p.hp < full * 0.5 && Audio.prepare && !this.harked) { this.harked = true; Audio.prepare('eclipse'); }       // the heart is packed with it
     this.tension = c01(m.heat * 0.8 + m.dread * 0.35);
-    if (Audio.mood) Audio.mood(m); else Audio.setIntensity(this.tension);
+    Audio.mood(m);
   };
 };

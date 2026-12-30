@@ -1,7 +1,7 @@
 """
 Builds every sound file of the game from the Foldfire kit and the models in this folder.
 
-    python tools/audio/build.py <kit folder> [--only sfx,ir,amb,score] [--keep] [--sub minigame/sub] [--report file.json]
+    python tools/audio/build.py <kit folder> [--only sfx,ir,amb,score] [--keep] [--rooms sunken,lobby] [--sub minigame/sub] [--report file.json]
 
 Needs numpy, scipy and ffmpeg (with libmp3lame). The result is the same on every run. `sfx` traces the courts as well,
 because the pack holds their acoustics; --keep takes those from the pack that is there (as long as no court has changed).
@@ -14,7 +14,8 @@ sfx.bin   'SND1', u32 length of the directory, directory (JSON, padded to 4 byte
             rooms   per place: gain that turns its ir.mp3 back into physical level, seconds of it, net = the delay network
                     that replaces it on phones (net.py), figures for people
 tail.bin  the same container with `tails`: kind -> [loudness below the event in dB, loudness dB, [clip, ...]] (tails.py)
-amb.mp3   28 s loop with the same margin; ir.mp3 stereo impulse response; score/*.mp3 stems with margin
+amb.mp3   28 s loop with the same margin; ir.mp3 stereo impulse response
+score/    the pieces of the music as loops with margin (score.py), `fold` and `mix` without; stings.bin is a container (stings.py)
 """
 import argparse
 import json
@@ -37,8 +38,8 @@ from dsp import KIT, N, SOUNDS, SR, hp, lin, lp, norm
 GAME = os.path.dirname(os.path.dirname(HERE))
 MARGIN = .08
 PEAK = -1.5                                       # dBFS; leaves room for what mp3 adds
-BUDGET = {'core/sfx.bin': 1540e3, 'amb.mp3': 350e3, 'ir.mp3': 45e3, 'tail.bin': 160e3, 'score': 1200e3}
-COURTS = ('court', 'foundry', 'hollow')
+BUDGET = {'core/sfx.bin': 2228e3, 'amb.mp3': 350e3, 'ir.mp3': 45e3, 'tail.bin': 200e3, 'score': 2400e3}
+COURTS = ('court', 'foundry', 'hollow', 'sunken')
 
 
 def rng(name):
@@ -46,7 +47,7 @@ def rng(name):
 
 
 def load():
-    import arms, desk, world                      # noqa: F401  (they fill SOUNDS)
+    import arms, blows, desert, desk, journey, world                      # noqa: F401  (they fill SOUNDS)
 
 
 def synth(job):
@@ -126,13 +127,14 @@ def room(job):
     import net
     import rooms
     import tails
-    kit, name, rays = job
+    kit, name, rays, levels = job
     KIT['path'] = kit
     if not SOUNDS:
         load()
     r = rng('room/' + name)
-    avg, one, sec = rooms.measure(name, os.path.join(GAME, 'tools/art/levels'), r, rays)
-    meta = dict(rooms.summary(avg), net=net.fit(avg))
+    avg, one, sec = rooms.measure(name, levels, r, rays)
+    meta = rooms.summary(avg)
+    meta['net'] = net.fit(avg) if meta['level'] > -40 else None           # the crest of a dune does not answer
     if name not in COURTS:
         return name, meta, None, None
     y = rooms.render(one, r, sec)
@@ -158,7 +160,34 @@ def bed(job):
     y = y * lin(-20 - look.lufs(y, SR))
     peak = np.abs(y).max()
     assert peak < .9, (name, peak)
-    return name, dsp.mp3(dsp.wrap(y, MARGIN), 96, SR, None, 15000), look.figures(y.mean(1))
+    # the lobby's bed travels in the package that everybody waits for
+    return name, dsp.mp3(dsp.wrap(y, MARGIN), 56 if name == 'lobby' else 96, SR, None, 11500 if name == 'lobby' else 15000), look.figures(y.mean(1))
+
+
+def stem(job):
+    """One piece of the score."""
+    import score
+    kit, name = job
+    KIT['path'] = kit
+    f, loud, ch, kbps, top = score.STEMS[name]
+    y = score.stem(name, rng('score/' + name))
+    return name, y, dsp.mp3(dsp.wrap(y if ch == 2 else y.mean(1), MARGIN), kbps, SR, None, top)
+
+
+def gesture(job):
+    import stings
+    KIT['path'] = job[0]
+    f, sec, kbps, sr = stings.STINGS[job[1]]
+    y = stings.render(job[1], rng('sting/' + job[1])) * lin(PEAK)
+    return job[1], look.loudest(y, SR), (dsp.mp3(y, kbps, sr), round(len(y) / SR, 4), 0, sr)
+
+
+def stings(kit, pool):
+    import stings as s
+    bank, sounds = Bank(), {}
+    for name, loud, clip in pool.imap(gesture, [(kit, n) for n in s.STINGS]):
+        sounds[name] = [[0, round(float(loud), 2), [bank.put(*clip)]]]
+    return bank.bytes(sounds=sounds)
 
 
 def main():
@@ -167,6 +196,8 @@ def main():
     a.add_argument('--only', default='sfx,ir,amb,score')
     a.add_argument('--sub', default=os.path.join(GAME, 'minigame/sub'))
     a.add_argument('--keep', action='store_true', help='with --only sfx: keep the acoustics of the pack that is there')
+    a.add_argument('--rooms', help='trace only these places, comma-separated; the pack keeps the acoustics of the others')
+    a.add_argument('--levels', default=os.path.join(GAME, 'tools/art/levels'), help='where the blueprints are')
     a.add_argument('--rays', type=int, default=30000)
     a.add_argument('--jobs', type=int, default=3)
     a.add_argument('--report')
@@ -190,8 +221,9 @@ def main():
 
     with mp.Pool(o.jobs) as pool:
         if 'ir' in want or 'sfx' in want:
-            cache = open_rooms(os.path.join(o.sub, 'core/sfx.bin')) if o.keep else {}
-            for name, meta, y, tail in pool.imap(room, [(kit, n, o.rays) for n in COURTS + ('lobby',) if not o.keep]):
+            cache = open_rooms(os.path.join(o.sub, 'core/sfx.bin')) if o.keep or o.rooms else {}
+            traced = o.rooms.split(',') if o.rooms else () if o.keep else COURTS + ('lobby',)
+            for name, meta, y, tail in pool.imap(room, [(kit, n, o.rays, o.levels) for n in traced]):
                 cache[name] = meta
                 if tail:
                     save(name + '/ir.mp3', dsp.mp3(y, 128), BUDGET['ir.mp3'])
@@ -204,22 +236,26 @@ def main():
                 print('%d clips, %d sounds, %.0f s of sound' % (len(clips), len(weight), sum(c[2] for c in clips)))
                 save('core/sfx.bin', data, BUDGET['core/sfx.bin'])
         if 'amb' in want:
-            for name, data, g in pool.imap(bed, [(kit, n) for n in COURTS]):
-                save(name + '/amb.mp3', data, BUDGET['amb.mp3'])
+            for name, data, g in pool.imap(bed, [(kit, n) for n in COURTS + ('lobby',) if not o.rooms or n in o.rooms.split(',')]):
+                save(('core' if name == 'lobby' else name) + '/amb.mp3', data, BUDGET['amb.mp3'])
         if 'score' in want:
             import score
-            v, f = score.stems()
-            save('score/veil.mp3', dsp.mp3(dsp.wrap(v, MARGIN), 112, SR, None, 15000), 450e3)
-            # drums have next to nothing on the sides (-12.6 dB); one channel saves 8 MB of decoded sound
-            save('score/foot.mp3', dsp.mp3(dsp.wrap(f.mean(1), MARGIN), 64, SR, None, 15000), 260e3)
-            b = score.boss(rng('boss'))
-            save('score/boss.mp3', dsp.mp3(dsp.wrap(b.mean(1), MARGIN), 64, SR, None, 14000), 90e3)
-            x = score.thread().mean(1)
+            stems, files = {}, []
+            for name, y, data in pool.imap_unordered(stem, [(kit, n) for n in score.STEMS]):
+                stems[name] = y
+                files.append((name, data))
+            KIT['path'] = kit
+            # the kit's own two pieces, and the ready mix for players without WebAudio
+            files.append(('veil', dsp.mp3(dsp.wrap(score.veil(), MARGIN), 96, SR, None, 14500)))
+            files.append(('fold', dsp.mp3(score.fold(), 96, SR, None, 15000)))
+            x = score.mix(stems).mean(1)
             m = N(.02)
             x[:m] *= np.linspace(0, 1, m)
             x[-m:] *= np.linspace(1, 0, m)
-            save('score/thread.mp3', dsp.mp3(x, 56, SR, None, 13500), 230e3)
-            save('score/fold.mp3', dsp.mp3(score.fold(), 96, SR, None, 15000), 125e3)
+            files.append(('mix', dsp.mp3(x, 48, 32000, None, 13000)))
+            for name, data in sorted(files):
+                save('score/%s.mp3' % name, data, 380e3)
+            save('score/stings.bin', stings(kit, pool), 260e3)
             assert sum(v for k, v in done.items() if k.startswith('score')) <= BUDGET['score']
     print('all done in %.0f s, %.2f MB' % (time.time() - t0, sum(done.values()) / 1e6))
 

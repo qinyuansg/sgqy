@@ -36,6 +36,7 @@ module.exports = function (Match) {
     if (this.trek || this.warmup || this.firstMatch || this.round < 2 || this.mut.wind || Math.random() > 0.5) return;
     var l = IDS.filter(function (x) { return x !== this.lastOmen; }, this), id = l[Math.floor(Math.random() * l.length)];
     this.lastOmen = this.omen.next = id;
+    this._hark(id);
     this.omen.wait = id === 'eclipse' ? 0.6 : M.rand(3.5, 8);
   };
 
@@ -45,16 +46,19 @@ module.exports = function (Match) {
     if (o.id && o.id !== id) this._liftOmen();
     o.id = id; o.t = 0; o.left = len > 0 ? len : 1e9; o.beat = 1.6; o.next = ''; o.wait = 0;
     this.sayOmen = id;
+    this._hark(id);
     if (this.hud.omen) this.hud.omen(id);
-    if (id === 'sand') { snd('storm_come', 0.9); if (Audio.has && Audio.has('storm_loop')) Audio.loop('omen', 'storm_loop', 0, 6, 0, 0.7, 60); }
-    else if (id === 'eclipse') { snd('eclipse_come', 0.9); if (Audio.sting) Audio.sting('eclipse'); this.mut.hs = (this.rules.hs || 1) * 1.3; }
+    if (id === 'sand') { snd('storm_come', 1); if (Audio.sting) Audio.sting('storm'); }
+    else if (id === 'eclipse') { snd('eclipse_come', 1); if (Audio.sting) Audio.sting('eclipse'); this.mut.hs = (this.rules.hs || 1) * 1.3; }
     else if (id === 'gale') { this.mut.wind = this.rules.wind || 12; snd('storm_come', 0.6, 1.25); }
   };
+
+  /** The sounds of an omen are unpacked while it is still on its way. */
+  Match.prototype._hark = function (id) { if (Audio.prepare) Audio.prepare(id === 'sand' || id === 'gale' ? 'storm' : id); };
 
   /** What the present omen changed in the rules goes back. */
   Match.prototype._liftOmen = function () {
     var o = this.omen, w;
-    if (o.id === 'sand' && Audio.loopStop) Audio.loopStop('omen');
     if (o.id === 'eclipse') { if (this.rules.hs) this.mut.hs = this.rules.hs; else delete this.mut.hs; }
     if (o.id === 'gale') {
       if (this.rules.wind) this.mut.wind = this.rules.wind;
@@ -84,12 +88,12 @@ module.exports = function (Match) {
     r.sand = M.damp(r.sand, o.id === 'sand' ? 1 : 0, o.id === 'sand' ? 1.1 : 0.8, dt);
     r.ink = M.damp(r.ink, o.id === 'eclipse' ? 1 : 0, 1.3, dt);
     if (r.sand < 0.002) r.sand = 0;
+    if (Audio.storm) Audio.storm(this.phase === 'victory' ? 0 : r.sand);
     if (r.ink < 0.002) r.ink = 0;
     this.sight = r.sand ? M.lerp(CLEAR, NEAR, M.smooth(M.clamp01(r.sand * 1.3))) : CLEAR;
     if (o.id === 'toll' && live && (o.beat -= dt) <= 0) {
       o.beat = 8;
-      snd('toll_great', 0.8);
-      if (Audio.has && !Audio.has('toll_great')) Audio.play('soul_bell', 0.7, 0.6);
+      snd('toll_great', 0.85);
       if (Audio.sting) Audio.sting('toll');
       this.shake(this.player.x, this.player.y, this.player.z, 0.35);
       for (i = 0; i < this.actors.length; i++) if (this.actors[i].alive) this.actors[i].markT = Math.max(this.actors[i].markT, 2.2);

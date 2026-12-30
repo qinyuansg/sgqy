@@ -45,13 +45,14 @@ module.exports = function (T, H) {
   T.test('bots see only what is in sight and shoot only after their reaction time', function () {
     var blind = 0, early = 0, shots = 0;
     [0.2, 0.9].forEach(function (skill) { MAPS.forEach(function (id) {
-      var m = G.match({ mode: 'duel', map: id, skill: skill, player: skill }), hidden = {}, was = {}, at = [0, 0, 0];
+      var m = G.match({ mode: 'duel', map: id, skill: skill, player: skill }), hidden = {}, was = {}, at = [0, 0, 0], then = 0, d;
       G.play(m, { dt: 1 / 60, max: 160, step: function () {
+        d = m.time - then; then = m.time;                                  // time of the game: a heavy hit holds it for a moment
         if (m.phase !== 'live') return;
         m.actors.forEach(function (a) {
           var b = a.bot, o = b.body, w = m.world;
           function open(head) { o.spot(head, at); return w.clear(a.x, a.eyeY(), a.z, at[0], at[1], at[2]); }
-          if (b.visible && o && a.alive && o.alive !== false && !open(true) && !open(false)) hidden[a.id] = (hidden[a.id] || 0) + 1 / 60; else hidden[a.id] = 0;
+          if (b.visible && o && a.alive && o.alive !== false && !open(true) && !open(false)) hidden[a.id] = (hidden[a.id] || 0) + d; else hidden[a.id] = 0;
           if (hidden[a.id] > 0.3) blind++;
           if (a.lastShotT > (was[a.id] || 0) && a.lastShotT >= m.time - 0.02 && a.slot < 2) { shots++; if (b.visible && b.seeT < b.reaction - 0.04 && !b.craneWant && a.burstLeft <= 0) early++; }
           was[a.id] = a.lastShotT;

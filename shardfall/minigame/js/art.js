@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The paintings of the main package (minigame/art) as named crops, and the weather that drifts over them.
+ * The paintings as named crops: title and share picture in the main package (minigame/art), the others in a package of their own (sub/keys), and the weather that drifts over them.
  *   Art.pic(ui, 'bell', x, y, w, h, { a, pan: seconds since it appeared, fx, fy, z, soft, col, c2 })
  * A picture fades in when its file arrives; until then a quiet wash of the right colour stands in for it.
  */
@@ -28,12 +28,14 @@ var WEATHER = { court: 'snow', bell: 'snow', foundry: 'dust', cloth: 'dust', hol
 var Art = {};
 var seen = {};               // file -> time of its first frame on screen, for the fade-in
 
-function path(name) { return 'art/' + CROPS[name][0] + '.jpg'; }
+var FIRST = { key1_title: 1, key5_duo: 1 };
+function path(name) { var f = CROPS[name][0]; return (FIRST[f] ? 'art/' : 'sub/keys/') + f + '.jpg'; }
 
 /** Ask for the pictures (safe to call every frame) and unpack them for up to ms milliseconds. */
 Art.pump = function (ms) {
   Loader.need('art');
-  if (!Loader.done('art')) Loader.step(ms);
+  if (!Loader.done('art')) { Loader.step(ms); return; }
+  if (Loader.done('core')) { Loader.need('keys'); if (!Loader.done('keys')) Loader.step(ms); }       // the game itself goes first
 };
 
 Art.has = function (name) { return Loader.has(path(name)); };

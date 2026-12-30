@@ -32,6 +32,10 @@
     {
       "name": "score",
       "root": "sub/score/"
+    },
+    {
+      "name": "keys",
+      "root": "sub/keys/"
     }
   ]
 }

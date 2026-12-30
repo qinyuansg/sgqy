@@ -4,7 +4,7 @@ The kit's recordings (Sunspindle, Bellmouth, Inkneedle, Gale Fan) carry the char
 """
 import numpy as np
 
-from bodies import (block, clink, cloth, creak, flap, latch, paper, ratchet, report, small_bell, snap, stone, thump,
+from bodies import (block, clink, cloth, creak, flap, latch, paper, punch, ratchet, report, small_bell, snap, stone, thump,
                     whoosh, wood)
 from dsp import (N, add, axis, bubbles, burst, colour, contact, crackle, drift, edges, finish, ground, hump, kit,
                  loop, lp, mic, modal, norm, pings, rms1, sat, sound, swell, zeros)
@@ -19,6 +19,7 @@ def tube(r, sec, f, t60, n=6):
 # ------------------------------------------------------------------- shots
 
 @sound('shot_pulsar', 4, 56)
+@punch(82, .55, .5)
 def shot_pulsar(r, i):
     y = zeros(.5)
     add(y, norm(snap(r, .45, 150, 228, 300, 1.1, .5, 1.15)), 0, .85)
@@ -32,6 +33,7 @@ def shot_pulsar(r, i):
 
 
 @sound('shot_hornet', 5)
+@punch(118, .62, .30, .2, .07)
 def shot_hornet(r, i):
     y = zeros(.3)
     add(y, norm(snap(r, .24, 255, 330, 560, .45, .35, 1.0)), 0, .8)
@@ -43,6 +45,7 @@ def shot_hornet(r, i):
 
 
 @sound('shot_breaker', 3, 56)
+@punch(66, .75, .5, .3, .17)
 def shot_breaker(r, i):
     y = zeros(1.7)
     add(y, norm(report(r, 1.3, .04, .0027, 1.25, .5, .5, 3.2, 74, .7)), 0, .95)
@@ -56,6 +59,7 @@ def shot_breaker(r, i):
 
 
 @sound('shot_tricore', 4, 56)
+@punch(94, .75, .3, .3, .11)
 def shot_tricore(r, i):
     y = zeros(.62)
     add(y, norm(report(r, .6, .014, .0014, .9, .5, .35, 2.8, 118, .5)), 0, 1)
@@ -66,6 +70,7 @@ def shot_tricore(r, i):
 
 
 @sound('shot_farsight', 3, 56)
+@punch(78, .80, .3, .3, .14)
 def shot_farsight(r, i):
     y = zeros(1.25)
     t = axis(.0011)                                                      # faster than sound: the dart drags an N-shaped crack
@@ -78,6 +83,7 @@ def shot_farsight(r, i):
 
 
 @sound('shot_comet', 2, 56, parts=[.16, .3, .47, .66])
+@punch(70, .85, .75, .15, .17)
 def shot_comet(r, i):
     y = zeros(1.15)
     add(y, latch(r, 1900, 420), 0, .3)
@@ -93,6 +99,7 @@ def shot_comet(r, i):
 
 
 @sound('shot_sidekick', 4)
+@punch(104, .66, .25, .2, .08)
 def shot_sidekick(r, i):
     y = zeros(.36)
     add(y, norm(snap(r, .32, 205, 292, 455, .65, .45, 1.1)), 0, 1)
@@ -101,6 +108,7 @@ def shot_sidekick(r, i):
 
 
 @sound('shot_zip', 5)
+@punch(126, .55, .2, .2, .06)
 def shot_zip(r, i):
     y = zeros(.24)
     add(y, clink(r, .08, 2600 * r.uniform(.95, 1.05), .022, .00008), 0, .5)                    # escapement
@@ -114,6 +122,7 @@ def shot_zip(r, i):
 
 
 @sound('shot_verdict', 3, 56)
+@punch(62, .85, .45, .3, .17)
 def shot_verdict(r, i):
     y = zeros(1.35)
     add(y, norm(report(r, 1.3, .028, .0026, 1.2, .55, .45, 3.6, 80, .75)), 0, 1)
@@ -318,6 +327,7 @@ def swing_quake(r, i):
 
 
 @sound('slam', 2, 48)
+@punch(58, .55, .5, .2, .20)
 def slam(r, i):
     """Bronze mallet head on paving: the ground jumps, slabs crack, the head tolls."""
     y = zeros(1.7)
@@ -334,6 +344,7 @@ def slam(r, i):
 
 
 @sound('parry', 4, 56)
+@punch(112, .30, .45, .2, .07)
 def parry(r, i):
     y = zeros(.85)
     add(y, edges(kit('galefan_parry_0%d' % (i % 3 + 1), [1, 1, 1, 1.05][i])[:N(.85)], 0, .3), 0, .85)
@@ -374,6 +385,7 @@ def blast(r, sec, load, boom, drive):
 
 
 @sound('cracker', 2, 56, parts=True)
+@punch(56, .6, .8, .2, .22)
 def cracker(r, i):
     y = blast(r, 2.1, 1.5, 58, 3.6)
     t = .055
@@ -385,6 +397,7 @@ def cracker(r, i):
 
 
 @sound('rocket_blast', 2, 48, parts=[.17, .31, .48, .67, .9])
+@punch(52, .6, .8, .2, .24)
 def rocket_blast(r, i):
     y = blast(r, 2.0, 1.7, 50, 3.8)
     for j in range(16):                                                 # bamboo ribs and paper wings coming down

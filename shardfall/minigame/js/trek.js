@@ -153,7 +153,7 @@ Trek.prototype.fight = function () {
   m.endOmen(true);
   if (run.at.omen) m.callOmen(run.at.omen, 0);
   Audio.music(this.kind === 'warden' ? 'boss' : 'battle');
-  if (this.kind === 'warden') snd('warden_enter', 0.9);
+  if (this.kind === 'warden') { snd('warden_enter', 0.9); if (Audio.sting) Audio.sting('warden'); }
   m.hud.onRoundStart();
   if (m.hud.stage) m.hud.stage();
 };

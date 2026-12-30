@@ -25,6 +25,7 @@ MAT = {
     'wood': ([.15, .11, .10, .08, .08, .09, .11], .25),
     'bronze': ([.02, .02, .02, .03, .03, .04, .05], .30), 'ceramic': ([.01, .01, .02, .02, .03, .04, .05], .45),
     'plaster': ([.02, .02, .03, .04, .05, .06, .07], .15), 'cloth': ([.10, .30, .48, .55, .60, .60, .58], .30),
+    'sand': ([.15, .30, .38, .46, .55, .72, .85], .60),                                                       # dry and loose, wind-packed below
     'snow': ([.30, .52, .78, .88, .92, .94, .95], .60), 'swept': ([.08, .14, .23, .27, .30, .31, .33], .40),        # paving with snow in the joints
     'grass': ([.11, .24, .50, .62, .75, .85, .90], .50), 'gravel': ([.12, .25, .45, .55, .60, .65, .70], .60),
     'water': ([.01, .01, .01, .02, .02, .03, .03], .10), 'roof': ([.06, .06, .07, .08, .09, .10, .12], .45),
@@ -283,29 +284,38 @@ def hollow(level):
     return p.ready(), 1.6, 1.2
 
 
+def sunken(level):
+    """Sunken Bell: a hall without a roof, 30 by 34 m between walls that are 26 m high and lean outwards, one slit in the north, sand outside."""
+    p = Place(34, 15)
+    p.solids(level)
+    p.box([-400, -3, -400], [400, -.62, 400], 'sand')
+    p.box([-60, -3, -140], [60, 3, -42], 'sand')                          # the dune in front of the slit
+    return p.ready(), 3.0, 2.6
+
+
 def lobby():
-    """The menu: the couriers' armoury, a wooden terrace high in the mountains, half of it under a roof (tools/art/lobby.py)."""
-    p = Place(6, 90)
-    p.box([-7.4, -1, -6.6], [7, 0, 5.4], 'wood')                          # deck
-    p.box([-7.4, 3.1, -6.6], [-2.1, 3.5, 5.4], 'roof')
-    p.box([-7.8, 0, -6.6], [-7.4, 3.1, 5.4], 'wood')                      # back wall of the open side room
-    p.box([-7.4, 0, 5.4], [7, 4, 5.8], 'plaster')                         # the hall behind the camera, its door and screens
-    p.box([-6.8, 0, -3.4], [-5.4, 1.9, -1.2], 'cloth')                    # racks and robes
-    p.box([1.2, 0, -3.1], [2.9, 1.5, -2.6], 'wood')
-    p.box([-400, -70, -400], [400, -60, 400], 'snow')                     # the valley
-    p.box([-160, -60, -190], [60, 90, -170], 'cliff')
-    p.box([120, -60, -240], [140, 60, 60], 'cliff')
-    return p.ready(), 1.4, 0.9
+    """The menu: the last slabs of a causeway on the crest of a dune, a sea of sand below, the great wall 470 m away (tools/art/crest.py)."""
+    p = Place(26, 20)
+    p.box([-2.6, -1, -4.5], [2.6, 0, 6.5], 'sandstone')                   # slabs
+    p.box([-14, -9, -12], [14, -.12, 14], 'sand')                         # the crest
+    p.box([-60, -30, -80], [60, -9, 60], 'sand')
+    p.box([-700, -48, -700], [700, -30, 700], 'sand')
+    p.box([-356, -48, -520], [-44, 130, -456], 'cliff')
+    p.box([68, -48, -520], [260, 124, -456], 'cliff')
+    p.box([-.2, -10, -40], [1.0, -2, -38.8], 'sandstone')                 # the first post of the causeway
+    return p.ready(), 3.4, 0.9
 
 
-PLACES = {'court': court, 'foundry': foundry, 'hollow': hollow}
+PLACES = {'court': court, 'foundry': foundry, 'hollow': hollow, 'sunken': sunken}
 
 
 def pairs(name):
     """Source and listeners: one's own weapon in four places, then opponents across the court."""
     if name == 'lobby':
-        return [((1, 1.3, 4.0), [(1, 1.6, 4.6)]), ((0, 1.2, 0), [(1, 1.6, 4.6)]), ((-1.9, .2, -1), [(1, 1.6, 4.6)])]
+        return [((.6, 1.3, 3.8), [(.3, 1.0, 4.6)]), ((0, 1.2, 0), [(.3, 1.0, 4.6)]), ((-1.9, .2, -1), [(.3, 1.0, 4.6)])]
     own = [((x + .3, 1.45, z - .5), [(x, 1.62, z)]) for x, z in ((3.4, 2.6), (0, 8.2), (0, -7.4), (-3.2, -3.4))]
+    if name == 'sunken':                                                  # the bell lies in the middle, the floor steps up on both sides
+        return own + [((0, 1.45, -8.5), [(3.4, 1.62, 9), (-3.6, 1.62, 4)]), ((-5, 1.6, 9), [(4.2, 1.62, -4), (3.4, 1.62, 9)])]
     far = [((0, 1.45, -8.5), [(3, 1.62, 8), (-4, 1.62, 3)]), ((-9, 1.45, 8.5), [(4, 1.62, -3), (3, 1.62, 8)])]
     return own + far
 

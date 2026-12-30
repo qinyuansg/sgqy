@@ -450,7 +450,8 @@ module.exports = function (Match) {
           break;
         }
         k = a.crouching ? 0.25 : M.clamp(a.speed / 6, 0.35, 1.1);
-        if (isP) Audio.play('step_' + s, 0.3 * k, M.rand(0.93, 1.07)); else Audio.play3d('step_' + s, a.x, a.y, a.z, 1.1 * k, M.rand(0.93, 1.07));
+        if (a.folded) Audio.play3d('paper_soldier_step', a.x, a.y, a.z, 1.1 * k, M.rand(0.93, 1.07));
+        else if (isP) Audio.play('step_' + s, 0.3 * k, M.rand(0.93, 1.07)); else Audio.play3d('step_' + s, a.x, a.y, a.z, 1.1 * k, M.rand(0.93, 1.07));
         // the foot comes down a quarter step ahead of the hips, 10 cm beside the middle
         w = a.side ? 0.1 : -0.1;
         this.fx.footstep(a.surf, a.x + Math.cos(a.yaw) * w + a.vx * 0.05, a.y, a.z - Math.sin(a.yaw) * w + a.vz * 0.05, a.speed > 1 ? M.yawTo(a.vx, a.vz) : a.yaw, a.side, a.speed);

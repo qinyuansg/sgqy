@@ -38,6 +38,9 @@ KEYS = {
 }
 
 
+FIRST = ('key1_title', 'key5_duo')         # stay in the main package, the others go to sub/keys
+
+
 def build_keys(folder, out):
     total = 0
     for name, (num, w, q, sat, con) in KEYS.items():
@@ -49,7 +52,7 @@ def build_keys(folder, out):
         im = ImageEnhance.Contrast(ImageEnhance.Color(im).enhance(sat)).enhance(con)
         buf = io.BytesIO()
         im.save(buf, 'JPEG', quality=q, optimize=True, subsampling=2)
-        with open(os.path.join(out, name + '.jpg'), 'wb') as f:
+        with open(os.path.join(out if name in FIRST else os.path.join(GAME, 'sub', 'keys'), name + '.jpg'), 'wb') as f:
             f.write(buf.getvalue())
         total += buf.tell()
         print('  %-12s %dx%d  %d KB' % (name, im.width, im.height, buf.tell() // 1024))

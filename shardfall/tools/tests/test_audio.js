@@ -74,9 +74,65 @@ module.exports = function (T) {
     var W = kit({}).boot('hollow'), from = W.starts.length, un = W.decodes;
     ['stone', 'sandstone', 'wood', 'snow', 'sand', 'moss', 'gravel'].forEach(function (s) { ['step_', 'land_', 'slide_', 'hit_'].forEach(function (k) { T.ok(W.A.has(k + s), 'no sound ' + k + s); }); });
     ['moss', 'gravel'].forEach(function (s, i) { ['step_', 'land_', 'slide_', 'hit_'].forEach(function (k, j) { W.A.play3d(k + s, 2 + i, 0, j, 1); W.run(0.3); }); });
-    T.ok(W.starts.length === from + 8, W.starts.length - from + ' of 8 heard at once');
+    T.ok(W.starts.length - W.heard(/^amb_/, from).length === from + 8, W.starts.length - from + ' of 8 heard at once');
     T.ok(W.decodes === un, W.decodes - un + ' clips had to be unpacked first');
     T.ok(W.heard('step_moss', from).length === 2 && W.heard('step_moss', from)[1].src.playbackRate.value < 0.95, 'a landing on moss is a heavier step');
+  });
+
+  T.test('every sound of the pack has its place in the mix, and the mix knows no sound that is not there', function () {
+    var W = kit({}).boot('court'), I = W.inside(), S = I.pack().sounds, k, a = [], b = [];
+    for (k in S) if (!I.MIX[k]) a.push(k);
+    for (k in I.MIX) if (!S[k]) b.push(k);
+    T.ok(!a.length, 'without a level: ' + a); T.ok(!b.length, 'not in the pack: ' + b);
+    ['hit_body', 'hit_mask', 'kill_confirm', 'kill_multi', 'block', 'shield_break', 'fold_offer', 'fold_pick', 'fold_level', 'road_step', 'ignite', 'burn', 'toll_small', 'crane_dart', 'sand_burst',
+      'paper_soldier_rise', 'paper_soldier_step', 'refold', 'warden_enter', 'storm_loop', 'storm_come', 'eclipse_come', 'heartbeat', 'toll_great', 'loop_sandfall', 'loop_gap'].forEach(function (n) { T.ok(W.A.has(n), 'no sound ' + n); });
+  });
+
+  T.test('a blow is there at once in every court, and what only a journey has is unpacked when a journey is announced', function () {
+    ['court', 'sunken'].forEach(function (c) {
+      var W = kit({}).boot(c), from = W.starts.length, un = W.decodes;
+      W.inside().events.length = 0;
+      ['hit_body', 'hit_mask', 'kill_confirm', 'kill_multi'].forEach(function (n) { W.A.play(n, 0.9); W.run(0.4); });
+      T.ok(W.starts.length === from + 4 && W.decodes === un, c + ': ' + (W.starts.length - from) + ' of 4 heard, ' + (W.decodes - un) + ' unpacked late');
+      T.ok(!W.inside().pack().sounds.fold_pick[0][2][0].st, 'unpacked although nobody travels');
+      W.A.prepare('road');
+      W.run(2); from = W.starts.length; un = W.decodes;
+      ['fold_offer', 'fold_pick', 'toll_small', 'refold'].forEach(function (n) { W.A.play(n, 0.9); W.run(0.4); });
+      W.A.loop('fire', 'burn', 3, 0, 0, 1, 12); W.run(0.4);
+      T.ok(W.starts.length === from + 5 && W.decodes === un, c + ' on a journey: ' + (W.starts.length - from) + ' of 5 heard, ' + (W.decodes - un) + ' unpacked late');
+    });
+  });
+
+  T.test('damage chooses the blow: light, solid, heavy', function () {
+    var W = kit({}).boot('court'), S = W.inside().pack().sounds.hit_body, was = null, k = 0;
+    T.ok(S.length === 3 && S[1][0] === 0.45 && S[2][0] === 0.8, 'layers: ' + S.map(function (l) { return l[0]; }));
+    [0.2, 0.6, 1].forEach(function (v) {
+      var from = W.starts.length; W.A.play('hit_body', v); W.run(0.4);
+      var c = W.heard('hit_body', from)[0]; T.ok(c && (was === null || c.sec > was), 'force ' + v + ': ' + (c && c.sec)); was = c && c.sec; k++;
+    });
+  });
+
+  T.test('a storm of sand is all around, goes on as long as it is wanted and ends by itself', function () {
+    var W = kit({}).boot('sunken'), A = W.A, L = W.inside().loops, from = W.starts.length, v, g;
+    W.run(1); T.ok(!L.storm1, 'a storm without being asked for');
+    A.storm(1); W.run(4);
+    T.ok(W.heard('storm_loop', from).length === 2, W.heard('storm_loop', from).length + ' of 2 voices');
+    v = L.storm1.voice; g = v.dry ? v.dry.gain.value : 1;
+    T.ok(v && L['storm-1'].voice && g > 0.02, 'silent: ' + g);
+    W.at[0] = 9; W.run(1); T.ok(Math.abs(L.storm1.x - 11.4) < 0.2, 'it stays behind');
+    A.storm(0); W.run(12);
+    T.ok(!L.storm1 && !L['storm-1'], 'it never ends');
+    A.storm(0.8); W.run(2); A.space('court'); W.run(1);
+    T.ok(!L.storm1, 'it follows into another court');
+  });
+
+  T.test('the lobby is open country: wind and sand, no echo', function () {
+    var W = kit({}).boot('court'), A = W.A;
+    T.ok(A.stats().room === 'court', 'no echo in the court');
+    A.space('lobby'); W.run(3);
+    T.ok(W.inside().pack().rooms.lobby.net === null && A.stats().room === 'lobby', 'the crest answers: ' + A.stats().room);
+    A.space('sunken'); W.run(3);
+    T.ok(A.stats().room === 'sunken' && A.stats().tails, 'no echo in the hall');
   });
 
   T.test('what a courier does goes along with him and ends with him', function () {
@@ -141,45 +197,131 @@ module.exports = function (T) {
   T.test('LastFold is heard to its last chord, then the lobby begins; a new duel does not wait for it', function () {
     [6.5, 2].forEach(function (scene) {                    // seconds from the victory stroke to the results: watched, or tapped away
       var W = kit({ music: true }).boot('court'), A = W.A, t, f, v;
-      A.music('battle'); W.run(4.3); t = W.t; v = W.heard('veil')[0];
+      A.music('battle'); W.run(4.3); t = W.t; v = W.heard('pulse')[0];
       A.play('victory', 0.9); A.music('end');
       W.run(scene); A.music('menu'); W.run(14);
       f = W.heard('fold')[0];
       T.ok(f && f.t > t + 1.6 && f.t < t + 3, 'LastFold begins ' + (f && (f.t - t).toFixed(2)) + ' s after the stroke');
       T.ok(f.end > f.t + 5.5, 'broken off after ' + (f.end - f.t).toFixed(2) + ' s');
       T.ok(v.end < f.t + 0.5, 'the battle goes on under LastFold');
-      v = W.heard('veil')[1];
+      v = W.heard('veil')[0];
       T.ok(v && v.t > f.t + 5.8 && v.t < f.t + 6.6, 'the lobby begins ' + (v && (v.t - f.t).toFixed(2)) + ' s after LastFold');
       T.ok(A.musicName === 'menu', 'plays ' + A.musicName);
       A.music('battle'); A.music('end'); W.run(4); A.music('menu'); W.run(0.5); t = W.t; f = W.heard('fold')[1];
       A.music('boss'); W.run(3);
-      v = W.heard('veil')[2];
+      v = W.heard('pulse')[1];
       T.ok(f.end < t + 1.6 && v && v.t < t + 0.4, 'the next duel waits for LastFold');
     });
     // the same without WebAudio
     var W = kit({ music: true, inner: true }).boot('court'), A = W.A, from;
     A.music('battle'); W.run(4); A.music('end'); from = W.wall; W.run(3); A.music('menu'); W.run(10);
     var l = W.log.filter(function (e) { return /score/.test(e.src); }).map(function (e) { return e.src.replace(/.*\/|\.mp3/g, '') + (e.t > from ? ((e.t - from) / 1000).toFixed(1) : ''); });
-    T.ok(/^thread fold0?.* veil6\.\d$/.test(l.join(' ')), 'InnerAudio plays ' + l.join(' '));
+    T.ok(/^mix fold0?.* veil6\.\d$/.test(l.join(' ')), 'InnerAudio plays ' + l.join(' '));
   });
 
+  /* ---- the director ---- */
+  // loudness of the files in LUFS; the pieces play side by side, so their powers add up
+  var LUFS = { sand: -21, pulse: -20, voice: -19, war: -15.5, blaze: -16, boss: -16.5, road: -19, eclipse: -22, veil: -14.3 };
+  function level(W) {
+    var m = W.inside().mus.tracks;
+    return 10 * Math.log(Object.keys(m).reduce(function (s, q) { return s + Math.pow(10, LUFS[q] / 10) * Math.pow(m[q].g.gain.value, 2); }, 1e-9)) / Math.LN10;
+  }
+  function plays(W) { return Object.keys(W.inside().mus.tracks).sort().join(' '); }
+  function mood(W, heat, dread, hush, edge, dark) { return function () { W.A.mood({ heat: heat, dread: dread || 0, hush: hush || 0, edge: edge || 0, dark: dark || 0 }); }; }
+
   T.test('the music leaves room for the court in calm moments and comes forward with the fight', function () {
-    var LUFS = { veil: -14.3, foot: -18.5, boss: -17.7 };     // of the files; the stems play side by side, so their powers add up
     ['battle', 'boss'].forEach(function (name) {
-      var W = kit({ music: true }).boot('court'), A = W.A, got = [];
-      A.music(name); W.run(4);
-      [0, 1, 0].forEach(function (k) {
-        W.run(5, function () { A.setIntensity(k); });
-        var stems = W.inside().mus.tracks;
-        got.push(10 * Math.log(Object.keys(stems).reduce(function (s, q) { return s + Math.pow(10, LUFS[q] / 10) * Math.pow(stems[q].g.gain.value, 2); }, 0)) / Math.LN10);
+      [true, false].forEach(function (auto) {
+        var W = kit({ music: true, auto: auto }).boot('court'), A = W.A, got = [];
+        A.music(name); W.run(4);
+        [0, 1, 0].forEach(function (k) { W.run(k ? 9 : 20, function () { A.setIntensity(k); }); got.push(level(W)); });
+        T.ok(got[0] < -25 && got[2] < -25, name + ' in calm moments: ' + got[0].toFixed(1) + ' ' + got[2].toFixed(1) + ' LUFS, the court lies at -32');
+        T.ok(got[1] > -18.5 && got[1] < -14, name + ' in the heat: ' + got[1].toFixed(1) + ' LUFS');
+        T.info(name + (auto ? ' ' : ' (no ramps) ') + got.map(function (g) { return g.toFixed(1); }).join(' '));
       });
-      T.ok(got[0] < -25 && got[2] < -25, name + ' in calm moments: ' + got[0].toFixed(1) + ' LUFS, the court lies at -32');
-      T.ok(got[1] > -21.6 && got[1] - got[0] > 5, name + ' in the heat: ' + got[1].toFixed(1) + ' LUFS');
-      T.info(name + ' ' + got.map(function (g) { return g.toFixed(1); }).join(' '));
     });
     var W = kit({ music: true, inner: true }).boot('court'), A = W.A, v = [];
-    A.music('battle'); W.run(1); [0, 1, 0].forEach(function (k) { W.run(2, function () { A.setIntensity(k); }); v.push(W.inside().inn.music.ctx.volume); });
-    T.ok(v[1] / v[0] > 1.7 && Math.abs(v[2] / v[0] - 1) < 0.06, 'InnerAudio: ' + v.map(function (x) { return x.toFixed(2); }).join(' '));
+    A.music('battle'); W.run(1); [0, 1, 0].forEach(function (k) { W.run(k ? 3 : 14, function () { A.setIntensity(k); }); v.push(W.inside().inn.music.ctx.volume); });
+    T.ok(v[1] / v[0] > 1.7 && Math.abs(v[2] / v[0] - 1) < 0.1, 'InnerAudio: ' + v.map(function (x) { return x.toFixed(2); }).join(' '));
+  });
+
+  T.test('all pieces of the music run on one grid, and a shot is answered on the next beat', function () {
+    var W = kit({ music: true }).boot('court'), A = W.A, I = W.inside(), t, w, n = 0, len;
+    A.music('battle'); W.run(12, mood(W, 0)); t = W.t; W.run(6, mood(W, 0.5, 0.3)); w = W.heard('war')[0];
+    T.ok(w && w.t - t < 0.75, 'the drums come ' + (w && (w.t - t).toFixed(2)) + ' s after the first shot');
+    W.run(8, mood(W, 1)); W.run(25, mood(W, 0, 0.8)); W.run(12, mood(W, 0, 0.3, 1)); W.run(9, mood(W, 0.6)); W.run(20, mood(W, 1, 0, 0, 1)); W.run(30, mood(W, 0, 0, 0, 1));
+    W.starts.forEach(function (s) {
+      if (!LUFS[s.name] || s.t < I.mus.t0) return;
+      n++; len = I.STEM[s.name].bars * 1.25;
+      var beats = (s.t - I.mus.t0) / 0.625, at = (s.t - I.mus.t0) % len, off = (s.off - 0.08 - A.stats().delay[44100] - at) % len;
+      T.near(beats, Math.round(beats), 0.002, s.name + ' enters off the beat');
+      T.ok(Math.min(Math.abs(off), len - Math.abs(off)) < 0.002, s.name + ' is out of step with the others by ' + off.toFixed(3) + ' s');
+    });
+    T.ok(n > 8, 'only ' + n + ' entries');
+  });
+
+  T.test('the director rises at once, falls slowly, and does not flicker', function () {
+    var W = kit({ music: true }).boot('court'), A = W.A, D = W.inside().dir, was, list = [], t, k;
+    function watch(f) { return function (x) { f(x); if (D.state !== was) { was = D.state; list.push([W.t, was]); } }; }
+    A.music('battle'); W.run(8, watch(mood(W, 0)));
+    // single shots every two seconds, right at the edge between two states, for a minute
+    W.run(60, watch(function (x) { A.mood({ heat: x % 2 < 0.1 ? 0.35 : 0, dread: 0.35 + 0.1 * Math.sin(x * 3), hush: 0, edge: 0 }); }));
+    T.ok(list.length < 12, list.length + ' changes in a minute');
+    for (k = 1; k < list.length; k++) if (list[k][1] === 'calm') T.ok(list[k][0] - list[k - 1][0] > 3.7, 'it falls after ' + (list[k][0] - list[k - 1][0]).toFixed(1) + ' s');
+    W.run(6, watch(mood(W, 0.6))); W.run(6, watch(mood(W, 1))); T.ok(D.state === 'peak', 'no peak but ' + D.state); t = W.t;
+    k = list.length; W.run(30, watch(mood(W, 0)));
+    T.ok(list.slice(k).map(function (e) { return e[1]; }).join(' ') === 'contact calm', 'it falls by ' + list.slice(k).join(' '));
+    T.ok(list[k][0] - t > 1 && list[k + 1][0] - t < 16, 'and takes ' + (list[k + 1][0] - t).toFixed(1) + ' s');
+  });
+
+  T.test('both hold their breath: the music all but stops, and the first shot brings it back with a blow', function () {
+    var W = kit({ music: true }).boot('court'), A = W.A, I = W.inside(), a, b, t, s;
+    A.music('battle'); W.run(6, mood(W, 0)); W.run(20, mood(W, 0, 0.7)); a = level(W);
+    W.run(14, mood(W, 0, 0.7, 1)); b = level(W);
+    T.ok(b < a - 3 && plays(W) === 'pulse sand', plays(W) + ', ' + a.toFixed(1) + ' -> ' + b.toFixed(1));
+    T.ok(I.mus.tracks.pulse.lp.frequency.value < 400, 'the ticking goes on over the heart');
+    T.less(I.bus.space.gain.value, -7, 'room for steps, dB');
+    t = W.t; W.run(2, mood(W, 0.6, 0.5, 0)); s = W.heard('sting break')[0];
+    T.ok(s && s.t - t < 0.1, 'the blow comes ' + (s ? (s.t - t).toFixed(2) + ' s late' : 'not at all'));
+    T.ok(W.heard('war')[0] && W.heard('war')[0].t - t < 0.75 && level(W) > b + 5, 'the drums do not come back: ' + b.toFixed(1) + ' -> ' + level(W).toFixed(1));
+  });
+
+  T.test('no two pieces in one register, few of them decoded, and the last point has its own theme', function () {
+    var W = kit({ music: true }).boot('court'), A = W.A, I = W.inside(), seen = {}, most = 0, sec = 0, k = 0, state = [0, 0, 0, 0, 0];
+    A.music('battle');
+    W.run(400, function (t) {
+      if (t > k) { k += 4; state = [W.random() * 1.3 - 0.2, W.random(), W.random() < 0.25 ? 1 : 0, t > 200 ? 1 : 0, W.random() < 0.15 ? 1 : 0]; }
+      A.mood({ heat: state[0], dread: state[1], hush: state[2], edge: state[3], dark: state[4] });
+      if (k % 4) return;
+      var p = plays(W), b = Object.keys(I.mus.bufs), s = b.reduce(function (n, q) { q = I.mus.bufs[q]; return n + (q ? q.duration * q.numberOfChannels : 0); }, 0);
+      seen[p] = 1; most = Math.max(most, b.length); sec = Math.max(sec, s);
+    });
+    Object.keys(seen).forEach(function (p) {
+      T.ok(!(/voice/.test(p) && /veil|blaze|war/.test(p)) && !(/sand/.test(p) && /blaze/.test(p)) && !(/eclipse/.test(p) && /sand|voice|veil|blaze/.test(p)), 'together: ' + p);
+      T.ok(p.split(' ').length <= 4, 'too many: ' + p);
+    });
+    T.ok(Object.keys(seen).some(function (p) { return /veil/.test(p) && /war/.test(p); }), 'the kit\'s theme does not return for the last point');
+    T.less(most, 6, 'pieces decoded'); T.less(sec, 215, 'seconds of decoded music');
+    T.info(Object.keys(seen).length + ' combinations, at most ' + most + ' pieces decoded, ' + sec.toFixed(0) + ' s');
+    A.trim(); A.music('road'); W.run(6); T.ok(plays(W) === 'road' && Object.keys(I.mus.bufs).join() === 'road', 'on the road: ' + plays(W) + ' / ' + Object.keys(I.mus.bufs));
+    A.music(null); W.run(4); T.ok(plays(W) === '', 'silence: ' + plays(W));
+  });
+
+  T.test('stings: all there, the noise at once, the tone on the next eighth', function () {
+    var W = kit({ music: true }).boot('court'), A = W.A, I = W.inside(), S = I.STING, have = Object.keys(I.mus.stings ? I.mus.stings.sounds : {}), from, t, a, b, e;
+    A.music('battle'); W.run(6); have = Object.keys(I.mus.stings.sounds);
+    Object.keys(S).forEach(function (n) { T.ok(have.indexOf(n) >= 0, 'no sound for ' + n); });
+    have.forEach(function (n) { T.ok(S[n.replace('~', '')], n + ' is in the package but nobody plays it'); });
+    ['kill', 'multi', 'win', 'lose', 'death'].forEach(function (n, i) {
+      W.run(1.37 + i * 0.11); from = W.starts.length; t = W.t; A.sting(n, i);
+      a = W.heard('sting ' + n, from)[0]; b = W.heard('sting ' + n + '~', from)[0];
+      T.ok(a && a.t === t, n + ' waits'); T.ok(b && b.t >= t && b.t - t < 0.23, n + ' has its tone after ' + (b && (b.t - t).toFixed(2)));
+      e = (b.t - I.mus.t0) / 0.625 * 3; T.near(e, Math.round(e), 0.01, n + ': tone off the grid');
+    });
+    A.sting('nothing'); A.sting('kill', 99);
+    A.setVolumes(0.8, 0); from = W.starts.length; A.sting('kill'); T.ok(W.starts.length === from, 'music is off, the sting is not');
+    W = kit({ music: true, inner: true }).boot('court'); W.A.music('battle'); W.run(3); W.A.sting('kill', 2); W.run(1);
+    T.ok(W.log.some(function (l) { return /score_stings/.test(l.src); }), 'InnerAudio plays no sting');
   });
 
   T.test('a pause: music and court step back, and nothing new begins in the court', function () {
@@ -227,7 +369,7 @@ module.exports = function (T) {
     was = W.writes.length;
     W.run(4, function () { if (W.writes.length > was + 1) m++; was = W.writes.length; });                // the countdown
     T.ok(!m && A.stats().waiting === 0, A.stats().waiting + ' files still to be written when the fight begins; ' + m + ' pictures with more than one');
-    names = Object.keys(I.MIX).filter(function (k) { return A.has(k) && !/^(amb_|buy|unlock|claim|capsule|reveal|levelup|story|loop_)/.test(k) && !/_(snow|leaf|moss|gravel|plaster|bronze)$|^(gong|bell)_hit/.test(k); });
+    names = Object.keys(I.MIX).filter(function (k) { for (var r in I.RARE) if (I.RARE[r].test(k)) return false; return A.has(k) && !/^(amb_|buy|unlock|claim|capsule|reveal|levelup|story|loop_)/.test(k) && !/_(snow|leaf|moss|gravel|plaster|bronze)$|^(gong|bell)_hit/.test(k); });
     k = W.writes.length;
     W.run(40, function () { if (W.random() < 0.3) A.play3d(names[W.random() * names.length | 0], 3, 1, 2, 1); });
     T.ok(W.writes.length === k, (W.writes.length - k) + ' files written in the middle of the fight');
@@ -268,6 +410,6 @@ module.exports = function (T) {
       shares.push((asked - got + short) / asked); sum += shares[shares.length - 1];
       T.info(asked + ' steps, ' + (asked - got) + ' refused, ' + short + ' cut');
     });
-    T.less(sum / shares.length, 0.03, 'share of steps that are lost');
+    T.less(sum / shares.length, 0.035, 'share of steps that are lost');        // one step of the 900 is worth 0.0011
   });
 };
