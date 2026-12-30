@@ -134,7 +134,7 @@ function Renderer(gl, P) {
   this.probeOn = false; this.probeCol = [0, 0, 0];
 
   // uniform blocks and scratch
-  this.F = new Float32Array(64); this.FV = new Float32Array(16); this.G = new Float32Array(24);
+  this.F = new Float32Array(68); this.FV = new Float32Array(16); this.G = new Float32Array(24);
   this._sand = this._ink = 0;
   this.omen = { sand: 0, ink: 0 };                             // what lies over the court, 0 .. 1; see omens.js
   this.Ls = new Float32Array(MAX_L * 8); this.Ln = 0;
@@ -985,7 +985,7 @@ Renderer.prototype._block = function (ex, ey, ez, w, h, post) {
   F[40] = g.sat * (sc.calm ? 1 - this._ink * 0.96 : 1); F[41] = g.con; F[42] = 0; F[43] = sc.calm ? this._sand - this._ink : 0;
   F[47] = this.occCount;
   for (i = 0; i < 3; i++) {
-    F[44 + i] = g.tint[i]; F[48 + i] = sc.room[i]; F[52 + i] = sc.room[3 + i]; F[56 + i] = sc.eye[i]; F[60 + i] = e.sky[i];
+    F[44 + i] = g.tint[i]; F[48 + i] = sc.room[i]; F[52 + i] = sc.room[3 + i]; F[56 + i] = sc.eye[i]; F[60 + i] = e.sky[i]; F[64 + i] = sc.lmRange * sc.lmTint[i];
   }
   F[51] = sc.roomOn ? 1 : 0; F[59] = SH.ENC / e.exposure;
   V[0] = ex; V[1] = ey; V[2] = ez;

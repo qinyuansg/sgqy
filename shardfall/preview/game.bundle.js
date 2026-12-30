@@ -894,7 +894,7 @@ module.exports = {
     ['sub/court/roof_a.jpg', 31975],
     ['sub/court/roof_n.jpg', 46487],
     ['sub/court/scene.bin', 1129364],
-    ['sub/court/sky.jpg', 267295],
+    ['sub/court/sky.jpg', 164858],
     ['sub/court/slate_a.jpg', 51729],
     ['sub/court/slate_n.jpg', 60888],
     ['sub/court/snow_a.jpg', 9371],
@@ -936,7 +936,7 @@ module.exports = {
     ['sub/foundry/scene.bin', 516702],
     ['sub/foundry/scene2.bin', 740906],
     ['sub/foundry/scene3.bin', 14988],
-    ['sub/foundry/sky.jpg', 251584],
+    ['sub/foundry/sky.jpg', 196928],
     ['sub/foundry/sun.jpg', 337344],
     ['sub/foundry/tail.bin', 95656],
     ['sub/foundry/timber_a.jpg', 47793],
@@ -978,7 +978,7 @@ module.exports = {
     ['sub/hollow/rock_a.jpg', 48214],
     ['sub/hollow/rock_n.jpg', 54700],
     ['sub/hollow/scene.bin', 1358470],
-    ['sub/hollow/sky.jpg', 197285],
+    ['sub/hollow/sky.jpg', 205804],
     ['sub/hollow/slab_a.jpg', 27851],
     ['sub/hollow/slab_n.jpg', 53024],
     ['sub/hollow/sun.jpg', 287050],
@@ -2639,11 +2639,11 @@ function J(a) { return a.join('\n') + '\n'; }
 /* ------------------------------------------------------------------ blocks */
 
 var FRAME = J([
-  'uniform vec4 uF[16];',
+  'uniform vec4 uF[17];',
   '#define EYE uF[0].xyz',
   '#define EXPO uF[0].w',
   '#define SUN uF[1].xyz',
-  '#define LMR uF[1].w',            // lightmap range
+  '#define LMR uF[16].rgb',         // what full white in the light map stands for
   '#define SUNC uF[2].rgb',
   '#define AMBREF uF[2].w',         // brightness of an open spot: reflections fade in darker corners
   '#define FOGC uF[3].rgb',
@@ -4000,6 +4000,34 @@ Loader.lost = function () { jobs = {}; items = {}; };
 module.exports = Loader;
 
 }, {"./platform":"js/platform.js","./sfa":"js/sfa.js","./manifest":"js/manifest.js"}];
+defs["js/looks.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * The colour of the air in every place: what is laid over the environment that a scene file brings along. The blue goes, the
+ * colour stays: Whitebell is bone and cold ash, Saffron brass dust, Moonfall a night of silver, the two desert places are made that way already.
+ *
+ * One entry per scene id. Fields of env (sunCol, sky, ground, fog, exposure, grade, wind) replace those of the file, also the single
+ * fields inside fog and grade; what is missing stays. lm = factor for baked light, light map and probes alike: the shade of the older
+ * courts was measured under blue skies. The skies that belong to it are painted by tools/art/regrade.py.
+ */
+module.exports = {
+  court: {
+    lm: [1.07, 1.0, 0.80], sunCol: [3.25, 2.85, 2.25], sky: [0.74, 0.725, 0.69], ground: [0.49, 0.47, 0.44],
+    fog: { col: [0.93, 0.905, 0.85], sunCol: [1.06, 0.95, 0.78] }, grade: { sat: 0.92, con: 1.04, tint: [1, 0.997, 0.985] }
+  },
+  foundry: {
+    lm: [1.07, 1.0, 0.78], sunCol: [3.45, 2.75, 1.9], sky: [0.76, 0.655, 0.475], ground: [0.50, 0.35, 0.24],
+    fog: { col: [0.72, 0.60, 0.42], sunCol: [1.35, 1.08, 0.72], den: 0.0055 }, grade: { sat: 0.82, con: 1.06, tint: [1, 0.997, 0.98] }
+  },
+  hollow: {
+    lm: [1.0, 0.985, 0.74], sunCol: [0.60, 0.59, 0.56], sky: [0.086, 0.085, 0.081], ground: [0.034, 0.033, 0.031],
+    fog: { col: [0.050, 0.049, 0.046], sunCol: [0.105, 0.102, 0.095] }, grade: { sat: 0.86, con: 1.12, tint: [1, 0.997, 0.98] }
+  },
+  sunken: { lm: [1, 1, 1] },
+  lobby: { lm: [1, 1, 1] }
+};
+
+}, {}];
 defs["js/geom.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -5323,6 +5351,7 @@ defs["js/scene.js"] = [function (require, module, exports) {
  *   mats[].flow (falling water: how many of its pictures, which repeat downwards, run past in a second).
  */
 var Loader = require('./loader');
+var LOOKS = require('./looks');
 var M = require('./math');
 var R = require('./renderer');
 var SFA = require('./sfa');
@@ -5352,6 +5381,16 @@ function envOf(e) {
   };
 }
 
+/** Lay the look of a place (looks.js) over what its file says about the air: whole fields, and single ones inside fog and grade. */
+function dress(e, look) {
+  var k, j;
+  for (k in look) {
+    if (k === 'lm') continue;
+    if (k === 'fog' || k === 'grade') for (j in look[k]) e[k][j] = look[k][j]; else e[k] = look[k].slice ? look[k].slice(0) : look[k];
+  }
+  return e;
+}
+
 function Scene(r, id) {
   this.isScene = true;
   this.r = r; this.id = id;
@@ -5365,7 +5404,7 @@ function Scene(r, id) {
   this.swing = null;                      // all of them once more, in one or two buffers, see _hang()
   this.mirrored = []; this.casters = []; this.casterTop = -1e9; this.planes = [];
   this.lm = this.sun = this.macro = this.cube = this.still = null;
-  this.lmRange = 1; this.macroRect = [-14, -16, 14, 16];
+  this.lmRange = 1; this.lmTint = [1, 1, 1]; this.macroRect = [-14, -16, 14, 16];
   this.sky = { tex: null, P: new Float32Array(24) };
   this.basis = new Float32Array(9);
   this.eye = [0, 2.2, 0]; this.room = [-14, 0, -16, 14, 30, 16]; this.roomOn = false;
@@ -5453,9 +5492,9 @@ Scene.prototype._typical = function () {
   return L.sort(function (a, b) { return a - b; })[32];
 };
 
-function probesOf(file, d) {
+function probesOf(file, d, tint) {
   var c = SFA.stream(file, d.c), n = c.length, L = new Float32Array(n), i, v, s = null;
-  for (i = 0; i < n; i++) { v = c[i] / 255; L[i] = v * v * d.range; }
+  for (i = 0; i < n; i++) { v = c[i] / 255; L[i] = v * v * d.range * tint[i % 3]; }
   if (d.s) { var b = SFA.stream(file, d.s); s = new Float32Array(b.length); for (i = 0; i < b.length; i++) s[i] = b[i] / 255; }
   return { o: d.o, d: d.d, n: d.n, L: L, s: s };
 }
@@ -5612,7 +5651,8 @@ Job.prototype._file = function (path, first) {
     if (doc.eye) s.eye = doc.eye;
     if (!first) return;
     s.env = envOf(doc.env || {});
-    if (doc.probes) { s._pr = probesOf(file, doc.probes); s.lampK = 0.5; }       // the probes already hold most of the lamp light
+    if (LOOKS[s.id]) { dress(s.env, LOOKS[s.id]); s.lmTint = LOOKS[s.id].lm || s.lmTint; }
+    if (doc.probes) { s._pr = probesOf(file, doc.probes, s.lmTint); s.lampK = 0.5; }       // the probes already hold most of the lamp light
     if (doc.lm) { s.lm = Loader.tex(doc.lm.img); s.lmRange = doc.lm.range; }
     if (doc.sun) s.sun = Loader.tex(doc.sun.img);
     if (doc.macro) { s.macro = Loader.tex(doc.macro.img); s.macroRect = doc.macro.rect; }
@@ -6465,7 +6505,7 @@ module.exports = {
   wrap: wrap, studio: studio, ripples: ripples
 };
 
-}, {"./loader":"js/loader.js","./math":"js/math.js","./renderer":"js/renderer.js","./sfa":"js/sfa.js","./shaders":"js/shaders.js","./assets":"js/assets.js"}];
+}, {"./loader":"js/loader.js","./looks":"js/looks.js","./math":"js/math.js","./renderer":"js/renderer.js","./sfa":"js/sfa.js","./shaders":"js/shaders.js","./assets":"js/assets.js"}];
 defs["js/renderer.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -6603,7 +6643,7 @@ function Renderer(gl, P) {
   this.probeOn = false; this.probeCol = [0, 0, 0];
 
   // uniform blocks and scratch
-  this.F = new Float32Array(64); this.FV = new Float32Array(16); this.G = new Float32Array(24);
+  this.F = new Float32Array(68); this.FV = new Float32Array(16); this.G = new Float32Array(24);
   this._sand = this._ink = 0;
   this.omen = { sand: 0, ink: 0 };                             // what lies over the court, 0 .. 1; see omens.js
   this.Ls = new Float32Array(MAX_L * 8); this.Ln = 0;
@@ -7454,7 +7494,7 @@ Renderer.prototype._block = function (ex, ey, ez, w, h, post) {
   F[40] = g.sat * (sc.calm ? 1 - this._ink * 0.96 : 1); F[41] = g.con; F[42] = 0; F[43] = sc.calm ? this._sand - this._ink : 0;
   F[47] = this.occCount;
   for (i = 0; i < 3; i++) {
-    F[44 + i] = g.tint[i]; F[48 + i] = sc.room[i]; F[52 + i] = sc.room[3 + i]; F[56 + i] = sc.eye[i]; F[60 + i] = e.sky[i];
+    F[44 + i] = g.tint[i]; F[48 + i] = sc.room[i]; F[52 + i] = sc.room[3 + i]; F[56 + i] = sc.eye[i]; F[60 + i] = e.sky[i]; F[64 + i] = sc.lmRange * sc.lmTint[i];
   }
   F[51] = sc.roomOn ? 1 : 0; F[59] = SH.ENC / e.exposure;
   V[0] = ex; V[1] = ey; V[2] = ez;

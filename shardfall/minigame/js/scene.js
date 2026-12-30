@@ -37,6 +37,7 @@
  *   mats[].flow (falling water: how many of its pictures, which repeat downwards, run past in a second).
  */
 var Loader = require('./loader');
+var LOOKS = require('./looks');
 var M = require('./math');
 var R = require('./renderer');
 var SFA = require('./sfa');
@@ -66,6 +67,16 @@ function envOf(e) {
   };
 }
 
+/** Lay the look of a place (looks.js) over what its file says about the air: whole fields, and single ones inside fog and grade. */
+function dress(e, look) {
+  var k, j;
+  for (k in look) {
+    if (k === 'lm') continue;
+    if (k === 'fog' || k === 'grade') for (j in look[k]) e[k][j] = look[k][j]; else e[k] = look[k].slice ? look[k].slice(0) : look[k];
+  }
+  return e;
+}
+
 function Scene(r, id) {
   this.isScene = true;
   this.r = r; this.id = id;
@@ -79,7 +90,7 @@ function Scene(r, id) {
   this.swing = null;                      // all of them once more, in one or two buffers, see _hang()
   this.mirrored = []; this.casters = []; this.casterTop = -1e9; this.planes = [];
   this.lm = this.sun = this.macro = this.cube = this.still = null;
-  this.lmRange = 1; this.macroRect = [-14, -16, 14, 16];
+  this.lmRange = 1; this.lmTint = [1, 1, 1]; this.macroRect = [-14, -16, 14, 16];
   this.sky = { tex: null, P: new Float32Array(24) };
   this.basis = new Float32Array(9);
   this.eye = [0, 2.2, 0]; this.room = [-14, 0, -16, 14, 30, 16]; this.roomOn = false;
@@ -167,9 +178,9 @@ Scene.prototype._typical = function () {
   return L.sort(function (a, b) { return a - b; })[32];
 };
 
-function probesOf(file, d) {
+function probesOf(file, d, tint) {
   var c = SFA.stream(file, d.c), n = c.length, L = new Float32Array(n), i, v, s = null;
-  for (i = 0; i < n; i++) { v = c[i] / 255; L[i] = v * v * d.range; }
+  for (i = 0; i < n; i++) { v = c[i] / 255; L[i] = v * v * d.range * tint[i % 3]; }
   if (d.s) { var b = SFA.stream(file, d.s); s = new Float32Array(b.length); for (i = 0; i < b.length; i++) s[i] = b[i] / 255; }
   return { o: d.o, d: d.d, n: d.n, L: L, s: s };
 }
@@ -326,7 +337,8 @@ Job.prototype._file = function (path, first) {
     if (doc.eye) s.eye = doc.eye;
     if (!first) return;
     s.env = envOf(doc.env || {});
-    if (doc.probes) { s._pr = probesOf(file, doc.probes); s.lampK = 0.5; }       // the probes already hold most of the lamp light
+    if (LOOKS[s.id]) { dress(s.env, LOOKS[s.id]); s.lmTint = LOOKS[s.id].lm || s.lmTint; }
+    if (doc.probes) { s._pr = probesOf(file, doc.probes, s.lmTint); s.lampK = 0.5; }       // the probes already hold most of the lamp light
     if (doc.lm) { s.lm = Loader.tex(doc.lm.img); s.lmRange = doc.lm.range; }
     if (doc.sun) s.sun = Loader.tex(doc.sun.img);
     if (doc.macro) { s.macro = Loader.tex(doc.macro.img); s.macroRect = doc.macro.rect; }

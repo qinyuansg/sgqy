@@ -81,8 +81,8 @@ module.exports = function (T) {
     });
   });
 
-  T.test('the sky behind the menus is dust, not blue', function () {
-    ['core/sky_lobby.jpg', 'core/lobby_far_a.jpg', 'core/lm_lobby.jpg'].forEach(function (f) { var v = blue(jpeg(path.join(SUB, f))); T.less(v, 0.5, f + ', blue in percent'); });
+  T.test('the skies are bone, brass and silver, nowhere blue', function () {
+    ['core/sky_lobby.jpg', 'core/lobby_far_a.jpg', 'core/lm_lobby.jpg', 'court/sky.jpg', 'foundry/sky.jpg', 'hollow/sky.jpg'].forEach(function (f) { var v = blue(jpeg(path.join(SUB, f))); T.less(v, 0.5, f + ', blue in percent'); });
   });
 
   T.test('Chinese painted into pictures is written in standard characters, the gate bears the name of its court', function () {
