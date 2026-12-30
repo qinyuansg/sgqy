@@ -413,7 +413,7 @@ Screens.prototype._popup = function () {
     ui.rule(W / 2, y + 43, w * 0.6, C.leaf2, 0.9);
     ui.textBox(p.text, x + 22, y + 52, 12, C.ink, w - 44, h - (zh ? 160 : 146), { st: 0, lh: 1.55 });
     ui.text(T('HEALTHY GAMING'), W / 2, y + h - (zh ? 92 : 78), 11, C.red, { al: 'c', st: 1 });
-    ui.text(zh ? T.ADVICE[0] : T('Suitable for ages 12 and up. Play in moderation and take regular breaks.'), W / 2, y + h - (zh ? 76 : 62), 9.5, C.soft, { al: 'c', st: 0, maxW: w - 24 });
+    ui.text(zh ? T.ADVICE[0] : T('Play in moderation and take regular breaks.'), W / 2, y + h - (zh ? 76 : 62), 9.5, C.soft, { al: 'c', st: 0, maxW: w - 24 });
     if (zh) ui.text(T.ADVICE[1], W / 2, y + h - 62, 9.5, C.soft, { al: 'c', st: 0, maxW: w - 24 });
     if (ui.button(W / 2 - 66, y + h - 45, 132, 31, { label: T('Got it'), size: 14 })) this.popups.shift();
     ui.alpha = 1;

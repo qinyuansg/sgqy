@@ -83,13 +83,15 @@ module.exports = function (T) {
   T.test('the title screen shows the registered name, the age mark and the official advice in every language', function () {
     var P = mod('platform'), Tr = mod('i18n'), D = mod('data'), Splash = mod('splash'), Art = mod('art');
     P.gl = new Proxy({}, { get: function () { return function () {}; } }); P.canvas = { width: 1, height: 1 }; Art.pump = function () {};
+    T.ok(D.AGE_RATING === '', 'an age mark is set: ' + D.AGE_RATING);
     everywhere(function (l, W, H, at) {
       var ui = paper(W, H), name, small;
       Splash.boot(ui, 0.016, 1.5, 0.4);
       name = ui.find(Tr.ZH.SHARDFALL); small = ui.find('SHARDFALL');
       T.ok(name && name.size > 50 && name.a === 1, at + ': the registered name is missing or small');
       T.ok(l === 'zh' ? !small : small && name && small.size < name.size / 2 && small.y > name.y, at + ': SHARDFALL ' + (small ? 'at size ' + small.size : 'is missing'));
-      same(ui.badges.map(function (b) { return b[2]; }), [D.AGE_RATING], at + ': age mark');
+      same(ui.badges, [], at + ': age mark');
+      T.ok(!ui.find('适龄提示') && !ui.find('12+'), at + ': age mark in words');
       Tr.ADVICE.forEach(function (line) { var q = ui.find(line); T.ok(q && q.size >= 9 && q.a >= 0.8, at + ': the advice is missing: ' + line); });
       same(ui.faults(), [], at);
     });
@@ -97,9 +99,13 @@ module.exports = function (T) {
     T.ok(hold - first >= 2.45, 'the title screen stands ' + (hold - first).toFixed(2) + ' s, too little for 2.4 s in every case: the longest first step, ' + first + ' s, is over before it is drawn');
   });
 
-  T.test('the age mark of the lobby opens its note in every language', function () {
-    var Screens = mod('screens'), D = mod('data'), S = mod('save');
+  T.test('no age mark in the lobby; one that is set for the WeChat console shows there and on the title, and opens its note in every language', function () {
+    var Screens = mod('screens'), D = mod('data'), S = mod('save'), Splash = mod('splash');
     S.load();
+    function lobby(W, H) { var scr = Object.create(Screens.prototype); scr.ui = paper(W, H); scr.popups = []; scr.bar = [0, 0]; scr.tip = 0; scr.fade = 1; scr.cards = {}; scr.loginSeen = true; scr.g = {}; scr._lobby(); return scr.ui; }
+    everywhere(function (l, W, H, at) { same(lobby(W, H).badges, [], at + ': an age mark'); });
+    D.AGE_RATING = '12+';
+    try {
     everywhere(function (l, W, H, at) {
       var scr = Object.create(Screens.prototype), ui = scr.ui = paper(W, H), b;
       scr.popups = []; scr.bar = [0, 0]; scr.tip = 0; scr.fade = 1; scr.cards = {}; scr.loginSeen = true; scr.g = {};
@@ -109,7 +115,9 @@ module.exports = function (T) {
       T.ok(scr.popups.length === 1 && scr.popups[0].type === 'info' && scr.popups[0].text.length > 60, at + ': tapping the age mark opens ' + JSON.stringify(scr.popups));
       T.ok((l === 'zh') === /[\u4e00-\u9fff]/.test(scr.popups[0].text), at + ': the note is in the wrong language');
       T.ok(scr.bar[0] >= b[0] + 41, at + ': messages would cover the age mark');
+      ui = paper(W, H); Splash.boot(ui, 0.016, 1.5, 0.4); T.ok(ui.badges.length === 1 && ui.badges[0][2] === '12+', at + ': not on the title');
     });
+    } finally { D.AGE_RATING = ''; }
   });
 
   /** A menu page on its own: scr with a screen that writes down what is drawn. */

@@ -73,7 +73,7 @@ On iPhones the high-performance mode is strongly recommended; section E-4 of the
 ```bash
 node tools/preflight.js                    # checks sizes, asset files, syntax, forbidden APIs, wording, name and age mark
 node tools/set-appid.js wx1234567890abcdef # writes the AppID into minigame/project.config.json
-node tools/set-listing.js --name 碎星对决   # keeps the in-game Chinese name / age mark equal to the WeChat console
+node tools/set-listing.js --name 碎星对决   # keeps the in-game Chinese name equal to the WeChat console; --age 12+ shows an age mark (none by default)
 node tools/set-listing.js --age 16+
 node tools/upload.js --key /path/private.key --ver 1.0.0 --desc "首次提审"   # optional miniprogram-ci upload
 node tools/build-preview.js                # bundles minigame/ into preview/game.bundle.js

@@ -58,9 +58,9 @@ Splash.boot = function (ui, dt, t, prog) {
   bw = Math.min(300, W * 0.44);
   thread(ui, W / 2 - bw / 2, by, bw, prog, t, a);
   ui.text(prog < 1 ? T('Folding the paper...') : T('Ready'), W / 2, by + 13, 10, C.dim, { al: 'c', st: 0, a: a });
-  // what has to stand on the title screen of every mini game, in its official Chinese wording and in every language of ours:
-  // the age rating and the healthy-gaming advice
-  if (P.ageMark()) ui.ageBadge(ui.safeL + 16, 14, D.AGE_RATING);
+  // the healthy-gaming advice stands on the title screen of every mini game, in its official Chinese wording and in every language
+  // of ours; the age mark only if one is set
+  if (D.AGE_RATING && P.ageMark()) ui.ageBadge(ui.safeL + 16, 14, D.AGE_RATING);
   ui.text(T.ADVICE[0], W / 2, H - 27, 9.5, 0xffffff, { al: 'c', st: 0, a: 0.85, ls: 0.6 });
   ui.text(T.ADVICE[1], W / 2, H - 12.5, 9.5, 0xffffff, { al: 'c', st: 0, a: 0.85, ls: 0.6 });
   ui.end();

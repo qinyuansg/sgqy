@@ -279,8 +279,8 @@ var MAP_IDS = ['court', 'foundry', 'hollow', 'sunken'].filter(function (id) { re
 /** The stamp of each court; a picture, so it is the same in both languages */
 var COURT_SEAL = { court: '白钟', foundry: '番红', hollow: '月落', sunken: '沉钟' };
 
-/** Age rating mark shown on the title screen (China's 适龄提示). Keep in step with the rating chosen in the WeChat console. */
-var AGE_RATING = '12+';
+/** Age mark of the title picture and the lobby (China's 适龄提示). Empty = none is shown, as the owner wants it: the rating is chosen in the store. tools/set-listing.js --age sets one. */
+var AGE_RATING = '';
 
 module.exports = {
   AGE_RATING: AGE_RATING,

@@ -1322,8 +1322,8 @@ var MAP_IDS = ['court', 'foundry', 'hollow', 'sunken'].filter(function (id) { re
 /** The stamp of each court; a picture, so it is the same in both languages */
 var COURT_SEAL = { court: '白钟', foundry: '番红', hollow: '月落', sunken: '沉钟' };
 
-/** Age rating mark shown on the title screen (China's 适龄提示). Keep in step with the rating chosen in the WeChat console. */
-var AGE_RATING = '12+';
+/** Age mark of the title picture and the lobby (China's 适龄提示). Empty = none is shown, as the owner wants it: the rating is chosen in the store. tools/set-listing.js --age sets one. */
+var AGE_RATING = '';
 
 module.exports = {
   AGE_RATING: AGE_RATING,
@@ -2462,7 +2462,7 @@ var ZH = {
   'Reset progress': '重置进度', 'Tap again to erase everything': '再点一次，清空全部进度', 'Progress erased': '进度已清空',
   'Age rating': '适龄提示',
   'HEALTHY GAMING': '健康游戏忠告',
-  'Suitable for ages 12 and up. Play in moderation and take regular breaks.': '本游戏适合年满 12 周岁的用户。请适度游戏，注意休息。',
+  'Play in moderation and take regular breaks.': '请适度游戏，注意休息。',
   "SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of masked paper couriers. Whoever loses a duel folds into paper and drifts away; there is no realistic violence. There is no chat with strangers and no paid content. Minors should play in moderation, with a guardian's guidance.":
     '本游戏是一款玩法简单的竞技射击类单机游戏，适用于年满 12 周岁及以上的用户，建议未成年人在家长监护下使用。游戏基于架空的幻想世界观，角色均为戴面具的纸信使，落败者会化作折纸随风离场，画面不含血腥、恐怖内容；剧情简单且积极向上，没有基于真实历史和现实事件的改编。游戏依靠操作与反应，没有基于文字或语音的陌生人社交系统，也没有任何付费内容。请合理安排游戏时间，注意休息。',
   'SHARDFALL is a single-player game. Every rival and partner is an AI, and no personal data is collected. Lacquer cases are given for playing, or can be bought with Stardust earned in play; the odds are shown on their page.':
@@ -4046,7 +4046,7 @@ defs["js/looks.js"] = [function (require, module, exports) {
 'use strict';
 /**
  * The colour of the air in every place: what is laid over the environment that a scene file brings along. The blue goes, the
- * colour stays: Whitebell is bone and cold ash, Saffron brass dust, Moonfall a night of silver, the two desert places are made that way already.
+ * colour stays: Whitebell is bone and cold ash, Saffron brass dust, Moonfall a night of silver, the two desert places are painted that way already.
  *
  * One entry per scene id. Fields of env (sunCol, sky, ground, fog, exposure, grade, wind) replace those of the file, also the single
  * fields inside fog and grade; what is missing stays. lm = factor for baked light, light map and probes alike: the shade of the older
@@ -4065,7 +4065,7 @@ module.exports = {
     lm: [1.0, 0.985, 0.74], sunCol: [0.60, 0.59, 0.56], sky: [0.086, 0.085, 0.081], ground: [0.034, 0.033, 0.031],
     fog: { col: [0.050, 0.049, 0.046], sunCol: [0.105, 0.102, 0.095] }, grade: { sat: 0.86, con: 1.12, tint: [1, 0.997, 0.98] }
   },
-  sunken: { lm: [1, 1, 1] },
+  sunken: { lm: [1.85, 1.84, 1.80], grade: { sat: 0.86, con: 1.1 } },      // more of the sand's own light in the shade: a rival has to stand out against the walls
   lobby: { lm: [1, 1, 1] }
 };
 
@@ -31638,7 +31638,7 @@ module.exports = function (Screens) {
     var by = H - 26;
     if (ui.iconBtn('gear', L + 9, by, 19, C.dim, { ol: 0.35 })) { this.go('settings'); return; }
     if (ui.iconBtn('info', L + 55, by, 19, d.matches === 0 ? SAND : C.dim, { ol: 0.35 })) this.popups.push({ type: 'guide', t: 0 });
-    if (P.ageMark()) {
+    if (D.AGE_RATING && P.ageMark()) {
       ui.ageBadge(L + 88, by - 20, D.AGE_RATING);
       if (ui.tapped(L + 84, by - 22, 46, 46)) { Audio.play('tap', 0.6); this.popups.push({ type: 'info', title: T('Age rating') + ' ' + D.AGE_RATING, text: T(Screens.AGE_NOTE), t: 0 }); }
     }
@@ -32361,7 +32361,7 @@ Screens.prototype._popup = function () {
     ui.rule(W / 2, y + 43, w * 0.6, C.leaf2, 0.9);
     ui.textBox(p.text, x + 22, y + 52, 12, C.ink, w - 44, h - (zh ? 160 : 146), { st: 0, lh: 1.55 });
     ui.text(T('HEALTHY GAMING'), W / 2, y + h - (zh ? 92 : 78), 11, C.red, { al: 'c', st: 1 });
-    ui.text(zh ? T.ADVICE[0] : T('Suitable for ages 12 and up. Play in moderation and take regular breaks.'), W / 2, y + h - (zh ? 76 : 62), 9.5, C.soft, { al: 'c', st: 0, maxW: w - 24 });
+    ui.text(zh ? T.ADVICE[0] : T('Play in moderation and take regular breaks.'), W / 2, y + h - (zh ? 76 : 62), 9.5, C.soft, { al: 'c', st: 0, maxW: w - 24 });
     if (zh) ui.text(T.ADVICE[1], W / 2, y + h - 62, 9.5, C.soft, { al: 'c', st: 0, maxW: w - 24 });
     if (ui.button(W / 2 - 66, y + h - 45, 132, 31, { label: T('Got it'), size: 14 })) this.popups.shift();
     ui.alpha = 1;
@@ -32492,9 +32492,9 @@ Splash.boot = function (ui, dt, t, prog) {
   bw = Math.min(300, W * 0.44);
   thread(ui, W / 2 - bw / 2, by, bw, prog, t, a);
   ui.text(prog < 1 ? T('Folding the paper...') : T('Ready'), W / 2, by + 13, 10, C.dim, { al: 'c', st: 0, a: a });
-  // what has to stand on the title screen of every mini game, in its official Chinese wording and in every language of ours:
-  // the age rating and the healthy-gaming advice
-  if (P.ageMark()) ui.ageBadge(ui.safeL + 16, 14, D.AGE_RATING);
+  // the healthy-gaming advice stands on the title screen of every mini game, in its official Chinese wording and in every language
+  // of ours; the age mark only if one is set
+  if (D.AGE_RATING && P.ageMark()) ui.ageBadge(ui.safeL + 16, 14, D.AGE_RATING);
   ui.text(T.ADVICE[0], W / 2, H - 27, 9.5, 0xffffff, { al: 'c', st: 0, a: 0.85, ls: 0.6 });
   ui.text(T.ADVICE[1], W / 2, H - 12.5, 9.5, 0xffffff, { al: 'c', st: 0, a: 0.85, ls: 0.6 });
   ui.end();

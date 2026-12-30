@@ -4,7 +4,7 @@
  * Reviewers compare the title screen with the console, so the two must match exactly.
  *
  *   node tools/set-listing.js --name 碎星竞技场      (change the Chinese game name)
- *   node tools/set-listing.js --age 16+              (change the age mark: 8+, 12+ or 16+)
+ *   node tools/set-listing.js --age 16+              (show an age mark on title and lobby: 8+, 12+ or 16+; "off" takes it away, as it is by default)
  *   node tools/set-listing.js                        (just print the current values)
  */
 'use strict';
@@ -26,10 +26,13 @@ if (name) {
   if (oldName) zh = zh.split('《' + oldName + '》').join('《' + name + '》');
   fs.writeFileSync(i18n, zh);
 }
-if (age) {
-  if (['8+', '12+', '16+'].indexOf(age) < 0) { console.error('Age rating must be 8+, 12+ or 16+.'); process.exit(1); }
+if (age === 'off') {
+  d = d.replace(/AGE_RATING = '[^']*'/, "AGE_RATING = ''");
+  fs.writeFileSync(data, d);
+} else if (age) {
+  if (['8+', '12+', '16+'].indexOf(age) < 0) { console.error('Age rating must be 8+, 12+, 16+ or off.'); process.exit(1); }
   var n = age.replace('+', '');
-  d = d.replace(/AGE_RATING = '[^']+'/, "AGE_RATING = '" + age + "'");
+  d = d.replace(/AGE_RATING = '[^']*'/, "AGE_RATING = '" + age + "'");
   zh = zh.replace(/年满 \d+ 周岁/g, '年满 ' + n + ' 周岁').replace(/ages \d+ and up/g, 'ages ' + n + ' and up');
   fs.writeFileSync(data, d);
   fs.writeFileSync(i18n, zh);
@@ -37,5 +40,5 @@ if (age) {
   fs.writeFileSync(scr, fs.readFileSync(scr, 'utf8').replace(/ages \d+ and up/g, 'ages ' + n + ' and up'));
 }
 console.log('Chinese game name : ' + (zh.match(/'SHARDFALL': '([^']+)'/) || [])[1]);
-console.log('Age rating mark   : ' + (d.match(/AGE_RATING = '([^']+)'/) || [])[1]);
+console.log('Age rating mark   : ' + ((d.match(/AGE_RATING = '([^']*)'/) || [])[1] || 'none shown'));
 if (name || age) console.log('Saved. Rebuild the browser preview with: node tools/build-preview.js');

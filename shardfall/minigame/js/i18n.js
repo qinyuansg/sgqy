@@ -48,7 +48,7 @@ var ZH = {
   'Reset progress': '重置进度', 'Tap again to erase everything': '再点一次，清空全部进度', 'Progress erased': '进度已清空',
   'Age rating': '适龄提示',
   'HEALTHY GAMING': '健康游戏忠告',
-  'Suitable for ages 12 and up. Play in moderation and take regular breaks.': '本游戏适合年满 12 周岁的用户。请适度游戏，注意休息。',
+  'Play in moderation and take regular breaks.': '请适度游戏，注意休息。',
   "SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of masked paper couriers. Whoever loses a duel folds into paper and drifts away; there is no realistic violence. There is no chat with strangers and no paid content. Minors should play in moderation, with a guardian's guidance.":
     '本游戏是一款玩法简单的竞技射击类单机游戏，适用于年满 12 周岁及以上的用户，建议未成年人在家长监护下使用。游戏基于架空的幻想世界观，角色均为戴面具的纸信使，落败者会化作折纸随风离场，画面不含血腥、恐怖内容；剧情简单且积极向上，没有基于真实历史和现实事件的改编。游戏依靠操作与反应，没有基于文字或语音的陌生人社交系统，也没有任何付费内容。请合理安排游戏时间，注意休息。',
   'SHARDFALL is a single-player game. Every rival and partner is an AI, and no personal data is collected. Lacquer cases are given for playing, or can be bought with Stardust earned in play; the odds are shown on their page.':

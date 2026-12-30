@@ -79,7 +79,7 @@ module.exports = function (Screens) {
     var by = H - 26;
     if (ui.iconBtn('gear', L + 9, by, 19, C.dim, { ol: 0.35 })) { this.go('settings'); return; }
     if (ui.iconBtn('info', L + 55, by, 19, d.matches === 0 ? SAND : C.dim, { ol: 0.35 })) this.popups.push({ type: 'guide', t: 0 });
-    if (P.ageMark()) {
+    if (D.AGE_RATING && P.ageMark()) {
       ui.ageBadge(L + 88, by - 20, D.AGE_RATING);
       if (ui.tapped(L + 84, by - 22, 46, 46)) { Audio.play('tap', 0.6); this.popups.push({ type: 'info', title: T('Age rating') + ' ' + D.AGE_RATING, text: T(Screens.AGE_NOTE), t: 0 }); }
     }

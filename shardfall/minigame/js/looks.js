@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The colour of the air in every place: what is laid over the environment that a scene file brings along. The blue goes, the
- * colour stays: Whitebell is bone and cold ash, Saffron brass dust, Moonfall a night of silver, the two desert places are made that way already.
+ * colour stays: Whitebell is bone and cold ash, Saffron brass dust, Moonfall a night of silver, the two desert places are painted that way already.
  *
  * One entry per scene id. Fields of env (sunCol, sky, ground, fog, exposure, grade, wind) replace those of the file, also the single
  * fields inside fog and grade; what is missing stays. lm = factor for baked light, light map and probes alike: the shade of the older
@@ -20,6 +20,6 @@ module.exports = {
     lm: [1.0, 0.985, 0.74], sunCol: [0.60, 0.59, 0.56], sky: [0.086, 0.085, 0.081], ground: [0.034, 0.033, 0.031],
     fog: { col: [0.050, 0.049, 0.046], sunCol: [0.105, 0.102, 0.095] }, grade: { sat: 0.86, con: 1.12, tint: [1, 0.997, 0.98] }
   },
-  sunken: { lm: [1, 1, 1] },
+  sunken: { lm: [1.85, 1.84, 1.80], grade: { sat: 0.86, con: 1.1 } },      // more of the sand's own light in the shade: a rival has to stand out against the walls
   lobby: { lm: [1, 1, 1] }
 };

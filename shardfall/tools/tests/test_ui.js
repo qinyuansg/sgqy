@@ -34,6 +34,7 @@ module.exports = function (T) {
         var r = run('ui/check-texts.js');
         T.ok(r.ok && !/note:/.test(r.out), c.join(' ') + ': ' + r.out);
       });
+      T.ok(/none shown/.test(run('set-listing.js', ['--age', 'off']).out) && /none shown/.test(run('set-listing.js').out) && run('ui/check-texts.js').ok, 'the mark can be taken away again');
       run('set-listing.js', ['--name', '云端信差']);
       T.ok(/note: .*端/.test(run('ui/check-texts.js').out) && run('ui/check-texts.js').ok, 'a name with characters the typefaces lack has to pass with a note');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
