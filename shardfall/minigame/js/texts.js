@@ -56,7 +56,10 @@ var COURTS = {
     tip: ['染缸打穿了会漏，直到缸里的水降到洞口。', 'Pierce a dye vat and it leaks until the level reaches the hole.'] },
   hollow: { desc: ['月色里的梅园：石桥、月门，和一池浅水。', 'A plum orchard by moonlight: a stone bridge, a moon gate, shallow water.'],
     lore: ['园里每夜留一盏灯，没人说得清是给谁留的。', 'Every night one lantern is left burning. Nobody will say for whom.'],
-    tip: ['灯笼会晃。影子动了，不一定是人。', 'Lanterns sway. A moving shadow is not always a rival.'] }
+    tip: ['灯笼会晃。影子动了，不一定是人。', 'Lanterns sway. A moving shadow is not always a rival.'] },
+  sunken: { desc: ['沙海里最后一座驿殿，大得自有风沙。一口巨钟，半埋沙中。', 'The last relay hall, so large it has weather of its own. A bell lies half under the sand.'],
+    lore: ['每天只有一刻，日光穿过石缝，照在钟上。那是从前发信的时辰。', 'For one moment each day the sun finds the slit and touches the bell. That was the hour the letters left.'],
+    tip: ['站进那道光里，谁都看得见你。站在光后面，谁也看不清你。', 'Step into the blade of light and everyone sees you. Stand behind it and no one does.'] }
 };
 
 var COURIERS = {

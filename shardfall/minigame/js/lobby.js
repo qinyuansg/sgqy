@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The scene behind the menus: the player's courier on the terrace, the weapon on show, and the camera. Menu code uses only this:
+ * The scene behind the menus: the player's courier on the crest of a dune, the weapon on show, and the camera. Menu code uses only this:
  *
  *   enter()              the menu becomes visible (also after every match)
  *   update(dt, screen)   'lobby', 'style', 'results' have a view of their own, all other screens share the first one
@@ -25,17 +25,17 @@ var Scene = null;
 try { Scene = require('./scene'); } catch (e) { Scene = null; }
 var m4 = M.m4;
 
-/** Camera, the point it looks at, and how the courier stands: a third turned towards the lantern light, so that weapon, robe and scarf all show.
+/** Camera, the point it looks at, and how the courier stands: a little turned away from the low sun, so that weapon, robe and scarf all show.
     He is seen in the middle of what the panels leave free: between them in the lobby, left of the sheet with the robes. */
-var VIEW = { lobby: [0.77, 1.5, 4.0, 0.14, 1.03, 0, Math.PI - 0.34], style: [1.65, 1.6, 3.7, 1.45, 1.0, 0, Math.PI + 0.1], results: [0.2, 1.6, 4.2, 0, 1.1, 0, Math.PI - 0.1] };
-var FACE = Math.PI + 0.2;                                   // straight towards the camera: for a greeting
+var VIEW = { lobby: [0.3, 1.0, 4.5, 0.05, 1.12, 0, Math.PI - 0.34], style: [1.65, 1.35, 3.8, 1.45, 1.08, 0, Math.PI + 0.1], results: [0.2, 1.2, 4.4, 0, 1.12, 0, Math.PI - 0.1] };
+var FACE = Math.PI + 0.07;                                  // straight towards the camera: for a greeting
 var GREET = ['salute', 'wave', 'letter'], IDEAS = ['lobby_glove', 'lobby_look'];
 /** Do the eyes stay on the viewer while a gesture is played? */
 var EYES = { wave: 1, salute: 0.4, letter: 0.15, lobby_glove: 0, lobby_look: 0 };
 /** Weapons whose shape on show is not the resting one: clip and share of it, box of that shape, turned to face the viewer. */
 var SHOW = { arcblade: { clip: 'Open', u: 0.9, box: [-0.25, -0.09, -0.02, 0.25, 0.27, 0.02], turn: 0 } };
 /** What the figure stands on, and a breeze that keeps the silk in the air. */
-var AIR = { env: { wind: [2.7, -1.2] }, support: function () { return 0; } };
+var AIR = { env: { wind: [2.5, 2.0] }, support: function () { return 0; } };
 var LONG = 1.0;                                             // metres: a weapon of this length fills the width it is given
 var SLOTS = ['primary', 'secondary', 'melee'];
 
@@ -52,6 +52,7 @@ function Lobby(g) {
     for (var i = 0; i < w.meshes.length; i++) this.scene.statics.push(this.r.createMesh(w.meshes[i]));
   }
   w.meshes = null;
+  if (this.scene.env && this.scene.env.wind) AIR.env = this.scene.env;
   this.cam = new R.Camera();
   this.eye = VIEW.lobby.slice(); this.eyeV = [0, 0, 0, 0, 0, 0];
   this.screen = '';
@@ -136,7 +137,7 @@ Lobby.prototype.update = function (dt, screen) {
   a.spawnT += dt; a.swapT = Math.max(0, a.swapT - dt);       // clocks that a duel would count
   a.yaw += M.clamp((this.spin - a.yaw) * Math.min(1, dt * 7), -5.5 * dt, 5.5 * dt);          // as fast as a person turns; the feet follow in steps
   this._live(dt, a);
-  if (this.time - this.seen < 0.5) a.view.update(dt, AIR);   // stands still behind the screens that hide the terrace
+  if (this.time - this.seen < 0.5) a.view.update(dt, AIR);   // stands still behind the screens that hide the crest
   this.fx.update(dt);
   this._camera(dt);
 };
@@ -189,9 +190,9 @@ Lobby.prototype.render = function (o) {
   r.begin();
   this.opt.emote = o.won ? 1 : (end && o.won === false ? 2 : 0);
   if (o.avatar || end) {                                     // (results: a painting covers the scene as soon as it is loaded)
-    // the lanterns are far away: a warm lamp from the front, a cold one from behind that lifts the dark robe off the dark lake
-    r.addLight(-1.0, 1.7, 2.5, 4.4, 2.2, 1.5, 0.95);
-    r.addLight(1.4, 1.7, -1.5, 3.4, 0.8, 1.1, 1.9);
+    // the sun stands behind him: light thrown back by the sand lets mask and robe be read from the front, a second one draws the edge that the sun sees
+    r.addLight(-0.85, 1.75, 1.75, 2.5, 1.5, 1.14, 0.76);
+    r.addLight(0.95, 2.1, -1.15, 2.3, 2.6, 1.95, 1.2);
     this.avatar.view.draw(r, this.time, this.opt);
     this.seen = this.time;
     if (this.clip === 'letter' && this.busy > 0) this._letter(r, 5 - this.busy);
@@ -225,7 +226,7 @@ Lobby.prototype._weapon = function (pv) {
   Assets.pose(md, c || null, c ? (k ? c.dur * k.u : this.time % c.dur) : 0, p);
   o.pose = p; o.tint = h.tint; o.metalTint = h.metalTint; o.em = h.em; o.gloss = h.gloss || 0;
   r.addLight(_cw[12] - X[0] * 0.75 + Y[0] * 0.8 - Z[0] * 0.7, _cw[13] - X[1] * 0.75 + Y[1] * 0.8 - Z[1] * 0.7, _cw[14] - X[2] * 0.75 + Y[2] * 0.8 - Z[2] * 0.7, 2.4, 3.4, 2.9, 2.3);
-  r.addLight(_cw[12] + X[0] * 0.9 - Y[0] * 0.2 + Z[0] * 0.35, _cw[13] + X[1] * 0.9 - Y[1] * 0.2 + Z[1] * 0.35, _cw[14] + X[2] * 0.9 - Y[2] * 0.2 + Z[2] * 0.35, 1.8, 0.7, 0.95, 1.35);
+  r.addLight(_cw[12] + X[0] * 0.9 - Y[0] * 0.2 + Z[0] * 0.35, _cw[13] + X[1] * 0.9 - Y[1] * 0.2 + Z[1] * 0.35, _cw[14] + X[2] * 0.9 - Y[2] * 0.2 + Z[2] * 0.35, 1.8, 0.95, 0.9, 0.82);
   r.drawModel(md, _m, o);
 };
 

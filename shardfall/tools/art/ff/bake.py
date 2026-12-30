@@ -500,6 +500,15 @@ def light(lay, sun=None, spp=64, sun_spp=16, grid=None, solids=(), denoise=True)
                 nv.inputs[i].default_value = d[i]
             nt.links.new(nv.outputs[0], nt.nodes['df'].inputs['Normal'])
         r3 = _bake(objs, [imS] + ims[1:], 'DIFFUSE', {'DIRECT'}, sun_spp)
+        # Cycles dims a surface that is lit from far beside its true normal, although it was told to look at the sun: measure
+        # once more with nothing in the way, the share is what remains of that
+        away = [o for o in bpy.data.objects if o.type == 'MESH' and o not in objs and not o.hide_render]
+        for o in away:
+            o.hide_render = True
+        r4 = _bake(objs, [imS] + ims[1:], 'DIFFUSE', {'DIRECT'}, 4)
+        for o in away:
+            o.hide_render = False
+        r3 = [np.concatenate([a[..., :3] / np.maximum(b[..., :3].max(-1, keepdims=True), 0.02 * max(sun[1])) * max(sun[1]), a[..., 3:]], -1) for a, b in zip(r3, r4)]
         sc.world = w
         for o in others:
             o.hide_render = False

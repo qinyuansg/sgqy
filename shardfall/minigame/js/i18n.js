@@ -163,7 +163,7 @@ var ZH = {
   'Between the Eyes': '点睛', 'Hits to the mask count for far more.': '命中面具，伤害大增。',
 
   /* ---- courts */
-  'Whitebell Pass': '白钟隘', 'Saffron Works': '番红染坊', 'Moonfall Orchard': '月落梅园',
+  'Whitebell Pass': '白钟隘', 'Saffron Works': '番红染坊', 'Moonfall Orchard': '月落梅园', 'Sunken Bell': '沉钟',
 
   /* ---- in the match */
   'Round {n}': '第{n}回合', 'Begin!': '请', 'Draw': '平', 'Round won': '回合胜', 'Round lost': '回合负',

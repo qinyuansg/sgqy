@@ -17,13 +17,14 @@ var CROPS = {
   hollow: ['key4_hollow', 0.5, 0.5, 1, 0x3d3a63, 0x181630],
   gate: ['key4_hollow', 0.74, 0.4, 1.9, 0x3b3a66, 0x1b1a34],
   letter: ['key4_hollow', 0.33, 0.42, 1.8, 0x3f3a62, 0x1a1730],
+  sunken: ['key9_sunken', 0.5, 0.5, 1, 0x8c7657, 0x2b241c],
   duo: ['key5_duo', 0.5, 0.42, 1, 0x2d2b2f, 0x1c1a1e],
   ibis: ['key5_duo', 0.325, 0.27, 2.0, 0x2d2b2f, 0x1c1a1e],
   hart: ['key5_duo', 0.655, 0.25, 2.0, 0x2d2b2f, 0x1c1a1e],
   echo: ['key7_echo', 0.5, 0.5, 1, 0x4b3f45, 0x1c1719],
   fan: ['key8_fan', 0.5, 0.5, 1, 0x3a3358, 0x17142a]
 };
-var WEATHER = { court: 'snow', bell: 'snow', foundry: 'dust', cloth: 'dust', hollow: 'petal', gate: 'petal', letter: 'petal', fan: 'petal', title: 'paper', crane: 'paper', echo: 'leaf', duo: 'paper' };
+var WEATHER = { court: 'snow', bell: 'snow', foundry: 'dust', cloth: 'dust', hollow: 'petal', gate: 'petal', letter: 'petal', sunken: 'dust', fan: 'petal', title: 'paper', crane: 'paper', echo: 'leaf', duo: 'paper' };
 
 var Art = {};
 var seen = {};               // file -> time of its first frame on screen, for the fade-in

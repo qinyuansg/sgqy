@@ -1,7 +1,7 @@
 """
 Court blueprints: the single source of truth for collision, scale and gameplay anchors.
 
-The Foldfire kit supplies the three 28 x 32 m floor plans (levels/*.json). This script refines them
+The Foldfire kit supplies three 28 x 32 m floor plans (levels/*.json), the fourth court is drawn here. This script refines them
 for a shooter: round columns and vats become real cylinders, the moon gate gets a circular opening,
 water can be waded, and a few extra pieces break the straight line of sight between the two starts.
 
@@ -165,6 +165,98 @@ def hollow(src):
     return L.d
 
 
+# ------------------------------------------------------------------ Sunken Bell, our own plan (no sheet of the kit)
+
+LEAN = math.tan(math.radians(7.5))                           # the walls lean back from their feet
+FOOT = (14.9, 16.9)                                          # where the inner faces of the long walls and of the end walls meet the floor
+SUN = (50.0, 20.0)                                           # the sun stands 50 degrees west of north, 20 degrees high ...
+SLIT = (-12.53, 1.7)                                         # ... and its light reaches the bell through a slit in the west wall: middle and width along z
+GATE = (8.0, 15.0)                                           # half the width and the height of the gateway in the north wall
+BELL = dict(at=(-0.4, -0.15), lip=-0.45, h=4.0, tilt=22.0, to=(0.94, 0.34),        # middle of its mouth, tilt in degrees and where to
+            shape=((0, 2.42), (0.3, 2.34), (0.9, 2.27), (1.8, 2.2), (2.7, 2.1), (3.2, 1.96), (3.55, 1.68), (3.8, 1.22), (3.95, 0.62), (4.0, 0.0)))      # (metres above the lip, radius)
+
+
+def bell_section(y, n=360):
+    """Outline of the tilted bell at the height y: points (x, z) all around its axis"""
+    a, l = math.radians(BELL['tilt']), math.hypot(*BELL['to'])
+    ux, uz, c, s = BELL['to'][0] / l, BELL['to'][1] / l, math.cos(a), math.sin(a)
+    pr, out = BELL['shape'], []
+    for i in range(n):
+        t = 2 * math.pi * i / n
+        # along the generator at the angle t: height rises, find where it crosses y (from the top: the outside of the dome)
+        for (h0, r0), (h1, r1) in list(zip(pr[:-1], pr[1:]))[::-1]:
+            y0, y1 = (BELL['lip'] + h * c - r * math.cos(t) * s for h, r in ((h0, r0), (h1, r1)))
+            if (y0 - y) * (y1 - y) <= 0 and y0 != y1:
+                k = (y - y0) / (y1 - y0)
+                h, r = h0 + (h1 - h0) * k, r0 + (r1 - r0) * k
+                u, v = h * s + r * math.cos(t) * c, r * math.sin(t)      # in the direction it leans, and across
+                out.append((BELL['at'][0] + ux * u - uz * v, BELL['at'][1] + uz * u + ux * v))
+                break
+    return out
+
+
+def sunken(src):
+    L = Level('sunken', '', src)
+    L.bounds()
+    L.mm([-14, -0.6, -16], [14, 0, 16], 'sandstone', 'floor')
+
+    def pair(f):                                             # everything stands twice, the second time turned by half a circle: equal chances for both sides
+        f(lambda a, b, *r, **k: L.mm(a, b, *r, **k))
+        f(lambda a, b, *r, **k: L.mm([-b[0], a[1], -b[2]], [-a[0], b[1], -a[2]], *r, **k))
+    # the walls, in slices: each stands where the leaning face is at half its height
+    ys = [-0.6, 0.5, 1.5, 2.5, 3.5, 5, 7, 10, 15, 26]
+    for y0, y1 in zip(ys[:-1], ys[1:]):
+        d = LEAN * max(0, (y0 + y1) / 2)
+        x, z, X, Z = FOOT[0] + d, FOOT[1] + d, 18.0, 20.0
+        s0, s1 = SLIT[0] - SLIT[1] / 2, SLIT[0] + SLIT[1] / 2
+        L.mm([x, y0, -Z], [X, y1, Z], 'sandstone', 'wall')
+        if y0 < 0:
+            L.mm([-X, y0, -Z], [-x, y1, Z], 'sandstone', 'wall')
+        else:
+            L.mm([-X, y0, -Z], [-x, y1, s0], 'sandstone', 'wall')
+            L.mm([-X, y0, s1], [-x, y1, Z], 'sandstone', 'wall')
+        L.mm([-X, y0, z], [X, y1, Z], 'sandstone', 'wall')
+        g = GATE[0] - 0.06 * max(0, (y0 + y1) / 2) if y1 <= GATE[1] else 0
+        L.mm([-X, y0, -Z], [-g, y1, -z], 'sandstone', 'wall')
+        L.mm([g, y0, -Z], [X, y1, -z], 'sandstone', 'wall')
+    # sand lies against them, and comes in through the gateway: out of reach, but darts stand in it
+    for s in (-1, 1):
+        for i in range(4):
+            a, b = sorted((s * (14.0 + 0.25 * i), s * 15.3))
+            L.mm([a, -0.6, -17.3], [b, 0.1 + 0.2 * i, 17.3], 'sand', 'drift')
+            a, b = sorted((s * (16.0 + 0.25 * i), s * 17.3))
+            L.mm([-15.3, -0.6, a], [15.3, 0.1 + 0.2 * i, b], 'sand', 'drift')
+    # the bell: slices of a tilted body, each a round one
+    y, d = 0.0, 0.3
+    while True:
+        p = bell_section(y + d / 2) if y else bell_section(0.02) + bell_section(d)
+        if len(p) < 300:
+            break
+        # half way between the smallest circle around the slice and the largest one inside it
+        cx, cz = (min(q[0] for q in p) + max(q[0] for q in p)) / 2, (min(q[1] for q in p) + max(q[1] for q in p)) / 2
+        r = [math.hypot(q[0] - cx, q[1] - cz) for q in p]
+        L.cyl(cx, cz, (min(r) + max(r)) / 2, y, y + d, 'bronze', 'bell', id='fallen')
+        y += d
+
+    def half(box):
+        box([-14, 0, 4.6], [-8.6, 1.12, 10.6], 'sandstone', 'dais')                 # a low platform with stairs on two sides
+        for i in range(1, 6):
+            box([-8.6, 0, 7.2], [-8.6 + 0.3 * (6 - i), 1.12 / 6 * i, 10.0], 'sandstone', 'step')
+            box([-13.4, 0, 4.6 - 0.3 * (6 - i)], [-10.8, 1.12 / 6 * i, 4.6], 'sandstone', 'step')
+        box([3.1, 0, 6.8], [5.7, 1.2, 8.1], 'sandstone', 'fallen')                  # blocks one can climb
+        box([-5.6, 0, 2.4], [-4.3, 1.2, 4.8], 'sandstone', 'fallen')
+        box([9.7, 0, 10.8], [11.5, 1.2, 12.6], 'sandstone', 'fallen')
+        for i in range(5):                                                          # a slab that leans, higher than a man
+            box([8.2 + 0.07 * i, 0.6 * i, 2.0], [9.1 + 0.07 * i, 0.6 * (i + 1), 5.2], 'sandstone', 'stele')
+    pair(half)
+    L.spawns(((0, 12.6), (-1.2, 14.2), (1.2, 14.2)))
+    L.d['perches'] = [[-6.6, 0, 0], [6.6, 0, 0], [0, 0, -6.4], [0, 0, 6.4]]
+    L.d['dyn'] = [{'id': 'plate' + n, 'kind': 'gong', 'pivot': [r3(11.7 * s), 7.4, r3(0.5 * s)], 'r': 0.8, 'cy': 2.7, 'th': 0.09, 'axis': 'x', 'mass': 70, 'surf': 'bronze'}
+                  for n, s in (('A', -1), ('B', 1))]
+    L.d['sounds'] = [{'id': 'wind', 'p': [0, 5, -18], 'r': 30}, {'id': 'sandfall', 'p': [-9.4, 0.4, 2.2], 'r': 9}, {'id': 'sandfall', 'p': [6.4, 0.4, 13.8], 'r': 9}]
+    return L.d
+
+
 def js(v):
     if isinstance(v, dict):
         return '{' + ', '.join('%s: %s' % (k, js(x)) for k, x in v.items()) + '}'
@@ -181,8 +273,8 @@ def main():
     out = ["'use strict';", '/**', ' * Court blueprints. Generated by tools/art/levels.py: edit that file, not this one.',
            ' * solids: box {min, max} or cyl {x, z, r, y0, y1}; player = stops people only, soft = blocks sight only.', ' */', 'module.exports = {']
     levels = []
-    for fn, name in ((court, '01_WhitebellPass'), (foundry, '02_SaffronWorks'), (hollow, '03_MoonfallOrchard')):
-        d = fn(json.load(open(os.path.join(kit, 'levels', name + '.json'))))
+    for fn, name in ((court, '01_WhitebellPass'), (foundry, '02_SaffronWorks'), (hollow, '03_MoonfallOrchard'), (sunken, None)):
+        d = fn(json.load(open(os.path.join(kit, 'levels', name + '.json'))) if name else None)
         json.dump(d, open(os.path.join(HERE, 'levels', d['id'] + '.json'), 'w'), indent=1)
         body = ['  %s: {' % d['id']]
         items = [(k, v) for k, v in d.items() if k != 'id']

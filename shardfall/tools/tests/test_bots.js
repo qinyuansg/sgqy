@@ -1,7 +1,7 @@
 'use strict';
 /** Getting around on the real courts, and what the bots may know. */
 module.exports = function (T, H) {
-  var G = H.load(), M = G.M, MAPS = ['court', 'foundry', 'hollow'];
+  var G = H.load(), M = G.M, MAPS = ['court', 'foundry', 'hollow', 'sunken'];
 
   T.test('every place of every court can be reached from both starts', function () {
     MAPS.forEach(function (id) {

@@ -63,34 +63,26 @@ function red(p, x0, y0, x1, y1) {
   return [100 * n / w / h, 100 * big / w / h];
 }
 
-/** Strongest symmetry with eight to 24 equal parts in a ring (multiples of five left out, a plum blossom has them too), share of everything that varies along it: a rosette has 40 and more. */
-function crest(p, cx, cy, R) {
-  var N = 96, h = [], all = 0, n, r, i, v, m, a, b, c, w;
-  for (r = 0.3; r < 0.88; r += 0.04) {
-    for (v = [], m = 0, i = 0; i < N; i++) { w = i * 2 * Math.PI / N; c = p.at(Math.round(cx + R * r * Math.cos(w)), Math.round(cy + R * r * Math.sin(w))); m += (v[i] = 0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2]) / N; }
-    for (n = 1; n <= 24; n++) {
-      for (a = b = i = 0; i < N; i++) { w = n * i * 2 * Math.PI / N; a += (v[i] - m) * Math.cos(w); b += (v[i] - m) * Math.sin(w); }
-      h[n] = (h[n] || 0) + a * a + b * b; all += a * a + b * b;
-    }
-  }
-  return 100 * Math.max.apply(null, h.filter(function (v, n) { return n > 7 && n % 5; })) / all;
+/** Share of the picture in percent that is blue: more light in blue than in red, seen as a colour and not as a shade of grey. */
+function blue(p) {
+  var x, y, c, n = 0, all = 0;
+  for (y = 1; y < p.h; y += 3) for (x = 1; x < p.w; x += 3) { c = p.at(x, y); all++; if (c[2] > c[0] + 5 && c[2] > 1.05 * c[0]) n++; }
+  return 100 * n / all;
 }
 
 module.exports = function (T) {
-  var lobby = jpeg(path.join(SUB, 'core', 'lobby_art_a.jpg'));
-
-  T.test('fans, folding screen and scraps of paper: red only in blossoms and brush strokes, no disc and no rays', function () {
+  T.test('fans and scraps of paper: red only in blossoms and brush strokes, no disc and no rays', function () {
     var fan = jpeg(path.join(SUB, 'arms', 'arm_fan_a.jpg'));
     // picture, its place, most red in all, most red in one piece (percent)
-    [['Gale Fan, side towards the holder', fan, 0, 512, 1024, 1024, 13, 4], ['Gale Fan, side towards the opponent', fan, 0, 0, 1024, 512, 13, 6], ['fan in the lobby', lobby, 663, 3, 1015, 179, 6, 1.5],
-      ['folding screen', lobby, 3, 3, 500, 400, 2, 0.5], ['paper scrap', jpeg(path.join(SUB, 'core', 'prop_set_a.jpg')), 0, 330, 160, 512, 6, 2]].forEach(function (c) {
+    [['Gale Fan, side towards the holder', fan, 0, 512, 1024, 1024, 13, 4], ['Gale Fan, side towards the opponent', fan, 0, 0, 1024, 512, 13, 6],
+      ['paper scrap', jpeg(path.join(SUB, 'core', 'prop_set_a.jpg')), 0, 330, 160, 512, 6, 2]].forEach(function (c) {
       var r = red(c[1], c[2], c[3], c[4], c[5]);
       T.less(r[0], c[6], c[0] + ', red area in percent'); T.less(r[1], c[7], c[0] + ', largest red patch in percent'); T.info(r[0].toFixed(1) + ' / ' + r[1].toFixed(1));
     });
   });
 
-  T.test('no rosette on the banner and the lanterns of the lobby', function () {
-    [['banner', 580.4, 202.1, 48.5], ['lantern', 929.5, 406, 34.6]].forEach(function (c) { var v = crest(lobby, c[1], c[2], c[3]); T.less(v, 20, c[0] + ', symmetry in percent'); T.info(c[0] + ' ' + v.toFixed(0)); });
+  T.test('the sky behind the menus is dust, not blue', function () {
+    ['core/sky_lobby.jpg', 'core/lobby_far_a.jpg', 'core/lm_lobby.jpg'].forEach(function (f) { var v = blue(jpeg(path.join(SUB, f))); T.less(v, 0.5, f + ', blue in percent'); });
   });
 
   T.test('Chinese painted into pictures is written in standard characters, the gate bears the name of its court', function () {

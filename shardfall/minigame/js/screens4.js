@@ -38,7 +38,7 @@ module.exports = function (Screens) {
     if (o.next) { ui.icon('next', x + w - 5, cy, 9, C.faint); iw = 15; }
     if (info) iw += ui.text(info, x + w - iw, cy, 11.5, o.col || C.dim, { al: 'r', st: 1, sh: 0.6, maxW: w * 0.62 }) + 6;
     var nw = ui.text(name, x + (held ? 3 : 0), cy, o.size || 16, BONE, { st: 2, ls: zh() ? 2.5 : 0.3, sh: 0.7, maxW: w - iw });
-    if (news) ui.rect(x + nw + 6, y + h / 2 - 7, 5, 5, C.red, { r: 2.5 });
+    if (news) ui.rect(nw + 15 > w - iw ? x - 9 : x + nw + 6, y + h / 2 - (nw + 15 > w - iw ? 2 : 7), 5, 5, C.red, { r: 2.5 });       // in front, where there is no room behind
     hair(ui, x, y + h - 0.4, w);
     if (!ui.tapped(x - 8, y, w + 16, h)) return false;
     Audio.play('tap', 0.6);
@@ -125,7 +125,7 @@ module.exports = function (Screens) {
       return false;
     }
     if (c.runs < 1) {
-      l = ui.wrap(of(['九程，三座场。每过一程，折一道新法；走到哪里，全看你怎么折。', 'Nine stages over three courts. After each of them you learn a new fold, and no two runs fold alike.']), 12.5, 1, w - 6, true);
+      l = ui.wrap(of(['九程，三座场。每过一程，折一道新法；走到哪里，全看你怎么折。', 'Nine stages, a new fold after each. No two runs fold alike.']), 12.5, 1, w - 6, true);
       for (i = 0; i < l.length; i++) ui.text(l[i], x + w / 2, y + 16 + i * 19, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
       y += 14 + l.length * 19;
     } else {

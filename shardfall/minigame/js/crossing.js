@@ -45,7 +45,7 @@ var OMEN_IDS = ['sand', 'eclipse', 'toll', 'gale'];
 
 /** Wind levels: each adds one thing to those before it. */
 var WINDS = [
-  ['无风。先认识这条路', 'No wind. Get to know the road'],
+  ['先认识这条路', 'Get to know the road'],
   ['对手的气力多一成', 'Rivals have a tenth more health'],
   ['每程之后歇得更少', 'You recover less between stages'],
   ['劲敌和守关者多会一道折法', 'Strong hands and wardens know one more fold'],

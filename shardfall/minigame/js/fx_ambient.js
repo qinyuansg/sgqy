@@ -4,15 +4,16 @@
  * fireflies, as the scene file asks for in scene.emit; and what couriers do to the air and the water around them: breath in the cold,
  * wakes, spray behind a slide, wet soles, the steam of tea, the paper out of which they unfold.
  *
- * scene.emit entries: { kind, p: [x, y, z], r: radius in metres, rate }. With a place: smoke, steam, spray, drip, dust, mist, ember.
- * Without one: mist (sheets over the ground), fireflies, dust (veils of sand); snow, petals and motes of dust belong to fx_weather.js.
+ * scene.emit entries: { kind, p: [x, y, z], r: radius in metres, rate }. With a place: smoke, steam, spray, drip, dust, mist, ember, drift
+ * (sand that smokes off a crest), sandfall (the foot of a thin fall of sand). Without one: mist (sheets over the ground), fireflies, dust
+ * (veils of sand); snow, petals, motes of dust and grains that run over the ground belong to fx_weather.js.
  */
 var M = require('./math');
 var Sprites = require('./sprites');
 var rand = M.rand, TAU = M.TAU, S = Sprites;
 
 /** Seconds between two bodies at rate 1. */
-var EVERY = { smoke: 0.075, steam: 0.18, spray: 0.055, drip: 0.5, dust: 0.9, mist: 1.6, ember: 0.28 };
+var EVERY = { smoke: 0.075, steam: 0.18, spray: 0.055, drip: 0.5, dust: 0.9, mist: 1.6, ember: 0.28, drift: 0.2, sandfall: 0.16 };
 var MIST_LIFE = 13;
 /** Seconds between two veils of sand that the wind drags across a dusty yard. */
 var VEIL = 2.4;
@@ -92,6 +93,17 @@ module.exports = function (FX) {
       i = this.P.add(cold ? K.powder : K.dust, e.x + rand(-1.2, 1.2), e.y + 0.05, e.z + rand(-1.2, 1.2), this.P.gx * 0.8, rand(0.1, 0.5), this.P.gz * 0.8, rand(1.6, 3), rand(0.1, 0.18), rand(0.5, 0.9));
       this.P.tint(i, c[0], c[1], c[2], Math.min(0.9, 0.3 + w * 0.24));
     }
+  };
+  X._driftAt = function (e) {                                                                     // sand smokes off a crest: long thin puffs along the edge, low and fast
+    var P = this.P, w = Math.sqrt(P.gx * P.gx + P.gz * P.gz) + 0.01, x = P.gx / w, z = P.gz / w, c = this.tone('sand'), u = rand(-1, 1) * (e.r || 1), i, v = w * rand(1.3, 2);
+    i = P.add(K.haze, e.x - z * u, e.y + rand(0, 0.12), e.z + x * u, x * v, rand(0.05, 0.3), z * v, rand(1.4, 2.6), rand(0.16, 0.28), rand(0.6, 1.1));
+    P.tint(i, Math.min(1, c[0] * 1.3), Math.min(1, c[1] * 1.35), Math.min(1, c[2] * 1.4), rand(0.10, 0.24) * Math.min(1.4, 0.4 + w * 0.4)); this._over(i, e);
+  };
+  X._sandfallAt = function (e) {                                                                  // the fall itself is a picture of the scene; here is what it stirs up
+    var a = Math.random() * TAU, c = this.tone('sand'), x = Math.cos(a), z = Math.sin(a), r = e.r || 0.3, i, n;
+    i = this.P.add(K.haze, e.x + x * r * 0.6, e.y + 0.1, e.z + z * r * 0.6, x * 0.5, rand(0.1, 0.4), z * 0.5, rand(1.8, 3), r * 0.7, r * rand(1.6, 2.6));
+    this.P.tint(i, Math.min(1, c[0] * 1.3), Math.min(1, c[1] * 1.35), Math.min(1, c[2] * 1.4), 0.2);
+    for (n = 0; n < 3 * this.many; n++) { i = this.P.add(K.crumb, e.x + rand(-r, r) * 0.6, e.y + 0.05, e.z + rand(-r, r) * 0.6, rand(-0.9, 0.9), rand(0.4, 1.5), rand(-0.9, 0.9), rand(0.4, 0.8), rand(0.002, 0.005)); this.P.tint(i, c[0], c[1], c[2], 1); }
   };
   X._emberAt = function (e) {                                                                     // a fire pan breathes out a glowing speck now and then
     this.P.add(K.ember, e.x + rand(-1, 1) * (e.r || 0.1), e.y, e.z + rand(-1, 1) * (e.r || 0.1), rand(-0.2, 0.2), rand(0.7, 1.9), rand(-0.2, 0.2), rand(1, 2.6), rand(0.0022, 0.0045));

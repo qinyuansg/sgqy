@@ -3,7 +3,7 @@
  * Is what people see also what they bump into? Casts rays from every walkable place of a court and compares its
  * finished art (triangles of sub/<court>/scene*.bin) with its solids (maps.js). Run it after changing either side:
  *
- *   node tools/tests/fit.js [court|foundry|hollow] [number of rays]
+ *   node tools/tests/fit.js [court|foundry|hollow|sunken] [number of rays]
  *
  * Leaves, blossoms and hanging cloth are soft on purpose, so 100 % is not the aim: the two lists tell where to look.
  */
@@ -105,4 +105,4 @@ function check(id, rays) {
   list('solid, but nothing is to be seen there', ghost, n);
 }
 
-(process.argv[2] ? [process.argv[2]] : ['court', 'foundry', 'hollow']).forEach(function (id) { check(id, +process.argv[3] || 8000); });
+(process.argv[2] ? [process.argv[2]] : ['court', 'foundry', 'hollow', 'sunken']).forEach(function (id) { check(id, +process.argv[3] || 8000); });

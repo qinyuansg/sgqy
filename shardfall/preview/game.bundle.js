@@ -674,7 +674,10 @@ var COURTS = {
     tip: ['染缸打穿了会漏，直到缸里的水降到洞口。', 'Pierce a dye vat and it leaks until the level reaches the hole.'] },
   hollow: { desc: ['月色里的梅园：石桥、月门，和一池浅水。', 'A plum orchard by moonlight: a stone bridge, a moon gate, shallow water.'],
     lore: ['园里每夜留一盏灯，没人说得清是给谁留的。', 'Every night one lantern is left burning. Nobody will say for whom.'],
-    tip: ['灯笼会晃。影子动了，不一定是人。', 'Lanterns sway. A moving shadow is not always a rival.'] }
+    tip: ['灯笼会晃。影子动了，不一定是人。', 'Lanterns sway. A moving shadow is not always a rival.'] },
+  sunken: { desc: ['沙海里最后一座驿殿，大得自有风沙。一口巨钟，半埋沙中。', 'The last relay hall, so large it has weather of its own. A bell lies half under the sand.'],
+    lore: ['每天只有一刻，日光穿过石缝，照在钟上。那是从前发信的时辰。', 'For one moment each day the sun finds the slit and touches the bell. That was the hour the letters left.'],
+    tip: ['站进那道光里，谁都看得见你。站在光后面，谁也看不清你。', 'Step into the blade of light and everyone sees you. Stand behind it and no one does.'] }
 };
 
 var COURIERS = {
@@ -785,6 +788,232 @@ var CREDITS = [
 module.exports = {
   WEAPONS: WEAPONS, COURTS: COURTS, COURIERS: COURIERS, TIPS: TIPS,
   PROLOGUE: PROLOGUE, CHAPTERS: CHAPTERS, EPILOGUE: EPILOGUE, CREDITS: CREDITS
+};
+
+}, {}];
+defs["js/manifest.js"] = [function (require, module, exports) {
+'use strict';
+/** Asset files per package: [path, bytes]. Written by tools/build-manifest.js, do not edit. */
+module.exports = {
+  art: { main: true, files: [
+    ['art/icon_ink.png', 152694],
+    ['art/key1_title.jpg', 194489],
+    ['art/key5_duo.jpg', 93179]
+  ] },
+  arms: { files: [
+    ['sub/arms/arm_bell_a.jpg', 114352],
+    ['sub/arms/arm_bell_n.jpg', 44219],
+    ['sub/arms/arm_crane_a.jpg', 22493],
+    ['sub/arms/arm_crane_n.jpg', 18241],
+    ['sub/arms/arm_fan_a.jpg', 91887],
+    ['sub/arms/arm_fan_n.jpg', 34422],
+    ['sub/arms/arm_ink_a.jpg', 122351],
+    ['sub/arms/arm_ink_n.jpg', 43272],
+    ['sub/arms/arm_sun_a.jpg', 116468],
+    ['sub/arms/arm_sun_n.jpg', 54321],
+    ['sub/arms/armb_cicada_a.jpg', 48646],
+    ['sub/arms/armb_cicada_n.jpg', 70883],
+    ['sub/arms/armb_firecrow_a.jpg', 53309],
+    ['sub/arms/armb_firecrow_n.jpg', 62413],
+    ['sub/arms/armb_gavel_a.jpg', 48736],
+    ['sub/arms/armb_gavel_n.jpg', 65003],
+    ['sub/arms/armb_papercut_a.jpg', 46578],
+    ['sub/arms/armb_papercut_n.jpg', 69508],
+    ['sub/arms/armb_sparrow_a.jpg', 47065],
+    ['sub/arms/armb_sparrow_n.jpg', 62667],
+    ['sub/arms/armb_swallowtail_a.jpg', 55288],
+    ['sub/arms/armb_swallowtail_n.jpg', 63928],
+    ['sub/arms/armb_threeeye_a.jpg', 48634],
+    ['sub/arms/armb_threeeye_n.jpg', 55008],
+    ['sub/arms/armb_throw_a.jpg', 44309],
+    ['sub/arms/armb_throw_n.jpg', 70480],
+    ['sub/arms/armb_toll_a.jpg', 39465],
+    ['sub/arms/armb_toll_n.jpg', 74433],
+    ['sub/arms/arms.bin', 381128],
+    ['sub/arms/arms2.bin', 482728],
+    ['sub/arms/hands_hart.bin', 79832],
+    ['sub/arms/hands_hart_a.jpg', 39845],
+    ['sub/arms/hands_hart_n.jpg', 48936],
+    ['sub/arms/hands_ibis.bin', 77167],
+    ['sub/arms/hands_ibis_a.jpg', 40000],
+    ['sub/arms/hands_ibis_n.jpg', 48716],
+    ['sub/arms/props.bin', 16648]
+  ] },
+  core: { files: [
+    ['sub/core/amb.mp3', 197302],
+    ['sub/core/clips.bin', 206894],
+    ['sub/core/fx_a.jpg', 105845],
+    ['sub/core/fx_b.jpg', 179024],
+    ['sub/core/fx_c.jpg', 34362],
+    ['sub/core/fx_d.jpg', 85528],
+    ['sub/core/hart.bin', 239569],
+    ['sub/core/hart_a.jpg', 131349],
+    ['sub/core/hart_n.jpg', 130587],
+    ['sub/core/ibis.bin', 227662],
+    ['sub/core/ibis_a.jpg', 131629],
+    ['sub/core/ibis_n.jpg', 130783],
+    ['sub/core/lm_lobby.jpg', 24109],
+    ['sub/core/lobby.bin', 96181],
+    ['sub/core/lobby_far_a.jpg', 61550],
+    ['sub/core/lobby_sand_a.jpg', 15319],
+    ['sub/core/lobby_sand_n.jpg', 38526],
+    ['sub/core/lobby_stone_a.jpg', 51315],
+    ['sub/core/lobby_stone_n.jpg', 139633],
+    ['sub/core/macro_lobby.jpg', 9181],
+    ['sub/core/prop_set_a.jpg', 35228],
+    ['sub/core/prop_set_n.jpg', 67062],
+    ['sub/core/scarf_hart_a.jpg', 18763],
+    ['sub/core/scarf_hart_n.jpg', 17968],
+    ['sub/core/scarf_ibis_a.jpg', 18936],
+    ['sub/core/scarf_ibis_n.jpg', 17993],
+    ['sub/core/sfx.bin', 2024862],
+    ['sub/core/sky_lobby.jpg', 11146],
+    ['sub/core/sun_lobby.jpg', 72063]
+  ] },
+  court: { files: [
+    ['sub/court/amb.mp3', 338233],
+    ['sub/court/ashlar_a.jpg', 44351],
+    ['sub/court/ashlar_n.jpg', 40255],
+    ['sub/court/bark_a.jpg', 12653],
+    ['sub/court/bark_n.jpg', 25918],
+    ['sub/court/deco_a.jpg', 150803],
+    ['sub/court/deco_n.jpg', 37942],
+    ['sub/court/ir.mp3', 18390],
+    ['sub/court/lac_a.jpg', 141028],
+    ['sub/court/lac_n.jpg', 44727],
+    ['sub/court/lm.jpg', 223448],
+    ['sub/court/macro.jpg', 96093],
+    ['sub/court/met_a.jpg', 177888],
+    ['sub/court/met_n.jpg', 73837],
+    ['sub/court/pine_a.jpg', 30557],
+    ['sub/court/pine_n.jpg', 56559],
+    ['sub/court/pinef_a.jpg', 10718],
+    ['sub/court/pinef_n.jpg', 12724],
+    ['sub/court/rock_a.jpg', 51551],
+    ['sub/court/rock_n.jpg', 98350],
+    ['sub/court/roof_a.jpg', 31975],
+    ['sub/court/roof_n.jpg', 46487],
+    ['sub/court/scene.bin', 1129364],
+    ['sub/court/sky.jpg', 267295],
+    ['sub/court/slate_a.jpg', 51729],
+    ['sub/court/slate_n.jpg', 60888],
+    ['sub/court/snow_a.jpg', 9371],
+    ['sub/court/snow_n.jpg', 9969],
+    ['sub/court/sun.jpg', 457155],
+    ['sub/court/tail.bin', 134360]
+  ] },
+  foundry: { files: [
+    ['sub/foundry/amb.mp3', 338233],
+    ['sub/foundry/bale_a.jpg', 17301],
+    ['sub/foundry/bale_n.jpg', 27400],
+    ['sub/foundry/brass_a.jpg', 44602],
+    ['sub/foundry/brass_n.jpg', 50895],
+    ['sub/foundry/cliff_a.jpg', 45746],
+    ['sub/foundry/cliff_n.jpg', 62887],
+    ['sub/foundry/craft_a.jpg', 33174],
+    ['sub/foundry/craft_n.jpg', 43073],
+    ['sub/foundry/decal_a.jpg', 4617],
+    ['sub/foundry/decal_n.jpg', 46654],
+    ['sub/foundry/dye_a.jpg', 32161],
+    ['sub/foundry/dye_n.jpg', 32483],
+    ['sub/foundry/fall_a.jpg', 25577],
+    ['sub/foundry/fall_n.jpg', 23173],
+    ['sub/foundry/flag_a.jpg', 54518],
+    ['sub/foundry/flag_n.jpg', 71510],
+    ['sub/foundry/ir.mp3', 40542],
+    ['sub/foundry/linen_a.jpg', 11048],
+    ['sub/foundry/linen_n.jpg', 9364],
+    ['sub/foundry/lm.jpg', 274493],
+    ['sub/foundry/macro.jpg', 52030],
+    ['sub/foundry/plants_a.jpg', 19601],
+    ['sub/foundry/plants_n.jpg', 56362],
+    ['sub/foundry/plaster_a.jpg', 39936],
+    ['sub/foundry/plaster_n.jpg', 62366],
+    ['sub/foundry/print_a.jpg', 111982],
+    ['sub/foundry/print_n.jpg', 293],
+    ['sub/foundry/sand_a.jpg', 10618],
+    ['sub/foundry/sand_n.jpg', 11787],
+    ['sub/foundry/scene.bin', 516702],
+    ['sub/foundry/scene2.bin', 740906],
+    ['sub/foundry/scene3.bin', 14988],
+    ['sub/foundry/sky.jpg', 251584],
+    ['sub/foundry/sun.jpg', 337344],
+    ['sub/foundry/tail.bin', 95656],
+    ['sub/foundry/timber_a.jpg', 47793],
+    ['sub/foundry/timber_n.jpg', 25707]
+  ] },
+  hollow: { files: [
+    ['sub/hollow/amb.mp3', 338233],
+    ['sub/hollow/banner_a.jpg', 24984],
+    ['sub/hollow/banner_n.jpg', 3402],
+    ['sub/hollow/bark_a.jpg', 45500],
+    ['sub/hollow/bark_n.jpg', 85017],
+    ['sub/hollow/carve_a.jpg', 35092],
+    ['sub/hollow/carve_n.jpg', 57734],
+    ['sub/hollow/culm_a.jpg', 1496],
+    ['sub/hollow/culm_n.jpg', 1266],
+    ['sub/hollow/falls_a.jpg', 8405],
+    ['sub/hollow/falls_n.jpg', 3297],
+    ['sub/hollow/gilt_a.jpg', 12020],
+    ['sub/hollow/gilt_n.jpg', 10920],
+    ['sub/hollow/gravel_a.jpg', 49346],
+    ['sub/hollow/gravel_n.jpg', 31063],
+    ['sub/hollow/green_a.jpg', 18550],
+    ['sub/hollow/green_n.jpg', 51824],
+    ['sub/hollow/ir.mp3', 19644],
+    ['sub/hollow/lm.jpg', 175920],
+    ['sub/hollow/macro.jpg', 95711],
+    ['sub/hollow/moss_a.jpg', 40644],
+    ['sub/hollow/moss_n.jpg', 35209],
+    ['sub/hollow/pane_a.jpg', 25507],
+    ['sub/hollow/pane_n.jpg', 298],
+    ['sub/hollow/paper_a.jpg', 8375],
+    ['sub/hollow/paper_n.jpg', 2821],
+    ['sub/hollow/pebbles_a.jpg', 48735],
+    ['sub/hollow/pebbles_n.jpg', 33700],
+    ['sub/hollow/plaster_a.jpg', 96045],
+    ['sub/hollow/plaster_n.jpg', 25996],
+    ['sub/hollow/plum_a.jpg', 101439],
+    ['sub/hollow/plum_n.jpg', 131901],
+    ['sub/hollow/rock_a.jpg', 48214],
+    ['sub/hollow/rock_n.jpg', 54700],
+    ['sub/hollow/scene.bin', 1358470],
+    ['sub/hollow/sky.jpg', 197285],
+    ['sub/hollow/slab_a.jpg', 27851],
+    ['sub/hollow/slab_n.jpg', 53024],
+    ['sub/hollow/sun.jpg', 287050],
+    ['sub/hollow/tail.bin', 61108],
+    ['sub/hollow/wall_a.jpg', 46011],
+    ['sub/hollow/wall_n.jpg', 23167],
+    ['sub/hollow/wood_a.jpg', 7929],
+    ['sub/hollow/wood_n.jpg', 7568]
+  ] },
+  keys: { files: [
+    ['sub/keys/key2_court.jpg', 159487],
+    ['sub/keys/key3_foundry.jpg', 179664],
+    ['sub/keys/key4_hollow.jpg', 167203],
+    ['sub/keys/key7_echo.jpg', 118411],
+    ['sub/keys/key8_fan.jpg', 156450]
+  ] },
+  score: { files: [
+    ['sub/score/blaze.mp3', 241580],
+    ['sub/score/boss.mp3', 121626],
+    ['sub/score/eclipse.mp3', 106422],
+    ['sub/score/fold.mp3', 108460],
+    ['sub/score/mix.mp3', 180360],
+    ['sub/score/pulse.mp3', 71314],
+    ['sub/score/road.mp3', 241580],
+    ['sub/score/sand.mp3', 161541],
+    ['sub/score/stings.bin', 232212],
+    ['sub/score/veil.mp3', 362371],
+    ['sub/score/voice.mp3', 211382],
+    ['sub/score/war.mp3', 282697]
+  ] },
+  sunken: { files: [
+    ['sub/sunken/amb.mp3', 338233],
+    ['sub/sunken/ir.mp3', 42213],
+    ['sub/sunken/tail.bin', 120540]
+  ] }
 };
 
 }, {}];
@@ -1061,12 +1290,14 @@ var BOT_NAMES = ['Kestrel', 'Thrush', 'Magpie', 'Heron', 'Oriole', 'Skylark', 'O
   'Paper Kite', 'Inkstone', 'Straw Hat', 'Oil Lamp', 'Bamboo Raft', 'Copper Coin', 'Wax Seal', 'Clay Whistle', 'Tea Smoke', 'Stone Lion'];
 
 var MAPS = {
-  court: { name: 'Whitebell Pass' }, foundry: { name: 'Saffron Works' }, hollow: { name: 'Moonfall Orchard' }
+  court: { name: 'Whitebell Pass' }, foundry: { name: 'Saffron Works' }, hollow: { name: 'Moonfall Orchard' }, sunken: { name: 'Sunken Bell' }
 };
 for (var mk in MAPS) { MAPS[mk].desc = TX.COURTS[mk].desc; MAPS[mk].lore = TX.COURTS[mk].lore; MAPS[mk].tip = TX.COURTS[mk].tip; }
-var MAP_IDS = ['court', 'foundry', 'hollow'];
+/** A court is offered when its scene is in the package. */
+var FILES = require('./manifest');
+var MAP_IDS = ['court', 'foundry', 'hollow', 'sunken'].filter(function (id) { return FILES[id] && FILES[id].files.some(function (f) { return /scene\.bin$/.test(f[0]); }); });
 /** The stamp of each court; a picture, so it is the same in both languages */
-var COURT_SEAL = { court: '白钟', foundry: '番红', hollow: '月落' };
+var COURT_SEAL = { court: '白钟', foundry: '番红', hollow: '月落', sunken: '沉钟' };
 
 /** Age rating mark shown on the title screen (China's 适龄提示). Keep in step with the rating chosen in the WeChat console. */
 var AGE_RATING = '12+';
@@ -1083,7 +1314,7 @@ module.exports = {
   BOT_NAMES: BOT_NAMES, MAPS: MAPS, MAP_IDS: MAP_IDS, COURT_SEAL: COURT_SEAL
 };
 
-}, {"./arms":"js/arms.js","./texts":"js/texts.js"}];
+}, {"./arms":"js/arms.js","./texts":"js/texts.js","./manifest":"js/manifest.js"}];
 defs["js/folds.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -1286,7 +1517,7 @@ var OMEN_IDS = ['sand', 'eclipse', 'toll', 'gale'];
 
 /** Wind levels: each adds one thing to those before it. */
 var WINDS = [
-  ['无风。先认识这条路', 'No wind. Get to know the road'],
+  ['先认识这条路', 'Get to know the road'],
   ['对手的气力多一成', 'Rivals have a tenth more health'],
   ['每程之后歇得更少', 'You recover less between stages'],
   ['劲敌和守关者多会一道折法', 'Strong hands and wardens know one more fold'],
@@ -2305,7 +2536,7 @@ var ZH = {
   'Between the Eyes': '点睛', 'Hits to the mask count for far more.': '命中面具，伤害大增。',
 
   /* ---- courts */
-  'Whitebell Pass': '白钟隘', 'Saffron Works': '番红染坊', 'Moonfall Orchard': '月落梅园',
+  'Whitebell Pass': '白钟隘', 'Saffron Works': '番红染坊', 'Moonfall Orchard': '月落梅园', 'Sunken Bell': '沉钟',
 
   /* ---- in the match */
   'Round {n}': '第{n}回合', 'Begin!': '请', 'Draw': '平', 'Round won': '回合胜', 'Round lost': '回合负',
@@ -3577,240 +3808,6 @@ function mesh(file, d) {
 }
 
 module.exports = { File: File, stream: stream, mesh: mesh, LAYOUT: LAYOUT, Inflater: Inflater };
-
-}, {}];
-defs["js/manifest.js"] = [function (require, module, exports) {
-'use strict';
-/** Asset files per package: [path, bytes]. Written by tools/build-manifest.js, do not edit. */
-module.exports = {
-  art: { main: true, files: [
-    ['art/icon_ink.png', 152694],
-    ['art/key1_title.jpg', 194489],
-    ['art/key5_duo.jpg', 93179]
-  ] },
-  arms: { files: [
-    ['sub/arms/arm_bell_a.jpg', 114352],
-    ['sub/arms/arm_bell_n.jpg', 44219],
-    ['sub/arms/arm_crane_a.jpg', 22493],
-    ['sub/arms/arm_crane_n.jpg', 18241],
-    ['sub/arms/arm_fan_a.jpg', 91887],
-    ['sub/arms/arm_fan_n.jpg', 34422],
-    ['sub/arms/arm_ink_a.jpg', 122351],
-    ['sub/arms/arm_ink_n.jpg', 43272],
-    ['sub/arms/arm_sun_a.jpg', 116468],
-    ['sub/arms/arm_sun_n.jpg', 54321],
-    ['sub/arms/armb_cicada_a.jpg', 48646],
-    ['sub/arms/armb_cicada_n.jpg', 70883],
-    ['sub/arms/armb_firecrow_a.jpg', 53309],
-    ['sub/arms/armb_firecrow_n.jpg', 62413],
-    ['sub/arms/armb_gavel_a.jpg', 48736],
-    ['sub/arms/armb_gavel_n.jpg', 65003],
-    ['sub/arms/armb_papercut_a.jpg', 46578],
-    ['sub/arms/armb_papercut_n.jpg', 69508],
-    ['sub/arms/armb_sparrow_a.jpg', 47065],
-    ['sub/arms/armb_sparrow_n.jpg', 62667],
-    ['sub/arms/armb_swallowtail_a.jpg', 55288],
-    ['sub/arms/armb_swallowtail_n.jpg', 63928],
-    ['sub/arms/armb_threeeye_a.jpg', 48634],
-    ['sub/arms/armb_threeeye_n.jpg', 55008],
-    ['sub/arms/armb_throw_a.jpg', 44309],
-    ['sub/arms/armb_throw_n.jpg', 70480],
-    ['sub/arms/armb_toll_a.jpg', 39465],
-    ['sub/arms/armb_toll_n.jpg', 74433],
-    ['sub/arms/arms.bin', 381128],
-    ['sub/arms/arms2.bin', 482728],
-    ['sub/arms/hands_hart.bin', 79832],
-    ['sub/arms/hands_hart_a.jpg', 39845],
-    ['sub/arms/hands_hart_n.jpg', 48936],
-    ['sub/arms/hands_ibis.bin', 77167],
-    ['sub/arms/hands_ibis_a.jpg', 40000],
-    ['sub/arms/hands_ibis_n.jpg', 48716],
-    ['sub/arms/props.bin', 16648]
-  ] },
-  core: { files: [
-    ['sub/core/amb.mp3', 197302],
-    ['sub/core/clips.bin', 206894],
-    ['sub/core/fx_a.jpg', 105845],
-    ['sub/core/fx_b.jpg', 179024],
-    ['sub/core/fx_c.jpg', 34362],
-    ['sub/core/fx_d.jpg', 85528],
-    ['sub/core/hart.bin', 239569],
-    ['sub/core/hart_a.jpg', 131349],
-    ['sub/core/hart_n.jpg', 130587],
-    ['sub/core/ibis.bin', 227662],
-    ['sub/core/ibis_a.jpg', 131629],
-    ['sub/core/ibis_n.jpg', 130783],
-    ['sub/core/lm_lobby.jpg', 127756],
-    ['sub/core/lobby.bin', 495463],
-    ['sub/core/lobby_art_a.jpg', 94770],
-    ['sub/core/lobby_art_n.jpg', 40971],
-    ['sub/core/lobby_brass_a.jpg', 7987],
-    ['sub/core/lobby_brass_n.jpg', 9284],
-    ['sub/core/lobby_cut_a.jpg', 10910],
-    ['sub/core/lobby_cut_n.jpg', 25312],
-    ['sub/core/lobby_deck_a.jpg', 46280],
-    ['sub/core/lobby_deck_n.jpg', 44096],
-    ['sub/core/lobby_far_a.jpg', 81628],
-    ['sub/core/lobby_lacq_a.jpg', 28393],
-    ['sub/core/lobby_lacq_n.jpg', 26830],
-    ['sub/core/lobby_stone_a.jpg', 10309],
-    ['sub/core/lobby_stone_n.jpg', 24600],
-    ['sub/core/macro_lobby.jpg', 28245],
-    ['sub/core/prop_set_a.jpg', 35228],
-    ['sub/core/prop_set_n.jpg', 67062],
-    ['sub/core/scarf_hart_a.jpg', 18763],
-    ['sub/core/scarf_hart_n.jpg', 17968],
-    ['sub/core/scarf_ibis_a.jpg', 18936],
-    ['sub/core/scarf_ibis_n.jpg', 17993],
-    ['sub/core/sfx.bin', 2024862],
-    ['sub/core/sky_lobby.jpg', 34015],
-    ['sub/core/sun_lobby.jpg', 31964]
-  ] },
-  court: { files: [
-    ['sub/court/amb.mp3', 338233],
-    ['sub/court/ashlar_a.jpg', 44351],
-    ['sub/court/ashlar_n.jpg', 40255],
-    ['sub/court/bark_a.jpg', 12653],
-    ['sub/court/bark_n.jpg', 25918],
-    ['sub/court/deco_a.jpg', 150803],
-    ['sub/court/deco_n.jpg', 37942],
-    ['sub/court/ir.mp3', 18390],
-    ['sub/court/lac_a.jpg', 141028],
-    ['sub/court/lac_n.jpg', 44727],
-    ['sub/court/lm.jpg', 223448],
-    ['sub/court/macro.jpg', 96093],
-    ['sub/court/met_a.jpg', 177888],
-    ['sub/court/met_n.jpg', 73837],
-    ['sub/court/pine_a.jpg', 30557],
-    ['sub/court/pine_n.jpg', 56559],
-    ['sub/court/pinef_a.jpg', 10718],
-    ['sub/court/pinef_n.jpg', 12724],
-    ['sub/court/rock_a.jpg', 51551],
-    ['sub/court/rock_n.jpg', 98350],
-    ['sub/court/roof_a.jpg', 31975],
-    ['sub/court/roof_n.jpg', 46487],
-    ['sub/court/scene.bin', 1129364],
-    ['sub/court/sky.jpg', 267295],
-    ['sub/court/slate_a.jpg', 51729],
-    ['sub/court/slate_n.jpg', 60888],
-    ['sub/court/snow_a.jpg', 9371],
-    ['sub/court/snow_n.jpg', 9969],
-    ['sub/court/sun.jpg', 457155],
-    ['sub/court/tail.bin', 134360]
-  ] },
-  foundry: { files: [
-    ['sub/foundry/amb.mp3', 338233],
-    ['sub/foundry/bale_a.jpg', 17301],
-    ['sub/foundry/bale_n.jpg', 27400],
-    ['sub/foundry/brass_a.jpg', 44602],
-    ['sub/foundry/brass_n.jpg', 50895],
-    ['sub/foundry/cliff_a.jpg', 45746],
-    ['sub/foundry/cliff_n.jpg', 62887],
-    ['sub/foundry/craft_a.jpg', 33174],
-    ['sub/foundry/craft_n.jpg', 43073],
-    ['sub/foundry/decal_a.jpg', 4617],
-    ['sub/foundry/decal_n.jpg', 46654],
-    ['sub/foundry/dye_a.jpg', 32161],
-    ['sub/foundry/dye_n.jpg', 32483],
-    ['sub/foundry/fall_a.jpg', 25577],
-    ['sub/foundry/fall_n.jpg', 23173],
-    ['sub/foundry/flag_a.jpg', 54518],
-    ['sub/foundry/flag_n.jpg', 71510],
-    ['sub/foundry/ir.mp3', 40542],
-    ['sub/foundry/linen_a.jpg', 11048],
-    ['sub/foundry/linen_n.jpg', 9364],
-    ['sub/foundry/lm.jpg', 274493],
-    ['sub/foundry/macro.jpg', 52030],
-    ['sub/foundry/plants_a.jpg', 19601],
-    ['sub/foundry/plants_n.jpg', 56362],
-    ['sub/foundry/plaster_a.jpg', 39936],
-    ['sub/foundry/plaster_n.jpg', 62366],
-    ['sub/foundry/print_a.jpg', 111982],
-    ['sub/foundry/print_n.jpg', 293],
-    ['sub/foundry/sand_a.jpg', 10618],
-    ['sub/foundry/sand_n.jpg', 11787],
-    ['sub/foundry/scene.bin', 516702],
-    ['sub/foundry/scene2.bin', 740906],
-    ['sub/foundry/scene3.bin', 14988],
-    ['sub/foundry/sky.jpg', 251584],
-    ['sub/foundry/sun.jpg', 337344],
-    ['sub/foundry/tail.bin', 95656],
-    ['sub/foundry/timber_a.jpg', 47793],
-    ['sub/foundry/timber_n.jpg', 25707]
-  ] },
-  hollow: { files: [
-    ['sub/hollow/amb.mp3', 338233],
-    ['sub/hollow/banner_a.jpg', 24984],
-    ['sub/hollow/banner_n.jpg', 3402],
-    ['sub/hollow/bark_a.jpg', 45500],
-    ['sub/hollow/bark_n.jpg', 85017],
-    ['sub/hollow/carve_a.jpg', 35092],
-    ['sub/hollow/carve_n.jpg', 57734],
-    ['sub/hollow/culm_a.jpg', 1496],
-    ['sub/hollow/culm_n.jpg', 1266],
-    ['sub/hollow/falls_a.jpg', 8405],
-    ['sub/hollow/falls_n.jpg', 3297],
-    ['sub/hollow/gilt_a.jpg', 12020],
-    ['sub/hollow/gilt_n.jpg', 10920],
-    ['sub/hollow/gravel_a.jpg', 49346],
-    ['sub/hollow/gravel_n.jpg', 31063],
-    ['sub/hollow/green_a.jpg', 18550],
-    ['sub/hollow/green_n.jpg', 51824],
-    ['sub/hollow/ir.mp3', 19644],
-    ['sub/hollow/lm.jpg', 175920],
-    ['sub/hollow/macro.jpg', 95711],
-    ['sub/hollow/moss_a.jpg', 40644],
-    ['sub/hollow/moss_n.jpg', 35209],
-    ['sub/hollow/pane_a.jpg', 25507],
-    ['sub/hollow/pane_n.jpg', 298],
-    ['sub/hollow/paper_a.jpg', 8375],
-    ['sub/hollow/paper_n.jpg', 2821],
-    ['sub/hollow/pebbles_a.jpg', 48735],
-    ['sub/hollow/pebbles_n.jpg', 33700],
-    ['sub/hollow/plaster_a.jpg', 96045],
-    ['sub/hollow/plaster_n.jpg', 25996],
-    ['sub/hollow/plum_a.jpg', 101439],
-    ['sub/hollow/plum_n.jpg', 131901],
-    ['sub/hollow/rock_a.jpg', 48214],
-    ['sub/hollow/rock_n.jpg', 54700],
-    ['sub/hollow/scene.bin', 1358470],
-    ['sub/hollow/sky.jpg', 197285],
-    ['sub/hollow/slab_a.jpg', 27851],
-    ['sub/hollow/slab_n.jpg', 53024],
-    ['sub/hollow/sun.jpg', 287050],
-    ['sub/hollow/tail.bin', 61108],
-    ['sub/hollow/wall_a.jpg', 46011],
-    ['sub/hollow/wall_n.jpg', 23167],
-    ['sub/hollow/wood_a.jpg', 7929],
-    ['sub/hollow/wood_n.jpg', 7568]
-  ] },
-  keys: { files: [
-    ['sub/keys/key2_court.jpg', 159487],
-    ['sub/keys/key3_foundry.jpg', 179664],
-    ['sub/keys/key4_hollow.jpg', 167203],
-    ['sub/keys/key7_echo.jpg', 118411],
-    ['sub/keys/key8_fan.jpg', 156450]
-  ] },
-  score: { files: [
-    ['sub/score/blaze.mp3', 241580],
-    ['sub/score/boss.mp3', 121626],
-    ['sub/score/eclipse.mp3', 106422],
-    ['sub/score/fold.mp3', 108460],
-    ['sub/score/mix.mp3', 180360],
-    ['sub/score/pulse.mp3', 71314],
-    ['sub/score/road.mp3', 241580],
-    ['sub/score/sand.mp3', 161541],
-    ['sub/score/stings.bin', 232212],
-    ['sub/score/veil.mp3', 362371],
-    ['sub/score/voice.mp3', 211382],
-    ['sub/score/war.mp3', 282697]
-  ] },
-  sunken: { files: [
-    ['sub/sunken/amb.mp3', 338233],
-    ['sub/sunken/ir.mp3', 42213],
-    ['sub/sunken/tail.bin', 120540]
-  ] }
-};
 
 }, {}];
 defs["js/loader.js"] = [function (require, module, exports) {
@@ -11719,14 +11716,16 @@ module.exports = Pool;
 defs["js/fx_weather.js"] = [function (require, module, exports) {
 'use strict';
 /**
- * Weather: snow, dust in the sun and drifting petals fill the air around the camera. A buffer of random numbers is made
- * once; the vertex shader moves the flakes inside a box that travels with the camera, so they cost the game code nothing.
+ * Weather: snow, dust in the sun and drifting petals fill the air around the camera, and grains of sand run over the ground with
+ * the wind. A buffer of random numbers is made once; the vertex shader moves the flakes inside a box that travels with the camera,
+ * so they cost the game code nothing.
  *
  *   W = new Weather(sprites)
  *   W.share                      0..1, for players who want a calm picture
- *   W.set(scene, world)          choose what scene.emit asks for ({kind:'snow'|'dust'|'petals', rate}, no place) and forget the old roofs
+ *   W.set(scene, world)          choose what scene.emit asks for ({kind:'snow'|'dust'|'petals', rate}, no place) and forget the old roofs;
+ *                                {kind:'sand', rate, y} comes on top of these: y = height of the ground it runs over
  *   W.update(dt, wx, wz)         wind in m/s; also looks at a few more places from above until it knows every roof
- *   W.draw(r)                    one draw call, inside the particles callback after sprites.begin()
+ *   W.draw(r)                    one draw call for each of the two, inside the particles callback after sprites.begin()
  *
  * Nothing falls under a roof: a small map of the court from above holds the height of the topmost surface. The solids of a court
  * have no roofs, but its baked light knows them: the sky is much darker there. Where the renderer has a shadow map of the court,
@@ -11735,11 +11734,13 @@ defs["js/fx_weather.js"] = [function (require, module, exports) {
 var Sprites = require('./sprites');
 var GL = Sprites.glsl;
 
-/** n: how many on tiers 0..2; box in metres; size of half a flake; fall and sway in m/s and metres; wind = share of the wind; glint = how much brighter against the sun. */
+/** n: how many on tiers 0..2; box in metres; size of half a flake; fall and sway in m/s and metres; wind = share of the wind; glint = how much brighter against the sun; low = stays near the ground, long = drawn out along the wind so many times. */
 var KINDS = {
   snow:   { n: [120, 330, 540], box: [12, 7, 12], size: [0.007, 0.019], fall: 1.05, wind: 0.75, sway: 0.16, pic: ['flak0', 'dot', 'flak1', 'dot'], op: 0.9, dim: 1, glint: 1.4, tumble: 0, col: [0.92, 0.95, 1] },
   dust:   { n: [70, 280, 480], box: [8, 4.4, 8], size: [0.0025, 0.007], fall: 0.015, wind: 0.1, sway: 0.3, pic: ['dot', 'dot', 'flak0', 'dot'], op: 0.8, dim: 0.12, glint: 3.2, tumble: 0, col: [1, 0.86, 0.68] },
-  petals: { n: [44, 130, 210], box: [12, 6, 12], size: [0.010, 0.018], fall: 0.7, wind: 0.5, sway: 0.42, pic: ['petal0', 'petal1', 'petal2', 'petal3'], op: 1, dim: 1, glint: 0.4, tumble: 1, col: [1, 0.82, 0.86] }
+  petals: { n: [44, 130, 210], box: [12, 6, 12], size: [0.010, 0.018], fall: 0.7, wind: 0.5, sway: 0.42, pic: ['petal0', 'petal1', 'petal2', 'petal3'], op: 1, dim: 1, glint: 0.4, tumble: 1, col: [1, 0.82, 0.86] },
+  // saltation: most grains hop within a hand's breadth of the ground and are streaks for the eye
+  sand:   { n: [110, 300, 520], box: [13, 1.1, 13], size: [0.003, 0.0075], fall: 0, wind: 1, sway: 0.05, pic: ['dot', 'dot', 'dot', 'dot'], op: 0.9, dim: 0.5, glint: 0.9, tumble: 0, low: 1, long: 20, col: [1, 0.76, 0.50] }
 };
 var N = 64, X0 = -16, Z0 = -18, W = 32, D = 36, LOW = -2, RANGE = 16;       // map of the roofs: metres covered, heights a byte can hold
 
@@ -11748,13 +11749,15 @@ var VS = [
   GL.FRAME, GL.GRADE, GL.tone('EXPO'),
   'uniform vec4 uO[4];',                                     // how far each of four groups has drifted
   'uniform vec4 uW[4];',                                     // box, time; middle of the box, tumbling; sizes, sway, opacity; colour, glint
-  'uniform vec4 uA[6];', 'uniform vec4 uD[2];', 'uniform vec4 uI[4];',
+  'uniform vec4 uA[6];', 'uniform vec4 uD[2];', 'uniform vec4 uI[4];',   // uD: the camera's right and up; w = wind times length of a streak, 0 = none
   '#ifdef STILL', 'uniform mat4 uSV;', 'varying vec3 vS;', '#endif',
   'varying vec4 vA;\nvarying vec4 vB;\nvarying vec4 vM;',
   'void main() {',
   '  int g = int(aS.w * 3.999);',
   '  float t = uW[0].w, ph = aS.w * 311.0 + aS.x * 57.0;',
   '  vec3 b = uW[0].xyz, p = uW[1].xyz + mod(aS.xyz * b + uO[g].xyz - uW[1].xyz, b) - b * 0.5;',
+  '  float st = abs(uD[0].w) + abs(uD[1].w), hy = clamp((p.y - uW[1].y) / b.y + 0.5, 0.0, 1.0);',
+  '  if (st > 0.0) p.y = uW[1].y + b.y * (hy * hy * hy - 0.5);',     // thickest right over the ground
   '  p += uW[2].z * vec3(sin(t * 1.1 + ph), 0.3 * sin(t * 1.7 + ph * 2.0), cos(t * 0.9 + ph * 1.3));',
   // the size must not hang on the height, or the big ones come down together like a curtain; x43 has nothing to do with place or group
   '  float z = fract(aS.w * 43.0), w = max((uVP * vec4(p, 1.0)).w, 0.05), s = mix(uW[2].x, uW[2].y, z * z), k = max(1.0, PIX * 0.9 * w / s);',
@@ -11763,10 +11766,13 @@ var VS = [
   '  if (uW[1].w > 0.5) {',                                  // petals turn over while they fall
   '    float c1 = cos(a * 1.3), s1 = sin(a * 1.3), c2 = cos(a * 0.7 + ph), s2 = sin(a * 0.7 + ph);',
   '    r = vec3(c2, s1 * s2, c1 * s2); u = vec3(0.0, c1, -s1);',
+  '  } else if (st > 0.0) {',
+  '    r = vec3(uD[0].w, 0.09 * st * sin(ph), uD[1].w); u = normalize(cross(r, p - EYE) + vec3(0.0, 0.0001, 0.0));',
   '  } else { float c = cos(a * 0.6), q = sin(a * 0.6); r = uD[0].xyz * c + uD[1].xyz * q; u = uD[1].xyz * c - uD[0].xyz * q; }',
   '  vec3 P = p + (r * aC.x + u * aC.y) * (s * k), d = P - EYE;',
   '  gl_Position = uVP * vec4(P, 1.0);',
   '  vec3 e = abs(p - uW[1].xyz) / b;',
+  '  if (st > 0.0) e.y = 0.0;',
   '  float op = uW[2].w * mix(2.6, 1.0, clamp(s * k / (PIX * w * 9.0), 0.0, 1.0)) / k * (1.0 - smoothstep(0.38, 0.5, max(e.x, max(e.y, e.z)))) * clamp((w - 0.25) * 3.0, 0.0, 1.0);',
   '  vec3 am = (uA[0].rgb + uA[1].rgb + uA[2].rgb + uA[3].rgb + uA[4].rgb + uA[5].rgb) * 0.1667;',
   '  float f = max(dot(d, SUN) / (length(d) + 0.001), 0.0);',
@@ -11804,8 +11810,8 @@ var FS = [
 var ATTRIBS = ['aS', 'aC'];
 
 function Weather(sprites) {
-  this.S = sprites; this.kind = null; this.rate = 1; this.share = 1; this.t = 0; this.fade = 0;
-  this.off = new Float32Array(16); this.w4 = new Float32Array(16); this.amb = new Float32Array(24); this.dir = new Float32Array(8); this.rects = new Float32Array(16);
+  this.S = sprites; this.kind = null; this.sand = null; this.rate = 1; this.share = 1; this.t = 0; this.fade = 0;
+  this.off = new Float32Array(16); this.run = new Float32Array(16); this.wx = this.wz = 0; this.w4 = new Float32Array(16); this.amb = new Float32Array(24); this.dir = new Float32Array(8); this.rects = new Float32Array(16);
   this.map = new Uint8Array(N * N * 4); this.cur = N * N; this.map2 = null; this.mapTex = null; this.dirty = false;
   this.pr = new Float32Array(18);
   this.r = null; this.vbo = null; this.progs = [];
@@ -11815,8 +11821,8 @@ function Weather(sprites) {
 Weather.prototype.set = function (scene, world) {
   var E = scene && scene.emit ? scene.emit : [], i, k = null, q, L;
   if (scene === this.scene && world === this.world) return;
-  this.scene = scene; this.world = world; this.rate = 1;
-  for (i = 0; i < E.length; i++) if (!E[i].p && KINDS[E[i].kind] && !k) { k = E[i].kind; this.rate = E[i].rate || 1; }
+  this.scene = scene; this.world = world; this.rate = 1; this.sand = null;
+  for (i = 0; i < E.length; i++) if (E[i].kind === 'sand') this.sand = E[i]; else if (!E[i].p && KINDS[E[i].kind] && !k) { k = E[i].kind; this.rate = E[i].rate || 1; }
   this.use(k);
   for (i = 0; i < N * N; i++) { this.map[i * 4] = 0; this.map[i * 4 + 1] = 255; }
   this.cur = 0; this.dirty = true; this.open = 0;
@@ -11832,13 +11838,21 @@ Weather.prototype.set = function (scene, world) {
 Weather.prototype.use = function (name) { this.kind = name ? KINDS[name] : null; this.fade = 0; };
 
 Weather.prototype.update = function (dt, wx, wz) {
-  var k = this.kind, i, o, f, O = this.off, b;
+  var k = this.kind || (this.sand && KINDS.sand);
   if (!k) return;
   this.t = (this.t + dt) % 6283.18530718;
   if (this.cur < N * N) this._look(this.open > 0 ? 48 : 96);
   else if (this.fade < 1) this.fade = Math.min(1, this.fade + dt * 1.5);
-  for (i = 0; i < 4; i++) {                                  // four groups with their own speed: near flakes and far ones slide past each other
-    o = i * 4; f = 0.72 + i * 0.19; b = k.box;
+  this.wx = wx; this.wz = wz;
+  if (this.kind) this._blow(this.kind, this.off, dt, wx, wz);
+  if (this.sand) this._blow(KINDS.sand, this.run, dt, wx, wz);
+};
+
+/** Four groups with their own speed: near flakes and far ones slide past each other. */
+Weather.prototype._blow = function (k, O, dt, wx, wz) {
+  var i, o, f, b = k.box;
+  for (i = 0; i < 4; i++) {
+    o = i * 4; f = 0.72 + i * 0.19;
     O[o] = (O[o] + wx * k.wind * f * dt) % b[0];
     O[o + 1] = (O[o + 1] - k.fall * f * dt) % b[1];
     O[o + 2] = (O[o + 2] + wz * k.wind * f * dt) % b[2];
@@ -11904,9 +11918,20 @@ Weather.prototype._program = function (r, still) {
 };
 
 Weather.prototype.draw = function (r, vp) {
-  var k = this.kind, S = this.S, gl = r.gl, sc = r.scene, n, p, still, was, i, c, W4 = this.w4, b, A = this.amb, P = this.pr;
-  if (!k || this.fade <= 0) return;
-  n = Math.min(KINDS.snow.n[2], Math.round(k.n[r.tier === undefined ? 1 : r.tier] * this.rate * this.share));
+  if (this.fade <= 0) return;
+  if (this.kind) this._paint(r, vp, this.kind, this.off, this.rate, 0);
+  if (this.sand) this._paint(r, vp, KINDS.sand, this.run, this.sand.rate || 1, this.sand.y || 0);
+};
+
+/** One draw call: flakes of kind k that have drifted by off; y = ground that those of a low kind run over. */
+Weather.prototype._paint = function (r, vp, k, off, rate, y) {
+  var S = this.S, gl = r.gl, sc = r.scene, n, p, still, was, i, c, W4 = this.w4, b, A = this.amb, P = this.pr, l = 0;
+  if (k.long) {
+    l = Math.sqrt(this.wx * this.wx + this.wz * this.wz);
+    if (l < 0.3) return;                                      // no wind, no sand
+    l = k.long * Math.min(1, l / 4) / l;
+  }
+  n = Math.min(KINDS.snow.n[2], Math.round(k.n[r.tier === undefined ? 1 : r.tier] * rate * this.share));
   if (n <= 0 || !S.bind(r, 'fx_a.jpg', 'fx_b.jpg')) return;
   still = S.still(r);
   was = r._pg;
@@ -11915,6 +11940,8 @@ Weather.prototype.draw = function (r, vp) {
   b = k.box;
   W4[0] = b[0]; W4[1] = b[1]; W4[2] = b[2]; W4[3] = this.t;
   for (i = 0; i < 3; i++) { W4[4 + i] = S.eye[i] + S.fwd[i] * b[i] * 0.3; W4[12 + i] = k.col[i]; this.dir[i] = S.right[i]; this.dir[4 + i] = S.upv[i]; }
+  if (k.low) W4[5] = y + b[1] * 0.5;
+  this.dir[3] = this.wx * l; this.dir[7] = this.wz * l;
   W4[7] = k.tumble; W4[8] = k.size[0]; W4[9] = k.size[1]; W4[10] = k.sway; W4[11] = k.op * this.fade; W4[15] = k.glint;
   if (sc && sc.probe) {
     sc.probe(P, W4[4], Math.max(S.eye[1], 1), W4[6]);
@@ -11922,7 +11949,7 @@ Weather.prototype.draw = function (r, vp) {
   } else for (i = 0; i < 24; i++) A[i] = 0.5;
   for (i = 0; i < 4; i++) { c = (S.pics[k.pic[i]] || 0) * 4; for (b = 0; b < 4; b++) this.rects[i * 4 + b] = S.rect[c + b]; }
   gl.uniformMatrix4fv(p.u.uVP, false, vp || r._vp);
-  gl.uniform4fv(p.u.uF, S.uF); gl.uniform4fv(p.u.uG, S.uG); gl.uniform4fv(p.u.uO, this.off); gl.uniform4fv(p.u.uW, W4);
+  gl.uniform4fv(p.u.uF, S.uF); gl.uniform4fv(p.u.uG, S.uG); gl.uniform4fv(p.u.uO, off); gl.uniform4fv(p.u.uW, W4);
   gl.uniform4fv(p.u.uA, A); gl.uniform4fv(p.u.uD, this.dir); gl.uniform4fv(p.u.uI, this.rects);
   if (still) gl.uniformMatrix4fv(p.u.uSV, false, r._stLV);
   gl.uniform4f(p.u.uX, k.dim, r.F ? r.F[31] : 0.001, 0, 0);
@@ -12553,6 +12580,13 @@ var LOOK = {
         den: 0.0004, zenith: [0.04, 0.05, 0.13], cloud: [0.24, 0.26, 0.4], clouds: 0.4, stars: 1, tint: [0.97, 0.99, 1.05], bloom: 1.0 });
     },
     shots: [{ p0: [2.8, 2.4, 13.4], p1: [0.8, 1.74, 9.2], t0: [0, 2.6, -6], t1: [0, 2.73, -6], dur: 2.6 }, { p0: [-4.4, 1.4, 1.6], p1: [-2.6, 1.7, 0.4], t0: [3, 0.6, -2], t1: [2, 1.4, -8], dur: 2.2 }]
+  },
+  sunken: {
+    env: function () {
+      return env({ sun: [-0.72, 0.342, -0.604], sunCol: [1.1, 0.88, 0.62], sky: [0.6, 0.53, 0.42], ground: [0.42, 0.34, 0.25], fog: [0.82, 0.72, 0.55], fogSun: [1.0, 0.86, 0.62],
+        den: 0.0006, zenith: [0.66, 0.6, 0.48], cloud: [0.9, 0.82, 0.68], clouds: 0.2, tint: [1.01, 1, 0.98], bloom: 0.5 });
+    },
+    shots: [{ p0: [3.4, 1.0, 15.2], p1: [1.4, 1.5, 12.8], t0: [-1.5, 6.5, -10], t1: [-0.6, 3.0, -8], dur: 2.6 }, { p0: [-6.8, 0.7, 5.4], p1: [-5.6, 1.3, 4.6], t0: [0.4, 4.2, -1], t1: [0.4, 2.4, -1], dur: 2.2 }]
   }
 };
 LOOK.lobby = { env: LOOK.court.env, shots: [] };
@@ -12595,7 +12629,9 @@ var TONE = {
 };
 var LOCAL = {
   foundry: { stone: [0.58, 0.36, 0.22], sandstone: [0.68, 0.39, 0.20], sand: [0.72, 0.48, 0.28], plaster: [0.80, 0.52, 0.26], cloth: [0.70, 0.36, 0.12], ceramic: [0.62, 0.45, 0.33] },
-  hollow: { stone: [0.42, 0.45, 0.46], wood: [0.36, 0.27, 0.20] }
+  hollow: { stone: [0.42, 0.45, 0.46], wood: [0.36, 0.27, 0.20] },
+  sunken: { stone: [0.60, 0.47, 0.33], sandstone: [0.64, 0.48, 0.32], sand: [0.70, 0.54, 0.37], bronze: [0.30, 0.27, 0.19] },
+  lobby: { sandstone: [0.66, 0.50, 0.33], sand: [0.72, 0.55, 0.36] }
 };
 /** Freshly broken surfaces: wood and bronze have a stronger colour than their dust, sandstone is paler than its weathered skin, or a chip in the shade looks like an ember. */
 var BARE = { stone: [0.58, 0.59, 0.61], sandstone: [0.65, 0.45, 0.335], wood: [0.62, 0.46, 0.29], bronze: [0.80, 0.50, 0.23] };
@@ -13618,15 +13654,16 @@ defs["js/fx_ambient.js"] = [function (require, module, exports) {
  * fireflies, as the scene file asks for in scene.emit; and what couriers do to the air and the water around them: breath in the cold,
  * wakes, spray behind a slide, wet soles, the steam of tea, the paper out of which they unfold.
  *
- * scene.emit entries: { kind, p: [x, y, z], r: radius in metres, rate }. With a place: smoke, steam, spray, drip, dust, mist, ember.
- * Without one: mist (sheets over the ground), fireflies, dust (veils of sand); snow, petals and motes of dust belong to fx_weather.js.
+ * scene.emit entries: { kind, p: [x, y, z], r: radius in metres, rate }. With a place: smoke, steam, spray, drip, dust, mist, ember, drift
+ * (sand that smokes off a crest), sandfall (the foot of a thin fall of sand). Without one: mist (sheets over the ground), fireflies, dust
+ * (veils of sand); snow, petals, motes of dust and grains that run over the ground belong to fx_weather.js.
  */
 var M = require('./math');
 var Sprites = require('./sprites');
 var rand = M.rand, TAU = M.TAU, S = Sprites;
 
 /** Seconds between two bodies at rate 1. */
-var EVERY = { smoke: 0.075, steam: 0.18, spray: 0.055, drip: 0.5, dust: 0.9, mist: 1.6, ember: 0.28 };
+var EVERY = { smoke: 0.075, steam: 0.18, spray: 0.055, drip: 0.5, dust: 0.9, mist: 1.6, ember: 0.28, drift: 0.2, sandfall: 0.16 };
 var MIST_LIFE = 13;
 /** Seconds between two veils of sand that the wind drags across a dusty yard. */
 var VEIL = 2.4;
@@ -13706,6 +13743,17 @@ module.exports = function (FX) {
       i = this.P.add(cold ? K.powder : K.dust, e.x + rand(-1.2, 1.2), e.y + 0.05, e.z + rand(-1.2, 1.2), this.P.gx * 0.8, rand(0.1, 0.5), this.P.gz * 0.8, rand(1.6, 3), rand(0.1, 0.18), rand(0.5, 0.9));
       this.P.tint(i, c[0], c[1], c[2], Math.min(0.9, 0.3 + w * 0.24));
     }
+  };
+  X._driftAt = function (e) {                                                                     // sand smokes off a crest: long thin puffs along the edge, low and fast
+    var P = this.P, w = Math.sqrt(P.gx * P.gx + P.gz * P.gz) + 0.01, x = P.gx / w, z = P.gz / w, c = this.tone('sand'), u = rand(-1, 1) * (e.r || 1), i, v = w * rand(1.3, 2);
+    i = P.add(K.haze, e.x - z * u, e.y + rand(0, 0.12), e.z + x * u, x * v, rand(0.05, 0.3), z * v, rand(1.4, 2.6), rand(0.16, 0.28), rand(0.6, 1.1));
+    P.tint(i, Math.min(1, c[0] * 1.3), Math.min(1, c[1] * 1.35), Math.min(1, c[2] * 1.4), rand(0.10, 0.24) * Math.min(1.4, 0.4 + w * 0.4)); this._over(i, e);
+  };
+  X._sandfallAt = function (e) {                                                                  // the fall itself is a picture of the scene; here is what it stirs up
+    var a = Math.random() * TAU, c = this.tone('sand'), x = Math.cos(a), z = Math.sin(a), r = e.r || 0.3, i, n;
+    i = this.P.add(K.haze, e.x + x * r * 0.6, e.y + 0.1, e.z + z * r * 0.6, x * 0.5, rand(0.1, 0.4), z * 0.5, rand(1.8, 3), r * 0.7, r * rand(1.6, 2.6));
+    this.P.tint(i, Math.min(1, c[0] * 1.3), Math.min(1, c[1] * 1.35), Math.min(1, c[2] * 1.4), 0.2);
+    for (n = 0; n < 3 * this.many; n++) { i = this.P.add(K.crumb, e.x + rand(-r, r) * 0.6, e.y + 0.05, e.z + rand(-r, r) * 0.6, rand(-0.9, 0.9), rand(0.4, 1.5), rand(-0.9, 0.9), rand(0.4, 0.8), rand(0.002, 0.005)); this.P.tint(i, c[0], c[1], c[2], 1); }
   };
   X._emberAt = function (e) {                                                                     // a fire pan breathes out a glowing speck now and then
     this.P.add(K.ember, e.x + rand(-1, 1) * (e.r || 0.1), e.y, e.z + rand(-1, 1) * (e.r || 0.1), rand(-0.2, 0.2), rand(0.7, 1.9), rand(-0.2, 0.2), rand(1, 2.6), rand(0.0022, 0.0045));
@@ -14926,6 +14974,140 @@ module.exports = {
     sounds: [{id: 'stream', p: [-7, 0, 0], r: 12}, {id: 'stream', p: [7, 0, 0], r: 12}],
     spawns: {a: [[0.5, 0, 12.5, 0], [3.5, 0, 12.5, 0], [1, 0, 14.5, 0]], b: [[-0.5, 0, -12.5, 3.142], [-3.5, 0, -12.5, 3.142], [-1, 0, -14.5, 3.142]]},
     perches: [[-6, 0.233, 0], [6, 0.233, 0], [0, 0, -7.4], [0, 0, 7.8]]
+  },
+  sunken: {
+    kit: '',
+    half: [14, 16],
+    solids: [
+      {k: 'box', min: [-14.5, -1, -16.5], max: [-14, 7, 16.5], surf: 'air', role: 'bounds', player: 1},
+      {k: 'box', min: [14, -1, -16.5], max: [14.5, 7, 16.5], surf: 'air', role: 'bounds', player: 1},
+      {k: 'box', min: [-14.5, -1, -16.5], max: [14.5, 7, -16], surf: 'air', role: 'bounds', player: 1},
+      {k: 'box', min: [-14.5, -1, 16], max: [14.5, 7, 16.5], surf: 'air', role: 'bounds', player: 1},
+      {k: 'box', min: [-14, -0.6, -16], max: [14, 0, 16], surf: 'sandstone', role: 'floor'},
+      {k: 'box', min: [14.9, -0.6, -20], max: [18, 0.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, -0.6, -20], max: [-14.9, 0.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, -0.6, 16.9], max: [18, 0.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, -0.6, -20], max: [-8, 0.5, -16.9], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [8, -0.6, -20], max: [18, 0.5, -16.9], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [15.032, 0.5, -20], max: [18, 1.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 0.5, -20], max: [-15.032, 1.5, -13.38], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 0.5, -11.68], max: [-15.032, 1.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 0.5, 17.032], max: [18, 1.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 0.5, -20], max: [-7.94, 1.5, -17.032], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [7.94, 0.5, -20], max: [18, 1.5, -17.032], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [15.163, 1.5, -20], max: [18, 2.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 1.5, -20], max: [-15.163, 2.5, -13.38], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 1.5, -11.68], max: [-15.163, 2.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 1.5, 17.163], max: [18, 2.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 1.5, -20], max: [-7.88, 2.5, -17.163], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [7.88, 1.5, -20], max: [18, 2.5, -17.163], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [15.295, 2.5, -20], max: [18, 3.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 2.5, -20], max: [-15.295, 3.5, -13.38], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 2.5, -11.68], max: [-15.295, 3.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 2.5, 17.295], max: [18, 3.5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 2.5, -20], max: [-7.82, 3.5, -17.295], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [7.82, 2.5, -20], max: [18, 3.5, -17.295], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [15.46, 3.5, -20], max: [18, 5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 3.5, -20], max: [-15.46, 5, -13.38], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 3.5, -11.68], max: [-15.46, 5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 3.5, 17.46], max: [18, 5, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 3.5, -20], max: [-7.745, 5, -17.46], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [7.745, 3.5, -20], max: [18, 5, -17.46], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [15.69, 5, -20], max: [18, 7, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 5, -20], max: [-15.69, 7, -13.38], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 5, -11.68], max: [-15.69, 7, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 5, 17.69], max: [18, 7, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 5, -20], max: [-7.64, 7, -17.69], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [7.64, 5, -20], max: [18, 7, -17.69], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [16.019, 7, -20], max: [18, 10, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 7, -20], max: [-16.019, 10, -13.38], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 7, -11.68], max: [-16.019, 10, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 7, 18.019], max: [18, 10, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 7, -20], max: [-7.49, 10, -18.019], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [7.49, 7, -20], max: [18, 10, -18.019], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [16.546, 10, -20], max: [18, 15, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 10, -20], max: [-16.546, 15, -13.38], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 10, -11.68], max: [-16.546, 15, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 10, 18.546], max: [18, 15, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 10, -20], max: [-7.25, 15, -18.546], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [7.25, 10, -20], max: [18, 15, -18.546], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [17.599, 15, -20], max: [18, 26, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 15, -20], max: [-17.599, 26, -13.38], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 15, -11.68], max: [-17.599, 26, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 15, 19.599], max: [18, 26, 20], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-18, 15, -20], max: [0, 26, -19.599], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [0, 15, -20], max: [18, 26, -19.599], surf: 'sandstone', role: 'wall'},
+      {k: 'box', min: [-15.3, -0.6, -17.3], max: [-14, 0.1, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, -17.3], max: [15.3, 0.1, -16], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, -17.3], max: [-14.25, 0.3, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, -17.3], max: [15.3, 0.3, -16.25], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, -17.3], max: [-14.5, 0.5, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, -17.3], max: [15.3, 0.5, -16.5], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, -17.3], max: [-14.75, 0.7, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, -17.3], max: [15.3, 0.7, -16.75], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [14, -0.6, -17.3], max: [15.3, 0.1, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, 16], max: [15.3, 0.1, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [14.25, -0.6, -17.3], max: [15.3, 0.3, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, 16.25], max: [15.3, 0.3, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [14.5, -0.6, -17.3], max: [15.3, 0.5, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, 16.5], max: [15.3, 0.5, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [14.75, -0.6, -17.3], max: [15.3, 0.7, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'box', min: [-15.3, -0.6, 16.75], max: [15.3, 0.7, 17.3], surf: 'sand', role: 'drift'},
+      {k: 'cyl', x: -0.172, z: -0.136, r: 2.379, y0: 0, y1: 0.3, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'cyl', x: -0.17, z: -0.058, r: 2.375, y0: 0.3, y1: 0.6, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'cyl', x: -0.032, z: -0.011, r: 2.33, y0: 0.6, y1: 0.9, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'cyl', x: 0.085, z: 0.029, r: 2.299, y0: 0.9, y1: 1.2, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'cyl', x: 0.195, z: 0.065, r: 2.264, y0: 1.2, y1: 1.5, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'cyl', x: 0.279, z: 0.103, r: 2.214, y0: 1.5, y1: 1.8, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'cyl', x: 0.34, z: 0.134, r: 2.148, y0: 1.8, y1: 2.1, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'cyl', x: 0.366, z: 0.149, r: 2.068, y0: 2.1, y1: 2.4, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'cyl', x: 0.32, z: 0.14, r: 1.922, y0: 2.4, y1: 2.7, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'cyl', x: 0.228, z: 0.105, r: 1.687, y0: 2.7, y1: 3, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'cyl', x: 0.093, z: 0.035, r: 1.328, y0: 3, y1: 3.3, surf: 'bronze', role: 'bell', id: 'fallen'},
+      {k: 'box', min: [-14, 0, 4.6], max: [-8.6, 1.12, 10.6], surf: 'sandstone', role: 'dais'},
+      {k: 'box', min: [-8.6, 0, 7.2], max: [-7.1, 0.187, 10], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [-13.4, 0, 3.1], max: [-10.8, 0.187, 4.6], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [-8.6, 0, 7.2], max: [-7.4, 0.373, 10], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [-13.4, 0, 3.4], max: [-10.8, 0.373, 4.6], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [-8.6, 0, 7.2], max: [-7.7, 0.56, 10], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [-13.4, 0, 3.7], max: [-10.8, 0.56, 4.6], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [-8.6, 0, 7.2], max: [-8, 0.747, 10], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [-13.4, 0, 4], max: [-10.8, 0.747, 4.6], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [-8.6, 0, 7.2], max: [-8.3, 0.933, 10], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [-13.4, 0, 4.3], max: [-10.8, 0.933, 4.6], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [3.1, 0, 6.8], max: [5.7, 1.2, 8.1], surf: 'sandstone', role: 'fallen'},
+      {k: 'box', min: [-5.6, 0, 2.4], max: [-4.3, 1.2, 4.8], surf: 'sandstone', role: 'fallen'},
+      {k: 'box', min: [9.7, 0, 10.8], max: [11.5, 1.2, 12.6], surf: 'sandstone', role: 'fallen'},
+      {k: 'box', min: [8.2, 0, 2], max: [9.1, 0.6, 5.2], surf: 'sandstone', role: 'stele'},
+      {k: 'box', min: [8.27, 0.6, 2], max: [9.17, 1.2, 5.2], surf: 'sandstone', role: 'stele'},
+      {k: 'box', min: [8.34, 1.2, 2], max: [9.24, 1.8, 5.2], surf: 'sandstone', role: 'stele'},
+      {k: 'box', min: [8.41, 1.8, 2], max: [9.31, 2.4, 5.2], surf: 'sandstone', role: 'stele'},
+      {k: 'box', min: [8.48, 2.4, 2], max: [9.38, 3, 5.2], surf: 'sandstone', role: 'stele'},
+      {k: 'box', min: [8.6, 0, -10.6], max: [14, 1.12, -4.6], surf: 'sandstone', role: 'dais'},
+      {k: 'box', min: [7.1, 0, -10], max: [8.6, 0.187, -7.2], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [10.8, 0, -4.6], max: [13.4, 0.187, -3.1], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [7.4, 0, -10], max: [8.6, 0.373, -7.2], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [10.8, 0, -4.6], max: [13.4, 0.373, -3.4], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [7.7, 0, -10], max: [8.6, 0.56, -7.2], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [10.8, 0, -4.6], max: [13.4, 0.56, -3.7], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [8, 0, -10], max: [8.6, 0.747, -7.2], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [10.8, 0, -4.6], max: [13.4, 0.747, -4], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [8.3, 0, -10], max: [8.6, 0.933, -7.2], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [10.8, 0, -4.6], max: [13.4, 0.933, -4.3], surf: 'sandstone', role: 'step'},
+      {k: 'box', min: [-5.7, 0, -8.1], max: [-3.1, 1.2, -6.8], surf: 'sandstone', role: 'fallen'},
+      {k: 'box', min: [4.3, 0, -4.8], max: [5.6, 1.2, -2.4], surf: 'sandstone', role: 'fallen'},
+      {k: 'box', min: [-11.5, 0, -12.6], max: [-9.7, 1.2, -10.8], surf: 'sandstone', role: 'fallen'},
+      {k: 'box', min: [-9.1, 0, -5.2], max: [-8.2, 0.6, -2], surf: 'sandstone', role: 'stele'},
+      {k: 'box', min: [-9.17, 0.6, -5.2], max: [-8.27, 1.2, -2], surf: 'sandstone', role: 'stele'},
+      {k: 'box', min: [-9.24, 1.2, -5.2], max: [-8.34, 1.8, -2], surf: 'sandstone', role: 'stele'},
+      {k: 'box', min: [-9.31, 1.8, -5.2], max: [-8.41, 2.4, -2], surf: 'sandstone', role: 'stele'},
+      {k: 'box', min: [-9.38, 2.4, -5.2], max: [-8.48, 3, -2], surf: 'sandstone', role: 'stele'}
+    ],
+    water: [],
+    dyn: [{id: 'plateA', kind: 'gong', pivot: [-11.7, 7.4, -0.5], r: 0.8, cy: 2.7, th: 0.09, axis: 'x', mass: 70, surf: 'bronze'}, {id: 'plateB', kind: 'gong', pivot: [11.7, 7.4, 0.5], r: 0.8, cy: 2.7, th: 0.09, axis: 'x', mass: 70, surf: 'bronze'}],
+    sounds: [{id: 'wind', p: [0, 5, -18], r: 30}, {id: 'sandfall', p: [-9.4, 0.4, 2.2], r: 9}, {id: 'sandfall', p: [6.4, 0.4, 13.8], r: 9}],
+    spawns: {a: [[0, 0, 12.6, 0], [-1.2, 0, 14.2, 0], [1.2, 0, 14.2, 0]], b: [[0, 0, -12.6, 3.142], [1.2, 0, -14.2, 3.142], [-1.2, 0, -14.2, 3.142]]},
+    perches: [[-6.6, 0, 0], [6.6, 0, 0], [0, 0, -6.4], [0, 0, 6.4]]
   }
 };
 
@@ -16863,9 +17045,9 @@ var Greybox = require('./greybox');
 var PLAYER = 1;     // stops people only
 var SOFT = 2;       // blocks sight only
 var SLIP = 4;       // nobody can climb or stand on it
-var SLIPPERY = { vat: 1, lid: 1, lantern: 1, trunk: 1, pole: 1, column: 1, burner: 1, stele: 1, gate: 1, wall: 1, wheel: 1, frame: 1, bounds: 1 };
+var SLIPPERY = { vat: 1, lid: 1, lantern: 1, trunk: 1, pole: 1, column: 1, burner: 1, stele: 1, gate: 1, wall: 1, bell: 1, wheel: 1, frame: 1, bounds: 1 };
 
-var CELL = 2, GX = 16, GZ = 18, X0 = -16, Z0 = -18, X1 = X0 + GX * CELL, Z1 = Z0 + GZ * CELL;
+var CELL = 2, GX = 18, GZ = 20, X0 = -18, Z0 = -20, X1 = X0 + GX * CELL, Z1 = Z0 + GZ * CELL;
 var EPS = 1e-6, NONE = -1000;
 
 function World(name, spec) {
@@ -17187,13 +17369,8 @@ World.prototype.probe = function (out) { out[0] = 0; out[1] = 0; out[2] = 0; ret
 var LOBBY = {
   half: [9, 9], radius: 12, spawns: { a: [[0, 0, 0, 0]], b: [] },
   solids: [
-    { k: 'box', min: [-9, -0.6, -9], max: [9, 0, 9], surf: 'wood', role: 'floor' },
-    { k: 'box', min: [-3.4, 0, -4.3], max: [3.4, 2.3, -4.2], surf: 'paper', role: 'wall' },
-    { k: 'box', min: [-3.6, 2.3, -4.36], max: [3.6, 2.46, -4.14], surf: 'wood', role: 'wall' },
-    { k: 'cyl', x: -3.5, z: -4.25, r: 0.14, y0: 0, y1: 3.2, surf: 'wood', role: 'column' },
-    { k: 'cyl', x: 3.5, z: -4.25, r: 0.14, y0: 0, y1: 3.2, surf: 'wood', role: 'column' },
-    { k: 'cyl', x: -5.4, z: -2.6, r: 0.32, y0: 0, y1: 1.9, surf: 'stone', role: 'lantern' },
-    { k: 'cyl', x: 5.4, z: -2.6, r: 0.32, y0: 0, y1: 1.9, surf: 'stone', role: 'lantern' }
+    { k: 'box', min: [-1.75, -0.6, -2.6], max: [2.1, 0, 9], surf: 'sandstone', role: 'floor' },
+    { k: 'box', min: [-9, -0.8, -3.6], max: [9, -0.12, 9], surf: 'sand', role: 'floor' }
   ]
 };
 
@@ -29748,7 +29925,7 @@ module.exports = Match;
 defs["js/lobby.js"] = [function (require, module, exports) {
 'use strict';
 /**
- * The scene behind the menus: the player's courier on the terrace, the weapon on show, and the camera. Menu code uses only this:
+ * The scene behind the menus: the player's courier on the crest of a dune, the weapon on show, and the camera. Menu code uses only this:
  *
  *   enter()              the menu becomes visible (also after every match)
  *   update(dt, screen)   'lobby', 'style', 'results' have a view of their own, all other screens share the first one
@@ -29773,17 +29950,17 @@ var Scene = null;
 try { Scene = require('./scene'); } catch (e) { Scene = null; }
 var m4 = M.m4;
 
-/** Camera, the point it looks at, and how the courier stands: a third turned towards the lantern light, so that weapon, robe and scarf all show.
+/** Camera, the point it looks at, and how the courier stands: a little turned away from the low sun, so that weapon, robe and scarf all show.
     He is seen in the middle of what the panels leave free: between them in the lobby, left of the sheet with the robes. */
-var VIEW = { lobby: [0.77, 1.5, 4.0, 0.14, 1.03, 0, Math.PI - 0.34], style: [1.65, 1.6, 3.7, 1.45, 1.0, 0, Math.PI + 0.1], results: [0.2, 1.6, 4.2, 0, 1.1, 0, Math.PI - 0.1] };
-var FACE = Math.PI + 0.2;                                   // straight towards the camera: for a greeting
+var VIEW = { lobby: [0.3, 1.0, 4.5, 0.05, 1.12, 0, Math.PI - 0.34], style: [1.65, 1.35, 3.8, 1.45, 1.08, 0, Math.PI + 0.1], results: [0.2, 1.2, 4.4, 0, 1.12, 0, Math.PI - 0.1] };
+var FACE = Math.PI + 0.07;                                  // straight towards the camera: for a greeting
 var GREET = ['salute', 'wave', 'letter'], IDEAS = ['lobby_glove', 'lobby_look'];
 /** Do the eyes stay on the viewer while a gesture is played? */
 var EYES = { wave: 1, salute: 0.4, letter: 0.15, lobby_glove: 0, lobby_look: 0 };
 /** Weapons whose shape on show is not the resting one: clip and share of it, box of that shape, turned to face the viewer. */
 var SHOW = { arcblade: { clip: 'Open', u: 0.9, box: [-0.25, -0.09, -0.02, 0.25, 0.27, 0.02], turn: 0 } };
 /** What the figure stands on, and a breeze that keeps the silk in the air. */
-var AIR = { env: { wind: [2.7, -1.2] }, support: function () { return 0; } };
+var AIR = { env: { wind: [2.5, 2.0] }, support: function () { return 0; } };
 var LONG = 1.0;                                             // metres: a weapon of this length fills the width it is given
 var SLOTS = ['primary', 'secondary', 'melee'];
 
@@ -29800,6 +29977,7 @@ function Lobby(g) {
     for (var i = 0; i < w.meshes.length; i++) this.scene.statics.push(this.r.createMesh(w.meshes[i]));
   }
   w.meshes = null;
+  if (this.scene.env && this.scene.env.wind) AIR.env = this.scene.env;
   this.cam = new R.Camera();
   this.eye = VIEW.lobby.slice(); this.eyeV = [0, 0, 0, 0, 0, 0];
   this.screen = '';
@@ -29884,7 +30062,7 @@ Lobby.prototype.update = function (dt, screen) {
   a.spawnT += dt; a.swapT = Math.max(0, a.swapT - dt);       // clocks that a duel would count
   a.yaw += M.clamp((this.spin - a.yaw) * Math.min(1, dt * 7), -5.5 * dt, 5.5 * dt);          // as fast as a person turns; the feet follow in steps
   this._live(dt, a);
-  if (this.time - this.seen < 0.5) a.view.update(dt, AIR);   // stands still behind the screens that hide the terrace
+  if (this.time - this.seen < 0.5) a.view.update(dt, AIR);   // stands still behind the screens that hide the crest
   this.fx.update(dt);
   this._camera(dt);
 };
@@ -29937,9 +30115,9 @@ Lobby.prototype.render = function (o) {
   r.begin();
   this.opt.emote = o.won ? 1 : (end && o.won === false ? 2 : 0);
   if (o.avatar || end) {                                     // (results: a painting covers the scene as soon as it is loaded)
-    // the lanterns are far away: a warm lamp from the front, a cold one from behind that lifts the dark robe off the dark lake
-    r.addLight(-1.0, 1.7, 2.5, 4.4, 2.2, 1.5, 0.95);
-    r.addLight(1.4, 1.7, -1.5, 3.4, 0.8, 1.1, 1.9);
+    // the sun stands behind him: light thrown back by the sand lets mask and robe be read from the front, a second one draws the edge that the sun sees
+    r.addLight(-0.85, 1.75, 1.75, 2.5, 1.5, 1.14, 0.76);
+    r.addLight(0.95, 2.1, -1.15, 2.3, 2.6, 1.95, 1.2);
     this.avatar.view.draw(r, this.time, this.opt);
     this.seen = this.time;
     if (this.clip === 'letter' && this.busy > 0) this._letter(r, 5 - this.busy);
@@ -29973,7 +30151,7 @@ Lobby.prototype._weapon = function (pv) {
   Assets.pose(md, c || null, c ? (k ? c.dur * k.u : this.time % c.dur) : 0, p);
   o.pose = p; o.tint = h.tint; o.metalTint = h.metalTint; o.em = h.em; o.gloss = h.gloss || 0;
   r.addLight(_cw[12] - X[0] * 0.75 + Y[0] * 0.8 - Z[0] * 0.7, _cw[13] - X[1] * 0.75 + Y[1] * 0.8 - Z[1] * 0.7, _cw[14] - X[2] * 0.75 + Y[2] * 0.8 - Z[2] * 0.7, 2.4, 3.4, 2.9, 2.3);
-  r.addLight(_cw[12] + X[0] * 0.9 - Y[0] * 0.2 + Z[0] * 0.35, _cw[13] + X[1] * 0.9 - Y[1] * 0.2 + Z[1] * 0.35, _cw[14] + X[2] * 0.9 - Y[2] * 0.2 + Z[2] * 0.35, 1.8, 0.7, 0.95, 1.35);
+  r.addLight(_cw[12] + X[0] * 0.9 - Y[0] * 0.2 + Z[0] * 0.35, _cw[13] + X[1] * 0.9 - Y[1] * 0.2 + Z[1] * 0.35, _cw[14] + X[2] * 0.9 - Y[2] * 0.2 + Z[2] * 0.35, 1.8, 0.95, 0.9, 0.82);
   r.drawModel(md, _m, o);
 };
 
@@ -30051,13 +30229,14 @@ var CROPS = {
   hollow: ['key4_hollow', 0.5, 0.5, 1, 0x3d3a63, 0x181630],
   gate: ['key4_hollow', 0.74, 0.4, 1.9, 0x3b3a66, 0x1b1a34],
   letter: ['key4_hollow', 0.33, 0.42, 1.8, 0x3f3a62, 0x1a1730],
+  sunken: ['key9_sunken', 0.5, 0.5, 1, 0x8c7657, 0x2b241c],
   duo: ['key5_duo', 0.5, 0.42, 1, 0x2d2b2f, 0x1c1a1e],
   ibis: ['key5_duo', 0.325, 0.27, 2.0, 0x2d2b2f, 0x1c1a1e],
   hart: ['key5_duo', 0.655, 0.25, 2.0, 0x2d2b2f, 0x1c1a1e],
   echo: ['key7_echo', 0.5, 0.5, 1, 0x4b3f45, 0x1c1719],
   fan: ['key8_fan', 0.5, 0.5, 1, 0x3a3358, 0x17142a]
 };
-var WEATHER = { court: 'snow', bell: 'snow', foundry: 'dust', cloth: 'dust', hollow: 'petal', gate: 'petal', letter: 'petal', fan: 'petal', title: 'paper', crane: 'paper', echo: 'leaf', duo: 'paper' };
+var WEATHER = { court: 'snow', bell: 'snow', foundry: 'dust', cloth: 'dust', hollow: 'petal', gate: 'petal', letter: 'petal', sunken: 'dust', fan: 'petal', title: 'paper', crane: 'paper', echo: 'leaf', duo: 'paper' };
 
 var Art = {};
 var seen = {};               // file -> time of its first frame on screen, for the fade-in
@@ -31118,7 +31297,7 @@ module.exports = function (Screens) {
     if (o.next) { ui.icon('next', x + w - 5, cy, 9, C.faint); iw = 15; }
     if (info) iw += ui.text(info, x + w - iw, cy, 11.5, o.col || C.dim, { al: 'r', st: 1, sh: 0.6, maxW: w * 0.62 }) + 6;
     var nw = ui.text(name, x + (held ? 3 : 0), cy, o.size || 16, BONE, { st: 2, ls: zh() ? 2.5 : 0.3, sh: 0.7, maxW: w - iw });
-    if (news) ui.rect(x + nw + 6, y + h / 2 - 7, 5, 5, C.red, { r: 2.5 });
+    if (news) ui.rect(nw + 15 > w - iw ? x - 9 : x + nw + 6, y + h / 2 - (nw + 15 > w - iw ? 2 : 7), 5, 5, C.red, { r: 2.5 });       // in front, where there is no room behind
     hair(ui, x, y + h - 0.4, w);
     if (!ui.tapped(x - 8, y, w + 16, h)) return false;
     Audio.play('tap', 0.6);
@@ -31205,7 +31384,7 @@ module.exports = function (Screens) {
       return false;
     }
     if (c.runs < 1) {
-      l = ui.wrap(of(['九程，三座场。每过一程，折一道新法；走到哪里，全看你怎么折。', 'Nine stages over three courts. After each of them you learn a new fold, and no two runs fold alike.']), 12.5, 1, w - 6, true);
+      l = ui.wrap(of(['九程，三座场。每过一程，折一道新法；走到哪里，全看你怎么折。', 'Nine stages, a new fold after each. No two runs fold alike.']), 12.5, 1, w - 6, true);
       for (i = 0; i < l.length; i++) ui.text(l[i], x + w / 2, y + 16 + i * 19, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
       y += 14 + l.length * 19;
     } else {

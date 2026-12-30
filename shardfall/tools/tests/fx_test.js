@@ -9,7 +9,7 @@ var fs = require('fs'), path = require('path'), Module = require('module');
 var DIR = path.resolve((require.main === module && process.argv[2]) || path.join(__dirname, '..', '..', 'minigame', 'js'));
 var SURF = 'stone sandstone wood bronze ceramic plaster snow cloth water paper leaf sand air'.split(' ');
 var GUNS = 'pulsar hornet breaker tricore farsight comet sidekick zip verdict'.split(' ');
-var COURTS = ['court', 'foundry', 'hollow'];
+var COURTS = ['court', 'foundry', 'hollow', 'sunken'];
 var DT = 1 / 60;
 
 /* ------------------------------------------------------------- stand-ins */

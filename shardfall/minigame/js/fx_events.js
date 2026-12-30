@@ -32,7 +32,9 @@ var TONE = {
 };
 var LOCAL = {
   foundry: { stone: [0.58, 0.36, 0.22], sandstone: [0.68, 0.39, 0.20], sand: [0.72, 0.48, 0.28], plaster: [0.80, 0.52, 0.26], cloth: [0.70, 0.36, 0.12], ceramic: [0.62, 0.45, 0.33] },
-  hollow: { stone: [0.42, 0.45, 0.46], wood: [0.36, 0.27, 0.20] }
+  hollow: { stone: [0.42, 0.45, 0.46], wood: [0.36, 0.27, 0.20] },
+  sunken: { stone: [0.60, 0.47, 0.33], sandstone: [0.64, 0.48, 0.32], sand: [0.70, 0.54, 0.37], bronze: [0.30, 0.27, 0.19] },
+  lobby: { sandstone: [0.66, 0.50, 0.33], sand: [0.72, 0.55, 0.36] }
 };
 /** Freshly broken surfaces: wood and bronze have a stronger colour than their dust, sandstone is paler than its weathered skin, or a chip in the shade looks like an ember. */
 var BARE = { stone: [0.58, 0.59, 0.61], sandstone: [0.65, 0.45, 0.335], wood: [0.62, 0.46, 0.29], bronze: [0.80, 0.50, 0.23] };

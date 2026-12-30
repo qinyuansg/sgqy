@@ -16,7 +16,7 @@ var SFA = require(path.join(ROOT, 'js', 'sfa.js')), World = require(path.join(RO
 
 /** Pictures of ground cover and their letters. Snow has a depth: a = a film, A = one STEP (metres) .. P = sixteen. */
 var COVER = { snow: 'a', sand: 's', moss: 'm', gravel: 'g', pebbles: 'g' };
-var IDS = ['court', 'foundry', 'hollow'], X0 = -14, Z0 = -16, NX = 112, NZ = 128, D = 0.25, STEP = 0.02, MOST = 16, HIGH = 0.35, TOP = 1.2;
+var IDS = ['court', 'foundry', 'hollow', 'sunken'], X0 = -14, Z0 = -16, NX = 112, NZ = 128, D = 0.25, STEP = 0.02, MOST = 16, HIGH = 0.35, TOP = 1.2;
 /** Where one looks into a cell, in shares of it from its middle. */
 var SPOTS = [[0, 0], [-0.28, -0.2], [0.24, -0.28], [-0.2, 0.28], [0.28, 0.24]], NS = SPOTS.length;
 /** Things as high as this at most (a screen) have a grid of their own, with cells of about FINE metres. */
