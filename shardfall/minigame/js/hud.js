@@ -575,8 +575,9 @@ HUD.prototype._ears = function () {
     al = Math.min(1, (e.len - e.t) / 0.12) * M.clamp01(e.t / 0.45) * (0.62 + 0.38 * e.k);
     n = e.kind === 'shot' ? 3 : (e.kind === 'step' ? 2 : 1); w = n === 1 ? 0.34 : 0.17;
     for (j = 0; j < n; j++) {
-      r = 78 + j * 6;
-      ui.arc(cx, cy, r, 4.6, a - w - j * 0.045 - 0.02, a + w + j * 0.045 + 0.02, 0x0c0807, al * 0.42);
+      r = 78 + j * 6.5;
+      ui.arc(cx, cy, r, 10, a - w - j * 0.045 - 0.05, a + w + j * 0.045 + 0.05, 0x0c0807, al * 0.16);                // before snow, too
+      ui.arc(cx, cy, r, 5.4, a - w - j * 0.045 - 0.025, a + w + j * 0.045 + 0.025, 0x0c0807, al * 0.72);
       ui.arc(cx, cy, r, n === 1 ? 2.8 : 2.2, a - w - j * 0.045, a + w + j * 0.045, WHITE, al * (1 - j * 0.2));
     }
     if (n > 1) continue;

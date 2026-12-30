@@ -77,6 +77,9 @@ module.exports = function (T, H) {
     m.startRound(); m.until('live'); m.still(); m.fold(m.foe, m.me); T.ok(c.tip === null, 'none after a round that was won');
     var s = c.sum(); T.ok(s.n === 6 && s.lost === 5 && s.won === 1 && s.tip && s.first, 'the sum of the duel: ' + JSON.stringify([s.n, s.lost, s.won]));
     var q = court({ settings: { classic: true } }); q.fold(q.me, q.foe); T.ok(!q.coach.tip, 'none as the version before');
+    q = court({ settings: { mouseAuto: false } }); q.coach.update = function () {}; var said = [];
+    for (i = 0; i < 4; i++) { if (q.phase !== 'live') { q.startRound(); q.until('live'); q.still(); } q.coach.desk = true; q.coach.auto = false; q.coach.r.shots = 12; q.coach.r.hits = 1; q.coach.r.sight = 2; q.fold(q.me, q.foe); said.push(q.coach.tip.id); }
+    T.ok(said.filter(function (x) { return x === 'auto'; }).length === 1 && said[1] === 'auto', 'the help for the mouse is named once: ' + said);
   });
 
   T.test('the sign "behind cover" never gives away somebody who has not just been seen', function () {

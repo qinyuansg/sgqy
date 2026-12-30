@@ -15,7 +15,7 @@ function blank() {
     blind: 0, late: 0, lost: 0, won: 0 };
 }
 
-function Coach(match) { this.m = match; this.rounds = []; this.r = null; this.tip = null; this.told = ''; this.tickT = 0; this.seen = false; this.seenAt = -9; this.volT = -9; this.volN = 0; }
+function Coach(match) { this.m = match; this.rounds = []; this.r = null; this.tip = null; this.told = ''; this.offered = false; this.tickT = 0; this.seen = false; this.seenAt = -9; this.volT = -9; this.volN = 0; }
 
 Coach.prototype.round = function () { this.r = blank(); this.r.n = 1; this.tip = null; this.tickT = 0; this.seen = false; this.who = null; };
 
@@ -118,6 +118,9 @@ Coach.prototype.judge = function (r, k, told) {
   if (r.sight < 0) add(L, 100, 'lost', 'sound', 'find', '这一局没有见到对手。准星外的白弧是他的声音，朝它转过去。', 'You never saw your rival. The white strokes around your sights are his sounds: turn towards them.');
   else if (r.see > 2.5 * k && r.shots < 1) add(L, 80, 'shy', 'fire', 'track', '对手在画面里待了 ' + sec(r.see) + ' 秒，你还没有出手。' + (desk ? '按住左键就能射。' : (auto ? '把准星放到他身上，会自动射。' : '按住红印就能射。')),
     'He stood in your picture for ' + sec(r.see) + ' s and you never fired. ' + (desk ? 'Hold the left button.' : (auto ? 'Rest your aim on him and it shoots.' : 'Hold the red seal.')));
+  // whoever plays with a mouse does not know that it can be helped too: said once in a duel, when it goes wrong for the second time
+  if (k === 1 && desk && !auto && !this.offered && this.rounds.length > 1 && acc < 0.3) add(L, 95, 'auto', 'fire', 'track', '跟不住他？按 P 暂停，打开“自动射击（鼠标）”，准星停在他身上就会射。',
+    'Hard to follow him? Press P and switch on auto-fire for the mouse: it shoots while your aim rests on him.');
   if (r.unseen >= 30 * k && r.unseen >= r.taken * 0.4) add(L, 58 + Math.min(30, r.unseen / k * 0.3), 'blind', 'eye', 'find', '有 ' + Math.round(r.unseen) + ' 点伤害来自画面外。红弧在哪边，先往哪边转。', Math.round(r.unseen) + ' damage came from outside your view. Turn to the side of the red stroke first.');
   if (r.cover >= 3 * k && r.cover > r.shots * 0.15) add(L, 56 + Math.min(30, r.cover / k * 2.2), 'cover', 'wall', 'peek', '有 ' + Math.round(r.cover) + ' 箭打在掩体上。先横移一步，准星变红再射。', Math.round(r.cover) + ' shots ended on cover. Step aside first and fire when the sights turn red.');
   if (k === 1 && r.reload) add(L, 72, 'reload', 'reload', 'peek', '你在装箭时被折。先退到掩体后再装，或者换副手兵器接着射。', 'You were folded while reloading. Reload behind cover, or switch to your second weapon.');
@@ -134,6 +137,7 @@ Coach.prototype.judge = function (r, k, told) {
     if (L[i].id === told && L[i].id !== 'lost') L[i].score -= 18;
     if (!best || L[i].score > best.score) best = L[i];
   }
+  if (best.id === 'auto') this.offered = true;
   return best;
 };
 

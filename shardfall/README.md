@@ -22,6 +22,24 @@ and copies no existing title's assets or content.
 **Publishing to the App Store:** [`ios/`](ios) holds the iPhone app, the same game in a native shell;
 [`docs/appstore-publish-sop.md`](docs/appstore-publish-sop.md) (Chinese) leads through account, signing, listing and review.
 
+## What changed in version 5 ("Listen")
+
+It follows the owner's first play test: five minutes through a remote desktop window, a 0:5 defeat, rivals that were hard to find.
+
+- **Finding a rival.** Sounds that could be heard anyway show on the ring around the sights as white strokes: a direction, a little blurred,
+  no distance and no place. A round begins with the side the others start from. Nothing is ever seen through a wall.
+- **Knowing what helps.** Brackets show when aim assist is at work, a plate on the red seal when auto-fire is on and when it shoots,
+  a sign when a shot meant for a rival ended on cover. The mouse has switches of its own for both; before, a caught mouse silently had neither.
+- **Losing with a reason.** After a lost round one sentence names something that was counted in it and what to do about it. After two lost rounds
+  in a row the next one begins with a layer of paper armour, in casual 1v1 only, and it says so. "Play again" skips the long introduction.
+- **The practice yard.** Three exercises of 30 to 45 seconds (listen, follow, step and shoot) with personal bests and three marks each.
+  The advice on the results page leads straight to the one that fits.
+- **Seeing progress.** The results compare accuracy and the first hit with one's own last duels and name the next goal within reach.
+- **One language of colour**: white for hits and one's own state, vermilion for rivals and danger, gold for events and rewards.
+  Rivals carry an outline of light that grows with distance; the ink at low health keeps to the edge of the picture.
+- **A play record** of the last 40 duels in figures, on the device only (Settings), and a switch that takes the new help away to compare
+  like with like. [`docs/iphone-playtest.md`](docs/iphone-playtest.md) (Chinese) says how to use both on real phones.
+
 ## What changed in version 4 ("The Crossing")
 
 Four aims: a game one does not want to put down, a picture with an idea behind it, blows that are felt, and music that knows how bad things are.
@@ -83,6 +101,8 @@ node tools/pack-preview.js out/             # the preview and all its files in o
 node tools/repack.js                       # packs the asset files tighter, last step after changing them
 node tools/build-licences.js               # merges docs/licences/*.json into docs/LICENCES.md
 node tools/tests/run.js                    # simulation tests: ballistics, movement, props, bots, whole matches
+node tools/playtest/thumbs.js - novice     # a scripted player with two thumbs plays whole duels: a yardstick for comparing versions, not a person
+node tools/playtest/yard.js                # the same players in the practice yard
 ```
 
 `tools/art`, `tools/audio` and `tools/ui` hold the scripts that made the models, light, sounds and fonts
@@ -115,7 +135,7 @@ On a phone held in portrait the preview turns the picture sideways, so it still 
 | Weapons | tap a slot | 1, 2, 3 |
 | Pause | top-left button | Esc or P |
 
-Auto-fire, aim assist, look sensitivity, button size, mirrored controls (stick on the right), vibration, volumes, graphics quality
+Auto-fire and aim assist (for touch and for the mouse separately), the strokes for sounds, look sensitivity, button size, mirrored controls (stick on the right), vibration, volumes, graphics quality
 and language are in Settings. A tap skips the result of a round.
 
 ## What is in the game
@@ -150,6 +170,7 @@ shardfall/
       ballistics.js props.js actor.js combat.js bot.js events.js match.js     simulation
       crossing.js folds.js perks.js trek.js omens.js                          the run, its folds and stages, the sky over a round
       feel.js pace.js stands.js                     hits that are felt, even steps, the lamp and the sand
+      ears.js coach.js yard.js diary.js             strokes for sounds, advice, practice yard, play record
       anim.js cloth.js actor_view.js lobby.js       couriers: motion, robes, folding
       view.js hands.js viewposes.js                 first person
       fx*.js decals.js sprites.js                   effects and weather
@@ -160,6 +181,7 @@ shardfall/
     wechat-publish-sop.md           step-by-step publishing procedure (Chinese)
     LICENCES.md  licences/          origin and licence of every borrowed file
     appstore-publish-sop.md         the same for the App Store (Chinese)
+    iphone-playtest.md              how to test on real iPhones, and what counts as passed (Chinese)
     assets/                         store icons and listing screenshots
   ios/                 the iPhone app: Xcode project, Swift shell, privacy policy; its build copies the game from minigame/ and preview/
   preview/             browser harness (wx shim + generated bundle)
@@ -173,11 +195,14 @@ with or without the DevTools ES6 transform.
 
 What has been checked, on a computer without a graphics card:
 
-- 300 automated tests of the simulation, the run, the sound, the texts and the pictures (`node tools/tests/run.js`), all passing.
+- 310 automated tests of the simulation, the run, the sound, the texts and the pictures (`node tools/tests/run.js`), all passing.
 - Whole matches in headless Chromium in all four courts and quality levels, with real multi-touch events, with files that fail
   to load, with a lost graphics context, with both audio fallbacks, and three matches in a row; no errors and no growth of memory.
 - Layout in both languages at sizes from 640 x 360 to 1024 x 768, and against the notch, island and round corners of iPhones.
 - The listing screenshots are staged, but rendered by the game itself in the browser preview; they were not taken on a phone.
+
+Times to the first sight and first hit come from scripted players, contrast figures from pictures of the browser preview.
+Neither says how real people fare.
 
 The mix of the sound was judged by measurement, not by ear.
 
