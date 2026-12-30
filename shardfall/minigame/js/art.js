@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The paintings as named crops: title and share picture in the main package (minigame/art), the others in a package of their own (sub/keys), and the weather that drifts over them.
+ * The paintings as named crops: title, first page of the story and share picture in the main package (minigame/art), the others in a package of their own (sub/keys), and the weather that drifts over them.
  *   Art.pic(ui, 'bell', x, y, w, h, { a, pan: seconds since it appeared, fx, fy, z, soft, col, c2 })
  * A picture fades in when its file arrives; until then a quiet wash of the right colour stands in for it.
  */
@@ -8,6 +8,7 @@ var Loader = require('./loader');
 
 // file, focus (0..1 of the picture), zoom, stand-in colours (top, bottom)
 var CROPS = {
+  crest: ['keyA_crest', 0.5, 0.47, 1, 0xcfc2ac, 0x7a5f41],
   title: ['key1_title', 0.5, 0.5, 1, 0x7d6a78, 0x2a2028],
   crane: ['key1_title', 0.66, 0.34, 1.8, 0x8c7480, 0x3a2a30],
   court: ['key2_court', 0.5, 0.5, 1, 0x55697c, 0x232a33],
@@ -24,12 +25,12 @@ var CROPS = {
   echo: ['key7_echo', 0.5, 0.5, 1, 0x4b3f45, 0x1c1719],
   fan: ['key8_fan', 0.5, 0.5, 1, 0x3a3358, 0x17142a]
 };
-var WEATHER = { court: 'snow', bell: 'snow', foundry: 'dust', cloth: 'dust', hollow: 'petal', gate: 'petal', letter: 'petal', sunken: 'dust', fan: 'petal', title: 'paper', crane: 'paper', echo: 'leaf', duo: 'paper' };
+var WEATHER = { court: 'snow', bell: 'snow', foundry: 'dust', cloth: 'dust', hollow: 'petal', gate: 'petal', letter: 'petal', sunken: 'dust', fan: 'petal', crest: 'dust', title: 'paper', crane: 'paper', echo: 'leaf', duo: 'paper' };
 
 var Art = {};
 var seen = {};               // file -> time of its first frame on screen, for the fade-in
 
-var FIRST = { key1_title: 1, key5_duo: 1 };
+var FIRST = { keyA_crest: 1, key1_title: 1, key5_duo: 1 };
 function path(name) { var f = CROPS[name][0]; return (FIRST[f] ? 'art/' : 'sub/keys/') + f + '.jpg'; }
 
 /** Ask for the pictures (safe to call every frame) and unpack them for up to ms milliseconds. */

@@ -12,7 +12,7 @@
 | iPhone 工程（Swift 外壳 + 完整游戏，离线运行） | `shardfall/ios/SHARDFALL.xcodeproj` |
 | 图标 1024×1024、启动画面、中英文显示名 | `shardfall/ios/SHARDFALL/` |
 | 隐私清单、隐私政策网页（中英文，游戏内「设置 → 隐私」可打开） | `ios/SHARDFALL/PrivacyInfo.xcprivacy`、`ios/SHARDFALL/web/privacy.html` |
-| 商店截图 2868×1320，中英文各 6 张 | `shardfall/docs/assets/appstore/zh`、`…/en` |
+| 商店截图 2868×1320，中英文各 8 张 | `shardfall/docs/assets/appstore/zh`、`…/en` |
 | 商店文案、分级答案、审核备注 | 本文附录 |
 | 自动编译与模拟器试玩；可选的签名上传 | `.github/workflows/shardfall-ios.yml` |
 
@@ -140,7 +140,7 @@ A 注册开发者账号 → B 建立 App 记录 → C 编译并上传 → D Test
 
 ### E-5 「1.0 准备提交」页面
 
-1. 截图：iPhone 6.9 英寸一栏，按文件名顺序拖入 `docs/assets/appstore/en` 的 6 张；切到简体中文，拖入 `zh` 的 6 张。其他尺寸由系统缩放。
+1. 截图：iPhone 6.9 英寸一栏，按文件名顺序拖入 `docs/assets/appstore/en` 的 8 张；切到简体中文，拖入 `zh` 的 8 张。其他尺寸由系统缩放。
 2. 宣传文本、描述、关键词、技术支持网址、版权（`2026 你的姓名或公司名`）：附录 A。
 3. 构建版本：选 TestFlight 已验证过的那个。
 4. App 审核信息：不需要登录账号；联系人 🧑 填写；备注粘贴附录 C。

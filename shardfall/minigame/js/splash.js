@@ -12,7 +12,7 @@ var Loader = require('./loader');
 var F = require('./folds');
 
 var C = UI.COL;
-var INK = 0x120c10;
+var INK = 0x120c10, EARTH = 0x1c130c;
 var WEATHER_T = 0;
 
 var Splash = {};
@@ -28,13 +28,13 @@ function thread(ui, x, y, w, p, t, a) {
 /**
  * The name of the game. y = centre of the letters. The registered name stands there in every language: the platform compares
  * the title screen with it letter by letter. In English the international name follows in small letters, 46 k below.
- * The seal beside it shows a picture and no characters, and no other line stands near it.
+ * day: dark letters on a bright sky. The seal beside it shows a picture and no characters, and no other line stands near it.
  */
-Splash.logo = function (ui, cx, y, k, a) {
-  var w = ui.text(T.ZH.SHARDFALL, cx - 10 * k, y, 66 * k, 0xfff3dc, { al: 'c', st: 3, a: a, sh: 0.6, c2: 0xf3d9a8 }), sx = cx + w / 2 + 11 * k, sy = y + 13 * k;
+Splash.logo = function (ui, cx, y, k, a, day) {
+  var w = ui.text(T.ZH.SHARDFALL, cx - 10 * k, y, 66 * k, day ? 0x33241a : 0xfff3dc, { al: 'c', st: 3, a: a, sh: day ? 0 : 0.6, c2: day ? 0x4a3322 : 0xf3d9a8 }), sx = cx + w / 2 + 11 * k, sy = y + 13 * k;
   ui.seal(sx, sy, 29 * k, '', { a: a });
   ui.icon('crane', sx, sy, 23 * k, 0xf9ead0, a);
-  if (T.lang !== 'zh') ui.text(T('SHARDFALL'), cx, y + 46 * k, 17 * k, 0xf6dfb4, { al: 'c', st: 2, ls: 8 * k, a: a, sh: 0.6 });
+  if (T.lang !== 'zh') ui.text(T('SHARDFALL'), cx, y + 46 * k, 17 * k, day ? 0x4a3322 : 0xf6dfb4, { al: 'c', st: 2, ls: 8 * k, a: a, sh: day ? 0 : 0.6 });
   return w;
 };
 
@@ -49,12 +49,12 @@ Splash.boot = function (ui, dt, t, prog) {
   ui.begin(dt);
   W = ui.W; H = ui.H;
   WEATHER_T += dt;
-  Art.pic(ui, 'title', 0, 0, W, H, { pan: t });
-  Art.weather(ui, 'title', WEATHER_T, 0.7 * a);
-  ui.rect(0, H * 0.34, W, H * 0.66 + 1, INK, { a: 0, a2: 0.93 });
-  ui.rect(0, H * 0.72, W, H * 0.28 + 1, INK, { a: 0, a2: 0.6 });
+  // one figure on a ridge under a pale sun; the name stands in the empty sky
+  Art.pic(ui, 'crest', 0, 0, W, H, { pan: t });
+  Art.weather(ui, 'crest', WEATHER_T, 0.5 * a);
+  ui.rect(0, H * 0.6, W, H * 0.4 + 1, EARTH, { a: 0, a2: 0.92 });
   by = H - 62;
-  Splash.logo(ui, W / 2, by - (T.lang === 'zh' ? 66 : 82), 1, a);
+  Splash.logo(ui, W / 2, H * 0.25, 1, a, true);
   bw = Math.min(300, W * 0.44);
   thread(ui, W / 2 - bw / 2, by, bw, prog, t, a);
   ui.text(prog < 1 ? T('Folding the paper...') : T('Ready'), W / 2, by + 13, 10, C.dim, { al: 'c', st: 0, a: a });

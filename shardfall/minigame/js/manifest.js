@@ -4,7 +4,8 @@ module.exports = {
   art: { main: true, files: [
     ['art/icon_ink.png', 152694],
     ['art/key1_title.jpg', 194489],
-    ['art/key5_duo.jpg', 93179]
+    ['art/key5_duo.jpg', 93179],
+    ['art/keyA_crest.jpg', 118975]
   ] },
   arms: { files: [
     ['sub/arms/arm_bell_a.jpg', 114352],

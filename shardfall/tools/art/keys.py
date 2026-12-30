@@ -1,6 +1,6 @@
 """The two painted pictures of the desert, rendered from the scenes of the game: the card of the Sunken Bell and the crest for title and loading.
 
-    python keys.py sunken|crest [width] [samples]      writes minigame/sub/keys/key9_sunken.jpg or keyA_crest.jpg (width below 1500: only a trial in TMP)
+    python keys.py sunken|crest [width] [samples]      writes minigame/sub/keys/key9_sunken.jpg or minigame/art/keyA_crest.jpg (width below 1500: only a trial in TMP)
 
 One idea in each: something enormous, and one courier with a red scarf as its measure.
 """
@@ -55,7 +55,7 @@ def finish(rgb, name, w, expo=1.0, quality=88):
     a = a + np.random.default_rng(3).normal(0, 0.006, a.shape[:2] + (1,))
     if w < 1500:
         return img.save_jpg(os.path.join(TMP, name + '.jpg'), a, 90)
-    p = os.path.join(GAME, 'minigame', 'sub', 'keys', name + '.jpg')
+    p = os.path.join(GAME, 'minigame', *(('art',) if name == 'keyA_crest' else ('sub', 'keys')), name + '.jpg')
     while True:
         n = img.save_jpg(p, a, quality)
         if n <= 196 * 1024:
