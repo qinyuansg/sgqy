@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var port = window.webkit && webkit.messageHandlers && webkit.messageHandlers.game, saved = window.__saved || {};
-  var inset = [0, 0, 0, 0], heard = {}, sounds = [], away = false, game = null;
+  var inset = [0, 0, 0, 0], heard = {}, sounds = [], away = false, ringing = false, game = null;
   function send(o) { if (port) port.postMessage(o); }
   function call(what, arg) { (heard[what] || []).forEach(function (f) { try { f(arg); } catch (e) { console.error(e); } }); }
   function on(what) { return function (f) { (heard[what] = heard[what] || []).push(f); }; }
@@ -39,12 +39,23 @@
     if (away) return;
     sounds.forEach(function (c) { if (c.state !== 'running' && c.state !== 'closed') { try { var p = c.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} } });
   }
-  document.addEventListener('touchend', wake, true);
+  document.addEventListener('touchend', function () { ringing = false; wake(); }, true);
+  /** The app needs no touch for its sound, but a phone that is still busy starting can refuse it, or say it runs and stand still: asked again until it does. */
+  setInterval(function () {
+    if (away || ringing) return;
+    sounds.forEach(function (c) {
+      var t = c.currentTime;
+      if (c.state === 'running' && t === c.__t) { try { c.suspend().then(wake, wake); } catch (e) {} }
+      c.__t = t;
+    });
+    wake();
+  }, 2000);
 
   /** Called by the app. */
   window.__native = function (what, arg) {
     if (what === 'insets') { if (String(arg) !== String(inset)) { inset = arg; call('resize', info()); } return; }
     if (what === 'show' || what === 'hide') { if (away === (what === 'hide')) return; away = what === 'hide'; }
+    if (what === 'soundOff' || what === 'soundOn' || what === 'show') ringing = what === 'soundOff';
     call(what, {});
     if (what === 'show' || what === 'soundOn') { wake(); setTimeout(wake, 400); }
   };

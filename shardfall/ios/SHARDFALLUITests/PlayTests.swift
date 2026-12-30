@@ -27,7 +27,7 @@ final class PlayTests: XCTestCase {
             return String(decoding: data, as: UTF8.self)
         }
         var short: String {
-            "state \(text("state")) phase \(text("match.phase")) paused \(line("match.paused")) hp \(number("match.hp")) did \(line("did")) went \(line("went")) buttons [\(buttons.map(\.name).joined(separator: "|").prefix(300))] errors \(names("errors"))"
+            "state \(text("state")) phase \(text("match.phase")) paused \(line("match.paused")) hp \(number("match.hp")) did \(line("did")) sound \(names("sound")) loud \(number("loud")) went \(line("went")) buttons [\(buttons.map(\.name).joined(separator: "|").prefix(300))] errors \(names("errors"))"
         }
     }
 
@@ -69,6 +69,13 @@ final class PlayTests: XCTestCase {
             now = look()
         }
         return now
+    }
+
+    /// It has to be really heard, and the seconds are noted: a cold simulator on a busy Mac takes its time.
+    private func hear(_ what: String) {
+        let from = Date()
+        until("the sound", 40) { $0.names("sound").contains("running") && $0.number("loud") > 0.002 }
+        note("\(what): heard after \(Int(Date().timeIntervalSince(from))) s")
     }
 
     private func spot(_ x: Double, _ y: Double) -> XCUICoordinate {
@@ -216,9 +223,8 @@ final class PlayTests: XCTestCase {
         XCTAssertEqual(back.text("state"), "match", "the duel is gone")
         keep("back-from-home")
         tap("Back to the duel")
-        let on = until("the duel goes on") { $0.at("match.paused") as? Bool == false && $0.number("frames") > before.number("frames") }
-        note("sound after coming back: \(on.names("sound"))")
-        until("the sound", 10) { $0.names("sound").contains("running") && $0.number("loud") > 0.002 }
+        until("the duel goes on") { $0.at("match.paused") as? Bool == false && $0.number("frames") > before.number("frames") }
+        hear("sound after coming back")
         act("shooting after coming back", { $0.number("did.shots") > 0 }) { press("fire", $0, 0.5) }
 
         // the first swipe from the lower edge belongs to the game; it must not lead out of the duel
@@ -247,6 +253,6 @@ final class PlayTests: XCTestCase {
         let one = look()
         until("the game goes on") { $0.number("frames") > one.number("frames") + 10 }
         note("Chinese lobby, the privacy policy opened and closed, the game goes on")
-        until("the sound", 10) { $0.names("sound").contains("running") && $0.number("loud") > 0.002 }
+        hear("sound after a first start")
     }
 }
