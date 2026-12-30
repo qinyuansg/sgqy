@@ -2,7 +2,7 @@
 /**
  * Loader: brings groups of files (sub-packages) into memory without blocking a frame.
  *
- *   Loader.init(gl, r)     r = renderer (optional): averages the small versions of colour pictures in linear light
+ *   Loader.init(gl, r)     r = renderer (optional): averages the small versions of colour pictures in linear light and has a first look at the others
  *   Loader.need('court')   start loading a group (safe to call again); returns its job { prog, done, error }.
  *                          After an error the job stays failed until Loader.free(group) clears it.
  *                          A group the manifest does not know counts as empty and loaded.
@@ -117,7 +117,10 @@ function upload(it, path) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     if (rend && /_a\.\w+$/.test(path)) rend.mips(t, it.w, it.h);
-  } else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  } else {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    if (rend) rend.firstLook(t);
+  }
   it.tex = t;
   it.img = null;                                  // let the decoded picture go
 }

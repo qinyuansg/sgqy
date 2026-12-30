@@ -39,7 +39,6 @@ jobs:
           set -o pipefail
           xcodebuild build -project $PROJECT -scheme SHARDFALL -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath out/sim CODE_SIGNING_ALLOWED=NO 2>&1 | tee sim.log | grep -E "error:|warning:|BUILD" || { tail -40 sim.log; exit 1; }
       - name: Play
-        env: { PLACES: "foundry foundry+canvas court hollow" }      # while the black pictures are looked into; without it: the lobby and all courts
         run: sh shardfall/ios/rehearse.sh out/sim/Build/Products/Debug-iphonesimulator/SHARDFALL.app out/pictures
       - uses: actions/upload-artifact@v4
         if: always()

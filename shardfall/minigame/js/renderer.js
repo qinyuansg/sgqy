@@ -158,6 +158,7 @@ function Renderer(gl, P) {
   this.iconT = null; this.mipT = null;
   /** Screen effects set by the game each frame: chroma 0..1, desat 0..1, blur 0..1, tint [r,g,b,a]. */
   this.screenFx = { chroma: 0, desat: 0, blur: 0, tint: [0, 0, 0, 0] };
+  this.firstLook(this.whiteTex); this.firstLook(this.flatTex); this.firstLook(this.blackTex);
   this._rest();
 }
 
@@ -515,6 +516,29 @@ Renderer.prototype.mips = function (tex, w, h) {
     gl.copyTexSubImage2D(gl.TEXTURE_2D, l, 0, 0, 0, 0, a, b);
   }
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.depthMask(true);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  this._rest();
+};
+
+/**
+ * Look at a new texture once, one pixel of it. The WebKit of an iPhone simulator (iOS 26) loses the picture of a texture that is uploaded now and
+ * drawn with only some time later: it stays black for good. Pictures with smaller versions need no such call, making those is a look already.
+ */
+Renderer.prototype.firstLook = function (tex) {
+  var gl = this.gl, T, p;
+  this._fresh();
+  T = this.mipT || (this.mipT = this.target(512, 512, {}));
+  if (!T.ok) return;
+  p = this._fixed('mip');
+  this._state();
+  gl.disable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
+  this._use(p);
+  this._tex(0, tex);
+  gl.viewport(0, 0, 1, 1);
+  gl.uniform4f(p.u.uX, 0, 0, 0, 0);
+  this._full();
   gl.depthMask(true);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   this._rest();

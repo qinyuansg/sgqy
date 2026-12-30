@@ -1,8 +1,7 @@
 /**
  * Test builds of the iOS app only (copied by copy-game.sh, started by Rehearsal.swift): plays without hands and looks at the pictures.
  *
- *   __rehearse('menu' | 'court' | 'foundry' | 'hollow')   the lobby, or a duel in that court. 'court+canvas' also changes the way pictures reach
- *                                                         the graphics memory, to compare: see WAYS.
+ *   __rehearse('menu' | 'court' | 'foundry' | 'hollow')   the lobby, or a duel in that court
  *   __state()                                             JSON for the log. `pictures`: every picture of the loaded packages is read back from the
  *                                                         graphics memory and compared with its file; `wrong` must stay empty.
  */
@@ -18,25 +17,7 @@
       sound: app.sounds.map(function (c) { return c.state; }), saved: Object.keys(app.saved), gl: game && game.r && game.r.gl ? game.r.gl.getParameter(game.r.gl.RENDERER) : '', errors: app.errors.slice(0, 5), pictures: pictures });
   };
 
-  /* ---- ways for a picture into the graphics memory */
-
-  var sheet = document.createElement('canvas'), proto = WebGLRenderingContext.prototype, plain = proto.texImage2D, kept = [];
-  function drawn(img) {
-    sheet.width = img.naturalWidth; sheet.height = img.naturalHeight;
-    sheet.getContext('2d').drawImage(img, 0, 0);
-    return sheet;
-  }
-  var WAYS = {
-    canvas: function (img) { return drawn(img); },
-    keep: function (img) { kept.push(img); return img; }
-  };
-  function useWay(way) {
-    proto.texImage2D = function () {
-      var a = Array.prototype.slice.call(arguments);
-      if (a.length === 6 && a[5] instanceof HTMLImageElement) a[5] = way(a[5]);
-      return plain.apply(this, a);
-    };
-  }
+  var plain = WebGLRenderingContext.prototype.texImage2D;
 
   /* ---- the average colour of a texture, without a trace in the state of the game */
 
@@ -88,33 +69,29 @@
     for (i = 0; i < d.length; i += 4) for (k = 0; k < 3; k++) s[k] += d[i + k];
     return s.map(function (v) { return Math.round(v / N / N); });
   }
-  function upload(gl, src, fmt, mips) {
+  function upload(gl, src, fmt) {
     var old, t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0); old = gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.bindTexture(gl.TEXTURE_2D, t);
     plain.call(gl, gl.TEXTURE_2D, 0, fmt, fmt, gl.UNSIGNED_BYTE, src);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    if (mips) gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.bindTexture(gl.TEXTURE_2D, old);
     return t;
   }
 
-  /** Every way for one picture that arrived wrong, to see which of them works on this machine. */
+  /** For one picture that arrived wrong: uploaded and looked at, looked at only later, and later once more after a first look (Renderer.firstLook). */
   async function ways(gl, path) {
-    var o = {}, img = await load(path), t, bmp;
-    function note(name, tex) { o[name] = mean(gl, tex).join() + (gl.getError() ? '!' : ''); gl.deleteTexture(tex); }
-    note('direct', upload(gl, img, gl.RGB)); note('again', upload(gl, img, gl.RGB)); note('rgba', upload(gl, img, gl.RGBA));
-    if (img.width === img.height) note('mips', upload(gl, img, gl.RGB, true));
-    note('canvas', upload(gl, drawn(img), gl.RGB));
-    try { await img.decode(); note('decoded', upload(gl, img, gl.RGB)); } catch (e) { o.decoded = String(e); }
-    try { bmp = await createImageBitmap(img); note('bitmap', upload(gl, bmp, gl.RGB)); } catch (e) { o.bitmap = String(e); }
-    img = await load(path); t = upload(gl, img, gl.RGB); img = null; await wait(1500); note('later', t);
+    var o = {}, img = await load(path), t = upload(gl, img, gl.RGB), u = upload(gl, img, gl.RGB);
+    o.now = mean(gl, t).join(); img = null; await wait(1500);
+    o.later = mean(gl, u).join(); o.again = mean(gl, t).join();
+    gl.deleteTexture(t); gl.deleteTexture(u);
     return o;
   }
 
   async function look(gl) {
     var Loader = window.__req('js/loader.js'), all = window.__req('js/manifest.js'), res = { seen: 0, wrong: [], ways: {} }, g, i, path, tex, a, b;
+    [['white', '255,255,255'], ['flat', '128,128,255'], ['black', '0,0,0']].forEach(function (c) { var m = mean(gl, window.__game.r[c[0] + 'Tex']).join(); if (m !== c[1]) res.wrong.push(c[0] + ' ' + m); });
     for (g in all) for (i = 0; i < all[g].files.length; i++) {
       path = all[g].files[i][0];
       if (!/\.jpg$/.test(path) || !(tex = Loader.tex(path))) continue;
@@ -123,16 +100,15 @@
       a = mean(gl, tex); res.seen++;
       if (Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])) > 20) res.wrong.push(path.replace('sub/', '') + ' ' + a.join() + ' for ' + b.join());
     }
-    for (i = 0; i < Math.min(2, res.wrong.length); i++) { path = res.wrong[i].split(' ')[0]; if (!/^art/.test(path)) path = 'sub/' + path; res.ways[path] = await ways(gl, path); }
+    for (i = 0; i < Math.min(2, res.wrong.length); i++) { path = res.wrong[i].split(' ')[0]; if (!/\.jpg$/.test(path)) continue; if (!/^art/.test(path)) path = 'sub/' + path; res.ways[path] = await ways(gl, path); }
     return res;
   }
 
-  window.__rehearse = function (what) {
-    var court = what.split('+')[0], way = WAYS[what.split('+')[1]], timer = setInterval(function () {
+  window.__rehearse = function (court) {
+    var timer = setInterval(function () {
       var game = window.__game, d;
       if (!game || game.state !== 'menu' || !game.screens) return;
       clearInterval(timer);
-      if (way) useWay(way);
       d = window.__req('js/save.js').d; d.story.seen = 1; d.tutorial = 2;
       game.screens.cards = null; game.screens.popups.length = 0; game.screens.loginSeen = true;
       if (court === 'menu') game.screens.go('lobby');

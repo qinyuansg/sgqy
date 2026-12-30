@@ -3071,7 +3071,7 @@ module.exports = {
     ['sub/court/ir.mp3', 18390],
     ['sub/court/lac_a.jpg', 141028],
     ['sub/court/lac_n.jpg', 44727],
-    ['sub/court/lm.jpg', 211777],
+    ['sub/court/lm.jpg', 223448],
     ['sub/court/macro.jpg', 96093],
     ['sub/court/met_a.jpg', 177888],
     ['sub/court/met_n.jpg', 73837],
@@ -3084,7 +3084,7 @@ module.exports = {
     ['sub/court/roof_a.jpg', 31975],
     ['sub/court/roof_n.jpg', 46487],
     ['sub/court/scene.bin', 1129364],
-    ['sub/court/sky.jpg', 258225],
+    ['sub/court/sky.jpg', 267295],
     ['sub/court/slate_a.jpg', 51729],
     ['sub/court/slate_n.jpg', 60888],
     ['sub/court/snow_a.jpg', 9371],
@@ -3151,7 +3151,7 @@ module.exports = {
     ['sub/hollow/green_a.jpg', 18550],
     ['sub/hollow/green_n.jpg', 51824],
     ['sub/hollow/ir.mp3', 19644],
-    ['sub/hollow/lm.jpg', 172893],
+    ['sub/hollow/lm.jpg', 175920],
     ['sub/hollow/macro.jpg', 95711],
     ['sub/hollow/moss_a.jpg', 40644],
     ['sub/hollow/moss_n.jpg', 35209],
@@ -3193,7 +3193,7 @@ defs["js/loader.js"] = [function (require, module, exports) {
 /**
  * Loader: brings groups of files (sub-packages) into memory without blocking a frame.
  *
- *   Loader.init(gl, r)     r = renderer (optional): averages the small versions of colour pictures in linear light
+ *   Loader.init(gl, r)     r = renderer (optional): averages the small versions of colour pictures in linear light and has a first look at the others
  *   Loader.need('court')   start loading a group (safe to call again); returns its job { prog, done, error }.
  *                          After an error the job stays failed until Loader.free(group) clears it.
  *                          A group the manifest does not know counts as empty and loaded.
@@ -3308,7 +3308,10 @@ function upload(it, path) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     if (rend && /_a\.\w+$/.test(path)) rend.mips(t, it.w, it.h);
-  } else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  } else {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    if (rend) rend.firstLook(t);
+  }
   it.tex = t;
   it.img = null;                                  // let the decoded picture go
 }
@@ -6002,6 +6005,7 @@ function Renderer(gl, P) {
   this.iconT = null; this.mipT = null;
   /** Screen effects set by the game each frame: chroma 0..1, desat 0..1, blur 0..1, tint [r,g,b,a]. */
   this.screenFx = { chroma: 0, desat: 0, blur: 0, tint: [0, 0, 0, 0] };
+  this.firstLook(this.whiteTex); this.firstLook(this.flatTex); this.firstLook(this.blackTex);
   this._rest();
 }
 
@@ -6359,6 +6363,29 @@ Renderer.prototype.mips = function (tex, w, h) {
     gl.copyTexSubImage2D(gl.TEXTURE_2D, l, 0, 0, 0, 0, a, b);
   }
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.depthMask(true);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  this._rest();
+};
+
+/**
+ * Look at a new texture once, one pixel of it. The WebKit of an iPhone simulator (iOS 26) loses the picture of a texture that is uploaded now and
+ * drawn with only some time later: it stays black for good. Pictures with smaller versions need no such call, making those is a look already.
+ */
+Renderer.prototype.firstLook = function (tex) {
+  var gl = this.gl, T, p;
+  this._fresh();
+  T = this.mipT || (this.mipT = this.target(512, 512, {}));
+  if (!T.ok) return;
+  p = this._fixed('mip');
+  this._state();
+  gl.disable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
+  this._use(p);
+  this._tex(0, tex);
+  gl.viewport(0, 0, 1, 1);
+  gl.uniform4f(p.u.uX, 0, 0, 0, 0);
+  this._full();
   gl.depthMask(true);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   this._rest();

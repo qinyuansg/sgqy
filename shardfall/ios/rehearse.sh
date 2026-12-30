@@ -2,7 +2,7 @@
 # Lets a test build play by itself in an iPhone simulator and takes a picture of every place. Needs a Mac with Xcode.
 # sh ios/rehearse.sh <SHARDFALL.app of a Debug simulator build> <folder for pictures> [name of the iPhone]
 # It fails when a place is not reached, when the page reports an error, or when a picture in the graphics memory differs from its file.
-# PLACES="court court+canvas" chooses other places, see ios/rehearsal.js.
+# PLACES="court hollow" chooses other places, see ios/rehearsal.js.
 APP=$1; OUT=$2; WANT=${3:-Pro Max}; BAD=0
 mkdir -p "$OUT"
 ID=$(xcrun simctl list devices available | grep "iPhone" | grep "$WANT" | tail -1 | grep -oE '[0-9A-F-]{36}')
