@@ -11,7 +11,7 @@ The paintings on the title, loading, story and menu pages and the game icon were
 | 素材 Asset | 作者 Author | 许可 Licence | 用途 Used for |
 |---|---|---|---|
 | Code, texts and 3D models | the project, with AI tools | Own material, AI-assisted | the whole game; models are built by the scripts in tools/art |
-| Paintings of the Foldfire kit | AI image generator, after the briefs of the kit | Own material, AI-generated | minigame/art/key*.jpg and minigame/sub/keys/key*.jpg: title, loading, story and menu pages; docs/assets/icon-512.png: game icon, cut from the title painting. Selected, cropped, scaled and graded |
+| Paintings of the Foldfire kit | AI image generator, after the briefs of the kit | Own material, AI-generated | minigame/art/key*.jpg: title, loading, story and menu pages; docs/assets/icon-512.png: game icon, cut from the title painting. Selected, cropped, scaled and graded |
 
 ## 须署名 / Attribution required
 
