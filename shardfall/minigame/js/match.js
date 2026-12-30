@@ -91,6 +91,7 @@ function Match(game, cfg) {
   this.time = 0;
   this.timeScale = 1;
   this.slowT = 0;
+  this._initFeel();
   this.round = 0;
   this.roundTime = ROUND_TIME;
   this.score = { a: 0, b: 0 };
@@ -127,7 +128,7 @@ function Match(game, cfg) {
   if (this.trek) this.trek.begin();
   // flight tables now rather than at the first shot
   for (i = 0; i < this.actors.length; i++) for (t = 0; t < 2; t++) Ballistics.table(this.actors[i].slots[t].def);
-  Audio.setIntensity(0);
+  if (Audio.mood) Audio.mood(this.mood); else Audio.setIntensity(0);
   Audio.music(this.trek ? 'road' : (this.story ? 'boss' : 'battle'));
   if (Audio.space) Audio.space(this.mapId);
   if (Audio.setOcclusion) Audio.setOcclusion(function (x, y, z) { return self._muffle(x, y, z); });
@@ -135,6 +136,7 @@ function Match(game, cfg) {
 require('./combat')(Match);
 require('./events')(Match);
 require('./omens')(Match);
+require('./feel')(Match);
 require('./perks')(Match);
 
 /* ------------------------------------------------------------------ setup */
@@ -427,7 +429,7 @@ Match.prototype.update = function (rawDt) {
   if (this.paused) { hud.update(rawDt); return; }
 
   if (this.slowT > 0) { this.slowT -= rawDt; if (this.slowT <= 0) this.timeScale = 1; }
-  var dt = rawDt * this.timeScale;
+  var dt = rawDt * this.timeScale * this._breath(rawDt);
   this.time += dt;
   var w = this.world, p = this.player;
   if (!this.nav.ready) this.nav.survey(24);

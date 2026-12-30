@@ -264,14 +264,14 @@ function knows(run, n, lv, wish) {
 
 /** The folds that belong to each warden, in the order of the letter. */
 var WARDEN = [
-  { folds: ['tail', 'layers'], calls: 'host', omen: '' },
-  { folds: ['ember', 'silt'], calls: '', omen: 'sand' },
-  { folds: ['cranes', 'veil'], calls: '', omen: 'eclipse' },
-  { folds: ['silt', 'stance'], calls: 'host', omen: '', k: 0.9 },
-  { folds: ['tail', 'gust', 'skim'], calls: '', omen: 'gale' },
-  { folds: ['pitch', 'standin'], calls: 'host', omen: 'eclipse' },
-  { folds: ['fifth', 'resonance', 'crust'], calls: '', omen: 'toll' },
-  { folds: ['cranes', 'thousand', 'fifth'], calls: 'host', omen: 'eclipse', k: 0.7 }
+  { folds: ['tail', 'layers'], calls: 'host', omen: '', does: ['手快，会唤纸兵', 'Quick hands, and calls for paper soldiers'] },
+  { folds: ['ember', 'silt'], calls: '', omen: 'sand', does: ['唤来沙暴，火藏在沙里', 'Raises a sandstorm and hides fire in it'] },
+  { folds: ['cranes', 'veil'], calls: '', omen: 'eclipse', does: ['吹熄太阳，放出纸鹤', 'Puts out the sun and lets cranes fly'] },
+  { folds: ['silt', 'stance'], calls: 'host', omen: '', k: 0.9, does: ['落子无声，纸兵合围', 'Stands still while paper soldiers close in'] },
+  { folds: ['tail', 'gust', 'skim'], calls: '', omen: 'gale', does: ['借大风滑行，从不停步', 'Rides the gale and never stands still'] },
+  { folds: ['pitch', 'standin'], calls: 'host', omen: 'eclipse', does: ['在日蚀里远射，只打面具', 'Shoots from afar in the eclipse, at the mask'] },
+  { folds: ['fifth', 'resonance', 'crust'], calls: '', omen: 'toll', does: ['每第五击，便是一记钟', 'Every fifth hit rings like a bell'] },
+  { folds: ['cranes', 'thousand', 'fifth'], calls: 'host', omen: 'eclipse', k: 0.7, does: ['日蚀，纸兵，千鹤齐飞', 'The eclipse, paper soldiers and a thousand cranes'] }
 ];
 
 /**

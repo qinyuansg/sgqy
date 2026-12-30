@@ -268,6 +268,7 @@ function View(match) {
   this.m = match;
   /* read or set by match.js, combat.js, events.js, hud.js */
   this.shake = 0;                        // 0..1.2 blasts and hits; decays here
+  this.hitK = 0; this.hitSide = 0;       // a blow that landed (> 0: the lens closes in) or was taken (< 0: it is thrown back), and the way it tilts
   this.fovKick = 0;                      // degrees, decays here
   this.kick = 0;                         // recoil of the aim (radians), a copy of actor.kick
   this.rec = 0; this.flash = 0; this.flashQ = 1; this.lick = false; this.flashCol = [1, 0.9, 0.6];
@@ -312,7 +313,7 @@ View.prototype._zero = function () {
 
 /** Start of a round: nothing is left of the last one, the weapon is brought up. */
 View.prototype.reset = function (p) {
-  this.shake = 0; this.kick = 0; this.rec = 0; this.flash = 0; this.swayX = 0; this.swayY = 0; this.fovKick = 0; this.swingT = 0; this.sprint = 0; this.roll = 0;
+  this.shake = 0; this.hitK = 0; this.kick = 0; this.rec = 0; this.flash = 0; this.swayX = 0; this.swayY = 0; this.fovKick = 0; this.swingT = 0; this.sprint = 0; this.roll = 0;
   this.lastYaw = p.yaw; this.lastPitch = p.pitch;
   this._zero();
   this.hand[0].live = this.hand[1].live = false;
@@ -402,6 +403,14 @@ View.prototype._world = function (out, v) {
 
 /* ------------------------------------------------------------- update */
 
+/** A blow lands (k > 0) or is taken (k < 0), |k| up to 1; (dx, dz) = the way it goes, or where it comes from. */
+View.prototype.strike = function (k, dx, dz) {
+  if (Math.abs(k) < Math.abs(this.hitK) * 0.8) return;
+  var p = this.m && this.m.player, s = p ? dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw) : 0;
+  this.hitK = k;
+  this.hitSide = k > 0 ? (this.hitSide > 0 ? -1 : 1) : (s > 0.05 ? 1 : (s < -0.05 ? -1 : this.hitSide || 1));
+};
+
 View.prototype.update = function (dt, p) {
   if (!(dt > 0)) return;
   var set = this.m && this.m.settings, mo = set ? set.motion : undefined;
@@ -413,6 +422,7 @@ View.prototype.update = function (dt, p) {
   this._stance(dt, p);
   this._inertia(dt, p);
   this.shake = Math.max(0, this.shake - dt * 2.6);
+  this.hitK = M.damp(this.hitK, 0, this.hitK > 0 ? 13 : 9, dt);
   this.fovKick = M.damp(this.fovKick, 0, 5, dt);
   this.kick = p.kick || 0;
   /* fields of the plain stand-in weapon */
@@ -600,6 +610,9 @@ View.prototype.applyCamera = function (cam, p) {
   // aiming magnifies; running widens the view a little
   q = Math.min(6, sp * 3 + this.amt[SLIDE] * 3.5 + clamp(this.fovKick, 0, 10) * 0.5 + sh * 1.5) * DEG * k * (1 - a);
   fov = 2 * Math.atan(Math.tan(BASE_FOV / 2) / M.lerp(1, def.zoom || 1, a)) + q;
+  // a blow: closer for a moment and a hair out of plumb
+  q = this.hitK * k;
+  if (q > 0.002 || q < -0.002) { fov *= 1 - q * (q > 0 ? 0.034 : 0.05) * (1 - 0.5 * a); cam.roll += this.hitSide * Math.abs(q) * (q > 0 ? 0.008 : 0.022); }
   this.fov = cam.fovY = fov;
   cam.near = 0.08; cam.far = 400;
 };

@@ -49,8 +49,8 @@ exports.load = function (dir) {
   var assets = { r: null, props: {}, fpArm: null, weapon: function () { return { count: 0, bounds: [0, 0, 0, 0, 0, 0] }; }, striker: function () { return {}; }, model: function () { return null; } };
   put(f('assets'), assets);
   put(f('i18n'), function (s) { return s; });
-  function View() { this.shake = 0; this.fovKick = 0; this.kick = 0; this.vmProj = new Float32Array(16); }
-  View.prototype = methods('reset fire swing update applyCamera drawViewmodel drawOverlay land');
+  function View() { this.shake = 0; this.fovKick = 0; this.kick = 0; this.hitK = 0; this.vmProj = new Float32Array(16); }
+  View.prototype = methods('strike reset fire swing update applyCamera drawViewmodel drawOverlay land');
   put(f('view'), View);
   var hudCalls = {};
   function HUD() {

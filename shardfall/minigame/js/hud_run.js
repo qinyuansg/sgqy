@@ -42,8 +42,8 @@ function face(c, run) {
 function way(r) {
   var k = C.KINDS[r.kind], p = C.REWARDS[r.reward], s = r.reward === 'fold' ? F.SCHOOLS[r.school] : null, w = r.kind === 'warden' ? D.STORY[r.who] : null, o = r.omen ? C.OMENS[r.omen] : null;
   return {
-    glyph: k.glyph, name: w ? T(w.warden) : of(k.name), title: w ? T(w.title) : '', text: of(k.text), omen: o,
-    pay: s ? s.glyph : p.glyph, payName: s ? of(s.name) + (zh() ? '之' : ' ') + of(p.name) : of(p.name), col: s ? s.col : (r.reward === 'pact' ? RED : SAND)
+    glyph: k.glyph, name: w ? T(w.warden) : of(k.name), title: w ? T(w.title) : '', text: of(w ? C.WARDEN[r.who].does : k.text), omen: w ? null : o,
+    pay: s ? s.glyph : p.glyph, payName: s ? of(s.name) + (zh() ? '之' : ' ') + of(p.name) : (r.reward === 'pact' ? of(['立一个契', 'A pact']) : of(p.name)), col: s ? s.col : (r.reward === 'pact' ? RED : SAND)
   };
 }
 
@@ -58,13 +58,18 @@ module.exports = function (HUD) {
   HUD.prototype.chapter = function (k, n) { this.note = { t: 0, len: 1.9, text: of(['第 ' + T.num(k) + ' 章', 'Chapter ' + k]), sub: '', col: RED }; void n; };
   HUD.prototype.refolded = function (left) { this.note = { t: 0, len: 2.2, text: of(['重折', 'Refolded']), sub: left ? of(['还能再折 ' + left + ' 次', left + ' left']) : of(['这是最后一次', 'That was the last one']), col: BONE }; };
   HUD.prototype.lostCranes = function () { this.note = { t: 0, len: 2.2, text: of(['鹤被他抢走了', 'He has the cranes']), sub: of(['折起他，或者撑下去', 'Fold him to go on']), col: RED }; };
+  /** Something comes over the court: its name, and what it means. On the Crossing the title of the stage has already said so. */
+  HUD.prototype.omen = function (id) {
+    var o = C.OMENS[id];
+    if (!o || (this.title && this.title.t < 2.2)) return;
+    this.note = { t: 0, len: 2.8, text: of(o.name), sub: of(o.text), col: BONE };
+  };
   HUD.prototype.blocked = function () { this.blockT = 0.35; };
 
   HUD.prototype._runUpdate = function (dt) {
     var m = this.m, s = this.stop, tr = m.trek;
     if (this.title) { this.title.t += dt; if (this.title.t > 3.2) this.title = null; }
     if (this.done) this.done.t += dt;
-    if (this.note) { this.note.t += dt; if (this.note.t > this.note.len) this.note = null; }
     if (this.blockT > 0) this.blockT -= dt;
     if (!s) return;
     s.t += dt;
@@ -80,10 +85,11 @@ module.exports = function (HUD) {
 
   /** The nine stages as upright stones; the one in front stands in the light, the wardens' are taller. */
   HUD.prototype._stones = function (cx, y, k, a, stage) {
-    var ui = this.ui, i, w = 17 * k, x = cx - w * 4, h;
+    var ui = this.ui, i, w = 17 * k, x = cx - w * 4, h, dark = ui.alpha * a * 0.5;
     for (i = 1; i <= C.STAGES; i++) {
       h = (i % C.ACT === 0 ? 13 : 8) * k;
-      ui.rect(x + (i - 1) * w - 1.3 * k, y - h / 2, 2.6 * k, h, i < stage ? SAND : (i === stage ? RED : BONE), { a: a * (i < stage ? 0.9 : (i === stage ? 1 : 0.26)) });
+      ui.rect(x + (i - 1) * w - 2.3 * k, y - h / 2 - 1, 4.6 * k, h + 2, 0x0a0605, { a: dark, r: 1 });
+      ui.rect(x + (i - 1) * w - 1.4 * k, y - h / 2, 2.8 * k, h, i < stage ? SAND : (i === stage ? RED : BONE), { a: a * (i < stage ? 0.9 : (i === stage ? 1 : 0.42)) });
       if (i === stage) ui.rect(x + (i - 1) * w - 5 * k, y + h / 2 + 3.4 * k, 10 * k, 1.2 * k, RED, { a: a });
     }
   };
@@ -220,7 +226,8 @@ module.exports = function (HUD) {
   HUD.prototype._runBoard = function () {
     var ui = this.ui, m = this.m, tr = m.trek, run = tr.run, cx = ui.W / 2, t = tr.task(), b = tr.boss, y = 15, s = '', f, i, n, w;
     ui.rect(cx - 190, -20, 380, 74, 0x0a0605, { a: 0.4, soft: 34, r: 30 });
-    this._stones(cx, y, 0.82, 1, run.stage);
+    this._stones(cx, y, 0.95, 1, run.stage);
+    if (this.title && this.title.t < 1.9 && tr.kind !== 'warden') return;               // the title says it larger
     if (tr.kind === 'warden' && b) {
       n = tr.spec.chapters; w = 236; f = M.clamp01(b.hp / b.maxHp);
       this.bossLag = this.bossLag === undefined || this.bossLag < f ? f : M.damp(this.bossLag, f, 2.4, 1 / 60);
@@ -239,6 +246,17 @@ module.exports = function (HUD) {
     if (t && tr.kind !== 'host') { ui.rect(cx - 60, y + 32, 120, 2, BONE, { a: 0.2 }); ui.rect(cx - 60, y + 32, 120 * M.clamp01(tr.kind === 'vigil' ? tr.lamp.t / tr.lamp.need : t.n / 3), 2, SAND); }
   };
 
+  /** A line in the upper middle: a chapter, a refolding, an omen. The call-out of the crane goes first. */
+  HUD.prototype._note = function () {
+    var ui = this.ui, m = this.m, W = ui.W, H = ui.H, n = this.note;
+    if (!n || m.phase !== 'live' || (this.ann && this.ann.t < this.ann.len)) return;
+    ui.alpha = M.clamp01(n.t / 0.12) * M.clamp01((n.len - n.t) / 0.5);
+    ui.rect(W / 2 - 200, H * 0.27 - 30, 400, 66, 0x0a0605, { a: 0.4, soft: 34, r: 30 });
+    ui.text(n.text, W / 2, H * 0.27, zh() ? 30 : 25, n.col, { al: 'c', st: 2, ls: zh() ? 10 : 1.4, sh: 0.7, sc: M.lerp(1.18, 1, ease(n.t / 0.25)) });
+    if (n.sub) ui.text(n.sub, W / 2, H * 0.27 + 27, 12, 0xe2d3b6, { al: 'c', st: 1, sh: 0.7 });
+    ui.alpha = 1;
+  };
+
   /** Title of a stage while the countdown runs, and a moment into it. */
   HUD.prototype._runTitle = function () {
     var ui = this.ui, m = this.m, tr = m.trek, run = tr.run, t = this.title, W = ui.W, H = ui.H, k, a, w, o, size;
@@ -254,23 +272,16 @@ module.exports = function (HUD) {
         ui.alpha = 1;
       }
     }
-    var n = this.note;
-    if (n && m.phase === 'live') {
-      ui.alpha = M.clamp01(n.t / 0.12) * M.clamp01((n.len - n.t) / 0.5);
-      ui.rect(W / 2 - 200, H * 0.27 - 30, 400, 66, 0x0a0605, { a: 0.4, soft: 34, r: 30 });
-      ui.text(n.text, W / 2, H * 0.27, zh() ? 30 : 25, n.col, { al: 'c', st: 2, ls: zh() ? 10 : 1.4, sh: 0.7, sc: M.lerp(1.18, 1, ease(n.t / 0.25)) });
-      if (n.sub) ui.text(n.sub, W / 2, H * 0.27 + 27, 12, 0xe2d3b6, { al: 'c', st: 1, sh: 0.7 });
-      ui.alpha = 1;
-    }
+    this._note();
     var d = this.done;
     if (d && m.phase === 'roundEnd') {
       a = M.clamp01(d.t / 0.18); k = ease(d.t / 0.55);
       ui.alpha = a;
-      ui.rect(0, H * 0.32 - 62, W, 130, 0x0a0605, { a: 0.5, soft: 40 });
-      ui.fade(W / 2 - 170 * k, H * 0.32 + 33, 170 * k, 1, d.won ? SAND : RED, 0, 0.9); ui.fade(W / 2, H * 0.32 + 33, 170 * k, 1, d.won ? SAND : RED, 0.9, 0);
-      ui.text(d.won ? of(tr.kind === 'warden' ? ['过关', 'The gate is open'] : ['过', 'Passed']) : of(['折于此处', 'Folded here']), W / 2, H * 0.32 - 4, d.won ? (zh() ? 46 : 32) : (zh() ? 38 : 32), d.won ? BONE : COL.rose, { al: 'c', st: 2, ls: zh() ? 16 : 2, sh: 0.7, sc: M.lerp(1.3, 1, k) });
-      if (d.won && d.sum) ui.text(d.sum.time.toFixed(1) + of([' 秒', ' s']) + (d.sum.clean ? '   ·   ' + T('Not a Crease') : ''), W / 2, H * 0.32 + 50, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
-      else if (!d.won) ui.text(of(['第 ' + T.num(run.stage) + ' 程', 'Stage ' + run.stage]), W / 2, H * 0.32 + 50, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
+      ui.rect(0, H * 0.27 - 62, W, 130, 0x0a0605, { a: 0.5, soft: 40 });
+      ui.fade(W / 2 - 170 * k, H * 0.27 + 33, 170 * k, 1, d.won ? SAND : RED, 0, 0.9); ui.fade(W / 2, H * 0.27 + 33, 170 * k, 1, d.won ? SAND : RED, 0.9, 0);
+      ui.text(d.won ? of(tr.kind === 'warden' ? ['过关', 'The gate is open'] : ['过', 'Passed']) : of(['折于此处', 'Folded here']), W / 2, H * 0.27 - 4, d.won ? (zh() ? 46 : 32) : (zh() ? 38 : 32), d.won ? BONE : COL.rose, { al: 'c', st: 2, ls: zh() ? 16 : 2, sh: 0.7, sc: M.lerp(1.3, 1, k) });
+      if (d.won && d.sum) ui.text(d.sum.time.toFixed(1) + of([' 秒', ' s']) + (d.sum.clean ? '   ·   ' + T('Not a Crease') : ''), W / 2, H * 0.27 + 50, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
+      else if (!d.won) ui.text(of(['第 ' + T.num(run.stage) + ' 程', 'Stage ' + run.stage]), W / 2, H * 0.27 + 50, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
       ui.alpha = 1;
     }
   };

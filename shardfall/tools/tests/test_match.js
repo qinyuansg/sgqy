@@ -38,9 +38,9 @@ module.exports = function (T, H) {
           d.vx = d.vz = 0; d.x = 0; d.z = -OLD[id][0] / 2;
           if (def.v0) { B.aim(def, p.x, p.eyeY(), p.z, d.x, def.kind === 'launcher' ? 1.1 : 1.17, d.z, 0, 0, 0, a); p.yaw = a[0]; p.pitch = a[1] - p.kick; } else p.pitch = -0.25;
           p.input.fire = true; p.input.ads = !!def.scope;
-          var am = p.slots[si].ammo; m.update(1 / 120);
+          var am = p.slots[si].ammo, was = m.time; m.update(1 / 120);                  // time of the game: a hit holds the clock for a moment, for both
           if (t0 < 0 && (def.kind === 'melee' || p.slots[si].ammo < am)) t0 = t;
-          t += 1 / 120;
+          t += m.time - was;
         }
         runs.push(t - t0);
       }

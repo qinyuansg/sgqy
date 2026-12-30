@@ -49,7 +49,7 @@ function HUD(match, ui) {
   this.pauseR = { x: 0, y: 0, w: 34, h: 34 };
   this.pressT = {};
 
-  this.hit = { t: 0, head: false, kill: false };
+  this.hit = { t: 0, head: false, kill: false, big: 0 };
   this.flashCol = 0xffffff; this.flashA = 0;
   this.hurts = [];
   this.hurtA = 0;
@@ -260,7 +260,12 @@ HUD.prototype.readInput = function (dt) {
 /* ------------------------------------------------------------------ events */
 
 HUD.prototype.flash = function (col, a) { this.flashCol = col; this.flashA = Math.max(this.flashA, a); };
-HUD.prototype.hitMarker = function (head, kill) { this.tut.done |= 4; this.hit.t = kill ? 0.45 : 0.24; this.hit.head = head; this.hit.kill = kill; };
+HUD.prototype.hitMarker = function (head, kill, amount) {
+  var h = this.hit;
+  this.tut.done |= 4;
+  if (h.kill && h.t > 0.2 && !kill) return;                              // nothing talks over the last one
+  h.t = kill ? 0.5 : 0.26; h.head = head; h.kill = kill; h.big = M.clamp01((amount || 20) / 80);
+};
 HUD.prototype.damageNumber = function (target, amount, head) {
   for (var i = 0; i < this.nums.length; i++) {
     var n = this.nums[i];
@@ -295,7 +300,7 @@ HUD.prototype.announce = function (kind, actor) {
   this.ann = { kind: kind, name: actor ? T.who(actor.name) : '', t: 0, len: known ? 1.5 : 2.3, brief: known };
 };
 HUD.prototype.onRoundStart = function () {
-  this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0; this.ann = null;
+  this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0; this.ann = null; this.note = null;
   this.crouchOn = false; this.adsOn = false; this.death = null; this.roundMsg = null; this.banner = null;
   this.folds.length = 0; this.wadeT = 0;
   this.releaseAll();
@@ -334,6 +339,7 @@ HUD.prototype.update = function (dt) {
   if (this.death) this.death.t += dt;
   if (this.victory) this.victory.t += dt;
   for (var k in this.pressT) if (this.pressT[k] > 0) this.pressT[k] -= dt;
+  if (this.note) { this.note.t += dt; if (this.note.t > this.note.len) this.note = null; }
   if (m.trek) this._runUpdate(dt);
   this.hpShown = M.damp(this.hpShown, p.hp, 14, dt);
   this.hpLag = p.hp > this.hpLag ? p.hp : M.damp(this.hpLag, p.hp, 2.2, dt);
@@ -386,7 +392,7 @@ HUD.prototype.draw = function () {
     ui.icon('pause', px, py, 17, WHITE, 0.8, 0, OL);
   }
 
-  if (m.trek) this._runTitle(); else this._banners();
+  if (m.trek) this._runTitle(); else { this._banners(); this._note(); }
   if (phase === 'intro') { if (m.trek) this._runIntro(); else this._intro(); }
   if (phase === 'victory') this._victory();
   this.hintR.w = 0;
@@ -425,7 +431,7 @@ HUD.prototype._worldTags = function () {
   if (stage > 0) for (i = 0; i < this.nums.length; i++) {
     var n = this.nums[i];
     if (!cam.project(_p, n.x, n.y + n.t * 0.9, n.z)) continue;
-    var t = n.t, sc = t < 0.12 ? M.lerp(1.6, 1, t / 0.12) : 1, al = t > 0.55 ? 1 - (t - 0.55) / 0.35 : 1, nx = _p[0] * W + n.ox, ny = Math.max(56, _p[1] * H - 13);      // above the health line, below the score
+    var t = n.t, sc = t < 0.13 ? M.lerp(n.head ? 2 : 1.6, 1, M.easeOut(t / 0.13)) : 1, al = t > 0.55 ? 1 - (t - 0.55) / 0.35 : 1, nx = _p[0] * W + n.ox, ny = Math.max(m.trek ? 74 : 56, _p[1] * H - 13);      // above the health line, below the score
     if (n.fresh) { n.fresh = false; n.side = n.side || (Math.abs(nx - W / 2) < 40 && Math.abs(ny - H / 2) < 30); }
     if (n.side) { nx = W / 2 + 41 + n.ox * 0.4; ny = H / 2 - 12 - t * 16; }                   // never on the crosshair, but beside it
     ui.text(String(n.amount), nx, ny, n.head ? 19 : 15, n.head ? GOLD : WHITE, tx('c', 2, 0.65, al * stage, sc));
@@ -463,7 +469,7 @@ function lines(k) { INK1.a = 0.45 * k; FULL.a = 0.96 * k; }
 HUD.prototype._crosshair = function (scoped, def) {
   var ui = this.ui, m = this.m, p = m.player, cx = ui.W / 2, cy = ui.H / 2, col = m.onTarget ? HOT : WHITE, kind = def.kind, i;
   var climb = p.mantle && p.mantle.y1 - p.mantle.y0 > 0.46;      // anything lower is just a high step
-  if (!scoped && !climb) {
+  if (!scoped && !climb && m.phase !== 'roundEnd') {
     var px = 1 / Math.tan(m.cam.fovY / 2) * ui.H / 2, gap = M.clamp(Math.tan(p.spread() * M.DEG) * px, 3, 70) + 2;
     if (kind === 'melee') {
       // the arc of a stroke; closed when a rival is within reach
@@ -505,10 +511,14 @@ HUD.prototype._crosshair = function (scoped, def) {
     ui.text(T(tea ? 'Drinking' : 'Reloading'), cx, cy + 39, 11, WHITE, tx('c', 1, 0.6, 0.9));
   } else if (def.mag && p.cur().ammo === 0) ui.text(T('Empty'), cx, cy + 39, 12, HOT, tx('c', 1, 0.65));
 
-  // hit confirm: four slips of paper flick outwards; gold for the mask, vermilion for the last one
+  // hit confirm: four slips of paper snap shut around the point and spring open again; gold for the mask, vermilion for the last one
   var h = this.hit;
   if (h.t <= 0) return;
-  var dur = h.kill ? 0.45 : 0.24, k = 1 - h.t / dur, r0 = 6.5 + M.easeOut(k) * (h.kill ? 9 : 5), r1 = r0 + (h.kill ? 8 : 5.5), ha = 1 - k * k, hc = h.kill ? HOT : (h.head ? GOLD : WHITE), lw = h.head || h.kill ? 2.7 : 2.1;
+  var dur = h.kill ? 0.5 : 0.26, t0 = dur - h.t, in0 = h.kill ? 0.055 : 0.04, e = t0 < in0 ? 1 - t0 / in0 : 0, k = M.clamp01((t0 - in0) / (dur - in0)), wide = h.kill ? 12 : 3 + 3 * h.big;
+  var r0 = 5.5 + e * (h.kill ? 26 : 13) + M.easeOut(k) * wide, r1 = r0 + (h.kill ? 10 : 6 + 2.5 * h.big), ha = (1 - k * k * k) * (1 - e * 0.55), hc = h.kill ? HOT : (h.head ? GOLD : WHITE), lw = (h.kill ? 3.4 : (h.head ? 2.9 : 2.1)) * (1 - 0.45 * k);
+  if (h.kill) {
+    ui.circle(cx, cy, 9 + M.easeOut(k) * 27, 0x0c0807, 0.35 * (1 - k), 4 * (1 - k) + 1); ui.circle(cx, cy, 9 + M.easeOut(k) * 27, HOT, 0.85 * (1 - k), 2.4 * (1 - k) + 0.5);
+  }
   for (i = 0; i < 4; i++) {
     var sx = i < 2 ? 1 : -1, sy = i % 2 ? 1 : -1;
     ui.line(cx + sx * r0, cy + sy * r0, cx + sx * r1, cy + sy * r1, lw + 1.8, 0x0c0807, ha * 0.5);
@@ -719,7 +729,12 @@ HUD.prototype._status = function () {
     if (this.pressT[SLOT[i]] > 0) ui.rect(r.x, r.y, r.w, r.h, WHITE, CARD0);
     ui.rect(r.x + 4, r.y + r.h - 2, r.w - 8, on ? 2 : 1, on ? C.redHi : WHITE, on ? P1 : P0);
   }
-  for (i = 0; i < 3; i++) { r = this.slotR[i]; Assets.drawIcon(ui, p.slots[i].id, r.x + 4, r.y + 3, r.w - 8, 0xffffff, p.slot === i ? 1 : 0.6); }
+  for (i = 0; i < 3; i++) {
+    // a dark twin beneath, or the small pictures drown in whatever lies behind them
+    r = this.slotR[i]; on = p.slot === i; bx = r.x - 5; bw = r.w + 10; y = r.y + 17 - bw / 4;
+    Assets.drawIcon(ui, p.slots[i].id, bx + 0.9, y + 1.1, bw, 0x000000, on ? 0.9 : 0.6); Assets.drawIcon(ui, p.slots[i].id, bx - 0.8, y - 0.5, bw, 0x000000, on ? 0.7 : 0.4);
+    Assets.drawIcon(ui, p.slots[i].id, bx, y, bw, 0xffffff, on ? 1 : 0.75); if (on) Assets.drawIcon(ui, p.slots[i].id, bx, y, bw, 0xffffff, 0.8);
+  }
   for (i = 0; i < 3; i++) {
     r = this.slotR[i]; sl = p.slots[i]; on = p.slot === i;
     if (P.hasKeyboard) ui.text(KEYS[i], r.x + 6, r.y + 8, 9.5, on ? GOLD : C.dim, tx('l', 1, 0.5));

@@ -493,4 +493,5 @@ FX.prototype.column = function (x, y0, y1, z, width, col, a) { for (var i = 0; i
 FX.TIERS = TIERS; FX.DART = DART;
 require('./fx_events')(FX);
 require('./fx_ambient')(FX);
+require('./fx_run')(FX);
 module.exports = FX;

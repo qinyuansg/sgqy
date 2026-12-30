@@ -363,19 +363,13 @@ module.exports = function (Match) {
     if (attacker.perk && !self) this._perkHit(target, amount, attacker, def, isHead, soft, x, y, z);
   };
 
-  /** What a hit sounds and feels like for whoever dealt it. */
-  Match.prototype._landed = function (target, attacker, amount, head, info) {
-    if (!info.splash) Audio.play3d('flesh', info.x, info.y, info.z, 0.8, M.rand(0.93, 1.07));
-    if (attacker !== this.player || target === attacker) return;
-    this.hud.hitMarker(head, target.hp <= 0, amount);
-    Audio.play(head ? 'head' : 'tick', head ? 0.75 : 0.55, M.rand(0.96, 1.05));
-  };
-
   /** And for the player when he is the one who takes it. */
   Match.prototype._hurtMe = function (attacker, amount, quiet) {
     this.hud.hurt(attacker, amount);
     if (quiet) return;
     this.view.shake = Math.max(this.view.shake, Math.min(0.6, amount / 60));
+    this.view.strike(-Math.min(1, 0.25 + amount / 60), attacker.x - this.player.x, attacker.z - this.player.z);
+    this.heat += amount / 160;
     Audio.play('hurt', Math.min(1, 0.5 + amount / 80));
     this.buzz(amount > 40 ? 'heavy' : 'medium');
   };
@@ -404,10 +398,9 @@ module.exports = function (Match) {
     } else {
       Audio.play3d('defeat', target.x, target.y + 1, target.z, 1.2);
       if (attacker === this.player && !self) {
-        Audio.play('kill', 0.7);
         this.hud.killBanner(target, !!info.head);
         this._killMedals(target, info);
-        this.buzz('heavy');
+        this._foldedOne(target, !!info.head, info.soft);
       }
     }
     this.lastKill = { victim: target, killer: attacker, t: this.time };

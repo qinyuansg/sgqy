@@ -276,21 +276,7 @@ module.exports = function (Match) {
     this.overFx = M.damp(this.overFx, on ? 1 : 0, 6, rawDt);
     this.rushFx = Math.max(0, this.rushFx - rawDt * 2.4);
     if (this.medalSnd > 0) { Audio.play('medal' + this.medalSnd, 0.7); this.medalSnd = 0; }
-
-    // how tense is the moment? drives the music's second layer
-    var tens = 0;
-    if (this.phase === 'live') {
-      tens = 0.2;
-      for (i = 0; i < this.actors.length; i++) if (this.time - this.actors[i].lastShotT < 1.5) { tens += 0.2; break; }
-      if (p.alive && p.lastHurtT < 3) tens += 0.15;
-      if (p.alive && p.hp < 60) tens += 0.25;
-      if (this.roundTime < 20) tens += 0.2;
-      if (this.score.a === this.mode.target - 1 || this.score.b === this.mode.target - 1) tens += 0.2;
-      if (this.crane && this.crane.state !== 'taken') tens += 0.1;
-      if (on) tens += 0.25;
-    } else if (this.phase === 'countdown') tens = 0.15;
-    this.tension = M.damp(this.tension, Math.min(1, tens), 1.5, rawDt);
-    Audio.setIntensity(this.tension);
+    this._listen(rawDt);
   };
 
   /** Queue the crane and its glint. Call before fx.build. */
@@ -381,7 +367,7 @@ module.exports = function (Match) {
     var play = this.phase === 'live' || this.phase === 'countdown' || this.phase === 'roundEnd';
     var hurt = play ? Math.min(1, h.hurtA * 1.4) : 0;
     var low = (play && p.alive && p.hp < p.maxHp / 3) ? 1 - p.hp / (p.maxHp / 3) : 0;
-    fx.chroma = Math.min(1, hurt * 0.5 + this.view.shake * 0.3);
+    fx.chroma = Math.min(1, hurt * 0.5 + this.view.shake * 0.3 + Math.max(0, this.view.hitK) * 0.28);
     fx.desat = (play && !p.alive) ? 0.7 : low * 0.4;
     // staggered by a Soul Bell: the edges of the view swim
     fx.blur = Math.min(1, this.rushFx * 0.5 + (play && p.alive ? p.swayA * 0.55 : 0));

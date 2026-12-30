@@ -1505,14 +1505,14 @@ function knows(run, n, lv, wish) {
 
 /** The folds that belong to each warden, in the order of the letter. */
 var WARDEN = [
-  { folds: ['tail', 'layers'], calls: 'host', omen: '' },
-  { folds: ['ember', 'silt'], calls: '', omen: 'sand' },
-  { folds: ['cranes', 'veil'], calls: '', omen: 'eclipse' },
-  { folds: ['silt', 'stance'], calls: 'host', omen: '', k: 0.9 },
-  { folds: ['tail', 'gust', 'skim'], calls: '', omen: 'gale' },
-  { folds: ['pitch', 'standin'], calls: 'host', omen: 'eclipse' },
-  { folds: ['fifth', 'resonance', 'crust'], calls: '', omen: 'toll' },
-  { folds: ['cranes', 'thousand', 'fifth'], calls: 'host', omen: 'eclipse', k: 0.7 }
+  { folds: ['tail', 'layers'], calls: 'host', omen: '', does: ['手快，会唤纸兵', 'Quick hands, and calls for paper soldiers'] },
+  { folds: ['ember', 'silt'], calls: '', omen: 'sand', does: ['唤来沙暴，火藏在沙里', 'Raises a sandstorm and hides fire in it'] },
+  { folds: ['cranes', 'veil'], calls: '', omen: 'eclipse', does: ['吹熄太阳，放出纸鹤', 'Puts out the sun and lets cranes fly'] },
+  { folds: ['silt', 'stance'], calls: 'host', omen: '', k: 0.9, does: ['落子无声，纸兵合围', 'Stands still while paper soldiers close in'] },
+  { folds: ['tail', 'gust', 'skim'], calls: '', omen: 'gale', does: ['借大风滑行，从不停步', 'Rides the gale and never stands still'] },
+  { folds: ['pitch', 'standin'], calls: 'host', omen: 'eclipse', does: ['在日蚀里远射，只打面具', 'Shoots from afar in the eclipse, at the mask'] },
+  { folds: ['fifth', 'resonance', 'crust'], calls: '', omen: 'toll', does: ['每第五击，便是一记钟', 'Every fifth hit rings like a bell'] },
+  { folds: ['cranes', 'thousand', 'fifth'], calls: 'host', omen: 'eclipse', k: 0.7, does: ['日蚀，纸兵，千鹤齐飞', 'The eclipse, paper soldiers and a thousand cranes'] }
 ];
 
 /**
@@ -13845,6 +13845,180 @@ module.exports = function (FX) {
 };
 
 }, {"./math":"js/math.js","./sprites":"js/sprites.js"}];
+defs["js/fx_run.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * What the folds of the Crossing look like: fire on the ground and on people, sand that holds and hides, the stroke of a bell as
+ * a ring that runs over the floor, the lamp of a vigil in its circle of candles, the glint before a blow. Mixed into FX. Every
+ * function may be called each frame with the time that has passed; what it leaves behind belongs to the pool.
+ */
+var M = require('./math');
+var S = require('./sprites');
+
+var SAND = [0.50, 0.31, 0.14], PALE = [0.62, 0.45, 0.26], GOLD = [1, 0.72, 0.34], FIRE = [1, 0.46, 0.14], RED = [1, 0.30, 0.16], BONE = [1, 0.9, 0.72];
+var TAU = Math.PI * 2, rand = M.rand;
+
+module.exports = function (FX) {
+  var update = FX.prototype.update, clear = FX.prototype.clear;
+
+  /** How many of something that comes `rate` times a second fall into this moment. */
+  function often(rate, dt) { var n = rate * dt, k = Math.floor(n); return k + (Math.random() < n - k ? 1 : 0); }
+
+  FX.prototype._sandy = function (x, y, z, vx, vy, vz, life, s0, s1, a, col) {
+    var c = col || SAND, i = this.P.add(this.K.haze, x, y, z, vx, vy, vz, life, s0, s1);
+    this.P.tint(i, c[0], c[1], c[2], a);
+  };
+
+  /** Fire that burns, not powder that goes off: deeper in colour and far less bright than the flash of a gun. */
+  FX.prototype._fire = function (x, y, z, vx, vy, vz, life, s0, s1, heat) {
+    this.P.tint(this.flame(x, y, z, vx, vy, vz, life, s0, s1, heat), 1, 0.50, 0.20, this.calm ? 0.5 : 0.85);
+  };
+
+  /** Rings that are still running. */
+  FX.prototype.update = function (dt) {
+    var W, i, j, w, k, n, r, a, e;
+    update.call(this, dt);
+    W = this.waves;
+    if (!W || !W.length) return;
+    for (i = W.length - 1; i >= 0; i--) {
+      w = W[i]; w.t += dt; k = w.t / w.len;
+      if (k >= 1) { W[i] = W[W.length - 1]; W.pop(); continue; }
+      e = 1 - (1 - k) * (1 - k) * (1 - k); r = w.R * e; n = Math.min(this.tier ? 96 : 44, Math.ceil(r * (this.tier ? 20 : 11)) + 8); a = (1 - k) * (1 - k) * 1.1;
+      for (j = 0; j < n; j++) this._now(S.GLOW, w.x + Math.cos(w.a + j / n * TAU) * r, w.y + 0.16, w.z + Math.sin(w.a + j / n * TAU) * r, 0.07 + 4.6 * r / n, w.col, a);
+    }
+  };
+
+  FX.prototype.clear = function () { if (this.waves) this.waves.length = 0; clear.apply(this, arguments); };
+
+  FX.prototype.wave = function (x, y, z, R, len, col) {
+    var W = this.waves || (this.waves = []);
+    if (W.length > 5) W.shift();
+    W.push({ x: x, y: y, z: z, R: R, len: len, t: 0, a: Math.random() * TAU, col: col || GOLD });
+  };
+
+  /** The stroke of a bell: two rings, dust that jumps from the floor, a warm light. */
+  FX.prototype.toll = function (x, y, z, R) {
+    var i, n = Math.round((8 + R * 1.6) * this.many), a, v, j;
+    this.wave(x, y, z, R, 0.55, GOLD); this.wave(x, y, z, R * 0.72, 0.75, BONE);
+    for (i = 0; i < n; i++) {
+      a = (i + Math.random()) / n * TAU; v = R * rand(1.6, 2.6);
+      j = this.P.add(this.K.dust, x + Math.cos(a) * 0.3, y + 0.06, z + Math.sin(a) * 0.3, Math.cos(a) * v, rand(0.1, 0.7), Math.sin(a) * v, rand(0.5, 0.9), 0.06, 0.3 + R * 0.05);
+      this.P.tint(j, PALE[0], PALE[1], PALE[2], 0.3);
+      if (i % 3) continue;
+      j = this.P.add(this.K.gold, x + Math.cos(a) * R * 0.3, y + rand(0.3, 1.4), z + Math.sin(a) * R * 0.3, Math.cos(a) * v * 0.5, rand(0.4, 1.4), Math.sin(a) * v * 0.5, rand(0.7, 1.3), rand(0.006, 0.012));
+      this.P.tint(j, 0.95, 0.66, 0.26);
+    }
+    this.light(x, y + 0.9, z, 3 + R * 0.6, GOLD, 1.5, 0.4);
+  };
+
+  /** Fire bursts from somebody. */
+  FX.prototype.flare = function (x, y, z, R) {
+    var i, n = Math.round(9 * this.many) + 3, a, e, v, j;
+    for (i = 0; i < n; i++) {
+      a = Math.random() * TAU; e = rand(-0.3, 1); v = R * rand(1.2, 2.8);
+      this._fire(x, y, z, Math.cos(a) * v, e * v, Math.sin(a) * v, rand(0.16, 0.34), 0.14, 0.26 + R * 0.07, rand(0.42, 0.7));
+    }
+    for (i = 0; i < n * 2; i++) {
+      a = Math.random() * TAU; v = rand(1.5, 5);
+      this.P.add(this.K.ember, x, y, z, Math.cos(a) * v, rand(0.5, 4.5), Math.sin(a) * v, rand(0.6, 1.5), 0.003, 0.0065);
+    }
+    for (i = 0; i < 3; i++) { j = this.P.add(this.K.smoke, x, y + 0.2, z, rand(-1, 1), rand(0.6, 1.6), rand(-1, 1), rand(0.8, 1.3), 0.16, 0.55); this.P.tint(j, 0.10, 0.085, 0.07, 0.34); }
+    this.wave(x, y - 0.8 > this._foot(x, y, z) ? y : this._foot(x, y, z), z, R, 0.32, FIRE);
+    this.light(x, y + 0.3, z, R * 2.4, FIRE, 3.2, 0.32);
+  };
+  FX.prototype._foot = function (x, y, z) { var g = this.P.ground(x, y, z); return g > y - 3 ? g : y; };
+
+  /** Ground that burns or swallows. */
+  FX.prototype.ground = function (q, dt) {
+    var n, a, r, x, z, k = Math.min(1, q.t * 2) * Math.min(1, (q.len - q.t) * 5 + 0.25), v;
+    if (q.kind === 'fire') {
+      for (n = often(20 * q.r * this.many * k, dt); n > 0; n--) {
+        a = Math.random() * TAU; r = q.r * Math.sqrt(Math.random()); x = q.x + Math.cos(a) * r; z = q.z + Math.sin(a) * r;
+        this._fire(x, q.y + 0.2, z, rand(-0.2, 0.2), rand(0.6, 1.7), rand(-0.2, 0.2), rand(0.26, 0.5), 0.13, rand(0.24, 0.42), rand(0.36, 0.58));
+      }
+      for (n = often(6 * k, dt); n > 0; n--) this.P.add(this.K.ember, q.x + rand(-1, 1) * q.r, q.y + 0.1, q.z + rand(-1, 1) * q.r, rand(-0.3, 0.3), rand(0.8, 2), rand(-0.3, 0.3), rand(0.6, 1.4), 0.002, 0.0045);
+      if (often(3.2, dt)) this.light(q.x, q.y + 0.4, q.z, q.r * 2.8, FIRE, 0.9 * k, 0.5);
+      return;
+    }
+    // sand that turns inwards and is gone in the middle
+    for (n = often(20 * this.many * k, dt); n > 0; n--) {
+      a = Math.random() * TAU; r = q.r * rand(0.45, 1.05); v = rand(1.6, 2.6);
+      this._sandy(q.x + Math.cos(a) * r, q.y + 0.32, q.z + Math.sin(a) * r, -Math.cos(a) * v * 1.3 - Math.sin(a) * v * 1.6, rand(0, 0.25), -Math.sin(a) * v * 1.3 + Math.cos(a) * v * 1.6, rand(0.5, 0.9), 0.18, 0.5, 0.55);
+    }
+    for (n = often(16 * this.many * k, dt); n > 0; n--) {
+      a = Math.random() * TAU; r = q.r * rand(0.5, 1);
+      this.P.tint(this.P.add(this.K.crumb, q.x + Math.cos(a) * r, q.y + 0.08, q.z + Math.sin(a) * r, -Math.cos(a) * 2.4 - Math.sin(a) * 2, rand(0.4, 1.3), -Math.sin(a) * 2.4 + Math.cos(a) * 2, rand(0.4, 0.7), 0.008, 0.014), SAND[0], SAND[1], SAND[2], 1);
+    }
+  };
+
+  /** Sand holds somebody by the feet: the more, the slower. */
+  FX.prototype.silt = function (a, dt) {
+    for (var n = often((4 + 16 * a.silt) * this.many, dt), t; n > 0; n--) {
+      t = Math.random() * TAU;
+      this._sandy(a.x + Math.cos(t) * 0.35, a.y + 0.08, a.z + Math.sin(t) * 0.35, -Math.sin(t) * 1.2 + a.vx * 0.4, rand(0.1, 0.6), Math.cos(t) * 1.2 + a.vz * 0.4, rand(0.4, 0.8), 0.10, 0.32, 0.36);
+    }
+  };
+
+  /** Somebody burns. The player sees his own fire only at the lower edge of the picture. */
+  FX.prototype.alight = function (o, dt) {
+    var n, a, h, me = o.isPlayer;
+    for (n = often((me ? 7 : 24) * this.many, dt); n > 0; n--) {
+      a = Math.random() * TAU; h = me ? rand(0.1, 0.7) : rand(0.2, 1.5);
+      this._fire(o.x + Math.cos(a) * 0.24, o.y + h, o.z + Math.sin(a) * 0.24, o.vx * 0.7, rand(0.8, 1.9), o.vz * 0.7, rand(0.2, 0.36), 0.07, rand(0.14, 0.24), rand(0.34, 0.52));
+    }
+    if (often(9, dt)) this.P.add(this.K.ember, o.x + rand(-0.2, 0.2), o.y + rand(0.6, 1.6), o.z + rand(-0.2, 0.2), o.vx * 0.5 + rand(-0.5, 0.5), rand(0.8, 2.2), o.vz * 0.5 + rand(-0.5, 0.5), rand(0.7, 1.5), 0.002, 0.005);
+    if (often(4, dt)) this.light(o.x, o.y + 1, o.z, 3.4, FIRE, 0.8, 0.45);
+  };
+
+  /** A slide throws up a wall of sand that hangs in the air for t seconds. */
+  FX.prototype.veil = function (x, y, z, t) {
+    var i, n = Math.round(13 * this.many) + 4, a, r;
+    for (i = 0; i < n; i++) { a = Math.random() * TAU; r = rand(0.2, 1.3); this._sandy(x + Math.cos(a) * r, y + rand(0.2, 1.5), z + Math.sin(a) * r, Math.cos(a) * 1.4, rand(0.2, 1), Math.sin(a) * 1.4, t * rand(0.8, 1.25), 0.3, rand(0.8, 1.3), 0.5, i % 3 ? SAND : PALE); }
+    for (i = 0; i < n; i++) { a = Math.random() * TAU; this.P.tint(this.P.add(this.K.crumb, x, y + 0.1, z, Math.cos(a) * rand(1, 3), rand(1, 3.4), Math.sin(a) * rand(1, 3), rand(0.6, 1), 0.008, 0.016), SAND[0], SAND[1], SAND[2], 1); }
+  };
+
+  /** A layer of sand has closed around somebody. */
+  FX.prototype.crust = function (a) {
+    var i, n = Math.round(12 * this.many) + 4, t;
+    for (i = 0; i < n; i++) { t = i / n * TAU; this._sandy(a.x + Math.cos(t) * 0.9, a.y + rand(0.1, 1.5), a.z + Math.sin(t) * 0.9, -Math.cos(t) * 3 - Math.sin(t) * 1.6, 0.3, -Math.sin(t) * 3 + Math.cos(t) * 1.6, rand(0.35, 0.6), 0.10, 0.24, 0.45, PALE); }
+    this.wave(a.x, a.y, a.z, 1.1, 0.3, GOLD);
+  };
+
+  /** The storm that goes with a runner; k = how much of it is there. */
+  FX.prototype.simoom = function (a, k, dt) {
+    if (!(k > 0.05)) return;
+    for (var n = often(26 * k * this.many, dt), t, r; n > 0; n--) {
+      t = Math.random() * TAU; r = rand(1.2, 3.6);
+      this._sandy(a.x + Math.cos(t) * r, a.y + rand(0.1, 1.3), a.z + Math.sin(t) * r, -Math.sin(t) * 5 + a.vx * 0.7, rand(0, 0.5), Math.cos(t) * 5 + a.vz * 0.7, rand(0.4, 0.8), 0.2, 0.6, 0.30 * k);
+    }
+  };
+
+  /** The lamp of a vigil: candles stand around the place one has to hold, and more of them burn the longer one has held it. */
+  FX.prototype.lamp = function (l, dt) {
+    var n = this.tier ? 28 : 20, i, a, k = l.t / l.need, lit, f, on = l.on ? 1 : 0;
+    l.glow = M.damp(l.glow || 0, on, 5, dt);
+    for (i = 0; i < n; i++) {
+      a = i / n * TAU; lit = i < k * n; f = 0.75 + 0.25 * Math.sin(this.time * 11 + i * 2.4);
+      this._now(S.GLOW, l.x + Math.cos(a) * l.r, l.y + 0.10, l.z + Math.sin(a) * l.r, lit ? 0.16 * f : 0.07, lit ? GOLD : (on ? BONE : RED), lit ? 1.5 * f : 0.75);
+      if (lit) this._now(S.GLOW, l.x + Math.cos(a) * l.r, l.y + 0.09, l.z + Math.sin(a) * l.r, 0.035, BONE, 2.4);
+    }
+    // the lamp itself
+    for (i = often(26 * (0.5 + 0.5 * l.glow), dt); i > 0; i--) this._fire(l.x + rand(-0.05, 0.05), l.y + 0.75, l.z + rand(-0.05, 0.05), 0, rand(0.5, 1.2), 0, rand(0.24, 0.4), 0.06, 0.15 + 0.07 * l.glow, 0.45);
+    this._now(S.GLOW, l.x, l.y + 0.95, l.z, 0.9 + 0.5 * l.glow, GOLD, 0.4 + 0.5 * l.glow);
+    if (often(5, dt)) this.light(l.x, l.y + 1.1, l.z, l.r * 1.5, GOLD, 0.7 + 0.7 * l.glow, 0.42);
+    if (l.glow > 0.5 && often(5, dt)) this.P.add(this.K.ember, l.x, l.y + 1, l.z, rand(-0.4, 0.4), rand(1, 2.4), rand(-0.4, 0.4), rand(0.9, 1.8), 0.002, 0.0045);
+  };
+
+  /** Light on a blade or an arrowhead: this one is about to strike. */
+  FX.prototype.glint = function (a) {
+    var s = -Math.sin(a.yaw), c = -Math.cos(a.yaw), x = a.x + s * 0.35 - c * 0.28, y = a.y + 1.45, z = a.z + c * 0.35 + s * 0.28;
+    this.wave(x, y - 0.07, z, 0.28, 0.22, BONE);
+    this.spawn(x, y, z, 0, 0, 0, 0.22, 0.34, 0.05, 1, 0.86, 0.62, 0.9, 0, 0);
+    this.spawn(x, y, z, 0, 0, 0, 0.3, 0.10, 0.02, 1, 0.97, 0.9, 1, 0, 0);
+  };
+};
+
+}, {"./math":"js/math.js","./sprites":"js/sprites.js"}];
 defs["js/fx.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -14341,9 +14515,10 @@ FX.prototype.column = function (x, y0, y1, z, width, col, a) { for (var i = 0; i
 FX.TIERS = TIERS; FX.DART = DART;
 require('./fx_events')(FX);
 require('./fx_ambient')(FX);
+require('./fx_run')(FX);
 module.exports = FX;
 
-}, {"./math":"js/math.js","./loader":"js/loader.js","./sprites":"js/sprites.js","./fx_ground":"js/fx_ground.js","./fx_pool":"js/fx_pool.js","./fx_weather":"js/fx_weather.js","./decals":"js/decals.js","./assets":"js/assets.js","./greybox":"js/greybox.js","./fx_events":"js/fx_events.js","./fx_ambient":"js/fx_ambient.js"}];
+}, {"./math":"js/math.js","./loader":"js/loader.js","./sprites":"js/sprites.js","./fx_ground":"js/fx_ground.js","./fx_pool":"js/fx_pool.js","./fx_weather":"js/fx_weather.js","./decals":"js/decals.js","./assets":"js/assets.js","./greybox":"js/greybox.js","./fx_events":"js/fx_events.js","./fx_ambient":"js/fx_ambient.js","./fx_run":"js/fx_run.js"}];
 defs["js/maps.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -23689,6 +23864,7 @@ function View(match) {
   this.m = match;
   /* read or set by match.js, combat.js, events.js, hud.js */
   this.shake = 0;                        // 0..1.2 blasts and hits; decays here
+  this.hitK = 0; this.hitSide = 0;       // a blow that landed (> 0: the lens closes in) or was taken (< 0: it is thrown back), and the way it tilts
   this.fovKick = 0;                      // degrees, decays here
   this.kick = 0;                         // recoil of the aim (radians), a copy of actor.kick
   this.rec = 0; this.flash = 0; this.flashQ = 1; this.lick = false; this.flashCol = [1, 0.9, 0.6];
@@ -23733,7 +23909,7 @@ View.prototype._zero = function () {
 
 /** Start of a round: nothing is left of the last one, the weapon is brought up. */
 View.prototype.reset = function (p) {
-  this.shake = 0; this.kick = 0; this.rec = 0; this.flash = 0; this.swayX = 0; this.swayY = 0; this.fovKick = 0; this.swingT = 0; this.sprint = 0; this.roll = 0;
+  this.shake = 0; this.hitK = 0; this.kick = 0; this.rec = 0; this.flash = 0; this.swayX = 0; this.swayY = 0; this.fovKick = 0; this.swingT = 0; this.sprint = 0; this.roll = 0;
   this.lastYaw = p.yaw; this.lastPitch = p.pitch;
   this._zero();
   this.hand[0].live = this.hand[1].live = false;
@@ -23823,6 +23999,14 @@ View.prototype._world = function (out, v) {
 
 /* ------------------------------------------------------------- update */
 
+/** A blow lands (k > 0) or is taken (k < 0), |k| up to 1; (dx, dz) = the way it goes, or where it comes from. */
+View.prototype.strike = function (k, dx, dz) {
+  if (Math.abs(k) < Math.abs(this.hitK) * 0.8) return;
+  var p = this.m && this.m.player, s = p ? dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw) : 0;
+  this.hitK = k;
+  this.hitSide = k > 0 ? (this.hitSide > 0 ? -1 : 1) : (s > 0.05 ? 1 : (s < -0.05 ? -1 : this.hitSide || 1));
+};
+
 View.prototype.update = function (dt, p) {
   if (!(dt > 0)) return;
   var set = this.m && this.m.settings, mo = set ? set.motion : undefined;
@@ -23834,6 +24018,7 @@ View.prototype.update = function (dt, p) {
   this._stance(dt, p);
   this._inertia(dt, p);
   this.shake = Math.max(0, this.shake - dt * 2.6);
+  this.hitK = M.damp(this.hitK, 0, this.hitK > 0 ? 13 : 9, dt);
   this.fovKick = M.damp(this.fovKick, 0, 5, dt);
   this.kick = p.kick || 0;
   /* fields of the plain stand-in weapon */
@@ -24021,6 +24206,9 @@ View.prototype.applyCamera = function (cam, p) {
   // aiming magnifies; running widens the view a little
   q = Math.min(6, sp * 3 + this.amt[SLIDE] * 3.5 + clamp(this.fovKick, 0, 10) * 0.5 + sh * 1.5) * DEG * k * (1 - a);
   fov = 2 * Math.atan(Math.tan(BASE_FOV / 2) / M.lerp(1, def.zoom || 1, a)) + q;
+  // a blow: closer for a moment and a hair out of plumb
+  q = this.hitK * k;
+  if (q > 0.002 || q < -0.002) { fov *= 1 - q * (q > 0 ? 0.034 : 0.05) * (1 - 0.5 * a); cam.roll += this.hitSide * Math.abs(q) * (q > 0 ? 0.008 : 0.022); }
   this.fov = cam.fovY = fov;
   cam.near = 0.08; cam.far = 400;
 };
@@ -25016,8 +25204,8 @@ function face(c, run) {
 function way(r) {
   var k = C.KINDS[r.kind], p = C.REWARDS[r.reward], s = r.reward === 'fold' ? F.SCHOOLS[r.school] : null, w = r.kind === 'warden' ? D.STORY[r.who] : null, o = r.omen ? C.OMENS[r.omen] : null;
   return {
-    glyph: k.glyph, name: w ? T(w.warden) : of(k.name), title: w ? T(w.title) : '', text: of(k.text), omen: o,
-    pay: s ? s.glyph : p.glyph, payName: s ? of(s.name) + (zh() ? '之' : ' ') + of(p.name) : of(p.name), col: s ? s.col : (r.reward === 'pact' ? RED : SAND)
+    glyph: k.glyph, name: w ? T(w.warden) : of(k.name), title: w ? T(w.title) : '', text: of(w ? C.WARDEN[r.who].does : k.text), omen: w ? null : o,
+    pay: s ? s.glyph : p.glyph, payName: s ? of(s.name) + (zh() ? '之' : ' ') + of(p.name) : (r.reward === 'pact' ? of(['立一个契', 'A pact']) : of(p.name)), col: s ? s.col : (r.reward === 'pact' ? RED : SAND)
   };
 }
 
@@ -25032,13 +25220,18 @@ module.exports = function (HUD) {
   HUD.prototype.chapter = function (k, n) { this.note = { t: 0, len: 1.9, text: of(['第 ' + T.num(k) + ' 章', 'Chapter ' + k]), sub: '', col: RED }; void n; };
   HUD.prototype.refolded = function (left) { this.note = { t: 0, len: 2.2, text: of(['重折', 'Refolded']), sub: left ? of(['还能再折 ' + left + ' 次', left + ' left']) : of(['这是最后一次', 'That was the last one']), col: BONE }; };
   HUD.prototype.lostCranes = function () { this.note = { t: 0, len: 2.2, text: of(['鹤被他抢走了', 'He has the cranes']), sub: of(['折起他，或者撑下去', 'Fold him to go on']), col: RED }; };
+  /** Something comes over the court: its name, and what it means. On the Crossing the title of the stage has already said so. */
+  HUD.prototype.omen = function (id) {
+    var o = C.OMENS[id];
+    if (!o || (this.title && this.title.t < 2.2)) return;
+    this.note = { t: 0, len: 2.8, text: of(o.name), sub: of(o.text), col: BONE };
+  };
   HUD.prototype.blocked = function () { this.blockT = 0.35; };
 
   HUD.prototype._runUpdate = function (dt) {
     var m = this.m, s = this.stop, tr = m.trek;
     if (this.title) { this.title.t += dt; if (this.title.t > 3.2) this.title = null; }
     if (this.done) this.done.t += dt;
-    if (this.note) { this.note.t += dt; if (this.note.t > this.note.len) this.note = null; }
     if (this.blockT > 0) this.blockT -= dt;
     if (!s) return;
     s.t += dt;
@@ -25054,10 +25247,11 @@ module.exports = function (HUD) {
 
   /** The nine stages as upright stones; the one in front stands in the light, the wardens' are taller. */
   HUD.prototype._stones = function (cx, y, k, a, stage) {
-    var ui = this.ui, i, w = 17 * k, x = cx - w * 4, h;
+    var ui = this.ui, i, w = 17 * k, x = cx - w * 4, h, dark = ui.alpha * a * 0.5;
     for (i = 1; i <= C.STAGES; i++) {
       h = (i % C.ACT === 0 ? 13 : 8) * k;
-      ui.rect(x + (i - 1) * w - 1.3 * k, y - h / 2, 2.6 * k, h, i < stage ? SAND : (i === stage ? RED : BONE), { a: a * (i < stage ? 0.9 : (i === stage ? 1 : 0.26)) });
+      ui.rect(x + (i - 1) * w - 2.3 * k, y - h / 2 - 1, 4.6 * k, h + 2, 0x0a0605, { a: dark, r: 1 });
+      ui.rect(x + (i - 1) * w - 1.4 * k, y - h / 2, 2.8 * k, h, i < stage ? SAND : (i === stage ? RED : BONE), { a: a * (i < stage ? 0.9 : (i === stage ? 1 : 0.42)) });
       if (i === stage) ui.rect(x + (i - 1) * w - 5 * k, y + h / 2 + 3.4 * k, 10 * k, 1.2 * k, RED, { a: a });
     }
   };
@@ -25194,7 +25388,8 @@ module.exports = function (HUD) {
   HUD.prototype._runBoard = function () {
     var ui = this.ui, m = this.m, tr = m.trek, run = tr.run, cx = ui.W / 2, t = tr.task(), b = tr.boss, y = 15, s = '', f, i, n, w;
     ui.rect(cx - 190, -20, 380, 74, 0x0a0605, { a: 0.4, soft: 34, r: 30 });
-    this._stones(cx, y, 0.82, 1, run.stage);
+    this._stones(cx, y, 0.95, 1, run.stage);
+    if (this.title && this.title.t < 1.9 && tr.kind !== 'warden') return;               // the title says it larger
     if (tr.kind === 'warden' && b) {
       n = tr.spec.chapters; w = 236; f = M.clamp01(b.hp / b.maxHp);
       this.bossLag = this.bossLag === undefined || this.bossLag < f ? f : M.damp(this.bossLag, f, 2.4, 1 / 60);
@@ -25213,6 +25408,17 @@ module.exports = function (HUD) {
     if (t && tr.kind !== 'host') { ui.rect(cx - 60, y + 32, 120, 2, BONE, { a: 0.2 }); ui.rect(cx - 60, y + 32, 120 * M.clamp01(tr.kind === 'vigil' ? tr.lamp.t / tr.lamp.need : t.n / 3), 2, SAND); }
   };
 
+  /** A line in the upper middle: a chapter, a refolding, an omen. The call-out of the crane goes first. */
+  HUD.prototype._note = function () {
+    var ui = this.ui, m = this.m, W = ui.W, H = ui.H, n = this.note;
+    if (!n || m.phase !== 'live' || (this.ann && this.ann.t < this.ann.len)) return;
+    ui.alpha = M.clamp01(n.t / 0.12) * M.clamp01((n.len - n.t) / 0.5);
+    ui.rect(W / 2 - 200, H * 0.27 - 30, 400, 66, 0x0a0605, { a: 0.4, soft: 34, r: 30 });
+    ui.text(n.text, W / 2, H * 0.27, zh() ? 30 : 25, n.col, { al: 'c', st: 2, ls: zh() ? 10 : 1.4, sh: 0.7, sc: M.lerp(1.18, 1, ease(n.t / 0.25)) });
+    if (n.sub) ui.text(n.sub, W / 2, H * 0.27 + 27, 12, 0xe2d3b6, { al: 'c', st: 1, sh: 0.7 });
+    ui.alpha = 1;
+  };
+
   /** Title of a stage while the countdown runs, and a moment into it. */
   HUD.prototype._runTitle = function () {
     var ui = this.ui, m = this.m, tr = m.trek, run = tr.run, t = this.title, W = ui.W, H = ui.H, k, a, w, o, size;
@@ -25228,23 +25434,16 @@ module.exports = function (HUD) {
         ui.alpha = 1;
       }
     }
-    var n = this.note;
-    if (n && m.phase === 'live') {
-      ui.alpha = M.clamp01(n.t / 0.12) * M.clamp01((n.len - n.t) / 0.5);
-      ui.rect(W / 2 - 200, H * 0.27 - 30, 400, 66, 0x0a0605, { a: 0.4, soft: 34, r: 30 });
-      ui.text(n.text, W / 2, H * 0.27, zh() ? 30 : 25, n.col, { al: 'c', st: 2, ls: zh() ? 10 : 1.4, sh: 0.7, sc: M.lerp(1.18, 1, ease(n.t / 0.25)) });
-      if (n.sub) ui.text(n.sub, W / 2, H * 0.27 + 27, 12, 0xe2d3b6, { al: 'c', st: 1, sh: 0.7 });
-      ui.alpha = 1;
-    }
+    this._note();
     var d = this.done;
     if (d && m.phase === 'roundEnd') {
       a = M.clamp01(d.t / 0.18); k = ease(d.t / 0.55);
       ui.alpha = a;
-      ui.rect(0, H * 0.32 - 62, W, 130, 0x0a0605, { a: 0.5, soft: 40 });
-      ui.fade(W / 2 - 170 * k, H * 0.32 + 33, 170 * k, 1, d.won ? SAND : RED, 0, 0.9); ui.fade(W / 2, H * 0.32 + 33, 170 * k, 1, d.won ? SAND : RED, 0.9, 0);
-      ui.text(d.won ? of(tr.kind === 'warden' ? ['过关', 'The gate is open'] : ['过', 'Passed']) : of(['折于此处', 'Folded here']), W / 2, H * 0.32 - 4, d.won ? (zh() ? 46 : 32) : (zh() ? 38 : 32), d.won ? BONE : COL.rose, { al: 'c', st: 2, ls: zh() ? 16 : 2, sh: 0.7, sc: M.lerp(1.3, 1, k) });
-      if (d.won && d.sum) ui.text(d.sum.time.toFixed(1) + of([' 秒', ' s']) + (d.sum.clean ? '   ·   ' + T('Not a Crease') : ''), W / 2, H * 0.32 + 50, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
-      else if (!d.won) ui.text(of(['第 ' + T.num(run.stage) + ' 程', 'Stage ' + run.stage]), W / 2, H * 0.32 + 50, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
+      ui.rect(0, H * 0.27 - 62, W, 130, 0x0a0605, { a: 0.5, soft: 40 });
+      ui.fade(W / 2 - 170 * k, H * 0.27 + 33, 170 * k, 1, d.won ? SAND : RED, 0, 0.9); ui.fade(W / 2, H * 0.27 + 33, 170 * k, 1, d.won ? SAND : RED, 0.9, 0);
+      ui.text(d.won ? of(tr.kind === 'warden' ? ['过关', 'The gate is open'] : ['过', 'Passed']) : of(['折于此处', 'Folded here']), W / 2, H * 0.27 - 4, d.won ? (zh() ? 46 : 32) : (zh() ? 38 : 32), d.won ? BONE : COL.rose, { al: 'c', st: 2, ls: zh() ? 16 : 2, sh: 0.7, sc: M.lerp(1.3, 1, k) });
+      if (d.won && d.sum) ui.text(d.sum.time.toFixed(1) + of([' 秒', ' s']) + (d.sum.clean ? '   ·   ' + T('Not a Crease') : ''), W / 2, H * 0.27 + 50, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
+      else if (!d.won) ui.text(of(['第 ' + T.num(run.stage) + ' 程', 'Stage ' + run.stage]), W / 2, H * 0.27 + 50, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
       ui.alpha = 1;
     }
   };
@@ -25330,7 +25529,7 @@ function HUD(match, ui) {
   this.pauseR = { x: 0, y: 0, w: 34, h: 34 };
   this.pressT = {};
 
-  this.hit = { t: 0, head: false, kill: false };
+  this.hit = { t: 0, head: false, kill: false, big: 0 };
   this.flashCol = 0xffffff; this.flashA = 0;
   this.hurts = [];
   this.hurtA = 0;
@@ -25541,7 +25740,12 @@ HUD.prototype.readInput = function (dt) {
 /* ------------------------------------------------------------------ events */
 
 HUD.prototype.flash = function (col, a) { this.flashCol = col; this.flashA = Math.max(this.flashA, a); };
-HUD.prototype.hitMarker = function (head, kill) { this.tut.done |= 4; this.hit.t = kill ? 0.45 : 0.24; this.hit.head = head; this.hit.kill = kill; };
+HUD.prototype.hitMarker = function (head, kill, amount) {
+  var h = this.hit;
+  this.tut.done |= 4;
+  if (h.kill && h.t > 0.2 && !kill) return;                              // nothing talks over the last one
+  h.t = kill ? 0.5 : 0.26; h.head = head; h.kill = kill; h.big = M.clamp01((amount || 20) / 80);
+};
 HUD.prototype.damageNumber = function (target, amount, head) {
   for (var i = 0; i < this.nums.length; i++) {
     var n = this.nums[i];
@@ -25576,7 +25780,7 @@ HUD.prototype.announce = function (kind, actor) {
   this.ann = { kind: kind, name: actor ? T.who(actor.name) : '', t: 0, len: known ? 1.5 : 2.3, brief: known };
 };
 HUD.prototype.onRoundStart = function () {
-  this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0; this.ann = null;
+  this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0; this.ann = null; this.note = null;
   this.crouchOn = false; this.adsOn = false; this.death = null; this.roundMsg = null; this.banner = null;
   this.folds.length = 0; this.wadeT = 0;
   this.releaseAll();
@@ -25615,6 +25819,7 @@ HUD.prototype.update = function (dt) {
   if (this.death) this.death.t += dt;
   if (this.victory) this.victory.t += dt;
   for (var k in this.pressT) if (this.pressT[k] > 0) this.pressT[k] -= dt;
+  if (this.note) { this.note.t += dt; if (this.note.t > this.note.len) this.note = null; }
   if (m.trek) this._runUpdate(dt);
   this.hpShown = M.damp(this.hpShown, p.hp, 14, dt);
   this.hpLag = p.hp > this.hpLag ? p.hp : M.damp(this.hpLag, p.hp, 2.2, dt);
@@ -25667,7 +25872,7 @@ HUD.prototype.draw = function () {
     ui.icon('pause', px, py, 17, WHITE, 0.8, 0, OL);
   }
 
-  if (m.trek) this._runTitle(); else this._banners();
+  if (m.trek) this._runTitle(); else { this._banners(); this._note(); }
   if (phase === 'intro') { if (m.trek) this._runIntro(); else this._intro(); }
   if (phase === 'victory') this._victory();
   this.hintR.w = 0;
@@ -25706,7 +25911,7 @@ HUD.prototype._worldTags = function () {
   if (stage > 0) for (i = 0; i < this.nums.length; i++) {
     var n = this.nums[i];
     if (!cam.project(_p, n.x, n.y + n.t * 0.9, n.z)) continue;
-    var t = n.t, sc = t < 0.12 ? M.lerp(1.6, 1, t / 0.12) : 1, al = t > 0.55 ? 1 - (t - 0.55) / 0.35 : 1, nx = _p[0] * W + n.ox, ny = Math.max(56, _p[1] * H - 13);      // above the health line, below the score
+    var t = n.t, sc = t < 0.13 ? M.lerp(n.head ? 2 : 1.6, 1, M.easeOut(t / 0.13)) : 1, al = t > 0.55 ? 1 - (t - 0.55) / 0.35 : 1, nx = _p[0] * W + n.ox, ny = Math.max(m.trek ? 74 : 56, _p[1] * H - 13);      // above the health line, below the score
     if (n.fresh) { n.fresh = false; n.side = n.side || (Math.abs(nx - W / 2) < 40 && Math.abs(ny - H / 2) < 30); }
     if (n.side) { nx = W / 2 + 41 + n.ox * 0.4; ny = H / 2 - 12 - t * 16; }                   // never on the crosshair, but beside it
     ui.text(String(n.amount), nx, ny, n.head ? 19 : 15, n.head ? GOLD : WHITE, tx('c', 2, 0.65, al * stage, sc));
@@ -25744,7 +25949,7 @@ function lines(k) { INK1.a = 0.45 * k; FULL.a = 0.96 * k; }
 HUD.prototype._crosshair = function (scoped, def) {
   var ui = this.ui, m = this.m, p = m.player, cx = ui.W / 2, cy = ui.H / 2, col = m.onTarget ? HOT : WHITE, kind = def.kind, i;
   var climb = p.mantle && p.mantle.y1 - p.mantle.y0 > 0.46;      // anything lower is just a high step
-  if (!scoped && !climb) {
+  if (!scoped && !climb && m.phase !== 'roundEnd') {
     var px = 1 / Math.tan(m.cam.fovY / 2) * ui.H / 2, gap = M.clamp(Math.tan(p.spread() * M.DEG) * px, 3, 70) + 2;
     if (kind === 'melee') {
       // the arc of a stroke; closed when a rival is within reach
@@ -25786,10 +25991,14 @@ HUD.prototype._crosshair = function (scoped, def) {
     ui.text(T(tea ? 'Drinking' : 'Reloading'), cx, cy + 39, 11, WHITE, tx('c', 1, 0.6, 0.9));
   } else if (def.mag && p.cur().ammo === 0) ui.text(T('Empty'), cx, cy + 39, 12, HOT, tx('c', 1, 0.65));
 
-  // hit confirm: four slips of paper flick outwards; gold for the mask, vermilion for the last one
+  // hit confirm: four slips of paper snap shut around the point and spring open again; gold for the mask, vermilion for the last one
   var h = this.hit;
   if (h.t <= 0) return;
-  var dur = h.kill ? 0.45 : 0.24, k = 1 - h.t / dur, r0 = 6.5 + M.easeOut(k) * (h.kill ? 9 : 5), r1 = r0 + (h.kill ? 8 : 5.5), ha = 1 - k * k, hc = h.kill ? HOT : (h.head ? GOLD : WHITE), lw = h.head || h.kill ? 2.7 : 2.1;
+  var dur = h.kill ? 0.5 : 0.26, t0 = dur - h.t, in0 = h.kill ? 0.055 : 0.04, e = t0 < in0 ? 1 - t0 / in0 : 0, k = M.clamp01((t0 - in0) / (dur - in0)), wide = h.kill ? 12 : 3 + 3 * h.big;
+  var r0 = 5.5 + e * (h.kill ? 26 : 13) + M.easeOut(k) * wide, r1 = r0 + (h.kill ? 10 : 6 + 2.5 * h.big), ha = (1 - k * k * k) * (1 - e * 0.55), hc = h.kill ? HOT : (h.head ? GOLD : WHITE), lw = (h.kill ? 3.4 : (h.head ? 2.9 : 2.1)) * (1 - 0.45 * k);
+  if (h.kill) {
+    ui.circle(cx, cy, 9 + M.easeOut(k) * 27, 0x0c0807, 0.35 * (1 - k), 4 * (1 - k) + 1); ui.circle(cx, cy, 9 + M.easeOut(k) * 27, HOT, 0.85 * (1 - k), 2.4 * (1 - k) + 0.5);
+  }
   for (i = 0; i < 4; i++) {
     var sx = i < 2 ? 1 : -1, sy = i % 2 ? 1 : -1;
     ui.line(cx + sx * r0, cy + sy * r0, cx + sx * r1, cy + sy * r1, lw + 1.8, 0x0c0807, ha * 0.5);
@@ -26000,7 +26209,12 @@ HUD.prototype._status = function () {
     if (this.pressT[SLOT[i]] > 0) ui.rect(r.x, r.y, r.w, r.h, WHITE, CARD0);
     ui.rect(r.x + 4, r.y + r.h - 2, r.w - 8, on ? 2 : 1, on ? C.redHi : WHITE, on ? P1 : P0);
   }
-  for (i = 0; i < 3; i++) { r = this.slotR[i]; Assets.drawIcon(ui, p.slots[i].id, r.x + 4, r.y + 3, r.w - 8, 0xffffff, p.slot === i ? 1 : 0.6); }
+  for (i = 0; i < 3; i++) {
+    // a dark twin beneath, or the small pictures drown in whatever lies behind them
+    r = this.slotR[i]; on = p.slot === i; bx = r.x - 5; bw = r.w + 10; y = r.y + 17 - bw / 4;
+    Assets.drawIcon(ui, p.slots[i].id, bx + 0.9, y + 1.1, bw, 0x000000, on ? 0.9 : 0.6); Assets.drawIcon(ui, p.slots[i].id, bx - 0.8, y - 0.5, bw, 0x000000, on ? 0.7 : 0.4);
+    Assets.drawIcon(ui, p.slots[i].id, bx, y, bw, 0xffffff, on ? 1 : 0.75); if (on) Assets.drawIcon(ui, p.slots[i].id, bx, y, bw, 0xffffff, 0.8);
+  }
   for (i = 0; i < 3; i++) {
     r = this.slotR[i]; sl = p.slots[i]; on = p.slot === i;
     if (P.hasKeyboard) ui.text(KEYS[i], r.x + 6, r.y + 8, 9.5, on ? GOLD : C.dim, tx('l', 1, 0.5));
@@ -27047,19 +27261,13 @@ module.exports = function (Match) {
     if (attacker.perk && !self) this._perkHit(target, amount, attacker, def, isHead, soft, x, y, z);
   };
 
-  /** What a hit sounds and feels like for whoever dealt it. */
-  Match.prototype._landed = function (target, attacker, amount, head, info) {
-    if (!info.splash) Audio.play3d('flesh', info.x, info.y, info.z, 0.8, M.rand(0.93, 1.07));
-    if (attacker !== this.player || target === attacker) return;
-    this.hud.hitMarker(head, target.hp <= 0, amount);
-    Audio.play(head ? 'head' : 'tick', head ? 0.75 : 0.55, M.rand(0.96, 1.05));
-  };
-
   /** And for the player when he is the one who takes it. */
   Match.prototype._hurtMe = function (attacker, amount, quiet) {
     this.hud.hurt(attacker, amount);
     if (quiet) return;
     this.view.shake = Math.max(this.view.shake, Math.min(0.6, amount / 60));
+    this.view.strike(-Math.min(1, 0.25 + amount / 60), attacker.x - this.player.x, attacker.z - this.player.z);
+    this.heat += amount / 160;
     Audio.play('hurt', Math.min(1, 0.5 + amount / 80));
     this.buzz(amount > 40 ? 'heavy' : 'medium');
   };
@@ -27088,10 +27296,9 @@ module.exports = function (Match) {
     } else {
       Audio.play3d('defeat', target.x, target.y + 1, target.z, 1.2);
       if (attacker === this.player && !self) {
-        Audio.play('kill', 0.7);
         this.hud.killBanner(target, !!info.head);
         this._killMedals(target, info);
-        this.buzz('heavy');
+        this._foldedOne(target, !!info.head, info.soft);
       }
     }
     this.lastKill = { victim: target, killer: attacker, t: this.time };
@@ -27472,21 +27679,7 @@ module.exports = function (Match) {
     this.overFx = M.damp(this.overFx, on ? 1 : 0, 6, rawDt);
     this.rushFx = Math.max(0, this.rushFx - rawDt * 2.4);
     if (this.medalSnd > 0) { Audio.play('medal' + this.medalSnd, 0.7); this.medalSnd = 0; }
-
-    // how tense is the moment? drives the music's second layer
-    var tens = 0;
-    if (this.phase === 'live') {
-      tens = 0.2;
-      for (i = 0; i < this.actors.length; i++) if (this.time - this.actors[i].lastShotT < 1.5) { tens += 0.2; break; }
-      if (p.alive && p.lastHurtT < 3) tens += 0.15;
-      if (p.alive && p.hp < 60) tens += 0.25;
-      if (this.roundTime < 20) tens += 0.2;
-      if (this.score.a === this.mode.target - 1 || this.score.b === this.mode.target - 1) tens += 0.2;
-      if (this.crane && this.crane.state !== 'taken') tens += 0.1;
-      if (on) tens += 0.25;
-    } else if (this.phase === 'countdown') tens = 0.15;
-    this.tension = M.damp(this.tension, Math.min(1, tens), 1.5, rawDt);
-    Audio.setIntensity(this.tension);
+    this._listen(rawDt);
   };
 
   /** Queue the crane and its glint. Call before fx.build. */
@@ -27577,7 +27770,7 @@ module.exports = function (Match) {
     var play = this.phase === 'live' || this.phase === 'countdown' || this.phase === 'roundEnd';
     var hurt = play ? Math.min(1, h.hurtA * 1.4) : 0;
     var low = (play && p.alive && p.hp < p.maxHp / 3) ? 1 - p.hp / (p.maxHp / 3) : 0;
-    fx.chroma = Math.min(1, hurt * 0.5 + this.view.shake * 0.3);
+    fx.chroma = Math.min(1, hurt * 0.5 + this.view.shake * 0.3 + Math.max(0, this.view.hitK) * 0.28);
     fx.desat = (play && !p.alive) ? 0.7 : low * 0.4;
     // staggered by a Soul Bell: the edges of the view swim
     fx.blur = Math.min(1, this.rushFx * 0.5 + (play && p.alive ? p.swayA * 0.55 : 0));
@@ -27690,6 +27883,122 @@ module.exports = function (Match) {
 };
 
 }, {"./math":"js/math.js","./audio":"js/audio.js"}];
+defs["js/feel.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * How a hit feels, and how a fight stands. Mixed into Match.
+ *
+ * A blow that lands is answered in the same moment by everything the phone has: time holds its breath for two or three pictures
+ * (freeze), the lens closes in and tilts a hair (view.strike), the marker snaps shut, a dry sound in the ear, a tap in the hand,
+ * and a second, lighter tap when somebody is folded. How strong each of them is depends on one number, the weight of the blow,
+ * so that a mask, a hammer and the tenth dart of a volley never feel alike.
+ *
+ * The other half listens: heat (how much is going on), dread (how badly it stands), hush (nothing has happened for long, or
+ * something is about to), edge (one stroke decides), dark (the sun is gone). The director of the music makes a score of it.
+ */
+var M = require('./math');
+var Audio = require('./audio');
+var P = require('./platform');
+
+var HOLD = 0.05;                                                // how fast time runs while it holds its breath
+var REST = 0.14;                                                // s between two holds that no folding asked for
+var c01 = M.clamp01;
+
+function play(name, other, vol, rate) { if (!Audio.has || Audio.has(name)) Audio.play(name, vol, rate); else if (other) Audio.play(other, vol, rate); }
+
+module.exports = function (Match) {
+
+  Match.prototype._initFeel = function () {
+    this.holdT = 0; this.holdRest = 0; this.tapT = 0;
+    this.heat = 0; this.lullT = 0;                               // what has happened lately; seconds without a shot
+    this.mood = { heat: 0, dread: 0, hush: 0, edge: 0, dark: 0 };
+  };
+
+  /** Time holds its breath for t seconds of the clock on the wall. */
+  Match.prototype.freeze = function (t, sure) {
+    if (!sure && this.holdRest > 0) return;
+    this.holdT = Math.max(this.holdT, t); this.holdRest = REST;
+  };
+
+  /** Real time that has passed -> how fast the game may run now. */
+  Match.prototype._breath = function (rawDt) {
+    if (this.holdRest > 0) this.holdRest -= rawDt;
+    if (this.tapT > 0 && (this.tapT -= rawDt) <= 0 && this.settings.haptics) P.vibrate('light');
+    if (this.holdT <= 0 || !(rawDt > 0)) return 1;
+    var held = Math.min(this.holdT, rawDt);
+    this.holdT -= rawDt;
+    return 1 - (1 - HOLD) * held / rawDt;                        // a long picture is held only in part, so that a slow phone does not stand longer
+  };
+
+  /** What a hit sounds and feels like for whoever dealt it. */
+  Match.prototype._landed = function (target, attacker, amount, head, info) {
+    if (!info.splash) Audio.play3d('flesh', info.x, info.y, info.z, 0.8, M.rand(0.93, 1.07));
+    this.heat += amount / 220;
+    if (attacker !== this.player || target === attacker) return;
+    var over = target.hp <= 0, kind = info.def ? info.def.kind : '', w;
+    // the weight of the blow, 0..1
+    w = c01(amount / 95) * 0.7 + (head ? 0.3 : 0) + (kind === 'melee' ? 0.25 : 0);
+    if (info.soft) w *= 0.35;
+    this.hud.hitMarker(head, over, amount);
+    play(head ? 'hit_mask' : 'hit_body', head ? 'head' : 'tick', (head ? 0.8 : 0.5) + 0.2 * w, M.rand(0.96, 1.05) - 0.10 * w);
+    this.view.strike(over ? 1 : 0.16 + 0.6 * w, info.dx || 0, info.dz || 0);
+    if (over) return;                                            // kill() has more to say
+    if (w > 0.32) this.freeze(0.018 + 0.034 * c01(w));
+    if (w > 0.32) this.buzz(w > 0.6 ? 'medium' : 'light');
+  };
+
+  /** Somebody was folded by the player's hand. big: a warden, the last one of a round. */
+  Match.prototype._foldedOne = function (target, head, soft) {
+    var paper = !!target.folded, b = this.hud.banner, n = b && b.combo ? b.combo : 1;
+    this.heat += paper ? 0.16 : 0.45;
+    this.freeze(soft ? 0.02 : (paper ? 0.036 : 0.075), !paper);
+    if (!soft || !paper) { this.buzz('heavy'); this.tapT = 0.085; }
+    play(n > 1 ? 'kill_multi' : 'kill_confirm', 'kill', paper ? 0.55 : 0.85, Math.min(1.5, 1 + 0.07 * (n - 1)) * (head ? 1.04 : 1));
+    if (Audio.sting && !paper) Audio.sting(n > 1 ? 'multi' : 'kill', n - 1);
+  };
+
+  /** Called every frame: how things stand, for the music. */
+  Match.prototype._listen = function (rawDt) {
+    var m = this.mood, p = this.player, live = this.phase === 'live', i, a, d, near = 0, shot = false, tr = this.trek, o = this.r.omen, full = p.maxHp || 100, tgt = this.mode.target;
+    this.heat = Math.min(1.25, this.heat) * Math.exp(-0.42 * rawDt);
+    for (i = 0; i < this.actors.length; i++) {
+      a = this.actors[i];
+      if (this.time - a.lastShotT < 1.2) shot = true;
+      if (!a.alive || a.team === p.team) continue;
+      d = M.len(a.x - p.x, a.y - p.y, a.z - p.z);
+      if (d < 13) near = Math.max(near, 1 - d / 13);
+    }
+    this.lullT = shot || !live ? 0 : this.lullT + rawDt;
+    var heat = 0, dread = 0, hush = 0, edge = 0;
+    if (live) {
+      heat = 0.10 + this.heat * 0.75 + (shot ? 0.22 : 0) + near * 0.24;
+      if (tr) {
+        if (tr.kind === 'warden') heat += 0.14 + 0.08 * (tr.chapter - 1);
+        if (tr.kind === 'vigil' && tr.lamp) { heat += 0.12 * tr.lamp.t / tr.lamp.need; edge = tr.lamp.t / tr.lamp.need > 0.75 ? 0.7 : 0; }
+        if (tr.kind === 'warden' && tr.boss && tr.boss.hp < tr.boss.maxHp * 0.25) edge = 0.8;
+        if (tr.run.refolds === 0) dread += 0.12;
+      } else {
+        if (this.score.a === tgt - 1) edge += 0.55;
+        if (this.score.b === tgt - 1) edge += 0.55;
+        if (this.roundTime < 15) heat += 0.18;
+      }
+      if (p.alive) {
+        dread += 0.85 * c01(1 - p.hp / (full * 0.45));
+        if (p.overT > 0) heat += 0.2;
+      }
+      hush = c01((this.lullT - 7) / 9) * 0.7 * (1 - dread) * (1 - near);
+    } else if (this.phase === 'countdown') { hush = 0.8; edge = !tr && (this.score.a === tgt - 1 || this.score.b === tgt - 1) ? 0.6 : 0; }
+    m.heat = M.damp(m.heat, c01(heat), heat > m.heat ? 3.2 : 0.7, rawDt);              // it flares up at once and cools slowly
+    m.dread = M.damp(m.dread, c01(dread), dread > m.dread ? 4 : 0.9, rawDt);
+    m.hush = M.damp(m.hush, hush, 1.4, rawDt);
+    m.edge = c01(edge);
+    m.dark = o ? o.ink : 0;
+    this.tension = c01(m.heat * 0.8 + m.dread * 0.35);
+    if (Audio.mood) Audio.mood(m); else Audio.setIntensity(this.tension);
+  };
+};
+
+}, {"./math":"js/math.js","./audio":"js/audio.js","./platform":"js/platform.js"}];
 defs["js/perks.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -28275,6 +28584,7 @@ function Match(game, cfg) {
   this.time = 0;
   this.timeScale = 1;
   this.slowT = 0;
+  this._initFeel();
   this.round = 0;
   this.roundTime = ROUND_TIME;
   this.score = { a: 0, b: 0 };
@@ -28311,7 +28621,7 @@ function Match(game, cfg) {
   if (this.trek) this.trek.begin();
   // flight tables now rather than at the first shot
   for (i = 0; i < this.actors.length; i++) for (t = 0; t < 2; t++) Ballistics.table(this.actors[i].slots[t].def);
-  Audio.setIntensity(0);
+  if (Audio.mood) Audio.mood(this.mood); else Audio.setIntensity(0);
   Audio.music(this.trek ? 'road' : (this.story ? 'boss' : 'battle'));
   if (Audio.space) Audio.space(this.mapId);
   if (Audio.setOcclusion) Audio.setOcclusion(function (x, y, z) { return self._muffle(x, y, z); });
@@ -28319,6 +28629,7 @@ function Match(game, cfg) {
 require('./combat')(Match);
 require('./events')(Match);
 require('./omens')(Match);
+require('./feel')(Match);
 require('./perks')(Match);
 
 /* ------------------------------------------------------------------ setup */
@@ -28611,7 +28922,7 @@ Match.prototype.update = function (rawDt) {
   if (this.paused) { hud.update(rawDt); return; }
 
   if (this.slowT > 0) { this.slowT -= rawDt; if (this.slowT <= 0) this.timeScale = 1; }
-  var dt = rawDt * this.timeScale;
+  var dt = rawDt * this.timeScale * this._breath(rawDt);
   this.time += dt;
   var w = this.world, p = this.player;
   if (!this.nav.ready) this.nav.survey(24);
@@ -28985,7 +29296,7 @@ Match.prototype.render = function () {
 
 module.exports = Match;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./scene":"js/scene.js","./world":"js/world.js","./nav":"js/nav.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./props":"js/props.js","./bot":"js/bot.js","./ballistics":"js/ballistics.js","./view":"js/view.js","./hud":"js/hud.js","./assets":"js/assets.js","./audio":"js/audio.js","./trek":"js/trek.js","./i18n":"js/i18n.js","./combat":"js/combat.js","./events":"js/events.js","./omens":"js/omens.js","./perks":"js/perks.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./scene":"js/scene.js","./world":"js/world.js","./nav":"js/nav.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./props":"js/props.js","./bot":"js/bot.js","./ballistics":"js/ballistics.js","./view":"js/view.js","./hud":"js/hud.js","./assets":"js/assets.js","./audio":"js/audio.js","./trek":"js/trek.js","./i18n":"js/i18n.js","./combat":"js/combat.js","./events":"js/events.js","./omens":"js/omens.js","./feel":"js/feel.js","./perks":"js/perks.js"}];
 defs["js/lobby.js"] = [function (require, module, exports) {
 'use strict';
 /**
