@@ -1374,7 +1374,7 @@ var FOLDS = {
 /** Joint folds: need one fold of each school named in `of`; offered at most once a run each. */
 var DUOS = {
   devil: { of: ['fire', 'wind'], name: ['火龙卷', 'Fire Devil'], text: ['火会蹿向最近的对手，烧得也更猛', 'Flames leap to the nearest rival, and burn half as hard again'], needs: 'ember' },
-  sunken: { of: ['sand', 'bell'], name: ['沉钟', 'Sunken Bell'], text: ['每次钟响，把六米内的对手拖到一处', 'Each toll drags all rivals within 6 m together'], needs: 'fifth' },
+  sunken: { of: ['sand', 'bell'], name: ['钟潮', 'Bell Tide'], text: ['每次钟响，把六米内的对手拖到一处', 'Each toll drags all rivals within 6 m together'], needs: 'fifth' },
   phoenix: { of: ['fire', 'paper'], name: ['火鹤', 'Firebirds'], text: ['纸鹤带火，每只多 10 点', 'Your cranes carry fire: 10 more damage each, and they set alight'], needs: 'cranes|thousand' },
   kite: { of: ['wind', 'paper'], name: ['纸鸢', 'Kite'], text: ['滑铲和腾空时，纸鹤一只接一只飞出去', 'While you slide or fly, cranes leave one after another'] },
   choir: { of: ['bell', 'paper'], name: ['和鸣', 'Choir'], text: ['每次钟响飞出两只纸鹤；纸鹤命中也算数', 'Each toll sends out two cranes, and their hits count towards the next'], needs: 'fifth' },

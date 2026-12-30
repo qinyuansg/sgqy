@@ -1,8 +1,8 @@
 # SHARDFALL · 碎星对决
 
 A 3D first-person arena-duel game for **WeChat Mini Games (微信小游戏)**.
-Masked paper couriers meet on the road and settle who passes first: short, round-based duels, 1v1, 2v2 and 3v3,
-plus a daily rule twist and a story in eight duels about a letter that took thirty years to arrive.
+Masked paper couriers meet on the road and settle who passes first: a run of nine stages in which every fight teaches a new way to fold,
+short round-based duels, 1v1, 2v2 and 3v3, and a story in eight duels about a letter that took thirty years to arrive.
 
 SHARDFALL is its own game. World, characters, weapons and courts come from the project owner's own design kit
 ("Foldfire"); everything borrowed is under a free licence and listed in [`docs/LICENCES.md`](docs/LICENCES.md).
@@ -22,48 +22,40 @@ and copies no existing title's assets or content.
 **Publishing to the App Store:** [`ios/`](ios) holds the iPhone app, the same game in a native shell;
 [`docs/appstore-publish-sop.md`](docs/appstore-publish-sop.md) (Chinese) leads through account, signing, listing and review.
 
+## What changed in version 4 ("The Crossing")
+
+Four aims: a game one does not want to put down, a picture with an idea behind it, blows that are felt, and music that knows how bad things are.
+
+**The Crossing**, a run of nine stages through three of the four courts
+
+- After every stage the road forks: a paper host, a rival, two at once, a lamp to keep, golden cranes to catch, a strong hand who knows folds
+  himself. After every third one a warden closes the court, each with a way of fighting of his own.
+- After every fight one of three **folds** is learnt: thirty in five schools (sand, fire, wind, bell, paper), three steps deep, eight that only
+  appear when two schools meet, and six pacts that give much and take something. They stack, so no two runs play alike.
+- Twelve levels of wind make the road harder once it has been walked. Everybody gets the same road in the Wind of the Day.
+  A run takes a few minutes, can be put down after any stage and picked up later; folding out always counts for something.
+
+**Omens** may hang over a round: a sandstorm in which nobody sees further than ten paces, an eclipse that turns the world to brush and ink with
+cinnabar as its only colour, a great bell that gives everybody away, a crosswind that carries darts off.
+
+**One look**. Hard sun, thick walls, people small in front of them, and no blue: skies of bone, shadows of ash, red and gold as the only colours.
+The **Sunken Bell**, a relay hall so large it has weather of its own, is the fourth court. The menus stand on the crest of a dune between two walls.
+The interface lost its frames: dark stone, hairlines, much empty space.
+
+**Blows with weight**. A hit holds the world for a breath, the lens gives way in its direction, the marker snaps, the rival's cloth and body take the push,
+the phone knocks twice for a fold. Steps between pictures are even on 60, 90 and 120 Hz screens.
+
+**A score in layers** that follows five measured things: heat, dread, stillness, how close the round is, and darkness. Hits, blocks, folds and bells were rebuilt with body.
+
 ## What changed in version 3 ("Foldfire")
 
-Everything you see and hear was rebuilt with one aim: it should feel like a real place, with real things in it.
-
-**The courts**
-
-- Three courts at true scale: **Whitebell Pass** (a mountain pass after snow, with a bell pavilion), the **Saffron Works**
-  (dye works in a red canyon, with a waterwheel and cloths in the wind) and **Moonfall Orchard** (plum trees, a moon gate and
-  a stream under a full moon). The lobby is a wet terrace at dusk.
-- Surfaces are photo-scanned stone, timber, plaster, lacquer, snow and cloth, modelled after the kit's paintings.
-- Light is path-traced once in Blender and baked: sky, sun, bounced colour, lantern light, soft shadows.
-- At run time: metal and wet stone reflect their surroundings, puddles mirror the court, cloth and leaves move with one wind,
-  snow, petals and dust drift through the light, and the eye adapts when you step from sun into shade.
-
-**The couriers and their weapons**
-
-- Two couriers of human proportions, the Ibis and the Hart, with motion-captured walking and running, feet that stay planted,
-  hands that hold the actual grip, and robes and scarves with weight and air resistance.
-- Sixteen weapons and tools of lacquer, bronze, bamboo and paper, with moving parts: cranks turn, bows bend, breeches open.
-- Whoever loses a duel folds into a sheet of paper and drifts home. There is no blood, no wound and no body on the ground.
-
-**Physics**
-
-- Every dart, pellet and rocket is a real projectile: muzzle speed, mass, air drag, gravity and wind decide where it lands.
-  Darts stand in timber and snow and glance off stone and bronze.
-- Bells and gongs swing and ring as hard as they were hit, lanterns sway and their light moves with them,
-  pierced dye vats drain down to the hole.
-- Movement in real units: people accelerate, climb over chest-high walls, slide further on snow and wade slowly.
-  The double jump and the launch pads are gone.
-- Recoil follows from the momentum of the shot and the weight of the weapon.
-
-**Sound**
-
-- Weapons, impacts and footsteps for every surface, built from the kit's synthesised effects and physical models of the real objects.
-- Direction, distance, obstacles and the speed of sound are heard: a far shot arrives late and dull, a shot behind a wall is muffled.
-- Each court answers with its own echo, traced through its geometry; the kit's score follows the tension of the duel.
-
-**Story and interface**
-
+- Courts at true scale with photo-scanned surfaces and path-traced, baked light: **Whitebell Pass**, the **Saffron Works** and **Moonfall Orchard**.
+- Two couriers of human proportions with motion-captured movement; sixteen weapons and tools of lacquer, bronze, bamboo and paper with moving parts.
+  Whoever loses folds into a sheet of paper and drifts home. There is no blood, no wound and no body on the ground.
+- Every dart, pellet and rocket is a real projectile; bells swing as hard as they were hit; recoil follows from the momentum of the shot.
+- Direction, distance, obstacles and the speed of sound are heard, and each court answers with its own echo.
 - **The Letter of Eight Folds**: win a duel, open a fold, and find out who wrote it.
-- A new interface of paper, ink and seals, with its own icons and Chinese typefaces.
-- The star shard became the **Golden Crane**: a paper crane that flies in, settles and lends its favour to whoever catches it.
+- The **Golden Crane** flies in, settles and lends its favour to whoever catches it.
 
 ## Run it in WeChat
 
@@ -128,6 +120,7 @@ and language are in Settings. A tap skips the result of a round.
 
 ## What is in the game
 
+- **The Crossing**: nine stages, 30 folds, 8 double folds, 6 pacts, 12 levels of wind, one road a day for everybody.
 - **Modes**: Duel 1v1 (first to 5), Doubles 2v2 and Trios 3v3 (first to 4), each ranked or casual; Today's Twist, one of seven
   rules a day; The Letter of Eight Folds. Rounds last up to 90 seconds; on the clock the side with more couriers standing
   takes the round, among equals the one with more health. The very first duel is a warm-up: the rival waits until the hints
@@ -148,13 +141,15 @@ shardfall/
     game.json          landscape orientation, sub-packages
     project.config.json
     art/               pictures and typefaces of the interface (main package)
-    sub/               sub-packages: core, arms, court, foundry, hollow, score
+    sub/               sub-packages: core, arms, court, foundry, hollow, sunken, score, keys (paintings)
     js/
       platform.js      every wx.* call lives here (canvas, input, storage, files, audio, vibration)
       loader.js sfa.js manifest.js assets.js        asset files, unpacking, models by name
       renderer.js shaders.js scene.js               WebGL 1 renderer, materials, courts
       world.js maps.js nav.js                       blueprints of the courts, collision, navigation
       ballistics.js props.js actor.js combat.js bot.js events.js match.js     simulation
+      crossing.js folds.js perks.js trek.js omens.js                          the run, its folds and stages, the sky over a round
+      feel.js pace.js stands.js                     hits that are felt, even steps, the lamp and the sand
       anim.js cloth.js actor_view.js lobby.js       couriers: motion, robes, folding
       view.js hands.js viewposes.js                 first person
       fx*.js decals.js sprites.js                   effects and weather

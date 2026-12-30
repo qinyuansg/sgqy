@@ -96,7 +96,7 @@ A 注册开发者账号 → B 建立 App 记录 → C 编译并上传 → D Test
 
 ## D. TestFlight 真机试玩 🧑
 
-这一步不能省。游戏至今只在电脑浏览器和 iPhone 17 Pro Max 模拟器里测试过（大厅和三张地图都能进入，画面正确，没有报错），**没有在真实 iPhone 上跑过**。模拟器跑在共享的虚拟机上，它的帧率和自动降低的画质不能代表真机。
+这一步不能省。游戏至今只在电脑浏览器和 iPhone 17 Pro Max 模拟器里测试过（大厅、四张地图、远行、沙暴和日蚀都能进入，画面正确，没有报错），**没有在真实 iPhone 上跑过**。模拟器跑在共享的虚拟机上，它的帧率和自动降低的画质不能代表真机。
 
 1. TestFlight → 内部测试 → 新建群组 → 加入自己的苹果账号 → 选构建版本。
 2. iPhone 安装 TestFlight，接受邀请，安装游戏。
@@ -106,7 +106,7 @@ A 注册开发者账号 → B 建立 App 记录 → C 编译并上传 → D Test
 | --- | --- | --- |
 | 1 | 冷启动 | 标题画面 → 序章（可跳过）→ 大厅，无黑屏 |
 | 2 | 刘海与圆角 | 左右两个横屏方向都没有按钮或文字被挡住 |
-| 3 | 打完三张地图各一局 | 画面流畅；发热或掉帧时把「设置 → 画质」改为低再试 |
+| 3 | 打完四张地图各一局，再走完一趟远行 | 画面流畅；发热或掉帧时把「设置 → 画质」改为低再试 |
 | 4 | 三指同时操作 | 移动、转视角、射击互不影响 |
 | 5 | 屏幕边缘滑动 | 不会误触返回主屏 |
 | 6 | 声音 | 有音乐、音效；戴耳机能听出方向；来电后声音能恢复 |
@@ -185,30 +185,38 @@ A 注册开发者账号 → B 建立 App 记录 → C 编译并上传 → D Test
 - 中文：`碎星对决：折纸信使`；备选 `碎星对决 SHARDFALL`
 
 **副标题**（30 字符以内）
-- 英文：`Quick duels with real physics`
-- 中文：`雪隘、染坊、梅园，快意对决`
+- 英文：`Nine stages, a new fold each`
+- 中文：`九程一趟，三道折法任选其一`
 
 **类别**：游戏；子类别「动作」「冒险」
 
 **宣传文本**
-- 英文：`Three courts, two couriers, one letter that took thirty years to arrive. Step into the court.`
-- 中文：`三处庭院，两位信使，一封走了三十年的信。请。`
+- 英文：`Nine stages, four courts, thirty-eight ways to fold. No two runs are alike. Set out.`
+- 中文：`九程，四座场，三十八种折法，没有两趟一样的路。启程。`
 
 **关键词**（100 字符以内）
-- 英文：`arena,shooter,fps,duel,offline,1v1,3v3,crossbow,origami,paper,east,action,story,aim,mask`
-- 中文：`射击,对决,第一人称,单机,离线,折纸,弩,国风,竞技,动作,剧情,面具,信使,3v3`
+- 英文：`arena,shooter,fps,duel,roguelike,offline,1v1,3v3,crossbow,origami,paper,desert,action,story,mask`
+- 中文：`射击,对决,第一人称,肉鸽,单机,离线,折纸,弩,国风,沙漠,动作,剧情,面具,信使,3v3`
 
 **描述（英文）**
 
 ```
 Masked paper couriers meet on the road and settle who passes first.
 
-SHARDFALL is a first-person arena duel for your thumbs: rounds of ninety seconds at most, one against one, two against two or three against three, against computer-controlled rivals that grow stronger as you climb.
+THE CROSSING
+Nine stages in a few minutes. After every fight you learn one of three folds: arrows that burn, sand that swallows, bells that strike back, paper cranes that hunt. They stack, and two schools together become something new. After every stage the road forks. After every third one a warden stands in your way. No two runs are alike.
 
-THREE REAL PLACES
+OR JUST A DUEL
+Rounds of ninety seconds at most, one against one, two against two or three against three, against computer-controlled rivals that grow stronger as you climb.
+
+FOUR REAL PLACES
+• The Sunken Bell, a hall of stone so large it has weather of its own
 • Whitebell Pass, a mountain gate after snowfall
 • The Saffron Works, a dye yard in a red canyon
 • Moonfall Orchard, plum blossom under a full moon
+
+AN OMEN OVER THE COURT
+A sandstorm in which you see ten paces. An eclipse that turns the world to ink and leaves only red. A great bell that gives everybody away.
 
 THINGS WITH WEIGHT
 Every dart is a real projectile with mass, drag and drop. Bells swing when you hit them, lanterns sway, dye vats drain through the hole you made. Recoil follows from the weight in your hands.
@@ -235,12 +243,20 @@ No ads. No purchases. No account. No connection needed.
 ```
 戴面具的折纸信使在路上相遇，一局定下谁先过去。
 
-《碎星对决》是为双手拇指设计的第一人称对决游戏：每回合最多九十秒，单挑、双人、三人，对手与同伴均由电脑控制，段位越高，对手越强。
+远行
+几分钟，九程路。每过一程，三道折法里选一道：会烧的箭，会吞人的沙，会还手的钟，会追人的纸鹤。折法可以叠加，两派相遇还会生出新的。每一程之后，路都会分岔；每三程，有一位守关者等着你。没有两趟一样的路。
 
-三处像真的一样的地方
+也可以只打一局
+每回合最多九十秒，单挑、双人、三人，对手与同伴均由电脑控制，段位越高，对手越强。
+
+四处像真的一样的地方
+• 沉钟：沙海里的巨殿，大得自有风沙
 • 白钟隘：雪后的山口与钟亭
 • 番红染坊：红色峡谷里的水车与染布
 • 月落梅园：满月下的梅树、月洞门与溪水
+
+头顶的天象
+沙暴里，十步以外看不见人。日蚀时，天地成墨，只剩朱砂一色。大钟每响一次，谁也藏不住。
 
 有分量的东西
 每一支矢都有质量、空气阻力和下坠。钟被击中会摆动鸣响，灯笼会晃，染缸会从你打穿的洞里慢慢流干。后坐力来自手里那件兵器的重量。
@@ -282,7 +298,7 @@ No ads. No purchases. No account. No connection needed.
 ```
 SHARDFALL is a single-player game. No account, no network connection, no purchases, no ads, no data collection.
 
-How to play: the game opens with a short prologue (tap "Skip"), then the lobby. Tap "Play" for a duel. Drag on the left side to move, drag on the right side to look; the crosshair fires by itself when it rests on a rival (auto-fire, can be switched off in Settings). Win five rounds to win the duel. All rivals and partners are controlled by the game.
+How to play: the game opens with a short prologue (tap "Skip"), then the lobby. The first time it opens on "Duel": tap "Play" for a warm-up match. After it the lobby opens on "Crossing": tap "Set out" for a run of nine stages (after each fight choose one of three upgrades). Drag on the left side to move, drag on the right side to look; the crosshair fires by itself when it rests on a rival (auto-fire, can be switched off in Settings). In a duel, win five rounds. All rivals and partners are controlled by the game.
 
 Technology: all code and assets are inside the app bundle. The game is our own real-time 3D engine, drawn with WebGL in a WKWebView, with native Swift code for haptics, safe areas, storage of progress, interruptions and memory warnings. It does not browse the web and downloads no code.
 
