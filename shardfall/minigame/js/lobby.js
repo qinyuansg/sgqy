@@ -28,7 +28,7 @@ var m4 = M.m4;
 /** Camera, the point it looks at, and how the courier stands: a little turned away from the low sun, so that weapon, robe and scarf all show.
     He is seen in the middle of what the panels leave free: between them in the lobby, left of the sheet with the robes. */
 var VIEW = { lobby: [0.3, 1.0, 4.5, 0.05, 1.12, 0, Math.PI - 0.34], style: [1.65, 1.35, 3.8, 1.45, 1.08, 0, Math.PI + 0.1], results: [0.2, 1.2, 4.4, 0, 1.12, 0, Math.PI - 0.1] };
-var FACE = Math.PI + 0.2;                                   // straight towards the camera: for a greeting
+var FACE = Math.PI + 0.07;                                  // straight towards the camera: for a greeting
 var GREET = ['salute', 'wave', 'letter'], IDEAS = ['lobby_glove', 'lobby_look'];
 /** Do the eyes stay on the viewer while a gesture is played? */
 var EYES = { wave: 1, salute: 0.4, letter: 0.15, lobby_glove: 0, lobby_look: 0 };
