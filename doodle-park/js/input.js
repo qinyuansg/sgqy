@@ -14,21 +14,21 @@ export class Input {
   clear() { if (this.a) clearTimeout(this.a.timer); this.a = null; }
   xy(e) { const r = this.el.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r.width]; }
   down(e) {
-    if (!this.h || (e.pointerType === 'mouse' && e.button !== 0)) return; e.preventDefault(); const [x, y, w] = this.xy(e); this.clear(); this.n++; try { this.el.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    if (!this.h || (e.pointerType === 'mouse' && e.button !== 0)) return; e.preventDefault(); if (e.timeStamp < mute) return; const [x, y, w] = this.xy(e); this.clear(); this.n++; try { this.el.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
     const a = this.a = { id: e.pointerId, t: e.timeStamp, x0: x, y0: y, x, y, w, base: this.h.lane?.() ?? 1, mode: 'wait', edge: x * w < EDGE || (1 - x) * w < EDGE };
     if (this.h.raw) { a.mode = 'raw'; this.h.raw('down', x, y); return; }
     if (!a.edge) a.timer = setTimeout(() => { if (this.a === a && a.mode === 'wait') { a.mode = 'press'; a.fx = x; this.h?.tap(x, y); } }, 85);
   }
-  // A quick flick moves one lane (a long one two), counted from where the car was. A finger that rests first and then wanders is followed.
+  // A quick flick moves one lane, counted from where the car was; only a sweep over half the screen moves two. A finger that rests first and then wanders is followed.
   move(e) {
     const a = this.a; if (!a || a.id !== e.pointerId || !this.h) return; e.preventDefault(); const [x, y] = this.xy(e), dx = (x - a.x0) * a.w, dy = (y - a.y0) * this.el.clientHeight, sw = Math.max(18, a.w * .045); a.x = x; a.y = y; if (a.mode === 'raw') { this.h.raw?.('move', x, y); return; }
     if (a.mode === 'wait' || a.mode === 'press') { if (Math.abs(dx) > sw && Math.abs(dx) > Math.abs(dy) * .8) { clearTimeout(a.timer); a.mode = a.mode === 'press' && e.timeStamp - a.t > 450 ? 'follow' : 'swipe'; if (a.mode === 'swipe') this.h.flick?.(Math.sign(dx)); } else if (a.mode === 'wait' && Math.abs(dy) > 60) { clearTimeout(a.timer); a.mode = 'dead'; } }
     if (a.mode === 'follow') { if (Math.abs(x - a.fx) * a.w > sw) { a.fx = x; this.h.tap(x, y, true); } return; }
-    if (a.mode === 'swipe') { const S = Math.min(130, Math.max(64, a.w * .2)), n = Math.abs(dx) < sw * .6 ? 0 : Math.sign(dx) * (1 + Math.floor(Math.max(0, Math.abs(dx) - sw) / S)); if (n !== a.n) { a.n = n; this.h.slide?.(Math.max(0, Math.min(2, a.base + n))); } }
+    if (a.mode === 'swipe') { const S = Math.min(240, Math.max(110, a.w * .42)), n = Math.abs(dx) < sw * .6 ? 0 : Math.sign(dx) * (1 + Math.floor(Math.max(0, Math.abs(dx) - sw) / S)); if (n !== a.n) { a.n = n; this.h.slide?.(Math.max(0, Math.min(2, a.base + n))); } }
   }
   up(e) { const a = this.a; if (!a || a.id !== e.pointerId) return; e.preventDefault(); clearTimeout(a.timer); this.a = null; if (!this.h) return; if (a.mode === 'raw') this.h.raw?.('up', a.x, a.y); else if (a.mode === 'wait') this.h.tap(a.x, a.y); }
   drop(e) { if (this.a?.id === e.pointerId) { const raw = this.a.mode === 'raw'; this.clear(); if (raw) this.h?.raw?.('up', -1, -1); } }
 }
-/** Panels that open or close swallow the very same press, so one tap can never do two things. */
-let mute = 0; export const hush = (ms = 280) => { mute = performance.now() + ms; };
-addEventListener('click', e => { if (e.isTrusted && performance.now() < mute && !e.target.closest?.('[data-now]')) { e.stopPropagation(); e.preventDefault(); } }, true);
+/** Panels that open or close swallow the very same press and a quick second one, so one tap can never do two things. */
+let mute = 0; export const hush = (ms = 400) => { mute = performance.now() + ms; };
+addEventListener('click', e => { if (e.isTrusted && e.timeStamp < mute && !e.target.closest?.('[data-now]')) { e.stopPropagation(); e.preventDefault(); } }, true);

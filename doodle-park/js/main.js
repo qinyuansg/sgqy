@@ -83,7 +83,7 @@ function finish(i, r) {
 on.again = () => { if (!again || busy) return; const i = again.i; note('again', LEVELS[i].id); A.hushVoice(); launch(i); };
 on.onward = () => { if (!again || busy) return; const a = again; again = null; UI.resultStop(); A.hushVoice(); leave(a); };
 on.move = () => { if (!again || busy) return; const a = again; again = null; UI.resultStop(); A.hushVoice(); mode = 'scene'; hold(); after = () => leave(a, true); C.move(hub, LEVELS[a.i].id, () => on.leave()); };
-function leave(a, cut) { const go = () => { const n = hub.next(); C.stop(); hub.home(cut ? a.i : null, cut); hub.shot('hub'); hub.refresh(); mode = 'hub'; cur = -1; idle = 0; nags = 0; UI.show('hub'); hold(); if (n >= 0 && a.first) { hub.go(n); A.say('next', 1); } if (a.all) setTimeout(() => mode === 'hub' && UI.cert(), 900); else rest(); }; if (cut) curtain(SOFT, go); else go(); }
+function leave(a, cut) { const go = () => { const n = hub.next(); C.stop(); hub.home(cut ? a.i : null, cut); hub.shot('hub'); hub.refresh(); mode = 'hub'; cur = -1; idle = 0; nags = 0; UI.show('hub'); hold(); hub.go(n >= 0 ? n : (a.i + 1) % LEVELS.length); if (a.first && n >= 0) A.say('next', 1); if (a.all) setTimeout(() => mode === 'hub' && UI.cert(), 900); else rest(); }; if (cut) curtain(SOFT, go); else go(); }
 /** Time to look out of the window. Only a grown-up starts the next round. */
 function rest() { if (!save.rest || played < save.rest * 60 || UI.panelOn()) return false; A.music(null); UI.rest(() => { played = 0; music(); }); return true; }
 on.pause = () => { if (!ride || busy || ride.paused || ride.state === 'load') return; ride.pause(); note('pause', ride.state); A.suspend(true); UI.pause(); };
