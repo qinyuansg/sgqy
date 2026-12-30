@@ -4,7 +4,7 @@ details of the landscape and the loops that have a place in it.
 """
 import numpy as np
 
-from bodies import (clink, cloth, creak, drum, flap, gong, grit, hand_gong, paper, pluck, small_bell, solid, splash,
+from bodies import (clink, cloth, creak, drum, flap, gong, grit, hand_gong, paper, pluck, punch, small_bell, solid, splash,
                     stone, temple_bell, whoosh, wood)
 from dsp import (N, add, axis, bp, bubbles, burst, colour, contact, crackle, decay, drift, edges, finish, ground,
                  hump, kit, loop, lp, mic, modal, norm, pings, reso, rms1, sat, shelf, sound, swell, thump, zeros)
@@ -458,6 +458,7 @@ def wade(r, i):
 # ------------------------------------------------------------ couriers of paper
 
 @sound('flesh', 4, 56)
+@punch(105, .5, .3, .2, .08)
 def flesh(r, i):
     y = kit('paper_hit_0%d' % (i + 1))[:N(.36)] * .9
     add(y, burst(r, .07, 200, 1400, .04), 0, .35)
@@ -466,6 +467,7 @@ def flesh(r, i):
 
 
 @sound('head', 3, 56)
+@punch(112, .42, .35, .2, .08)
 def head(r, i):
     """The lacquered mask cracks: a clean dry knock that stands out from every other hit."""
     y = zeros(.6)
@@ -489,6 +491,7 @@ def tick(r, i):
 
 
 @sound('hurt', 3, 48)
+@punch(74, .6, .5, .2, .12)
 def hurt(r, i):
     """The player is hit: felt in the chest first, then the sleeve tears."""
     y = zeros(.5)
@@ -501,6 +504,7 @@ def hurt(r, i):
 
 
 @sound('kill', 3, 48)
+@punch(80, .55, .45, .2, .14)
 def kill(r, i):
     """The opera's full stop: drum, clapper and the small gong, while the paper tears."""
     y = zeros(1.2)

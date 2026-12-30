@@ -364,3 +364,33 @@ def snap(r, sec=.4, limb=170, string=230, stock=330, weight=1.0, buzz=.5, crisp=
     li = modal(sec, limb * np.array([1, 2.76, 5.4, 8.9]) * r.uniform(.98, 1.02, 4), np.array([1, .5, .3, .15]), np.array([.16, .1, .06, .03]), r)
     add(y, norm(li), go, .32 * weight)
     return y
+
+
+# ----------------------------------------------------------------- the blow
+
+def punch(f=92, knock=.5, crack=.35, dip=.28, t60=.12, lift=1.5, clean=2.2):
+    """
+    Decorator: gives a shot or a blow weight without making it louder. Three things in the first sixty milliseconds: a dry
+    crack of four milliseconds, a knock that falls to f (60 to 120 Hz: the chest) and is driven until its overtones reach
+    200 to 400 Hz (the loudspeaker of a phone), and room for both, because what follows steps back by `dip`. The build then brings
+    every clip to the loudness it had.
+    """
+    def wrap(make):
+        def f_(r, i):
+            y = make(r, i)
+            top = np.max(np.abs(y))
+            y = y / top
+            sec = min(.22, 1.3 * t60 + .035)                              # a quick weapon stays short: at 1050 shots a minute they would pile up
+            n = max(len(y), N(sec))
+            y = np.concatenate([y, np.zeros(n - len(y))])
+            t = np.arange(n) / SR
+            y = y * (1 + .8 * np.exp(-t / .005)) * (1 - dip * np.clip((t - .035) / .05, 0, 1))
+            k = thump(sec, f * r.uniform(.97, 1.03), t60, lift, .010)
+            k = lp(sat(k, clean), 1100, 1)
+            k[-N(.02):] *= np.linspace(1, 0, N(.02))
+            add(y, k / np.max(np.abs(k)), 0, knock)
+            add(y, burst(r, .02, 2300, 10500, .0075, .0001), 0, crack)
+            return y / np.max(np.abs(y)) * top
+        f_.__name__, f_.__doc__ = make.__name__, make.__doc__
+        return f_
+    return wrap

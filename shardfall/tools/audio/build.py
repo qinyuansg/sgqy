@@ -1,7 +1,7 @@
 """
 Builds every sound file of the game from the Foldfire kit and the models in this folder.
 
-    python tools/audio/build.py <kit folder> [--only sfx,ir,amb,score] [--keep] [--sub minigame/sub] [--report file.json]
+    python tools/audio/build.py <kit folder> [--only sfx,ir,amb,score] [--keep] [--rooms sunken,lobby] [--sub minigame/sub] [--report file.json]
 
 Needs numpy, scipy and ffmpeg (with libmp3lame). The result is the same on every run. `sfx` traces the courts as well,
 because the pack holds their acoustics; --keep takes those from the pack that is there (as long as no court has changed).
@@ -39,7 +39,7 @@ GAME = os.path.dirname(os.path.dirname(HERE))
 MARGIN = .08
 PEAK = -1.5                                       # dBFS; leaves room for what mp3 adds
 BUDGET = {'core/sfx.bin': 2228e3, 'amb.mp3': 350e3, 'ir.mp3': 45e3, 'tail.bin': 200e3, 'score': 2400e3}
-COURTS = ('court', 'foundry', 'hollow')
+COURTS = ('court', 'foundry', 'hollow', 'sunken')
 
 
 def rng(name):
@@ -47,7 +47,7 @@ def rng(name):
 
 
 def load():
-    import arms, desk, world                      # noqa: F401  (they fill SOUNDS)
+    import arms, blows, desert, desk, journey, world                      # noqa: F401  (they fill SOUNDS)
 
 
 def synth(job):
@@ -127,13 +127,14 @@ def room(job):
     import net
     import rooms
     import tails
-    kit, name, rays = job
+    kit, name, rays, levels = job
     KIT['path'] = kit
     if not SOUNDS:
         load()
     r = rng('room/' + name)
-    avg, one, sec = rooms.measure(name, os.path.join(GAME, 'tools/art/levels'), r, rays)
-    meta = dict(rooms.summary(avg), net=net.fit(avg))
+    avg, one, sec = rooms.measure(name, levels, r, rays)
+    meta = rooms.summary(avg)
+    meta['net'] = net.fit(avg) if meta['level'] > -40 else None           # the crest of a dune does not answer
     if name not in COURTS:
         return name, meta, None, None
     y = rooms.render(one, r, sec)
@@ -159,7 +160,8 @@ def bed(job):
     y = y * lin(-20 - look.lufs(y, SR))
     peak = np.abs(y).max()
     assert peak < .9, (name, peak)
-    return name, dsp.mp3(dsp.wrap(y, MARGIN), 96, SR, None, 15000), look.figures(y.mean(1))
+    # the lobby's bed travels in the package that everybody waits for
+    return name, dsp.mp3(dsp.wrap(y, MARGIN), 56 if name == 'lobby' else 96, SR, None, 11500 if name == 'lobby' else 15000), look.figures(y.mean(1))
 
 
 def stem(job):
@@ -194,6 +196,8 @@ def main():
     a.add_argument('--only', default='sfx,ir,amb,score')
     a.add_argument('--sub', default=os.path.join(GAME, 'minigame/sub'))
     a.add_argument('--keep', action='store_true', help='with --only sfx: keep the acoustics of the pack that is there')
+    a.add_argument('--rooms', help='trace only these places, comma-separated; the pack keeps the acoustics of the others')
+    a.add_argument('--levels', default=os.path.join(GAME, 'tools/art/levels'), help='where the blueprints are')
     a.add_argument('--rays', type=int, default=30000)
     a.add_argument('--jobs', type=int, default=3)
     a.add_argument('--report')
@@ -217,8 +221,9 @@ def main():
 
     with mp.Pool(o.jobs) as pool:
         if 'ir' in want or 'sfx' in want:
-            cache = open_rooms(os.path.join(o.sub, 'core/sfx.bin')) if o.keep else {}
-            for name, meta, y, tail in pool.imap(room, [(kit, n, o.rays) for n in COURTS + ('lobby',) if not o.keep]):
+            cache = open_rooms(os.path.join(o.sub, 'core/sfx.bin')) if o.keep or o.rooms else {}
+            traced = o.rooms.split(',') if o.rooms else () if o.keep else COURTS + ('lobby',)
+            for name, meta, y, tail in pool.imap(room, [(kit, n, o.rays, o.levels) for n in traced]):
                 cache[name] = meta
                 if tail:
                     save(name + '/ir.mp3', dsp.mp3(y, 128), BUDGET['ir.mp3'])
@@ -231,8 +236,8 @@ def main():
                 print('%d clips, %d sounds, %.0f s of sound' % (len(clips), len(weight), sum(c[2] for c in clips)))
                 save('core/sfx.bin', data, BUDGET['core/sfx.bin'])
         if 'amb' in want:
-            for name, data, g in pool.imap(bed, [(kit, n) for n in COURTS]):
-                save(name + '/amb.mp3', data, BUDGET['amb.mp3'])
+            for name, data, g in pool.imap(bed, [(kit, n) for n in COURTS + ('lobby',) if not o.rooms or n in o.rooms.split(',')]):
+                save(('core' if name == 'lobby' else name) + '/amb.mp3', data, BUDGET['amb.mp3'])
         if 'score' in want:
             import score
             stems, files = {}, []

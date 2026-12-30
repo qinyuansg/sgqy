@@ -16,11 +16,17 @@
  *   A.space(mapId)                      ambience and reverb of a court, null = menu
  *   A.setOcclusion(fn)                  fn(x, y, z) -> 0 free .. 1 blocked, seen from the listener
  *   A.setWind(v)                        speed of the wind in m/s, every frame: 2.7 on a normal day, 16 in a gale
+ *   A.storm(k)                          a storm of sand around the player, 0..1; stays until told otherwise
+ *   A.prepare(what)                     'road', 'storm', 'eclipse', 'toll': decode in time what not every fight has (false as second argument: over)
  *   A.trim()                            the phone runs short of memory: give back every decoded sound that was not heard lately
  *   A.duck(k, rest)                     hold the music down, 1 = normal; rest: the game stands still, and the court with it
- *   A.music(name), A.setIntensity(k), A.setVolumes(sfx, music), A.suspend(), A.resume(), A.has(name), A.stats()
+ *   A.music(name)                       'menu', 'road', 'battle', 'boss', 'end', null
+ *   A.mood({ heat, dread, hush, edge, dark })    how the fight stands, 0..1 each, every frame: the music follows (see "the director")
+ *   A.setIntensity(k)                   the same in one number, for whoever does not call mood
+ *   A.sting(name, step)                 a gesture of the score: round kill multi death win lose boon warden eclipse storm toll crane last
+ *   A.setVolumes(sfx, music), A.suspend(), A.resume(), A.has(name), A.stats()
  *
- * All effects come from one file (sub/core/sfx.bin, made by tools/audio/build.py). With WebAudio a placed sound runs
+ * All effects come from one file (sub/core/sfx.bin, made by tools/audio/build.py), the music from loops on one grid (sub/score). With WebAudio a placed sound runs
  * through obstacles, air, distance and direction. The answer of the court has two parts, because phones have no
  * convolver: loud events bring a ready-made tail (sub/<court>/tail.bin), everything else runs through a small delay
  * network fitted to the ray-traced court (or the real impulse response, ir.mp3, where a convolver exists).
@@ -69,13 +75,20 @@ mix([-15.5, 3.5, 0.5, 4, 3], { step_stone: 0, step_sandstone: 0, step_wood: 0, s
 mix([-18, 2.5, 0.4, 3, 7], { slide_stone: 2, slide_sandstone: 2, slide_wood: 2, slide_snow: 1, slide_water: 3, slide_sand: 1, slide_moss: -1, slide_gravel: 3 });
 mix([-18, 2.5, 0.4, 3, 3], { jump: -1, mantle: 0, robe: -4, splash: 6, wade: 0 });
 mix([-12, 3, 0.6, 6, 2], { flesh: -2, head: 1, tick: 0, hurt: 1, kill: 1, defeat: -1 });
+// what a blow feels like; vol of hit_body = damage / 50 (its layers begin at 0.45 and 0.8)
+mix([-11, 3, 0.6, 7, 2], { hit_body: 0, hit_mask: 1, kill_confirm: 1.5, block: -0.5, shield_break: 2 });
+mix([-8.5, 5, 0.8, 8, 1], { kill_multi: 0, sand_burst: -1, toll_small: -1.5, warden_enter: 0.5, refold: -2, ignite: -4 });
+mix([-16, 3, 0.4, 5, 2], { fold_offer: -1, fold_pick: 2, fold_level: 3, road_step: -1, crane_dart: 2, paper_soldier_rise: 2, paper_soldier_step: -3, heartbeat: 1 });
+mix([-9, 30, 0.5, 9, 0], { storm_come: 0, eclipse_come: -1.5 });
+mix([-5, 14, 1, 10, 0, 'bell'], { toll_great: 0 });
 mix([-11, 6, 0.8, 8, 0], { crane_call: 0, crane_wing: -4, crane_land: 0, crane_get: 1, over_end: -3 });
 mix([-9, 8, 0.35, 8, 0], { count: -3, go: 0, round_win: -1, round_lose: -1, victory: 0, loss: -1, medal1: -2, medal2: -1, medal3: 0 });
 mix([-16, 2, 0.4, 5, 1], { tap: -1, back: -2, equip: -1, buy: 1, unlock: 2, claim: 2, capsule: 0, error: -1, card: -3 });
 mix([-12, 2, 0.6, 6, 0], { reveal0: -2, reveal1: 0, reveal2: 1, reveal3: 2, levelup: 1, story: -1 });
 mix([-19, 9, 1, 1, 4], { amb_crow: 2, amb_kite: 0, amb_owl: -1, amb_drip: -4, amb_creak: -4, amb_snow: 0, amb_pebble: -2,
-  amb_leaf: -4, amb_chime: -2, amb_fish: -2, amb_flap: 0 });
-mix([-23, 2.5, 0.3, 2, 0], { loop_flag: -2, loop_wheel: 4, loop_channel: 1, loop_brook: 1, loop_embers: -3, loop_lantern: -7, loop_wind: 0 });
+  amb_leaf: -4, amb_chime: -2, amb_fish: -2, amb_flap: 0, amb_sand: -2, amb_hum: 0 });
+mix([-23, 2.5, 0.3, 2, 0], { loop_flag: -2, loop_wheel: 4, loop_channel: 1, loop_brook: 1, loop_embers: -3, loop_lantern: -7, loop_wind: 0, loop_sandfall: -1, loop_gap: 0, burn: 2 });
+mix([-15, 6, 0.1, 9, 0], { storm_loop: 0 });
 
 /** Sounds made of another one: [name, rate, volume]. A landing on soft or loose ground is a step with all the weight. */
 var LIKE = { land_moss: ['step_moss', 0.84, 1.3], land_gravel: ['step_gravel', 0.84, 1.25], hit_moss: ['hit_snow', 0.84, 0.8], hit_gravel: ['hit_sandstone', 0.9, 1.1] };
@@ -94,13 +107,16 @@ var OLD = {
 var BIG = {
   cracker: [0.45, 0.5], rocket_blast: [0.4, 0.5], slam: [0.6, 0.35], soul_bell: [0.55, 0.7], bell_hit: [0.45, 1.4], gong_hit: [0.5, 1.0],
   go: [0.6, 0.6], round_win: [0.4, 1.4], round_lose: [0.4, 1.4], victory: [0.35, 2.4], loss: [0.35, 2.4], medal3: [0.6, 0.8],
+  kill_multi: [0.55, 0.5], shield_break: [0.65, 0.35], sand_burst: [0.6, 0.4], toll_small: [0.65, 0.5], toll_great: [0.3, 3], warden_enter: [0.45, 1.8], refold: [0.4, 1.8],
+  storm_come: [0.5, 2.6], eclipse_come: [0.35, 3],
   crane_call: [0.6, 1.4], crane_get: [0.55, 1.1], levelup: [0.5, 1.2], reveal3: [0.45, 1.6], stunned: [0.35, 1.2]
 };
 
 /* ------------------------------------------------------------------ places */
 
 /** What the entries of a blueprint's `sounds` stand for: [lasting sound, volume]. */
-var NATURE = { brazier: ['loop_embers', 1], wheel: ['loop_wheel', 1], water: ['loop_channel', 0.8], stream: ['loop_brook', 1] };
+var NATURE = { brazier: ['loop_embers', 1], wheel: ['loop_wheel', 1], water: ['loop_channel', 0.8], stream: ['loop_brook', 1],
+  sandfall: ['loop_sandfall', 1], wind: ['loop_gap', 1] };
 /**
  * loops:  [sound, volume, radius, positions ...], besides the ones of the blueprint
  * events: [sound, shortest and longest pause in s, volume, force, positions ...]; a position is [x, y, z, scatter]
@@ -161,27 +177,37 @@ var PLACE = {
       ['amb_drip', 6, 15, 0.8, 0, [-7, -0.1, 1.8, 0.8], [7, -0.1, -1.8, 0.8]]
     ]
   },
-  lobby: {                       // the menu: a wooden terrace high in the mountains after the rain, water still falls from the eaves
+  sunken: {                      // a hall without a roof, thirty paces high, in the sand sea; a fallen bell in the middle
+    ground: ['sand', 'bell'],
+    wind: [0.75, [210, 0.5], [48, 1], [19, 0.9]],          // it goes over the walls; what comes down is a rush, and in a gale the hall itself has a tone
+    gusts: [12, 28, 5],
+    loops: [],
+    events: [
+      ['amb_sand', 9, 26, 1, 0, [-14.2, 5, -9, 2], [14.2, 6, 4, 3], [5, 6, 15.6, 3], [-10, 5, 15.4, 2]],
+      ['amb_hum', 45, 110, 1, 0, [0.2, 1.6, 0, 0.3]],      // the wind finds the mouth of the bell
+      ['amb_creak', 14, 38, 0.8, 0, [-11.7, 7.4, -0.5, 0.2], [11.7, 7.4, 0.5, 0.2]],       // the ropes of the two bronze plates
+      ['amb_pebble', 35, 90, 0.8, 0, [-15, 12, 8, 4], [15, 14, -6, 4]],
+      ['amb_kite', 60, 150, 0.7, 0, [30, 50, -40, 20]]
+    ]
+  },
+  lobby: {                       // the menu: the last slabs of a causeway on the crest of a dune, the great wall far away
     ground: [],
-    wind: [0.7, [230, 1], [60, 0.5], [34, 0.4]],
-    gusts: [1.6, 4.5, 5],                                  // they follow each other so closely that the wind never stops
+    wind: [0.6, [250, 0.8], [52, 0.8], [30, 0.2]],
+    gusts: [3, 9, 3.5],                                    // wide and slow
     loops: [
-      ['loop_lantern', 0.8, 9, [-2.4, 2.2, 0.85], [-2.4, 2.2, -3.5]],
-      ['loop_channel', 1, 100, [4.3, -6.7, -55], [27, -6.4, -49]]            // the waterfalls of the cliffs across the valley
+      ['loop_sandfall', 0.5, 14, [2.7, -0.3, -1.6], [-2.8, -0.3, 1.2]]       // sand runs over the edge of the slabs
     ],
     events: [
-      ['amb_drip', 0.8, 3.6, 0.9, 0, [-1.98, 0, 0.4, 0.1], [-1.98, 0, -1.3, 0.1], [-1.98, 0, -2.8, 0.1], [-1.96, 0, -4.4, 0.1]],
-      ['amb_leaf', 9, 24, 0.8, 0, [-4.3, 3, -7.2, 1]],     // the maple behind the rail
-      ['amb_creak', 18, 45, 0.6, 0, [-3, 3, -2, 0.4], [-3, 3, 2.4, 0.4]],
-      ['amb_chime', 16, 40, 0.6, 0, [-1.8, 3.2, -5.9, 0.1]],
-      ['bell_hit', 60, 150, 1.4, 1, [84, 4, -157, 8]]      // in one of the temples over there
+      ['amb_sand', 8, 24, 0.7, 0, [6, -2.5, -5, 3], [-7, -3, -3, 3]],
+      ['amb_hum', 50, 120, 1, 0, [-40, -20, -70, 20]],     // a slope lets go somewhere, and the dune hums
+      ['bell_hit', 60, 150, 2, 1, [12, 20, -300, 10]]      // beyond the gap in the wall
     ]
   }
 };
 var HOME = 'lobby';
 var BED = 28;                    // seconds of the ambience loop
 var CALM = 2.7;                  // m/s, the wind of a normal day
-var AIRY = { amb_flap: 1, amb_leaf: 1, amb_creak: 1, amb_chime: 1 };       // the harder it blows, the more often
+var AIRY = { amb_sand: 1, amb_hum: 1, amb_flap: 1, amb_leaf: 1, amb_creak: 1, amb_chime: 1 };       // the harder it blows, the more often
 
 /* ------------------------------------------------------------------- state */
 
@@ -293,7 +319,7 @@ function lead(rate) { return delay[rate] === undefined ? 0.025 : delay[rate]; }
 
 /** Surfaces a court has; the sounds of all others stay packed. */
 function surfaces(id) {
-  var s = { paper: 1, wood: 1 }, m = MAPS[id], i;
+  var s = { paper: 1, wood: 1, body: 1, mask: 1 }, m = MAPS[id], i;       // hit_body and hit_mask belong to the couriers
   for (i = 0; m && i < m.solids.length; i++) s[m.solids[i].surf] = 1;
   for (i = 0; m && m.water && i < m.water.length; i++) s.water = 1;
   for (i = 0; m && m.dyn && i < m.dyn.length; i++) s[m.dyn[i].kind] = 1;
@@ -304,7 +330,14 @@ function surfaces(id) {
 
 var lean = false;                                                         // short of memory: decode only what is asked for
 var DESK = /^(buy|unlock|claim|capsule|reveal.|levelup|story)$/;          // belongs to the menu
-var SOON = /^(count|go$|step_|jump|robe|shot_|tick|flesh|hurt|hit_)/;       // heard in the first seconds of a round
+var SOON = /^(count|go$|step_|jump|robe|shot_|tick|flesh|hurt|hit_|kill|block)/;       // heard in the first seconds of a round
+/** What only some fights have; decoded when it is asked for or announced, see A.prepare. */
+var RARE = {
+  road: /^(fold_|road_step|refold|warden_enter|ignite|burn$|toll_small|crane_dart|sand_burst|paper_soldier_|shield_break|block)/,
+  storm: /^storm_/, eclipse: /^(eclipse_come|heartbeat)/, toll: /^toll_/
+};
+var asked = {};                                                           // which of them have been announced
+function rare(name) { var out = false, k; for (k in RARE) if (RARE[k].test(name)) { if (asked[k]) return false; out = true; } return out; }
 
 /**
  * Decode what a place needs and give back the memory of what it does not. Anything else is decoded when it is asked for.
@@ -322,11 +355,20 @@ function stock(id) {
     k = names[i];
     m = /^(hit|step|land|slide)_(.+)$/.exec(k) || /^((bell|gong))_hit$/.exec(k);
     keep = used[k] || /^(tap|back|card|equip|error)$/.test(k) ||
-      (/^(amb|loop)_/.test(k) ? false : menu ? DESK.test(k) || (SOON.test(k) && !m) : !DESK.test(k) && (!m || s[m[2]] || like[k]));
+      (/^(amb|loop)_/.test(k) ? false : rare(k) ? false : menu ? DESK.test(k) || (SOON.test(k) && !m) : !DESK.test(k) && (!m || s[m[2]] || like[k]));
     if (!keep) drop(clipsOf(k)); else if (!lean || used[k]) want(clipsOf(k), false);
   }
   if (A.mode === 'web') pump();
 }
+
+/** Something is coming that not every fight has: 'road' (a journey), 'storm', 'eclipse', 'toll'. Its sounds are decoded in time; false: it is over. */
+A.prepare = function (what, off) {
+  if (!RARE[what] || asked[what] === (off !== false)) return;
+  asked[what] = off !== false;
+  if (!pack || !A.ready || !asked[what]) return;           // later: stock looks at it. What is over goes with the next change of place
+  for (var k in pack.sounds) if (RARE[what].test(k)) want(clipsOf(k), false);
+  if (A.mode === 'web') pump();
+};
 
 A.trim = function () {
   var t = P.now();
@@ -548,8 +590,8 @@ function setRoom(id, ir) {
   try {
     r.gain = gainNode(0, bus.roomOut);
     r.nodes.push(r.gain);
-    r.head = ir ? convolver(info, ir, r) : network(info.net, r);
-    bus.roomIn.connect(r.head);
+    r.head = ir ? convolver(info, ir, r) : info.net ? network(info.net, r) : r.gain;       // open country answers nothing
+    if (r.head !== r.gain) bus.roomIn.connect(r.head);
   } catch (e) { return; }
   glide(r.gain.gain, 1, 0.05);
   room = r;
@@ -559,7 +601,7 @@ function setRoom(id, ir) {
 function leaveRoom(old) {
   glide(old.gain.gain, 0, 0.08);
   function gone() {
-    try { bus.roomIn.disconnect(); if (room) bus.roomIn.connect(room.head); } catch (e) {}       // not every phone can cut a single connection
+    try { bus.roomIn.disconnect(); if (room && room.head !== room.gain) bus.roomIn.connect(room.head); } catch (e) {}       // not every phone can cut a single connection
     for (var i = 0; i < old.nodes.length; i++) { try { old.nodes[i].disconnect(); } catch (e3) {} }
   }
   if (typeof setTimeout === 'function') setTimeout(gone, 500); else gone();
@@ -1033,7 +1075,7 @@ function stepLoops(dt) {
   for (var id in loops) {
     var l = loops[id], v = l.voice, m = MIX[l.name], s = pack.sounds[l.name], c, o, loud;
     if (!m || !s) continue;
-    var dx = l.x - ear[0], dy = l.y - ear[1], dz = l.z - ear[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz), full = l.vol * amp(m[0]) * flutter(l.name) * (l.mine ? calm : 1);
+    var dx = l.x - ear[0], dy = l.y - ear[1], dz = l.z - ear[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz), full = l.vol * amp(m[0]) * flutter(l.name) * (l.mine || l.about ? calm : 1);
     if (v && (v.loop !== l || !v.live)) v = l.voice = null;             // another sound took it, or a single sound has ended: once more
     if (halted(l)) { if (v) { release(v, 0.2); l.voice = null; } continue; }
     if (!v) {
@@ -1045,14 +1087,14 @@ function stepLoops(dt) {
       if (loud < 0.0004) continue;
       v = pick(lasting, LAST, A.hrtf && lasting.length < 2 ? 2 : 1, m[3], loud);
       if (!v) continue;
-      o = l.mine ? 0 : blocked(l.x, l.y, l.z);
-      v.name = l.name; v.rank = m[3]; v.reach = m[1]; v.wet = m[2]; v.rate = l.mine ? rnd(0.93, 1.07) * haste(l.name) : 1; v.dop = 1; v.radius = l.radius;
+      o = l.mine || l.about ? 0 : blocked(l.x, l.y, l.z);
+      v.name = l.name; v.rank = m[3]; v.reach = m[1]; v.wet = m[2]; v.rate = l.mine || l.about ? rnd(0.93, 1.07) * haste(l.name) : 1; v.dop = 1; v.radius = l.radius;
       v.norm = amp(s[0][1]); v.level = full / v.norm;
       v.x = l.x; v.y = l.y; v.z = l.z; v.vx = v.vy = v.vz = 0;
-      v.free = false; v.occ = v.occWant = o; v.occAt = now();
+      v.free = !!l.about; v.occ = v.occWant = o; v.occAt = now();
       place(v, true);
       sing(v, c, 0, Math.random() * c.sec * 0.9, 0);
-      glide(v.own.gain, 1, l.mine ? 0.4 : 0.03);
+      glide(v.own.gain, 1, l.mine || l.about ? 0.4 : 0.03);
       v.loop = l; l.voice = v; l.px = l.x; l.py = l.y; l.pz = l.z; l.pace = haste(l.name);
       continue;
     }
@@ -1108,6 +1150,21 @@ function stepVoices(pool, dt) {
 var wind = { want: CALM, v: CALM, turn: 0, turns: 0, gust: 2, sides: null };
 var BAND = [0.7, 0.8, 9, 0.7];   // how sharp hiss, rush and howl are (Q); the hiss is filtered twice
 var WIND = -24;                  // dB, the noise before its filters in a wind of 10 m/s
+
+var gale = { want: 0, v: 0 };
+/** A storm of sand around the player, 0..1; stays until it is told otherwise. The wind is a different matter, see setWind. */
+A.storm = function (k) { gale.want = clamp1(+k || 0); if (gale.want) A.prepare('storm'); };
+
+function stepStorm(dt) {
+  var g = gale, i;
+  if (!g.want && !g.v) return;
+  g.v += (g.want - g.v) * Math.min(1, dt * (g.want > g.v ? 1.6 : 0.7));
+  if (!g.want && g.v < 0.02) { g.v = 0; A.loopStop('storm1'); A.loopStop('storm-1'); return; }
+  for (i = -1; i < 2; i += 2) {                            // two storms, east and west: turning one's head moves them
+    A.loop('storm' + i, 'storm_loop', ear[0] + i * 2.4, ear[1] + 0.3, ear[2] - i * 0.7, g.v, 60);
+    loops['storm' + i].about = true;
+  }
+}
 
 A.setWind = function (v) { wind.want = v > 0 ? Math.min(+v, 30) : 0; };
 
@@ -1184,12 +1241,13 @@ function enter(id) {
   events.length = 0; waits = {}; tails = null;
   for (k in loops) A.loopStop(k);
   if (bed) { leave(bed, 0.25, 1.5); bed = null; }
+  gale.want = gale.v = 0;
   wind.want = Math.min(wind.want, 1.3 * CALM);             // no gale follows; a breeze may have been reported just before
   function mine(l, at, vol, radius) { A.loop('~' + n, l, at[0], at[1], at[2], vol, radius); loops['~' + n++].mine = true; }
   for (i = 0; i < here.length; i++) if ((s = NATURE[here[i].id])) mine(s[0], here[i].p, s[1], here[i].r);
   for (i = 0; i < p.loops.length; i++) for (j = 3; j < p.loops[i].length; j++) mine(p.loops[i][0], p.loops[i][j], p.loops[i][1], p.loops[i][2]);
   for (i = 0; i < p.events.length; i++) events.push({ e: p.events[i], at: rnd(1.5, 2 + p.events[i][2] * 0.6) });
-  if (id !== HOME) waits.bed = 'sub/' + id + '/amb.mp3';
+  waits.bed = 'sub/' + (id === HOME ? 'core' : id) + '/amb.mp3';
   if (A.mode !== 'web') { stock(id); innerSpace(); return; }
   waits.ir = 'sub/' + id + '/ir.mp3';
   if (id !== HOME) waits.tail = 'sub/' + id + '/tail.bin';
@@ -1570,6 +1628,7 @@ A.music = function (name) {
     for (var k in pack.sounds) if (DESK.test(k)) want(clipsOf(k), false);
     pump();
   }
+  if (name === 'road') A.prepare('road'); else if (name === 'menu') asked = {};
   if (name !== 'end') { mus.foldAt = 0; delete mus.bufs.fold; }       // heard once, then it only takes memory
   if (name === 'battle' || name === 'boss') { dir.state = 'calm'; dir.since = now(); dir.heat = dir.dread = 0; if (mus.stings) { for (k in mus.stings.sounds) want(mus.stings.sounds[k][0][2], false); pump(); } }
   if (name) startMusic(); else { dropTracks(2, 0.4); A.musicName = null; }
@@ -1796,12 +1855,14 @@ function tick(dt) {
     if (glides.length) stepGlides(dt);
     if (dying.length) stepDying();
     stepWind(dt);
+    stepStorm(dt);
     stepLoops(dt);
     stepVoices(near, dt); stepVoices(wide, dt); stepVoices(lasting, dt); stepVoices(flat, dt); stepVoices(answers, dt);
     stepEvents(dt);
   } else {
     if (todo.length) innerWrite(alone ? 12 : 1);
     if ((inn.loopAt -= dt) > 0) return;
+    stepStorm(0.2);
     inn.loopAt = 0.2; wind.v += (wind.want - wind.v) * 0.5;
     dir.heat += (mood.heat - dir.heat) * (mood.heat > dir.heat ? 0.6 : 0.07);
     innerLoops();

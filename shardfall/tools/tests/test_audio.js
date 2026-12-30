@@ -74,9 +74,65 @@ module.exports = function (T) {
     var W = kit({}).boot('hollow'), from = W.starts.length, un = W.decodes;
     ['stone', 'sandstone', 'wood', 'snow', 'sand', 'moss', 'gravel'].forEach(function (s) { ['step_', 'land_', 'slide_', 'hit_'].forEach(function (k) { T.ok(W.A.has(k + s), 'no sound ' + k + s); }); });
     ['moss', 'gravel'].forEach(function (s, i) { ['step_', 'land_', 'slide_', 'hit_'].forEach(function (k, j) { W.A.play3d(k + s, 2 + i, 0, j, 1); W.run(0.3); }); });
-    T.ok(W.starts.length === from + 8, W.starts.length - from + ' of 8 heard at once');
+    T.ok(W.starts.length - W.heard(/^amb_/, from).length === from + 8, W.starts.length - from + ' of 8 heard at once');
     T.ok(W.decodes === un, W.decodes - un + ' clips had to be unpacked first');
     T.ok(W.heard('step_moss', from).length === 2 && W.heard('step_moss', from)[1].src.playbackRate.value < 0.95, 'a landing on moss is a heavier step');
+  });
+
+  T.test('every sound of the pack has its place in the mix, and the mix knows no sound that is not there', function () {
+    var W = kit({}).boot('court'), I = W.inside(), S = I.pack().sounds, k, a = [], b = [];
+    for (k in S) if (!I.MIX[k]) a.push(k);
+    for (k in I.MIX) if (!S[k]) b.push(k);
+    T.ok(!a.length, 'without a level: ' + a); T.ok(!b.length, 'not in the pack: ' + b);
+    ['hit_body', 'hit_mask', 'kill_confirm', 'kill_multi', 'block', 'shield_break', 'fold_offer', 'fold_pick', 'fold_level', 'road_step', 'ignite', 'burn', 'toll_small', 'crane_dart', 'sand_burst',
+      'paper_soldier_rise', 'paper_soldier_step', 'refold', 'warden_enter', 'storm_loop', 'storm_come', 'eclipse_come', 'heartbeat', 'toll_great', 'loop_sandfall', 'loop_gap'].forEach(function (n) { T.ok(W.A.has(n), 'no sound ' + n); });
+  });
+
+  T.test('a blow is there at once in every court, and what only a journey has is unpacked when a journey is announced', function () {
+    ['court', 'sunken'].forEach(function (c) {
+      var W = kit({}).boot(c), from = W.starts.length, un = W.decodes;
+      W.inside().events.length = 0;
+      ['hit_body', 'hit_mask', 'kill_confirm', 'kill_multi'].forEach(function (n) { W.A.play(n, 0.9); W.run(0.4); });
+      T.ok(W.starts.length === from + 4 && W.decodes === un, c + ': ' + (W.starts.length - from) + ' of 4 heard, ' + (W.decodes - un) + ' unpacked late');
+      T.ok(!W.inside().pack().sounds.fold_pick[0][2][0].st, 'unpacked although nobody travels');
+      W.A.prepare('road');
+      W.run(2); from = W.starts.length; un = W.decodes;
+      ['fold_offer', 'fold_pick', 'toll_small', 'refold'].forEach(function (n) { W.A.play(n, 0.9); W.run(0.4); });
+      W.A.loop('fire', 'burn', 3, 0, 0, 1, 12); W.run(0.4);
+      T.ok(W.starts.length === from + 5 && W.decodes === un, c + ' on a journey: ' + (W.starts.length - from) + ' of 5 heard, ' + (W.decodes - un) + ' unpacked late');
+    });
+  });
+
+  T.test('damage chooses the blow: light, solid, heavy', function () {
+    var W = kit({}).boot('court'), S = W.inside().pack().sounds.hit_body, was = null, k = 0;
+    T.ok(S.length === 3 && S[1][0] === 0.45 && S[2][0] === 0.8, 'layers: ' + S.map(function (l) { return l[0]; }));
+    [0.2, 0.6, 1].forEach(function (v) {
+      var from = W.starts.length; W.A.play('hit_body', v); W.run(0.4);
+      var c = W.heard('hit_body', from)[0]; T.ok(c && (was === null || c.sec > was), 'force ' + v + ': ' + (c && c.sec)); was = c && c.sec; k++;
+    });
+  });
+
+  T.test('a storm of sand is all around, goes on as long as it is wanted and ends by itself', function () {
+    var W = kit({}).boot('sunken'), A = W.A, L = W.inside().loops, from = W.starts.length, v, g;
+    W.run(1); T.ok(!L.storm1, 'a storm without being asked for');
+    A.storm(1); W.run(4);
+    T.ok(W.heard('storm_loop', from).length === 2, W.heard('storm_loop', from).length + ' of 2 voices');
+    v = L.storm1.voice; g = v.dry ? v.dry.gain.value : 1;
+    T.ok(v && L['storm-1'].voice && g > 0.02, 'silent: ' + g);
+    W.at[0] = 9; W.run(1); T.ok(Math.abs(L.storm1.x - 11.4) < 0.2, 'it stays behind');
+    A.storm(0); W.run(12);
+    T.ok(!L.storm1 && !L['storm-1'], 'it never ends');
+    A.storm(0.8); W.run(2); A.space('court'); W.run(1);
+    T.ok(!L.storm1, 'it follows into another court');
+  });
+
+  T.test('the lobby is open country: wind and sand, no echo', function () {
+    var W = kit({}).boot('court'), A = W.A;
+    T.ok(A.stats().room === 'court', 'no echo in the court');
+    A.space('lobby'); W.run(3);
+    T.ok(W.inside().pack().rooms.lobby.net === null && A.stats().room === 'lobby', 'the crest answers: ' + A.stats().room);
+    A.space('sunken'); W.run(3);
+    T.ok(A.stats().room === 'sunken' && A.stats().tails, 'no echo in the hall');
   });
 
   T.test('what a courier does goes along with him and ends with him', function () {
@@ -313,7 +369,7 @@ module.exports = function (T) {
     was = W.writes.length;
     W.run(4, function () { if (W.writes.length > was + 1) m++; was = W.writes.length; });                // the countdown
     T.ok(!m && A.stats().waiting === 0, A.stats().waiting + ' files still to be written when the fight begins; ' + m + ' pictures with more than one');
-    names = Object.keys(I.MIX).filter(function (k) { return A.has(k) && !/^(amb_|buy|unlock|claim|capsule|reveal|levelup|story|loop_)/.test(k) && !/_(snow|leaf|moss|gravel|plaster|bronze)$|^(gong|bell)_hit/.test(k); });
+    names = Object.keys(I.MIX).filter(function (k) { for (var r in I.RARE) if (I.RARE[r].test(k)) return false; return A.has(k) && !/^(amb_|buy|unlock|claim|capsule|reveal|levelup|story|loop_)/.test(k) && !/_(snow|leaf|moss|gravel|plaster|bronze)$|^(gong|bell)_hit/.test(k); });
     k = W.writes.length;
     W.run(40, function () { if (W.random() < 0.3) A.play3d(names[W.random() * names.length | 0], 3, 1, 2, 1); });
     T.ok(W.writes.length === k, (W.writes.length - k) + ' files written in the middle of the fight');

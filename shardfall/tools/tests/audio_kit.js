@@ -14,7 +14,7 @@
 var fs = require('fs'), path = require('path');
 var RATES = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];               // kbit/s of an mp3 frame (MPEG 1, layer 3), by the first four bits of its third byte
 var ROOT = path.join(__dirname, '..', '..', 'minigame');
-var INSIDE = '\n;module.exports.inside = { bus: bus, flat: flat, near: near, wide: wide, lasting: lasting, answers: answers, loops: loops, events: events, mus: mus, dir: dir, inn: inn, STING: STING, SCENE: SCENE, STEM: STEM, wind: wind, MIX: MIX, PLACE: PLACE,' +
+var INSIDE = '\n;module.exports.inside = { bus: bus, flat: flat, near: near, wide: wide, lasting: lasting, answers: answers, loops: loops, events: events, mus: mus, dir: dir, inn: inn, STING: STING, SCENE: SCENE, STEM: STEM, wind: wind, RARE: RARE, MIX: MIX, PLACE: PLACE,' +
   ' pack: function () { return pack; }, tails: function () { return tails; }, todo: function () { return todo; }, waits: function () { return waits; } };';
 
 module.exports = function (opt) {
@@ -147,7 +147,7 @@ module.exports = function (opt) {
   /* which clip is which: the decoder gets nothing but bytes */
   function key(b) { for (var i = 0, h = b.length; i < b.length; i += 7) h = h * 31 + b[i] | 0; return h; }
   W.clips = {};
-  [['sub/core/sfx.bin', 'sounds'], ['sub/score/stings.bin', 'sounds']].concat(['court', 'foundry', 'hollow'].map(function (c) { return ['sub/' + c + '/tail.bin', 'tails']; })).forEach(function (f) {
+  [['sub/core/sfx.bin', 'sounds'], ['sub/score/stings.bin', 'sounds']].concat(['court', 'foundry', 'hollow', 'sunken'].map(function (c) { return ['sub/' + c + '/tail.bin', 'tails']; })).forEach(function (f) {
     var b = new Uint8Array(raw(f[0]) || file(f[0])), n = b[4] | b[5] << 8 | b[6] << 16 | b[7] << 24, dir = JSON.parse(Buffer.from(b.subarray(8, 8 + n)).toString('latin1')), k;
     function note(i) { var c = dir.clips[i], at = 8 + n + c[0]; W.clips[key(b.subarray(at, at + c[1]))] = { name: f[1] === 'tails' ? 'tail_' + k : /score/.test(f[0]) ? 'sting ' + k : k, sec: c[2], parts: c[5] || null }; }
     for (k in dir[f[1]]) (f[1] === 'tails' ? [dir.tails[k]] : dir.sounds[k]).forEach(function (l) { l[2].forEach(note); });

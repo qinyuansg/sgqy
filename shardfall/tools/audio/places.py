@@ -1,6 +1,6 @@
 """
-Ambience beds: 28 s of stereo per court. The kit's loop is the ground, my layers add what its broad wind lacks:
-needles and leaves, sand, insects. Single events (crow, bell, creak) are played by the game at random places.
+Ambience beds: 28 s of stereo per place. In three courts the kit's loop is the ground, my layers add what its broad wind lacks:
+needles and leaves, sand, insects; the Sunken Bell and the lobby's dune are computed altogether. Single events (crow, bell, creak) are played by the game at random places.
 """
 import numpy as np
 
@@ -113,12 +113,38 @@ def bed_hollow(r, kit):
     return y
 
 
-BEDS = {'court': ('monastery_loop', bed_court), 'foundry': ('mill_loop', bed_foundry), 'hollow': ('orchard_loop', bed_hollow)}
+def bed_sunken(r, kit):
+    """The Sunken Bell: the wind goes over the walls, thirty paces up, and hardly ever comes down; sand whispers; the stone hums along."""
+    v = gusts(r, LEN, .22, .1)
+    y = needles(r, LEN, v, 430, .75, .05) * .30
+    y += needles(r, LEN, np.roll(v, N(1.7)), 170, .5, 0) * .16
+    y += wide(r, lambda: loop(rms1(colour(r, LEN + 2, lambda f, t: hump(f, 5200, .7) + .3 * hump(f, 2100, .7))), LEN, 2), .25) * .020 * (.35 + .65 * np.roll(v, N(2.6))[:, None])
+    y += wide(r, lambda: loop(norm(crackle(r, LEN + 2, 700, 2400, 9000, (.0004, .0015), 2.4, None, 6)), LEN, 2), .15) * np.roll(v, N(1.1))[:, None] ** 2 * .10
+    for at, sec, pan, g in ((3.1, 3.4, -.7, .030), (11.6, 4.2, .75, .036), (20.4, 2.8, -.3, .024)):               # a ledge lets go of some sand, far down the hall
+        s = rms1(colour(r, sec, lambda f, t: hump(f, 3100, .8))) * np.sin(np.pi * np.linspace(0, 1, N(sec))) ** 2
+        put(y, s, at, pan, g)
+    return y
+
+
+def bed_lobby(r, kit):
+    """The crest of a dune: wind out of an empty country, wide and even; the sand that it carries over the edge hisses now left, now right."""
+    v = gusts(r, LEN, .20, .25)
+    y = needles(r, LEN, v, 520, .85, .08) * .24
+    y += needles(r, LEN, np.roll(v, N(2.2)), 210, .6, 0) * .12
+    for shift, pan in ((.6, -.8), (3.4, .8)):
+        g = np.roll(v, N(shift)) ** 2.6
+        put(y, loop(rms1(colour(r, LEN + 2, lambda f, t: hump(f, 6100, .55) + .25 * hump(f, 2600, .7))), LEN, 2) * g, 0, pan, .075)
+    y += wide(r, lambda: loop(norm(crackle(r, LEN + 2, 900, 2600, 10000, (.0004, .0014), 2.5, None, 6)), LEN, 2), .15) * np.roll(v, N(1.9))[:, None] ** 2.5 * .12
+    return y
+
+
+BEDS = {'court': ('monastery_loop', bed_court), 'foundry': ('mill_loop', bed_foundry), 'hollow': ('orchard_loop', bed_hollow), 'sunken': (None, bed_sunken),
+        'lobby': (None, bed_lobby)}
 
 
 def bed(name, r):
     k, f = BEDS[name]
-    x = kit_wav('%s/%s.wav' % (KIT['path'], k), SR, 2)[:N(LEN)]
+    x = kit_wav('%s/%s.wav' % (KIT['path'], k), SR, 2)[:N(LEN)] if k else None
     y = f(r, x)
     # a bed that a phone can play: less below 160 Hz, where a small speaker only rattles
     y = np.concatenate([y[-N(1):], y])                                   # let the filters settle on the end of the loop
