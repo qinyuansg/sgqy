@@ -3,7 +3,7 @@
 /**
  * Puts the browser preview and all its assets into one folder, ready for any static web host.
  * Usage: node tools/pack-preview.js <empty or new folder> [--json]
- * --json: for hosts that refuse .bin and .ttf files, those become .json files with the bytes in base64
+ * --json: for hosts that refuse .bin and .ttf files or hundreds of files: every folder becomes one .json file, {name: bytes in base64}
  */
 const fs = require('fs');
 const path = require('path');
@@ -13,6 +13,7 @@ if (!out || process.argv[2].startsWith('--')) { console.error('Usage: node tools
 if (fs.existsSync(out) && fs.readdirSync(out).length) { console.error(out + ' is not empty'); process.exit(1); }
 const base = path.join(__dirname, '..');
 let count = 0, size = 0;
+const packs = {};
 
 function put(name, data) {
   fs.mkdirSync(path.dirname(path.join(out, name)), { recursive: true });
@@ -25,12 +26,13 @@ function walk(dir) {
     if (e.isDirectory()) { walk(name); continue; }
     if (/\.js$/.test(name)) continue;                  // entry files of the WeChat packages, not used in a browser
     const data = fs.readFileSync(path.join(base, 'minigame', name));
-    if (json && /\.(bin|ttf)$/.test(name)) put(name + '.json', JSON.stringify({ base64: data.toString('base64') }));
+    if (json) (packs[dir] = packs[dir] || {})[e.name] = data.toString('base64');
     else put(name, data);
   }
 }
 for (const f of ['index.html', 'game.bundle.js']) put(f, fs.readFileSync(path.join(base, 'preview', f)));
-put('wx-shim.js', (json ? 'window.__assetJson = true;\n' : '') + fs.readFileSync(path.join(base, 'preview', 'wx-shim.js'), 'utf8'));
+put('wx-shim.js', (json ? 'window.__assetPacks = true;\n' : '') + fs.readFileSync(path.join(base, 'preview', 'wx-shim.js'), 'utf8'));
 walk('art');
 walk('sub');
+for (const dir in packs) put(dir + '.json', Buffer.from(JSON.stringify(packs[dir])));
 console.log(count + ' files, ' + (size / 1048576).toFixed(1) + ' MB -> ' + out);

@@ -11,19 +11,40 @@
   var audioCtxs = [];
   var qs = location.search || '';
 
-  /** The bytes of an asset file. Web hosts that refuse .bin and .ttf files get a copy made with
-   *  `node tools/pack-preview.js <folder> --json`, where each of them is a file <name>.json: {"base64": "..."} */
+  /** The bytes of an asset file. `node tools/pack-preview.js <folder> --json` puts all files of a folder into one, <folder>.json:
+   *  {"name": "<bytes in base64>"}; it is asked for once, and the strings are let go as soon as they are bytes. */
+  var packs = {};
+  function unpacked(path) {
+    var cut = path.lastIndexOf('/'), dir = path.slice(0, cut), name = path.slice(cut + 1);
+    packs[dir] = packs[dir] || fetch(dir + '.json').then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(function (all) {
+      Object.keys(all).forEach(function (k) {
+        var s = atob(all[k]), a = new Uint8Array(s.length);
+        for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+        all[k] = a;
+      });
+      return all;
+    }).catch(function (e) { packs[dir] = null; throw e; });
+    return packs[dir].then(function (all) { if (!all[name]) throw new Error('404 ' + path); return all[name]; });
+  }
   function bytes(path) {
-    var json = window.__assetJson && /\.(bin|ttf)$/.test(path);
-    return fetch(json ? path + '.json' : path).then(function (r) {
-      if (!r.ok) throw new Error(String(r.status));
-      return json ? r.json() : r.arrayBuffer();
-    }).then(function (d) {
-      if (!json) return d;
-      var s = atob(d.base64), a = new Uint8Array(s.length);
-      for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
-      return a.buffer;
+    if (window.__assetPacks) return unpacked(path).then(function (a) { return a.slice().buffer; });
+    return fetch(path).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); });
+  }
+  /** An image whose file comes out of such a pack. */
+  function packedImage() {
+    var img = new Image(), src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    Object.defineProperty(img, 'src', {
+      get: function () { return src.get.call(img); },
+      set: function (v) {
+        if (!v || /^(data|blob):/.test(v)) { src.set.call(img, v); return; }
+        unpacked(v).then(function (a) {
+          var url = URL.createObjectURL(new Blob([a], { type: /png$/.test(v) ? 'image/png' : 'image/jpeg' })), free = function () { URL.revokeObjectURL(url); };
+          img.addEventListener('load', free); img.addEventListener('error', free);
+          src.set.call(img, url);
+        }, function (e) { if (img.onerror) img.onerror(e); });
+      }
     });
+    return img;
   }
   function fire(list, arg) { for (var i = 0; i < list.length; i++) { try { list[i](arg); } catch (e) { console.error(e); } } }
   // The game is landscape-only. On a phone held (or locked) in portrait the canvas is turned 90 degrees,
@@ -141,7 +162,7 @@
       n.onclick = function () { n.onclick = null; window.__note(''); if (o.success) o.success({ confirm: true }); };
     },
     restartMiniProgram: function () { location.reload(); },
-    createImage: function () { return new Image(); },
+    createImage: function () { return window.__assetPacks ? packedImage() : new Image(); },
     // WeChat returns the family name at once; browsers load fonts in the background, so the answer comes through a callback
     loadFont: function (path, answer) {
       var name = 'Pkg_' + path.replace(/^.*\//, '').replace(/\W+/g, '_');
