@@ -56,7 +56,7 @@ SIL Open Font License：可嵌入、可子集化，不可单独出售字体本�
 | [Goegap (Poly Haven HDRI)](https://polyhaven.com/a/goegap) | Greg Zaal | CC0 1.0 | light for preview pictures only, not part of the game files |
 | [Gravelly Sand (Poly Haven texture)](https://polyhaven.com/a/gravelly_sand) | Dario Barresi | CC0 1.0 | Saffron Works court: drifted sand |
 | [Grey Roof Tiles (Poly Haven texture)](https://polyhaven.com/a/grey_roof_tiles) | Rob Tuytel | CC0 1.0 | Whitebell Pass: roof tile variation |
-| [Hessian 230 (Poly Haven texture)](https://polyhaven.com/a/hessian_230) | colormass, Rico Cilliers | CC0 1.0 | Saffron Works court: weave of canopies and hanging cloth |
+| [Hessian 230 (Poly Haven texture)](https://polyhaven.com/a/hessian_230) | colormass, Rico Cilliers | CC0 1.0 | Saffron Works court: weave of canopies and hanging cloth; Sunken Bell court: weave of the banners |
 | [Japanese Stone Wall (Poly Haven texture)](https://polyhaven.com/a/japanese_stone_wall) | Rico Cilliers, Charlotte Baglioni, Dario Barresi | CC0 1.0 | walls of the planting beds |
 | [Kloofendal 38d Partly Cloudy (Pure Sky) (Poly Haven HDRI)](https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky) | Greg Zaal, Jarod Guest | CC0 1.0 | structure of the moonlit clouds in the panorama |
 | [Kloofendal 48d Partly Cloudy (Pure Sky) (Poly Haven HDRI)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal, Jarod Guest | CC0 1.0 | Saffron Works court: clouds of the far picture, light of the sky; Whitebell Pass: clouds and light of the sky above the painted mountains |
@@ -78,10 +78,11 @@ SIL Open Font License：可嵌入、可子集化，不可单独出售字体本�
 | [Rock Moss Set 02 (Poly Haven model)](https://polyhaven.com/a/rock_moss_set_02) | Kless Gyzen | CC0 1.0 | boulders, cliffs of the panorama |
 | [Rock Wall 02 (Poly Haven texture)](https://polyhaven.com/a/rock_wall_02) | Rob Tuytel | CC0 1.0 | garden rocks |
 | [Rosewood Veneer1 (Poly Haven texture)](https://polyhaven.com/a/rosewood_veneer1) | Jenelle van Heerden | CC0 1.0 | grain of the rosewood parts of Sparrow and Gavel (recoloured, baked) |
-| [Rough Wood (Poly Haven texture)](https://polyhaven.com/a/rough_wood) | Rob Tuytel | CC0 1.0 | grain of the mallet head of Toll (recoloured, baked); lantern frames; Saffron Works court: all timber; Whitebell Pass: aged timber grain |
+| [Rough Wood (Poly Haven texture)](https://polyhaven.com/a/rough_wood) | Rob Tuytel | CC0 1.0 | grain of the mallet head of Toll (recoloured, baked); lantern frames; Saffron Works court: all timber; Sunken Bell court: beams; Whitebell Pass: aged timber grain |
+| [Rust Coarse 01 (Poly Haven texture)](https://polyhaven.com/a/rust_coarse_01) | Dimitrios Savva, Rico Cilliers | CC0 1.0 | Sunken Bell court: skin of the bell and the hanging plates |
 | [Rusty Metal 02 (Poly Haven texture)](https://polyhaven.com/a/rusty_metal_02) | Rob Tuytel | CC0 1.0 | Whitebell Pass: surface of old bronze |
 | [Rusty Metal 04 (Poly Haven texture)](https://polyhaven.com/a/rusty_metal_04) | Amal Kumar | CC0 1.0 | arms: shape of the patina on the Bellmouth |
-| [Sandstone Cracks (Poly Haven texture)](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | CC0 1.0 | lobby: stone slabs and blocks; Saffron Works court: paving, steps, vats, masonry |
+| [Sandstone Cracks (Poly Haven texture)](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | CC0 1.0 | lobby: stone slabs and blocks; Saffron Works court: paving, steps, vats, masonry; Sunken Bell court: slabs, blocks and steps |
 | [Seaside Rock (Poly Haven texture)](https://polyhaven.com/a/seaside_rock) | Dimitrios Savva | CC0 1.0 | Whitebell Pass: grain of the slate slabs |
 | [Smoke Speckled Veneer (Poly Haven texture)](https://polyhaven.com/a/smoke_speckled_veneer) | Jenelle van Heerden | CC0 1.0 | streaks of the ebony grips and stocks (recoloured, baked) |
 | [Smoked Walnut Veneer (Poly Haven texture)](https://polyhaven.com/a/smoked_walnut_veneer) | Jenelle van Heerden | CC0 1.0 | arms: grain of the Inkneedle scope tube |
@@ -90,4 +91,5 @@ SIL Open Font License：可嵌入、可子集化，不可单独出售字体本�
 | [White Rough Plaster (Poly Haven texture)](https://polyhaven.com/a/white_rough_plaster) | Rob Tuytel | CC0 1.0 | garden wall plaster |
 | [Wood Peeling Paint Weathered (Poly Haven texture)](https://polyhaven.com/a/wood_peeling_paint_weathered) | Rob Tuytel, Dimitrios Savva | CC0 1.0 | Whitebell Pass: chipped lacquer mask |
 | [Worn Mossy Plasterwall (Poly Haven texture)](https://polyhaven.com/a/worn_mossy_plasterwall) | Amal Kumar | CC0 1.0 | garden wall plaster |
+| [Worn Rock Natural 01 (Poly Haven texture)](https://polyhaven.com/a/worn_rock_natural_01) | Rob Tuytel, Dimitrios Savva | CC0 1.0 | Sunken Bell court: grain of the rammed earth |
 

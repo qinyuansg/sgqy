@@ -24,7 +24,7 @@ var KINDS = {
   dust:   { n: [70, 280, 480], box: [8, 4.4, 8], size: [0.0025, 0.007], fall: 0.015, wind: 0.1, sway: 0.3, pic: ['dot', 'dot', 'flak0', 'dot'], op: 0.8, dim: 0.12, glint: 3.2, tumble: 0, col: [1, 0.86, 0.68] },
   petals: { n: [44, 130, 210], box: [12, 6, 12], size: [0.010, 0.018], fall: 0.7, wind: 0.5, sway: 0.42, pic: ['petal0', 'petal1', 'petal2', 'petal3'], op: 1, dim: 1, glint: 0.4, tumble: 1, col: [1, 0.82, 0.86] },
   // saltation: most grains hop within a hand's breadth of the ground and are streaks for the eye
-  sand:   { n: [110, 300, 520], box: [13, 1.1, 13], size: [0.003, 0.0075], fall: 0, wind: 1, sway: 0.05, pic: ['dot', 'dot', 'dot', 'dot'], op: 0.9, dim: 0.5, glint: 0.9, tumble: 0, low: 1, long: 20, col: [1, 0.76, 0.50] }
+  sand:   { n: [110, 300, 520], box: [13, 1.1, 13], size: [0.0022, 0.0050], fall: 0, wind: 1, sway: 0.05, pic: ['dot', 'dot', 'dot', 'dot'], op: 0.55, dim: 0.42, glint: 0.8, tumble: 0, low: 1, long: 20, col: [1, 0.76, 0.50] }
 };
 var N = 64, X0 = -16, Z0 = -18, W = 32, D = 36, LOW = -2, RANGE = 16;       // map of the roofs: metres covered, heights a byte can hold
 

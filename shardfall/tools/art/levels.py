@@ -172,8 +172,9 @@ FOOT = (14.9, 16.9)                                          # where the inner f
 SUN = (50.0, 20.0)                                           # the sun stands 50 degrees west of north, 20 degrees high ...
 SLIT = (-12.53, 1.7)                                         # ... and its light reaches the bell through a slit in the west wall: middle and width along z
 GATE = (8.0, 15.0)                                           # half the width and the height of the gateway in the north wall
-BELL = dict(at=(-0.4, -0.15), lip=-0.45, h=4.0, tilt=22.0, to=(0.94, 0.34),        # middle of its mouth, tilt in degrees and where to
-            shape=((0, 2.42), (0.3, 2.34), (0.9, 2.27), (1.8, 2.2), (2.7, 2.1), (3.2, 1.96), (3.55, 1.68), (3.8, 1.22), (3.95, 0.62), (4.0, 0.0)))      # (metres above the lip, radius)
+BELL = dict(at=(-0.35, -0.12), lip=-0.45, h=5.2, tilt=21.0, to=(0.94, 0.34),       # middle of its mouth, tilt in degrees and where to
+            # (metres above the lip, radius)
+            shape=((0, 2.44), (0.35, 2.27), (0.9, 2.08), (1.7, 1.90), (2.7, 1.77), (3.6, 1.68), (4.15, 1.57), (4.55, 1.36), (4.85, 1.02), (5.08, 0.55), (5.2, 0.0)))
 
 
 def bell_section(y, n=360):
@@ -235,7 +236,7 @@ def sunken(src):
         # half way between the smallest circle around the slice and the largest one inside it
         cx, cz = (min(q[0] for q in p) + max(q[0] for q in p)) / 2, (min(q[1] for q in p) + max(q[1] for q in p)) / 2
         r = [math.hypot(q[0] - cx, q[1] - cz) for q in p]
-        L.cyl(cx, cz, (min(r) + max(r)) / 2, y, y + d, 'bronze', 'bell', id='fallen')
+        L.cyl(cx, cz, (min(r) + max(r)) / 2 + (0.08 if y < 0.5 else 0), y, y + d, 'bronze', 'bell', id='fallen')
         y += d
 
     def half(box):
@@ -250,7 +251,7 @@ def sunken(src):
             box([8.2 + 0.07 * i, 0.6 * i, 2.0], [9.1 + 0.07 * i, 0.6 * (i + 1), 5.2], 'sandstone', 'stele')
     pair(half)
     L.spawns(((0, 12.6), (-1.2, 14.2), (1.2, 14.2)))
-    L.d['perches'] = [[-6.6, 0, 0], [6.6, 0, 0], [0, 0, -6.4], [0, 0, 6.4]]
+    L.d['perches'] = [[-4.8, 0, -3.4], [4.8, 0, 3.4], [1.2, 0, -7.6], [-1.2, 0, 7.6]]          # open floor for more than three metres around each
     L.d['dyn'] = [{'id': 'plate' + n, 'kind': 'gong', 'pivot': [r3(11.7 * s), 7.4, r3(0.5 * s)], 'r': 0.8, 'cy': 2.7, 'th': 0.09, 'axis': 'x', 'mass': 70, 'surf': 'bronze'}
                   for n, s in (('A', -1), ('B', 1))]
     L.d['sounds'] = [{'id': 'wind', 'p': [0, 5, -18], 'r': 30}, {'id': 'sandfall', 'p': [-9.4, 0.4, 2.2], 'r': 9}, {'id': 'sandfall', 'p': [6.4, 0.4, 13.8], 'r': 9}]
