@@ -1,7 +1,9 @@
 /**
  * Test builds of the iOS app only (copied by copy-game.sh, started by Rehearsal.swift): plays without hands and looks at the pictures.
  *
- *   __rehearse('menu' | 'court' | 'foundry' | 'hollow')   the lobby, or a duel in that court
+ *   __rehearse('menu' | 'court' | 'foundry' | ...)        the lobby, or a duel in that court
+ *   __rehearse('storm' | 'eclipse')                       a duel in Whitebell Pass while that hangs over it
+ *   __rehearse('run')                                     a Crossing at its fifth stage, the vigil at the lamp, played by the machine for a while
  *   __state()                                             JSON for the log. `pictures`: every picture of the loaded packages is read back from the
  *                                                         graphics memory and compared with its file; `wrong` must stay empty.
  */
@@ -104,7 +106,19 @@
     return res;
   }
 
+  /** The machine takes over for the player: everything that belongs to a fight is drawn and heard. */
+  function takeOver(m) {
+    var Bot = window.__req('js/bot.js');
+    new Bot(m.player, m, 0.8); m._playerInput = function () {}; m.player.guardT = 1e9;
+  }
+  function crossing(game) {
+    var C = window.__req('js/crossing.js'), r = C.begin({ seed: 5, wind: 0, primary: 'pulsar' });
+    C.take(r, 0); r.stage = 5; r.at = { kind: 'vigil', gift: 'fire' }; r.lv = { ember: 3, maw: 2, silt: 2, fifth: 2 }; r.step = 'fight';
+    game.startMatch({ run: r });
+  }
+
   window.__rehearse = function (court) {
+    var place = court, sky = { storm: 'sand', eclipse: 'eclipse' }[court];
     var timer = setInterval(function () {
       var game = window.__game, d;
       if (!game || game.state !== 'menu' || !game.screens) return;
@@ -112,10 +126,13 @@
       d = window.__req('js/save.js').d; d.story.seen = 1; d.tutorial = 2;
       game.screens.cards = null; game.screens.popups.length = 0; game.screens.loginSeen = true;
       if (court === 'menu') game.screens.go('lobby');
-      else { d.mode = 'duel'; d.ranked = false; game.startMatch(); if (game.pending) game.pending.map = court; }
+      else if (place === 'run') crossing(game);
+      else { d.mode = 'duel'; d.ranked = false; game.startMatch(); if (game.pending) game.pending.map = sky ? 'court' : court; }
       timer = setInterval(function () {
         if (court !== 'menu' && !(game.match && game.match.phase === 'live')) return;
         clearInterval(timer);
+        if (sky) game.match.callOmen(sky);
+        if (sky || place === 'run') takeOver(game.match);
         setTimeout(function () { look(game.r.gl).then(function (r) { pictures = r; }, function (e) { pictures = { seen: 0, wrong: [String(e)] }; }); }, 4000);
       }, 500);
     }, 200);
