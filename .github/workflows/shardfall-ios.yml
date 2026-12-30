@@ -75,7 +75,7 @@ jobs:
                 grep -E '^NOTE|Test Case|error:' "$DIR/notes.txt" > "$DIR/short.txt" || true
                 tell "$PHONE" "$DIR/short.txt" 420
               done;;
-            stress) sh "$IOS/stress.sh" "$APP" out/result || CODE=1; tell stress out/result/notes.txt 900;;
+            stress) sh "$IOS/stress.sh" "$APP" out/result || CODE=1; tell stress out/result/notes.txt 1600;;
             pictures) for LANG_ in zh en; do sh "$IOS/pictures.sh" "$APP" out/result/$LANG_ $LANG_ || CODE=1; tell "pictures $LANG_" out/result/$LANG_/notes.txt 300; done;;
           esac
           exit $CODE

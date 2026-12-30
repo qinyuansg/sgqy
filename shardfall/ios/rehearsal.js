@@ -4,20 +4,25 @@
  *   __rehearse('menu' | 'court' | 'foundry' | ...)        the lobby, or a duel in that court
  *   __rehearse('storm' | 'eclipse')                       a duel in Whitebell Pass while that hangs over it
  *   __rehearse('run')                                     a Crossing at its fifth stage, the vigil at the lamp, played by the machine for a while
+ *   __rehearse('lost')                                    the graphics memory is taken away in the lobby and given back: everything has to be there again
  *   __rehearse('whole')                                   the machine plays duel after duel, court after court, through results and lobby
  *   __state()                                             JSON for the log. `pictures`: every picture of the loaded packages is read back from the
- *                                                         graphics memory and compared with its file; `wrong` must stay empty.
+ *                                                         graphics memory and compared with its file; `wrong` must stay empty. `lost`: how often the system took that memory away; the look is taken again then.
  */
 (function () {
   'use strict';
-  var app = window.__app, frames = 0, f0 = 0, t0 = 0, pictures = null, played = 0;
-  (function count() { frames++; requestAnimationFrame(count); })();
+  var app = window.__app, frames = 0, f0 = 0, t0 = 0, pictures = null, played = 0, lost = 0, ear = null;
+  (function count() {
+    var gl = window.__game && window.__game.r && window.__game.r.gl;
+    if (gl && gl !== ear) { ear = gl; gl.canvas.addEventListener('webglcontextlost', function () { lost++; pictures = null; }); }
+    frames++; requestAnimationFrame(count);
+  })();
 
   window.__state = function () {
     var game = window.__game, m = game && game.match, now = performance.now(), n = frames - f0, s = (now - t0) / 1000;
     f0 = frames; t0 = now;
     return JSON.stringify({ state: game ? game.state : 'loading', phase: m ? m.phase : '', court: game && game.court ? game.court.id : '', quality: game ? game.quality : -1, fps: Math.round(n / s), size: [innerWidth, innerHeight, devicePixelRatio], inset: app.inset(),
-      sound: app.sounds.map(function (c) { return c.state; }), saved: Object.keys(app.saved), gl: game && game.r && game.r.gl ? game.r.gl.getParameter(game.r.gl.RENDERER) : '', errors: app.errors.slice(0, 5), pictures: pictures, played: played });
+      sound: app.sounds.map(function (c) { return c.state; }), saved: Object.keys(app.saved), gl: game && game.r && game.r.gl ? game.r.gl.getParameter(game.r.gl.RENDERER) : '', errors: app.errors.slice(0, 5), pictures: pictures, lost: lost, played: played });
   };
 
   var plain = WebGLRenderingContext.prototype.texImage2D;
@@ -26,14 +31,14 @@
 
   var tool = null, N = 32;
   function mean(gl, tex) {
-    if (!tool || tool.gl !== gl) {
+    if (!tool || tool.lost !== lost) {
       var p = gl.createProgram();
       [[gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 u; void main() { u = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }'],
         [gl.FRAGMENT_SHADER, 'precision mediump float; varying vec2 u; uniform sampler2D t; void main() { gl_FragColor = vec4(texture2D(t, u).rgb, 1.0); }']].forEach(function (d) {
         var s = gl.createShader(d[0]); gl.shaderSource(s, d[1]); gl.compileShader(s); gl.attachShader(p, s);
       });
       gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p);
-      tool = { gl: gl, p: p, b: gl.createBuffer(), t: gl.createTexture(), f: gl.createFramebuffer(), px: new Uint8Array(N * N * 4), fresh: true };
+      tool = { lost: lost, p: p, b: gl.createBuffer(), t: gl.createTexture(), f: gl.createFramebuffer(), px: new Uint8Array(N * N * 4), fresh: true };
     }
     var caps = [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST], on = caps.map(function (c) { return gl.isEnabled(c); });
     var was = { p: gl.getParameter(gl.CURRENT_PROGRAM), b: gl.getParameter(gl.ARRAY_BUFFER_BINDING), f: gl.getParameter(gl.FRAMEBUFFER_BINDING), v: gl.getParameter(gl.VIEWPORT), a: gl.getParameter(gl.ACTIVE_TEXTURE), m: gl.getParameter(gl.COLOR_WRITEMASK) };
@@ -135,11 +140,17 @@
   }
 
   window.__rehearse = function (court) {
-    var place = court, sky = { storm: 'sand', eclipse: 'eclipse' }[court];
+    var place = court, sky = { storm: 'sand', eclipse: 'eclipse' }[court], was = lost, again = function () { window.__rehearse(court); };
     var timer = setInterval(function () {
-      var game = window.__game, d;
-      if (!game || game.state !== 'menu' || !game.screens) return;
+      var game = window.__game, d, x;
+      if (!game || game.state !== 'menu' || !game.screens || game.r.gl.isContextLost()) return;
       clearInterval(timer);
+      was = lost;
+      if (court === 'lost') {
+        x = game.r.gl.getExtension('WEBGL_lose_context'); court = place = 'menu';
+        setTimeout(function () { x.loseContext(); }, 2000); setTimeout(function () { x.restoreContext(); }, 4000); setTimeout(again, 6000);
+        return;
+      }
       d = window.__req('js/save.js').d; d.story.seen = 1; d.tutorial = 2;
       game.screens.cards = null; game.screens.popups.length = 0; game.screens.loginSeen = true;
       if (court === 'menu') game.screens.go('lobby');
@@ -147,11 +158,15 @@
       else if (place === 'whole') { whole(game); return; }
       else { d.mode = 'duel'; d.ranked = false; game.startMatch(); if (game.pending) game.pending.map = sky ? 'court' : court; }
       timer = setInterval(function () {
+        if (lost !== was) { clearInterval(timer); again(); return; }                   // the duel is gone with it: from the lobby once more
         if (court !== 'menu' && !(game.match && game.match.phase === 'live')) return;
         clearInterval(timer);
         if (sky) setInterval(function () { var m = game.match; if (m && m.phase === 'live' && m.omen.id !== sky) m.callOmen(sky); if (m) m.actors.forEach(function (x) { x.guardT = 1e9; }); }, 300);        // nobody falls, so that the picture shows it
         if (sky || place === 'run') takeOver(game.match);
-        setTimeout(function () { look(game.r.gl).then(function (r) { pictures = r; }, function (e) { pictures = { seen: 0, wrong: [String(e)] }; }); }, 4000);
+        setTimeout(function () {
+          function done(r) { if (lost !== was) again(); else pictures = r; }
+          if (lost !== was) again(); else look(game.r.gl).then(done, function (e) { done({ seen: 0, wrong: [String(e)] }); });
+        }, 4000);
       }, 500);
     }, 200);
   };

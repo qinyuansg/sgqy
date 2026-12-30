@@ -122,7 +122,7 @@ function upload(it, path) {
     if (rend) rend.firstLook(t);
   }
   it.tex = t;
-  it.img = null;                                  // let the decoded picture go
+  P.freeImage(it.img); it.img = null;
 }
 
 /** Advance all jobs. Returns true while something is still pending. */
@@ -176,6 +176,7 @@ Loader.free = function (group) {
     var it = items[p];
     if (it.group !== group) continue;
     if (it.tex) gl.deleteTexture(it.tex);
+    P.freeImage(it.img);
     it.img = it.buf = it.sfa = it.tex = null;
     delete items[p];
   }

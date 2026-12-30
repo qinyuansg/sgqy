@@ -163,6 +163,7 @@
     },
     restartMiniProgram: function () { location.reload(); },
     createImage: function () { return window.__assetPacks ? packedImage() : new Image(); },
+    freeImage: function (img) { img.onload = img.onerror = null; img.src = ''; },
     // WeChat returns the family name at once; browsers load fonts in the background, so the answer comes through a callback
     loadFont: function (path, answer) {
       var name = 'Pkg_' + path.replace(/^.*\//, '').replace(/\W+/g, '_');

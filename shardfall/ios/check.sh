@@ -4,7 +4,7 @@
 # What was seen goes to <folder>/notes.txt, the pictures to <folder>/pictures. In Xcode the same tests run with Product > Test.
 HERE=$(cd "$(dirname "$0")" && pwd); WANT=$1; OUT=$2; mkdir -p "$OUT"
 ID=$(sh "$HERE/simulator.sh" "$WANT") || { echo "::error::no simulator $WANT"; exit 1; }
-xcodebuild test -project "$HERE/SHARDFALL.xcodeproj" -scheme SHARDFALL -destination "platform=iOS Simulator,id=$ID" -derivedDataPath "${DERIVED:-$OUT/build}" -resultBundlePath "$OUT/tests.xcresult" > "$OUT/log.txt" 2>&1
+xcodebuild test -project "$HERE/SHARDFALL.xcodeproj" -scheme SHARDFALL -destination "platform=iOS Simulator,id=$ID" -derivedDataPath "${DERIVED:-$OUT/build}" -resultBundlePath "$OUT/tests.xcresult" -test-timeouts-enabled YES -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 900 > "$OUT/log.txt" 2>&1
 CODE=$?
 grep -E "^NOTE|Test Case .*(passed|failed)|error:|Executed" "$OUT/log.txt" | awk '!seen[$0]++' | cut -c1-900 > "$OUT/notes.txt"
 [ $CODE = 0 ] || tail -40 "$OUT/log.txt" | cut -c1-500 >> "$OUT/notes.txt"

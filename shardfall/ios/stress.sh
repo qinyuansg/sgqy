@@ -1,7 +1,7 @@
 #!/bin/sh
 # What a finger cannot do: the system takes the page away, nobody asks the network, duel after duel for minutes, an iPad opens the iPhone app.
 #   sh ios/stress.sh <SHARDFALL.app of a Debug simulator build> <new folder> ["iPhone ..."] ["iPad ..."] [minutes]
-HERE=$(cd "$(dirname "$0")" && pwd); APP=$1; OUT=$2; PHONE=${3:-iPhone 17}; PAD=${4:-iPad Pro 13-inch (M5)}; MIN=${5:-5}; BAD=0
+HERE=$(cd "$(dirname "$0")" && pwd); APP=$1; OUT=$2; PHONE=${3:-iPhone 17}; PAD=${4:-iPad Pro 13-inch (M5)}; MIN=${5:-10}; BAD=0
 mkdir -p "$OUT"; : > "$OUT/notes.txt"
 B=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
 say() { echo "NOTE $1" | tee -a "$OUT/notes.txt"; }
@@ -31,15 +31,15 @@ xcrun simctl launch --terminate-running-process --console-pty "$ID" "$B" -rehear
 wait_for "$OUT/whole.txt" '"phase":"live"' 150 || bad "no duel"
 t=0; : > "$OUT/net.txt"
 while [ $t -lt $((MIN * 60)) ]; do
-  echo "$t $(run_of com.apple.WebKit.WebContent | awk '{s += $2} END {print int(s / 1024)}') $(run_of com.apple.WebKit.GPU | awk '{s += $2} END {print int(s / 1024)}') $(run_of "SHARDFALL.app/SHARDFALL" | awk '{s += $2} END {print int(s / 1024)}')" >> "$OUT/memory.txt"
+  echo "$t $(run_of com.apple.WebKit.WebContent | awk '{s += $2} END {print int(s / 1024)}') $(run_of com.apple.WebKit.GPU | awk '{s += $2} END {print int(s / 1024)}') $(run_of "SHARDFALL.app/SHARDFALL" | awk '{s += $2} END {print int(s / 1024)}') $(last "$OUT/whole.txt" | sed -E 's/.*"phase":"([a-zA-Z]*)","court":"([a-z]*)".*/\2-\1/')" >> "$OUT/memory.txt"
   P=$( { run_of com.apple.WebKit; run_of "SHARDFALL.app/SHARDFALL"; } | awk '{printf "%s%s", s, $1; s = ","}')
   [ -z "$P" ] || lsof -nP -i -a -p "$P" 2>/dev/null | grep -v '^COMMAND' >> "$OUT/net.txt"
-  sleep 15; t=$((t + 15))
+  sleep 20; t=$((t + 20))
 done
 say "after $MIN minutes: $(last "$OUT/whole.txt" | cut -c1-420)"
 last "$OUT/whole.txt" | grep -q '"errors":\[\]' || bad "errors in the long play"
 say "duels finished: $(grep -oE '"played":[0-9]+' "$OUT/whole.txt" | tail -1)"
-say "memory in MB (seconds page graphics app): $(tr '\n' ';' < "$OUT/memory.txt")"
+say "memory in MB (seconds page graphics app place): $(tr '\n' ';' < "$OUT/memory.txt")"
 if [ -s "$OUT/net.txt" ]; then bad "connections: $(sort -u "$OUT/net.txt" | head -3 | tr '\n' ' ')"; else say "no network connection of the app or its page in $(wc -l < "$OUT/memory.txt" | tr -d ' ') looks"; fi
 xcrun simctl shutdown "$ID"
 

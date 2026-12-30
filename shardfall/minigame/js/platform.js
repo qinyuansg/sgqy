@@ -286,6 +286,9 @@ P.loadImage = function (path, cb) {
   img.src = path;
 };
 
+/** A picture that is in the graphics memory now: browsers keep the unpacked one for a long time unless they are told. WeChat needs no telling. */
+P.freeImage = function (img) { if (img && wx.freeImage) tryCall(function () { wx.freeImage(img); }); };
+
 /**
  * Register a font file of the package. cb(family name | null). WeChat answers at once with the family name stored
  * in the file; the preview needs a moment and answers through the second argument.

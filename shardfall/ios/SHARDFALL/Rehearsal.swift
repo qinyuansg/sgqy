@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 
 /// Test builds only; nothing of this is in the app for the store. Launch arguments:
-///   -rehearse court|foundry|hollow|sunken|run|storm|eclipse|menu|whole   plays by itself (rehearsal.js); its state goes to the log every three seconds
+///   -rehearse court|foundry|hollow|sunken|run|storm|eclipse|menu|lost|whole   plays by itself (rehearsal.js); its state goes to the log every three seconds
 ///   -probe              what is on the screen, readable for SHARDFALLUITests (probe.js)
 ///   -picture <name>     sets a scene and stores it as Documents/picture.jpg in the size of the screen (pictures.js)
 ///   -fresh              begins without the stored progress       -save <json>   begins with this progress
