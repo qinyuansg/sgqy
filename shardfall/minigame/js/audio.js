@@ -6,7 +6,8 @@
  *   A.genStep(ms) -> 0..1               prepares sounds during boot; the rest is decoded in the background later
  *   A.setListener(x, y, z, yaw, pitch)  every frame; also drives everything that moves or is scheduled
  *   A.play(name, vol, rate, opt)        the player's own sounds and the interface (not placed in space)
- *   A.play3d(name, x, y, z, vol, rate, opt)    a sound at a point of the court; vol of bell_hit and gong_hit = force of the blow
+ *   A.play3d(name, x, y, z, vol, rate, opt)    a sound at a point of the court; vol of bell_hit and gong_hit = force of the blow,
+ *                                       of hit_body = damage / 50
  *   A.from(who, up, name, vol, rate, opt)      a sound of a courier, up metres above his feet: it goes where he { x, y, z } goes
  *   A.hush(who, word)                   what he (null: the player) still makes of the sounds that begin with word ends; '' = all
  *       opt { skip: join the sound so many seconds after its start, pace: its parts follow each other that much faster,
@@ -26,9 +27,9 @@
  *   A.sting(name, step)                 a gesture of the score: round kill multi death win lose boon warden eclipse storm toll crane last
  *   A.setVolumes(sfx, music), A.suspend(), A.resume(), A.has(name), A.stats()
  *
- * All effects come from one file (sub/core/sfx.bin, made by tools/audio/build.py), the music from loops on one grid (sub/score). With WebAudio a placed sound runs
- * through obstacles, air, distance and direction. The answer of the court has two parts, because phones have no
- * convolver: loud events bring a ready-made tail (sub/<court>/tail.bin), everything else runs through a small delay
+ * All effects come from one file (sub/core/sfx.bin, made by tools/audio/build.py), the music from loops on one grid
+ * (sub/score). With WebAudio a placed sound runs through obstacles, air, distance and direction. The answer of the court
+ * has two parts, because phones have no convolver: loud events bring a ready-made tail (sub/<court>/tail.bin), everything else runs through a small delay
  * network fitted to the ray-traced court (or the real impulse response, ir.mp3, where a convolver exists).
  * Without WebAudio the same clips are written to the user folder and played by a few InnerAudioContexts, which only
  * know loud and soft.
@@ -76,17 +77,17 @@ mix([-18, 2.5, 0.4, 3, 7], { slide_stone: 2, slide_sandstone: 2, slide_wood: 2, 
 mix([-18, 2.5, 0.4, 3, 3], { jump: -1, mantle: 0, robe: -4, splash: 6, wade: 0 });
 mix([-12, 3, 0.6, 6, 2], { flesh: -2, head: 1, tick: 0, hurt: 1, kill: 1, defeat: -1 });
 // what a blow feels like; vol of hit_body = damage / 50 (its layers begin at 0.45 and 0.8)
-mix([-11, 3, 0.6, 7, 2], { hit_body: 0, hit_mask: 1, kill_confirm: 1.5, block: -0.5, shield_break: 2 });
-mix([-8.5, 5, 0.8, 8, 1], { kill_multi: 0, sand_burst: -1, toll_small: -1.5, warden_enter: 0.5, refold: -2, ignite: -4 });
+mix([-11, 3, 0.6, 7, 2], { hit_body: 0, hit_mask: 1, kill_confirm: 0, block: -0.5, shield_break: 2 });
+mix([-8.5, 5, 0.8, 8, 1], { kill_multi: 0, sand_burst: -3, toll_small: -2.5, warden_enter: 0, refold: -3, ignite: -5 });
 mix([-16, 3, 0.4, 5, 2], { fold_offer: -1, fold_pick: 2, fold_level: 3, road_step: -1, crane_dart: 2, paper_soldier_rise: 2, paper_soldier_step: -3, heartbeat: 1 });
-mix([-9, 30, 0.5, 9, 0], { storm_come: 0, eclipse_come: -1.5 });
-mix([-5, 14, 1, 10, 0, 'bell'], { toll_great: 0 });
+mix([-11.5, 30, 0.5, 9, 0], { storm_come: 0, eclipse_come: -1.5 });
+mix([-8.5, 14, 1, 10, 0, 'bell'], { toll_great: 0 });
 mix([-11, 6, 0.8, 8, 0], { crane_call: 0, crane_wing: -4, crane_land: 0, crane_get: 1, over_end: -3 });
 mix([-9, 8, 0.35, 8, 0], { count: -3, go: 0, round_win: -1, round_lose: -1, victory: 0, loss: -1, medal1: -2, medal2: -1, medal3: 0 });
 mix([-16, 2, 0.4, 5, 1], { tap: -1, back: -2, equip: -1, buy: 1, unlock: 2, claim: 2, capsule: 0, error: -1, card: -3 });
 mix([-12, 2, 0.6, 6, 0], { reveal0: -2, reveal1: 0, reveal2: 1, reveal3: 2, levelup: 1, story: -1 });
 mix([-19, 9, 1, 1, 4], { amb_crow: 2, amb_kite: 0, amb_owl: -1, amb_drip: -4, amb_creak: -4, amb_snow: 0, amb_pebble: -2,
-  amb_leaf: -4, amb_chime: -2, amb_fish: -2, amb_flap: 0, amb_sand: -2, amb_hum: 0 });
+  amb_leaf: -4, amb_chime: -2, amb_fish: -2, amb_flap: 0, amb_sand: -2, amb_hum: -7 });
 mix([-23, 2.5, 0.3, 2, 0], { loop_flag: -2, loop_wheel: 4, loop_channel: 1, loop_brook: 1, loop_embers: -3, loop_lantern: -7, loop_wind: 0, loop_sandfall: -1, loop_gap: 0, burn: 2 });
 mix([-15, 6, 0.1, 9, 0], { storm_loop: 0 });
 
@@ -192,14 +193,14 @@ var PLACE = {
   },
   lobby: {                       // the menu: the last slabs of a causeway on the crest of a dune, the great wall far away
     ground: [],
-    wind: [0.6, [250, 0.8], [52, 0.8], [30, 0.2]],
+    wind: [0.6, [160, 0.8], [40, 1], [30, 0.35]],
     gusts: [3, 9, 3.5],                                    // wide and slow
     loops: [
-      ['loop_sandfall', 0.5, 14, [2.7, -0.3, -1.6], [-2.8, -0.3, 1.2]]       // sand runs over the edge of the slabs
+      ['loop_sandfall', 0.22, 14, [2.7, -0.3, -1.6], [-2.8, -0.3, 1.2]]       // sand runs over the edge of the slabs
     ],
     events: [
       ['amb_sand', 8, 24, 0.7, 0, [6, -2.5, -5, 3], [-7, -3, -3, 3]],
-      ['amb_hum', 50, 120, 1, 0, [-40, -20, -70, 20]],     // a slope lets go somewhere, and the dune hums
+      ['amb_hum', 50, 120, 2, 0, [-14, -6, -26, 8]],     // a slope lets go somewhere, and the dune hums
       ['bell_hit', 60, 150, 2, 1, [12, 20, -300, 10]]      // beyond the gap in the wall
     ]
   }

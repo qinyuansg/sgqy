@@ -115,7 +115,7 @@ def bed_hollow(r, kit):
 
 def bed_sunken(r, kit):
     """The Sunken Bell: the wind goes over the walls, thirty paces up, and hardly ever comes down; sand whispers; the stone hums along."""
-    v = gusts(r, LEN, .22, .1)
+    v = gusts(r, LEN, .22, .1) * .72 + .28 * .5
     y = needles(r, LEN, v, 430, .75, .05) * .30
     y += needles(r, LEN, np.roll(v, N(1.7)), 170, .5, 0) * .16
     y += wide(r, lambda: loop(rms1(colour(r, LEN + 2, lambda f, t: hump(f, 5200, .7) + .3 * hump(f, 2100, .7))), LEN, 2), .25) * .020 * (.35 + .65 * np.roll(v, N(2.6))[:, None])
@@ -128,12 +128,13 @@ def bed_sunken(r, kit):
 
 def bed_lobby(r, kit):
     """The crest of a dune: wind out of an empty country, wide and even; the sand that it carries over the edge hisses now left, now right."""
-    v = gusts(r, LEN, .20, .25)
-    y = needles(r, LEN, v, 520, .85, .08) * .24
-    y += needles(r, LEN, np.roll(v, N(2.2)), 210, .6, 0) * .12
+    v = gusts(r, LEN, .20, .25) * .62 + .38 * .5                         # never quite still: what swells and dies away sounds like surf
+    y = needles(r, LEN, v, 360, .6, .02) * .26
+    y += needles(r, LEN, np.roll(v, N(2.2)), 640, .16, 0) * .10          # a thin whistle over the crest
+    y += needles(r, LEN, np.roll(v, N(4.1)), 210, .6, 0) * .15
     for shift, pan in ((.6, -.8), (3.4, .8)):
-        g = np.roll(v, N(shift)) ** 2.6
-        put(y, loop(rms1(colour(r, LEN + 2, lambda f, t: hump(f, 6100, .55) + .25 * hump(f, 2600, .7))), LEN, 2) * g, 0, pan, .075)
+        g = np.roll(v, N(shift)) ** 1.6
+        put(y, loop(rms1(colour(r, LEN + 2, lambda f, t: hump(f, 6100, .55) + .25 * hump(f, 2600, .7))), LEN, 2) * g, 0, pan, .014)
     y += wide(r, lambda: loop(norm(crackle(r, LEN + 2, 900, 2600, 10000, (.0004, .0014), 2.5, None, 6)), LEN, 2), .15) * np.roll(v, N(1.9))[:, None] ** 2.5 * .12
     return y
 

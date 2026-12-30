@@ -90,7 +90,7 @@ function run(S, src, maps, files, conv, rate) {
 }
 
 async function main() {
-  var a = process.argv.slice(2), name = a[0], S = SCENES[name] || JSON.parse(fs.readFileSync(name, 'utf8')), rate = a.indexOf('--rate') > 0 ? +a[a.indexOf('--rate') + 1] : 48000, files = {}, list = ['core/sfx.bin'], b, r, h;
+  var a = process.argv.slice(2), name = a[0], S = SCENES[name] || JSON.parse(fs.readFileSync(name, 'utf8')), rate = a.indexOf('--rate') > 0 ? +a[a.indexOf('--rate') + 1] : 48000, files = {}, list = ['core/sfx.bin', 'core/amb.mp3'], b, r, h;
   fs.readdirSync(path.join(GAME, 'sub/score')).forEach(function (f) { if (/mp3|bin$/.test(f)) list.push('score/' + f); });
   [S.place].forEach(function (p) { if (p) ['amb.mp3', 'ir.mp3', 'tail.bin'].forEach(function (f) { list.push(p + '/' + f); }); });
   list = list.filter(function (f) { return fs.existsSync(path.join(GAME, 'sub', f)); });
