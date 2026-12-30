@@ -298,7 +298,7 @@ No ads. No purchases. No account. No connection needed.
 ```
 SHARDFALL is a single-player game. No account, no network connection, no purchases, no ads, no data collection.
 
-How to play: the game opens with a short prologue (tap "Skip"), then the lobby. The first time it opens on "Duel": tap "Play" for a warm-up match. After it the lobby opens on "Crossing": tap "Set out" for a run of nine stages (after each fight choose one of three upgrades). Drag on the left side to move, drag on the right side to look; the crosshair fires by itself when it rests on a rival (auto-fire, can be switched off in Settings). In a duel, win five rounds. All rivals and partners are controlled by the game.
+How to play: the game opens with a short prologue (tap "Skip"), then the lobby. The first time it opens on "Duel": tap the red "Duel" button for a warm-up match. After it the lobby opens on "Crossing": tap "Set out" for a run of nine stages (after each fight choose one of three upgrades). Drag on the left side to move, drag on the right side to look; the crosshair fires by itself when it rests on a rival (auto-fire, can be switched off in Settings). In a duel, win five rounds. All rivals and partners are controlled by the game.
 
 Technology: all code and assets are inside the app bundle. The game is our own real-time 3D engine, drawn with WebGL in a WKWebView, with native Swift code for haptics, safe areas, storage of progress, interruptions and memory warnings. It does not browse the web and downloads no code.
 
