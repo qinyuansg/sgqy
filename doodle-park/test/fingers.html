@@ -1,0 +1,3 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="/"></head><body style="margin:0"><div id="t" style="position:fixed;inset:0;touch-action:none"></div><script type="module">
+import { Input } from '/js/input.js'; const i = window.inp = new Input(document.getElementById('t')); window.lane = 1; window.log = []; const h = { tap: (x, y, s) => { const l = x < .36 ? 0 : x > .64 ? 2 : 1; log.push((s ? 'follow' : 'tap') + l); lane = l; }, step: d => { lane = Math.max(0, Math.min(2, lane + d)); }, lane: () => lane, slide: l => { log.push('slide' + l); lane = l; }, flick: d => log.push('flick' + d) }; i.enable(h); window.h = h; window.ready = 1;
+</script></body></html>
