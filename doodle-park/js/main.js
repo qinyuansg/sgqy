@@ -1,58 +1,113 @@
-// Boot, the frame loop, fingers, and the road from playground to ride and back.
-import * as THREE from 'three';
-import { preload, setAniso, image } from './assets.js';
+// Boot, the frame loop, and the way from the sketchbook to the islands, through a ride and home again.
+import { U, renderer } from './mat.js';
+import { Hub, STUDIO } from './hub.js';
+import { Stage } from './stage.js';
+import { Ride } from './ride.js';
+import { Input } from './input.js';
+import { Quality, TIERS } from './quality.js';
+import { THEME } from './world.js';
 import { LEVELS } from './levels.js';
-import { ParkScene } from './park.js';
-import { RunScene } from './run.js';
+import { Friend, IDS, loadFriend, friendReady, wearPaint } from './friend.js';
+import { loadImg, image } from './paper.js';
+import { photo, thing } from './things.js';
+import { save, me, persist, calm, note, today } from './save.js';
+import { ARTIST } from './artist.js';
 import * as A from './audio.js';
 import * as UI from './ui.js';
-import { save, persist, me } from './save.js';
-const { min, max } = Math, on = UI.on, cv = document.getElementById('c');
-let R, park, run = null, busy = false, paused = false, W = 1, H = 1, played = 0, nagT = 0, dpr = min(2, devicePixelRatio || 1), slow = 0, fast = 0, cur = 0;
-try { R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch { UI.loading(0, '这台设备打不开 3D 画面，请换个浏览器试试。'); throw new Error('WebGL unavailable'); }
-R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; setAniso(R.capabilities.getMaxAnisotropy());
-function fit() { W = innerWidth; H = innerHeight; R.setPixelRatio(dpr); R.setSize(W, H, false); park?.resize(W, H); run?.resize(W, H); } addEventListener('resize', fit);
-cv.addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); });
-const cols = L => [...L.ink.c, L.sky[0], '#ffd23f'].filter((c, i, a) => a.indexOf(c) === i);
+import * as C from './corners.js';
+const { min, max, abs, floor } = Math, on = UI.on, cv = document.getElementById('c'), TEST = location.hash.startsWith('#test'), input = new Input(document.getElementById('touch'));
+let R, Q, hub, stage, ride = null, mode = 'load', busy = true, W = 1, H = 1, played = 0, cur = -1, idle = 0, nags = 0, jar0 = 0, again = null, asked = false;
+const hex = n => '#' + n.toString(16).padStart(6, '0'), SOFT = ['#9fdcf6', '#ffd23f', '#ffb3c4', '#a6dc7c'], cols = id => { const T = THEME[id]; return [hex(T.sky[1]), hex(T.land[0]), hex(T.side), '#ffd23f']; };
+const app = { UI, input, calm, save, persist, W, H, quick: false };
 
+// ---- picture size ----
+function fit() { W = app.W = innerWidth; H = app.H = innerHeight; R.setSize(W, H, false); hub?.resize(W, H); ride?.resize(W, H); Q?.hold(1); draw(); }
+let fitT; addEventListener('resize', () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fit); });
+function tier(t, [dpr, shadow]) { R.setPixelRatio(min(dpr, devicePixelRatio || 1)); const on_ = shadow > 0; for (const s of [hub, stage]) { const d = s?.light.d; if (!d) continue; if (d.shadow.mapSize.x !== shadow && on_) { d.shadow.mapSize.set(shadow, shadow); d.shadow.map?.dispose(); d.shadow.map = null; } d.castShadow = on_; } R.setSize(innerWidth, innerHeight, false); if (save.tier !== t) { save.tier = t; if (Q) persist(); } }
+const draw = () => { if (ride) R.render(stage.scene, stage.cam); else if (hub) R.render(hub.scene, hub.cam); };
+const theStage = () => { if (!stage) { stage = app.stage = new Stage(); app.fx = stage.fx; tier(Q.t, TIERS[Q.t]); } return stage; };
+
+// ---- start ----
+async function again3(f) { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i > 1) throw e; await new Promise(r => setTimeout(r, 700 * (i + 1))); } }
 async function boot() {
-  document.fonts?.load('40px Doodle').catch(() => { }); await preload(k => UI.loading(k * .9)); await new Promise(r => setTimeout(r, 30)); park = new ParkScene(); fit(); R.compile(park.scene, park.cam); UI.loading(1); requestAnimationFrame(tick); UI.show('title');
+  UI.calmClass(); document.fonts?.load('40px Doodle', '画').catch(() => { }); try { R = app.R = renderer(cv, 1); } catch { UI.loading(0, '这台设备打不开 3D 画面，请换个浏览器试试。'); return; }
+  cv.addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); }); let n = 0; const all = [...LEVELS.map(l => loadImg('tiny', l.paper)), ...['sun', 'monkey'].map(k => again3(() => loadFriend(k)))]; all.forEach(p => p.then(() => UI.loading(.08 + ++n / all.length * .86), () => { })); await Promise.all(all);
+  if (ARTIST && !me().name && save.players[0] === me()) me().name = ARTIST; hub = app.hub = new Hub(app); Q = new Quality(save.tier || 0, tier); if (save.paint) wearPaint(save.paint); fit(); hub.title(); hub.update(.016); draw(); UI.setFaces(portrait); by(); UI.loading(1); mode = 'title'; UI.show('title'); busy = false; requestAnimationFrame(tick);
+  for (const id of IDS) await again3(() => loadFriend(id)).catch(() => { }); setTimeout(theStage, 400);
 }
+const by = () => { const n = save.players[0].name; document.querySelector('#title .by').innerHTML = n ? `<span>小画家 ${UI.esc(n)} 的画</span>` : ''; };
+// A round portrait of each friend; until the model is here, the drawing itself.
+const P = {}; function portrait(id) { if (P[id]) return P[id]; if (R && friendReady(id)) { const f = new Friend(id), o = thing(id); f.dispose(); o.userData.friend?.setMood('happy', 9).update(.02, {}); P[id] = photo(R, o, 98, 98, { yaw: .12, size: id === 'rocket' ? 2.2 : 1.85 }); o.userData.friend?.dispose(); return P[id]; } const im = image('tiny', LEVELS.find(l => l.id === id)?.paper); if (!im?.width) return null; const c = document.createElement('canvas'), s = min(im.width, im.height); c.width = c.height = 98; c.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 98, 98); return c; }
+
+// ---- fingers: one owner at a time ----
+let g = null; const hands = {
+  lane: () => 1, step: d => { if (mode === 'hub') (d < 0 ? on.prev : on.nextst)(); }, tap: () => { if (mode === 'hub') on.play(); },
+  raw(t, x, y) {
+    idle = 0; if (mode === 'scene') { hub.hands?.(t, x, y); return; } if (mode === 'title') { if (t === 'up' && x >= 0) on.start(); return; } if (mode !== 'hub') return; const n = performance.now();
+    if (t === 'down') { g = { x0: x, y0: y, x, t: n, v: 0, far: 0 }; return; } if (!g) return; if (t === 'move') { const dx = x - g.x, dt = max(4, n - g.t); g.v = g.v * .5 + dx / dt * 500; g.x = x; g.t = n; g.far = max(g.far, abs(x - g.x0) * W); if (g.far > 12) hub.drag(dx); return; }
+    const q = g; g = null; if (x < 0 || q.far > 12) { hub.drop(x < 0 || n - q.t > 90 ? 0 : q.v * .25); return; } const r = hub.tap(x, y); if (!r) return; if (r.go != null) { r.go < hub.i ? on.prev() : on.nextst(); } else if (r.studio) on[r.studio]?.(); else if (r.poke != null) { A.fx.pop(); A.say('w_' + LEVELS[r.poke].id, 2); } else if (r.play != null) on.play();
+  },
+};
+function hold() { if (ride) return; if (busy || UI.panelOn() || !['hub', 'scene', 'title'].includes(mode)) input.disable(); else input.enable(hands); }
+on.panel = open => { if (ride) return; if (open) input.disable(); else { g = null; hub.held = 0; hold(); cur = -1; } };
+
 // ---- playground ----
-function music() { A.music('park', 0); A.setHeat(0); }
-function hub(i) { park.hub(); if (i != null) park.go(i); UI.show('hub'); cur = -1; nagT = 5; }
-on.start = () => { A.unlock(); A.applyVolumes(); A.say('title', 2); music(); A.prime('story', 'wake', 'who'); if (!save.story) tale(); else { hub(max(0, park.next())); } };
-let taleT; function tale() { park.story(true); UI.show('tale'); A.say('story', 1); A.fx.ooh(1); clearTimeout(taleT); taleT = setTimeout(on.skiptale, 9200); } on.story = tale;
-on.skiptale = () => { if (!UI.shown('tale')) return; clearTimeout(taleT); save.story = true; persist(); park.story(false); hub(max(0, park.next())); };
-on.prev = () => park.go(park.i - 1); on.nextst = () => park.go(park.i + 1); on.who = UI.who; on.cup = UI.cup; on.paint = UI.paint; on.crown = () => { on.hard = !on.hard; cur = -1; if (on.hard) A.fx.fanfare(); };
-on.paintDone = () => { park.boss.setPaint(save.paint); A.say('m_paint', 2); A.fx.twinkle(); }; on.switched = love => { park.refresh(); cur = -1; park.go(max(0, park.next())); if (love) { A.say('love', 1); for (let i = 0; i < 10; i++) park.fx.sprite('st_heart_red', park.x + (Math.random() - .5) * 6, 2 + Math.random() * 4, 3, { life: 1.8, g: -1 }); } };
-on.play = () => { const i = park.i; if (busy) return; if (!park.open(i)) { A.fx.boing(); park.wob = 1; const n = park.next(); if (n >= 0) setTimeout(() => park.go(n), 450); return; } launch(i); };
-function launch(i, quick) { busy = true; park.go(i); UI.show(); const L = LEVELS[i]; A.prime('ready', 'm_come', 'm_hee', 'r_' + L.id, 'w_' + L.id); const go = () => UI.wipe(cols(L), () => { park.endWake(); start(i); }).then(() => { busy = false; }); if (quick) return go(); park.wake(i, go); if (me().stars[L.id]) park.act.quick = true; }
+const music = () => { A.music('park', 0); A.setHeat(0); };
+/** Change scenes behind the crayon curtain. Nothing can be pressed until it has opened again. */
+async function curtain(c, f) { busy = true; hold(); try { await UI.wipe(c, async () => { await f(); Q.hold(); draw(); }); } catch (e) { console.error(e); if (ride) endRide(); goHub(hub.i); } busy = false; hold(); }
+function goHub(i) { C.stop(); hub.hands = null; UI.tray(''); UI.breath(''); hub.home(i, true); hub.refresh(); mode = 'hub'; cur = -1; idle = 0; nags = 0; UI.show('hub'); music(); }
+on.start = () => { if (busy || mode !== 'title') return; A.unlock(); A.applyVolumes(); music(); if (!save.story) tale(); else { A.say('title', 2); curtain(SOFT, () => goHub(startAt())).then(hello); } };
+const startAt = () => { const n = hub.next(); return n >= 0 ? n : 0; };
+const TALE = ['有一本画本，里面住着十个好朋友。', '可是，小猴子拿走了魔法蜡笔，画得到处都是！', '其实，他也想一起玩，只是不知道怎么说。', '我们坐上小车，去告诉他，一起玩吧！'];
+async function tale() { mode = 'tale'; hold(); UI.caption(''); UI.show('tale'); A.prime('s1', 's2', 's3', 's4'); await hub.story(async k => { UI.caption(TALE[k]); await A.talk(['s' + (k + 1)], 3.4); }); if (mode === 'tale') on.skiptale(); }
+on.skiptale = () => { if (mode !== 'tale') return; mode = 'x'; hub.mode = 'hub'; A.hushVoice(); save.story = true; persist(); curtain(SOFT, () => goHub(startAt())); };
+on.story = () => curtain(SOFT, async () => { hub.leaveNook(); hub.leaveTitle(); hub.buildBook(); hub.ring.visible = false; hub.fam.visible = true; hub.mode = 'story'; for (const id of IDS) { hub.climb(id, true); } hub.shot('title', true); UI.show(null); }).then(tale);
+on.prev = () => { if (mode === 'hub' && hub.i > 0) { A.fx.swing(-.4); hub.go(hub.i - 1); idle = 0; } }; on.nextst = () => { if (mode === 'hub' && hub.i < STUDIO) { A.fx.swing(.4); hub.go(hub.i + 1); idle = 0; } }; on.studio = () => { if (mode === 'hub') { A.fx.swing(.4); hub.go(STUDIO); } };
+on.who = () => UI.who(); on.family = () => UI.family(); on.parents = () => { note('parents'); UI.parents(); }; on.settings = () => { hub.refresh(); by(); cur = -1; for (const d in P) if (!friendReady(d)) delete P[d]; };
+on.switched = love => { hub.refresh(); cur = -1; hub.go(startAt()); if (love) { A.say('love', 1); hub.fx.burst('heart', 0, 2.4, 2, 14, { up: 2.6, g: .2, spread: 2.4, color: [0xff5f7e, 0xffb3c4, 0xffffff] }); } };
+// Once a day, never on the very first one: how are you today?
+const MOODS = [['happy', '开心'], ['calm', '平静'], ['sad', '难过'], ['angry', '生气']], facePic = {};
+function hello() { if (asked || mode !== 'hub' || !Object.keys(me().stars).length || save.moods.some(m => m[0] === today())) return; asked = true; UI.moods(MOODS.map(([k, zh]) => [k, zh, facePic[k] ||= photo(R, thing(k), 112, 112, { yaw: .1, size: 1.72 })]), async k => { save.moods.push([today(), k]); if (save.moods.length > 60) save.moods.shift(); persist(); const s = hub.star; s.show = 1; s.to(-1.2, 5.4, 1, true).to(1.35, 3.3, 3.4); s.set(k === 'happy' ? 'happy' : 'calm', 3); A.fx.twinkle(); hub.fx.burst('heart', 1.3, 3.2, 3, 5, { up: 1.6, g: .2, color: 0xff8fa8 }); await A.talk(['md_' + k], 2.6); s.show = 0; if (k === 'angry' && mode === 'hub' && !busy && !UI.panelOn()) on.quiet(); }); }
+
 // ---- ride ----
-function start(i) { run?.dispose(); const p = me(), L = LEVELS[i], hard = !!on.hard && !!p.stars[L.id]; UI.run.begin(L); UI.run.paused = false; run = new RunScene(L, i, UI.run, { hard, first: !Object.keys(p.stars).length }, r => finish(i, r, hard)); run.resize(W, H); R.compile(run.scene, run.cam); UI.show('hud'); paused = false; }
-function finish(i, r, hard) {
-  const L = LEVELS[i], p = me(), first = !p.stars[L.id], from = p.score, newAll = first && Object.keys(p.stars).length === 9; p.stars[L.id] = max(p.stars[L.id] || 0, r.stars); p.score += r.score; p.best[L.id] = max(p.best[L.id] || 0, r.score); if (hard) (p.crown ||= {})[L.id] = 1; const K = p.learn ||= {}; for (const [t, ok] of r.learn || []) { const q = K[t] ||= [0, 0]; q[1]++; if (ok) q[0]++; } persist(); busy = true;
-  UI.wipe(cols(L), () => { run.dispose(); run = null; park.win(i, first); UI.show(); music(); }).then(() => { busy = false; setTimeout(() => { if (park.mode !== 'win') return; A.say('r_' + L.id, 2); UI.result(r, from, p.score); on.again = () => { UI.show(); launch(i, true); }; on.dance = () => dance(i, () => leave(i, newAll)); on.onward = () => first ? on.dance() : leave(i, newAll); }, first ? 1700 : 500); });
+on.play = () => { const i = hub.i; if (busy || mode !== 'hub' || i === STUDIO) return; if (hub.open(i)) { launch(i); return; } A.fx.boing(); hub.isles[i].wob = 1; A.talk(['lock']); const n = hub.next(); if (n >= 0) { const at = hub.i; setTimeout(() => { if (mode === 'hub' && hub.i === at && !busy) hub.go(n); }, 1500); } };
+function launch(i) {
+  if (busy) return; const L = LEVELS[i], p = me(); UI.resultStop(); again = null; A.prime('wake', 'ready', 'w_' + L.id); hub.isles[i].poke(); const need = again3(() => Ride.need(L));
+  return curtain(cols(L.id), async () => { await need; theStage(); C.stop(); hub.leaveNook(); const r = new Ride(app, L, { mode: save.mode, first: !Object.keys(p.stars).length, seen: !!p.stars[L.id] }, q => finish(i, q)); await r.build(); mode = 'ride'; U.uBend.value.x = .0021; jar0 = save.jar; ride = r; R.compile(stage.scene, stage.cam); r.play().catch(e => { console.error(e); if (ride === r) curtain(SOFT, () => { endRide(); goHub(i); }); }); });
 }
-function dance(i, then) { park.move(i, true); UI.moves(LEVELS[i], () => park.jump(), ok => { if (ok) { me().score += 50; persist(); } park.move(i, false); then(); }); }
-function leave(i, all) { park.refresh(); const n = park.next(); hub(n >= 0 ? n : i); if (all) setTimeout(UI.cert, 900); else if (n >= 0) A.say('next', 1); restCheck(); }
-function restCheck() { if (save.rest && played > save.rest * 60) { UI.rest(() => { played = 0; }); return true; } }
-on.pause = () => { if (!run || busy) return; paused = UI.run.paused = true; A.suspend(true); UI.pause(); }; on.resume = () => { UI.closePanel(); A.suspend(false); paused = UI.run.paused = false; }; on.quit = () => { UI.closePanel(); A.suspend(false); UI.run.stop?.(); const i = park.i; busy = true; UI.wipe(cols(LEVELS[i]), () => { run?.dispose(); run = null; paused = false; park.refresh(); music(); hub(i); }).then(() => busy = false); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (run && !paused && !busy) on.pause(); A.suspend(true); } else if (!paused) A.suspend(false); });
-// ---- fingers ----
-const P = { id: null, x0: 0, x: 0, t: 0, far: 0, v: 0 }, nx = e => e.clientX / W * 2 - 1, ny = e => 1 - e.clientY / H * 2;
-addEventListener('pointerdown', e => { A.unlock(); if (e.target.closest?.('button,.shade,input')) return; if (run) { run.steer(nx(e)); P.id = e.pointerId; return; } if (P.id == null) Object.assign(P, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, t: performance.now(), far: 0, v: 0 }); });
-addEventListener('pointermove', e => { if (run) { if (e.pointerType === 'mouse' || e.pointerId === P.id) run.steer(nx(e)); return; } if (e.pointerId !== P.id) return; const d = (e.clientX - P.x) / W * 2; P.x = e.clientX; P.v = P.v * .6 + d * .4; P.far = max(P.far, Math.abs(e.clientX - P.x0)); if (P.far > 9) park?.drag(d); });
-const up = e => { A.unlock(); if (e.pointerId !== P.id) return; P.id = null; if (run || !park || park.mode !== 'hub') return; if (P.far > 9) { park.drop(-P.v * 8); return; } const r = park.tap(nx(e), ny(e)); if (!r) return; if (r.go != null) { A.fx.tap(); park.go(r.go); } else if (r.paper != null && park.open(r.paper)) on.play(); else if (r.ride != null) { const o = park.st[r.ride]; if (o.on) park.poke(r.ride); else on.play(); } };
-addEventListener('pointerup', up); addEventListener('pointercancel', up); addEventListener('contextmenu', e => e.preventDefault()); addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest?.('.panel')) e.preventDefault(); }, { passive: false });
-const keys = {}; addEventListener('keydown', e => { if (e.target.closest?.('input')) return; const L = e.key === 'ArrowLeft' || e.key === 'a', Q = e.key === 'ArrowRight' || e.key === 'd'; if (run) { if (e.key === ' ' && UI.run.key) { e.preventDefault(); if (!e.repeat) UI.run.key(); } if (L) keys.l = 1; if (Q) keys.r = 1; if (e.key === 'Escape') paused ? on.resume() : on.pause(); return; } if (UI.shown('hub') && !UI.shown('pan')) { if (L) on.prev(); if (Q) on.nextst(); } }); addEventListener('keyup', e => { if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = 0; if (e.key === 'ArrowRight' || e.key === 'd') keys.r = 0; });
+function endRide() { ride?.dispose(); ride = null; }
+function finish(i, r) {
+  const L = LEVELS[i], p = me(), first = !p.stars[L.id], all = first && LEVELS.every(l => l === L || p.stars[l.id]); p.stars[L.id] = max(p.stars[L.id] || 0, r.stars); const G = p.goals[L.id] ||= {}; for (const k in r.goals) if (r.goals[k]) G[k] = 1; const K = p.learn ||= {}; for (const [t, ok] of r.learn) { const q = K[t] ||= [0, 0]; q[1]++; if (ok) q[0]++; } p.score += r.n; r.gift = floor(save.jar / 25) > floor(jar0 / 25) && C.pensOpen() <= C.PENS.length; note('done', L.id); persist();
+  curtain(cols(L.id), async () => { endRide(); await hub.isles[i].build(); hub.win(i, first); mode = 'res'; UI.show(null); music(); }).then(() => { if (mode !== 'res') return; again = { i, all, first }; UI.result(r, L, { nextColor: C.PENS[min(C.PENS.length - 1, C.pensOpen())] }); });
+}
+on.again = () => { if (!again || busy) return; const i = again.i; note('again', LEVELS[i].id); A.hushVoice(); launch(i); };
+on.onward = () => { if (!again || busy) return; const a = again; again = null; UI.resultStop(); A.hushVoice(); leave(a); };
+on.move = () => { if (!again || busy) return; const a = again; again = null; UI.resultStop(); A.hushVoice(); mode = 'scene'; hold(); after = () => leave(a, true); C.move(hub, LEVELS[a.i].id, () => on.leave()); };
+function leave(a, cut) { const go = () => { const n = hub.next(); C.stop(); hub.home(cut ? a.i : null, cut); hub.shot('hub'); hub.refresh(); mode = 'hub'; cur = -1; idle = 0; nags = 0; UI.show('hub'); hold(); if (n >= 0 && a.first) { hub.go(n); A.say('next', 1); } if (a.all) setTimeout(() => mode === 'hub' && UI.cert(), 900); else rest(); }; if (cut) curtain(SOFT, go); else go(); }
+/** Time to look out of the window. Only a grown-up starts the next round. */
+function rest() { if (!save.rest || played < save.rest * 60 || UI.panelOn()) return false; A.music(null); UI.rest(() => { played = 0; music(); }); return true; }
+on.pause = () => { if (!ride || busy || ride.paused || ride.state === 'load') return; ride.pause(); note('pause', ride.state); A.suspend(true); UI.pause(); };
+on.resume = () => { if (!ride?.paused) return; UI.closePanel(); A.suspend(false); ride.resume(); Q.hold(.6); };
+on.quit = () => { if (!ride || busy) return; const i = LEVELS.indexOf(ride.L); note('quit', ride.state); UI.closePanel(); A.suspend(false); A.hushVoice(); persist(); curtain(cols(LEVELS[i].id), () => { endRide(); goHub(i); }); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (ride && !busy) on.pause(); A.suspend(true); persist(); } else { last = performance.now(); Q?.hold(1.5); if (!ride?.paused) A.suspend(false); } });
+addEventListener('pagehide', () => persist());
+
+// ---- studio ----
+let after = null; const corner = (c, f) => { if (busy || (mode !== 'hub' && mode !== 'scene')) return; A.hushVoice(); after = null; curtain(c, () => { mode = 'scene'; f(); }); };
+on.leave = () => { if (busy || mode !== 'scene') return; A.hushVoice(); const f = after; after = null; if (f) { mode = 'x'; f(); return; } curtain(SOFT, () => { goHub(STUDIO); }); };
+on.quiet = () => corner(['#b9d7f7', '#d9c8f5'], () => C.quiet(hub, () => on.leave())); on.makeup = () => corner(['#ffb3c4', '#ffd23f', '#9fdcf6'], () => C.makeup(hub, R, some => { if (some) A.say('m_paint', 2); }));
+on.draw = () => { if (!busy && mode === 'hub') UI.draw(C.PENS, C.pensOpen(), c => corner(SOFT, () => C.pal(hub, c))); };
+on.gallery = () => UI.gallery(save.pals, q => { hub.fx.burst('heart', 0, 2, 2, 8, { up: 2, g: .2, color: [0xff5f7e, 0xffb3c4] }); if (q.id) A.say('w_' + q.id, 0); }); on.pal = () => { if (hub.pl?.length) { A.fx.boing(); hub.fx.burst('heart', 0, 1.4, 1.6, 6, { up: 2, g: .2, color: [0xff5f7e, 0xffb3c4] }); } else on.draw(); };
+
+// ---- keys, for grown-ups at a desk ----
+addEventListener('keydown', e => { if (e.key !== 'Escape' || e.repeat) return; if (ride) ride.paused ? on.resume() : on.pause(); else if (UI.panelOn()) UI.closePanel(); else if (mode === 'scene') on.leave(); });
+
 // ---- frame ----
-let last = 0; function tick(now) {
-  requestAnimationFrame(tick); const raw = (now - last) / 1000, dt = min(.05, raw || .016); last = now; if (document.hidden) return; if (!paused) { played += dt; quality(raw); }
-  if (run) { if (!paused) { if (keys.l) run.nudge(-dt * 7); if (keys.r) run.nudge(dt * 7); run.update(dt); } if (run) R.render(run.scene, run.cam); return; }
-  park.update(dt); if (UI.shown('hub')) { if (park.i !== cur) { cur = park.i; UI.hub(cur, park.open(cur)); } if ((nagT -= dt) < 0 && !UI.shown('pan')) { nagT = 16; if (!restCheck() && !me().stars[LEVELS[cur].id] && park.open(cur)) A.say('wake', 0); } } R.render(park.scene, park.cam);
+let last = 0, acc = 0; function tick(now) { requestAnimationFrame(tick); const raw = (now - last) / 1000; last = now; if (document.hidden || app.manual || !(raw > 0)) return; frame(raw); }
+function frame(raw) {
+  const dt = min(.05, raw); if (ride) { if (ride.paused) return; played += dt; ride.update(dt); if (!ride) return; if (!app.blind) R.render(stage.scene, stage.cam); Q.frame(raw * 1000); return; } if (!hub) return;
+  const still = UI.panelOn(); acc += dt; if (still && acc < .062) return; const d = acc; acc = 0; if (!still) played += dt; hub.update(d); if (!app.blind) R.render(hub.scene, hub.cam); if (!still) Q.frame(raw * 1000);
+  if (mode !== 'hub') return; if (hub.i !== cur) { cur = hub.i; UI.hub(cur, hub.open(cur), STUDIO + 1); idle = 0; nags = 0; } if (still || busy) return; idle += dt; if (idle > (nags ? 22 : 7) && nags < 3) { idle = 0; nags++; if (rest()) return; if (cur !== STUDIO && hub.open(cur) && !me().stars[LEVELS[cur].id]) A.say('wake', 0); }
 }
-// Old phones: fewer pixels first, then no shadows. Smooth motion matters more than sharp edges.
-function quality(raw) { if (!raw || raw > .25) return; if (raw > .024) slow++; else fast++; if (slow + fast < 90) return; const bad = slow > 45; slow = fast = 0; if (!bad) return; if (dpr > 1) { dpr = max(1, dpr - .35); fit(); } else if (R.shadowMap.enabled) { R.shadowMap.enabled = false; for (const s of [park, run]) s?.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); } }
-if (location.hash === '#test') window.game = { get park() { return park; }, get run() { return run; }, UI, on, save, A, LEVELS, start: launch };
+if (TEST) window.game = { app, on, UI, A, save, LEVELS, C, input, launch, goHub, frame, get hub() { return hub; }, get ride() { return ride; }, get stage() { return stage; }, get mode() { return mode; }, get busy() { return busy; }, get R() { return R; }, get Q() { return Q; }, set played(v) { played = v; } };
 boot().catch(e => { console.error(e); UI.loading(1, '加载出错了，请刷新试试。'); });

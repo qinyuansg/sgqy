@@ -9,7 +9,10 @@ export function unlock() {
   }
   if (C.state !== 'running') C.resume().catch(() => { });
 }
-export function applyVolumes() { if (!C) return; master.gain.value = save.sound ? 1 : 0; mus.gain.value = save.music ? .34 : 0; sfx.gain.value = .55; vox.gain.value = save.voice ? 1.15 : 0; }
+// Three separate volumes, 0 (off) to 3, plus one switch for everything.
+const MUS = [0, .13, .24, .36], SFX = [0, .2, .38, .58], VOX = [0, .55, .85, 1.2]; const mv = () => MUS[save.vol.music] ?? .24;
+export function applyVolumes() { if (!C) return; master.gain.value = save.sound ? 1 : 0; mus.gain.cancelScheduledValues(0); mus.gain.value = mv(); sfx.gain.value = SFX[save.vol.sfx] ?? .38; vox.gain.value = VOX[save.vol.voice] ?? .85; }
+export const audible = () => !!C && C.state === 'running' && save.sound && save.vol.voice > 0;
 function mk(len, f) { const n = N * len | 0, b = C.createBuffer(1, n, N), d = b.getChannelData(0); f(d, n); return b; }
 function bake() {
   const s = Math.sin, e = Math.exp, P = 6.28318;
@@ -46,6 +49,7 @@ export const fx = {
   ooh: (k = 1) => { for (let i = 0; i < 3; i++) { sweep('sawtooth', 280 * k, 520 * k, .11, .34, i * .17, 700 * k); sweep('sawtooth', 520 * k, 300 * k, .07, .24, i * .17 + .09, 1000 * k); } },
   roll: () => { for (let i = 0; i < 14; i++) play(buf.tom, T() + i * .075, 1 + i * .012, .18 + i * .035); }, dun: i => { play(buf.tom, 0, 1 - i * .06, 1); play(buf.bass, 0, st(-i), 1); },
   siren: () => { for (let i = 0; i < 4; i++) { sweep('square', 660, 662, .16, .07, i * .34); sweep('square', 880, 882, .16, .07, i * .34 + .17); } }, choo: () => { for (let i = 0; i < 4; i++) whoosh(900, 700, .09, .6, 0, i * .13); sweep('sawtooth', 415, 410, .5, .1, .55, 800); sweep('sawtooth', 520, 515, .5, .1, .55, 1000); }, splat: () => { sweep('sine', 240, 60, .16, .6); whoosh(1400, 300, .14, .7); },
+  hush: () => { play(buf.marimba, 0, st(3), .3); play(buf.marimba, T() + .12, st(0), .28); }, chime: n => play(buf.bell, 0, st([0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19][n % 12]), .34), key: n => { play(buf.marimba, 0, st([0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19][n % 12] + 5), .8); play(buf.bell, 0, st([0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19][n % 12] + 5), .16); }, brake: () => whoosh(700, 260, .3, .3), breeze: up => whoosh(up ? 260 : 620, up ? 620 : 220, 3.2, .16),
   slide: () => sweep('sine', 1200, 240, .7, .25), up: () => sweep('sine', 260, 1200, .4, .25), boing: () => { sweep('sine', 180, 480, .1, .5); sweep('sine', 480, 220, .18, .4, .1); }, twinkle: () => { for (let i = 0; i < 6; i++) play(buf.bell, T() + i * .05, st([12, 16, 19, 24, 28, 31][i] - 7), .16); }, wood: () => play(buf.marimba, 0, st(-7), .7),
 };
 // ---- Voice clips ----
@@ -53,8 +57,14 @@ const vb = {}, vq = {}; let cur = null, until = 0;
 export function prime(...ks) { ks.flat().forEach(loadV); }
 function loadV(k) { if (!C || vb[k]) return Promise.resolve(vb[k]); return vq[k] ||= fetch(`assets/voice/${k}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => new Promise((y, n) => C.decodeAudioData(a, y, n))).then(b => vb[k] = b).catch(() => { delete vq[k]; return null; }); }
 export const speaking = () => now() < until;
-// pri 2 interrupts, 1 waits politely, 0 is skipped when someone is talking
-export async function say(k, pri = 1) { if (!C || !save.voice || !save.sound) return 0; if (Array.isArray(k)) k = k[Math.random() * k.length | 0]; if (pri === 0 && speaking()) return 0; const b = await loadV(k); if (!b) return 0; if (pri === 0 && speaking()) return 0; let at = C.currentTime; if (pri === 1 && until > at) at = Math.min(until + .08, at + 2.5); if (pri === 2 && cur) { try { cur.stop(); } catch { } } cur = play(b, at, 1, 1, vox); until = at + b.duration; mus.gain.cancelScheduledValues(0); if (save.music) { mus.gain.setTargetAtTime(.15, at, .06); mus.gain.setTargetAtTime(.34, until, .25); } return b.duration + at - C.currentTime; }
+export function hushVoice() { token++; if (cur) { try { cur.stop(); } catch { } cur = null; } until = 0; if (C) { mus.gain.cancelScheduledValues(0); mus.gain.setTargetAtTime(mv(), C.currentTime, .2); } }
+// pri 2 interrupts, 1 waits politely, 0 is skipped when someone is talking. Resolves to the seconds until the words end.
+export async function say(k, pri = 1, vol = 1) { if (Array.isArray(k)) k = k[Math.random() * k.length | 0]; if (!audible()) return 0; if (pri === 0 && speaking()) return 0; if (pri === 2) token++; const my = token, b = await loadV(k); if (!b || my !== token) return 0; if (pri === 0 && speaking()) return 0; let at = C.currentTime; if (pri === 1 && until > at) at = Math.min(until + .08, at + 2.5); if (pri === 2 && cur) { try { cur.stop(); } catch { } } cur = play(b, at, 1, vol, vox); until = at + b.duration; if (save.vol.music) { mus.gain.cancelScheduledValues(0); mus.gain.setTargetAtTime(mv() * .4, at, .06); mus.gain.setTargetAtTime(mv(), until, .25); } return b.duration + at - C.currentTime; }
+let token = 0; const naps = [], nap = s => new Promise(r => naps.push({ t: s, r }));
+/** The game's own clock drives every wait between words, so a pause holds the story too. Call once per frame. */
+export function advance(dt) { for (let i = naps.length - 1; i >= 0; i--) if ((naps[i].t -= dt) <= 0) naps.splice(i, 1)[0].r(); }
+/** Several clips one after another. A newer talk() or say(…, 2) replaces it. Without sound it still takes `still` seconds per clip, so pictures keep their pace. */
+export async function talk(keys, still = 1.1) { const my = ++token; if (cur) { try { cur.stop(); } catch { } } until = 0; for (const k of keys) { if (my !== token) return false; if (typeof k === 'number') { await nap(k); continue; } let d = 0; if (audible()) { const b = await loadV(k); if (my !== token) return false; if (b) { cur = play(b, C.currentTime, 1, 1, vox); d = b.duration; until = C.currentTime + d; if (save.vol.music) { mus.gain.cancelScheduledValues(0); mus.gain.setTargetAtTime(mv() * .4, C.currentTime, .06); mus.gain.setTargetAtTime(mv(), until, .25); } } } if (d) { while (my === token && C.currentTime < until + .1) await nap(.01); } else await nap(still); } return my === token; }
 // ---- Music: a tiny toy band. Notes are scale degrees; layers join as the run heats up. ----
 const MAJ = [0, 2, 4, 5, 7, 9, 11], deg = (d, k) => k + MAJ[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
 const SONG = {
@@ -64,6 +74,7 @@ const SONG = {
   c: { bpm: 118, lead: 'bell', prog: [5, 3, 0, 4], mel: '2...4...7...6.5.4...2...4.......|5...7...9...8.7.6...4...7.......' },
   d: { bpm: 130, lead: 'marimba', prog: [0, 5, 1, 4], mel: '7.4.2.4.7.4.2.4.8.5.3.5.8.5.3.5.|9.7.4.7.9.7.4.7.8.6.4.6.7...-...' },
 };
+export const have = k => !!vb[k];
 let song = null, step = 0, nextT = 0, key = 0, heat = 0, timer = 0, spb = .125;
 export function music(name, k = 0) { if (!C) return; song = name ? SONG[name] : null; key = k; step = 0; if (song) { spb = 60 / song.bpm / 4; song.m ||= song.mel.replace('|', ''); } nextT = C.currentTime + .08; clearInterval(timer); if (song) timer = setInterval(tick, 40); }
 export const setHeat = h => { heat = h; };
