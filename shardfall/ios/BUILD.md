@@ -60,7 +60,7 @@ sh ios/check.sh "iPhone 17 Pro Max" result
 ## 依赖清单
 
 App 里只链接苹果系统框架：UIKit、WebKit、AVFoundation、Foundation、UniformTypeIdentifiers。游戏代码全部是本项目自己的，没有第三方 JavaScript 库。
-素材与字体的来源和许可见 `docs/LICENCES.md`。
+素材与字体的来源和许可见 `docs/LICENCES.md`。哪些权利还要你确认，见 `docs/rights.md`。
 
 GitHub 上的自动构建另外用到 `actions/checkout@v4` 和 `actions/upload-artifact@v4`，它们不进入 App。
 

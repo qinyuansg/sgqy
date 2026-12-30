@@ -11,7 +11,7 @@ cp "$GAME/preview/game.bundle.js" "$GAME/preview/wx-shim.js" "$GAME/preview/inde
 cp "$GAME/tools/build-preview.js" "$GAME/tools/build-manifest.js" "$OUT/tools/"
 cp -R "$GAME/tools/tests" "$OUT/tools/tests"
 cp "$GAME/package.json" "$OUT/"
-cp -R "$GAME/docs/LICENCES.md" "$GAME/docs/licences" "$GAME/docs/appstore-publish-sop.md" "$GAME/docs/iphone-playtest.md" "$OUT/docs/"
+cp -R "$GAME/docs/LICENCES.md" "$GAME/docs/licences" "$GAME/docs/appstore-publish-sop.md" "$GAME/docs/iphone-playtest.md" "$GAME/docs/rights.md" "$OUT/docs/"
 mkdir -p "$OUT/docs/assets"; cp -R "$GAME/docs/assets/appstore" "$OUT/docs/assets/"
 cp "$HERE/BUILD.md" "$OUT/BUILD.md"
 sum() { (shasum -a 256 "$1" 2>/dev/null || sha256sum "$1") | cut -c1-64; }
