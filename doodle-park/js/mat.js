@@ -13,14 +13,14 @@ export const U = {
   uCalm: { value: 0 },
 };
 
-// Tiling noise: R fine paper grain, G soft clay dents, B crayon strokes.
+// Tiling noise: R fine paper grain, G and A soft clay dents (two directions), B crayon strokes. One look-up gives everything.
 function grainTex() {
-  const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); let s = 11; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const n = 256; let s = 11; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const lat = (k) => { const a = Float32Array.from({ length: k * k }, R), f = t => t * t * (3 - 2 * t); return (x, y) => { x = x / n * k; y = y / n * k; const i = Math.floor(x), j = Math.floor(y), u = f(x - i), v = f(y - j), q = (p, r) => a[(p % k) + (r % k) * k]; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; }; };
-  const a = lat(64), b = lat(8), d = lat(16), im = g.createImageData(n, n), S = new Float32Array(n * n).fill(.5);
+  const a = lat(64), b = lat(8), d = lat(16), e = lat(9), D = new Uint8Array(n * n * 4), S = new Float32Array(n * n).fill(.5);
   for (let i = 0; i < 260; i++) { let x = R() * n, y = R() * n; const w = R() < .5 ? .26 : -.26, L = 40 + R() * 90, A = -.9 + (R() - .5) * .5; for (let k = 0; k < L; k++) { const px = ((x + Math.cos(A) * k) | 0) & 255, py = ((y + Math.sin(A) * k + 512) | 0) & 255; S[px + py * n] += w * (R() * .6 + .4); S[((px + 1) & 255) + py * n] += w * .5; } }
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4; im.data[i] = 255 * (.5 + (R() - .5) * .55 + (a(x, y) - .5) * .45); im.data[i + 1] = 255 * (b(x, y) * .62 + d(x, y) * .38); im.data[i + 2] = 255 * Math.min(1, Math.max(0, S[y * n + x])); im.data[i + 3] = 255; }
-  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 2; return t;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4; D[i] = 255 * (.5 + (R() - .5) * .55 + (a(x, y) - .5) * .45); D[i + 1] = 255 * (b(x, y) * .62 + d(x, y) * .38); D[i + 2] = 255 * Math.min(1, Math.max(0, S[y * n + x])); D[i + 3] = 255 * (e(x, y) * .62 + d(y, x) * .38); }
+  const t = new THREE.DataTexture(D, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapNearestFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 
 // ---- shader pieces ----
@@ -58,20 +58,25 @@ const FINISH = `
   totalEmissiveRadiance += gSpec; }`;
 const LB = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*) : 1\.0;/, 'gSh = ( directLight.visible && receiveShadow ) ? $1 : 1.0;');
 
+// Soft shadows look at the four corners of the filter first. Only pixels on a shadow's edge need the other twelve look-ups.
+const SH = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/uv -= f \* texelSize;\s*shadow = \(/, `uv -= f * texelSize;
+  float sA = texture2DCompare( shadowMap, uv - texelSize, shadowCoord.z ) + texture2DCompare( shadowMap, uv + vec2( 2. * dx, - dy ), shadowCoord.z ) + texture2DCompare( shadowMap, uv + vec2( - dx, 2. * dy ), shadowCoord.z ) + texture2DCompare( shadowMap, uv + 2. * texelSize, shadowCoord.z );
+  if ( sA < .5 || sA > 3.5 ) shadow = sA * .25; else shadow = (`);
+
 function patch(m, o) {
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U, o.uniforms);
+    Object.assign(s.uniforms, U, o.uniforms); if (o.wrap || o.air) { s.vertexShader = '#undef USE_SHADOWMAP\n' + s.vertexShader; s.fragmentShader = '#undef USE_SHADOWMAP\n' + s.fragmentShader; }   // scenery and clouds never stand in a shadow
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform vec4 uBend; uniform float uTime, uScroll; ${o.wrap ? '\n#define WRAP\n' : ''} ${o.clay ? 'attribute vec4 aM; varying vec4 vM; varying vec3 vOb;' : ''} ${o.vdef || ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.clay ? 'vM = aM; vOb = position;' : ''} ${o.sway ? `{ float sk = position.y * position.y * ${o.sway.toFixed(4)}; vec4 q = modelMatrix[3];\n#ifdef USE_INSTANCING\n q += instanceMatrix[3];\n#endif\n transformed.x += sin( uTime * 1.7 + q.x + q.z * .7 ) * sk; transformed.z += cos( uTime * 1.3 + q.z ) * sk * .6; }` : ''} ${o.vert || ''}`).replace('#include <project_vertex>', PROJ);
     s.vertexShader = s.vertexShader.replace('#include <color_vertex>', THREE.ShaderChunk.color_vertex.replace('vColor *= color;', 'vColor *= color * color;'));   // paint is stored as square roots: 8 bits are enough even in the shade
     if (o.norm) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + o.norm);
     if (o.clay) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vM; varying vec3 vOb; uniform sampler2D uGrain; uniform vec3 uRim, uSky, uGnd; uniform float uTime, uScroll; ${o.fdef || ''}\n#define RIM ${(o.rim ?? 1).toFixed(2)}`)
-      .replace('#include <lights_lambert_pars_fragment>', LIGHT).replace('#include <lights_fragment_begin>', LB)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n vec2 guv = vOb.xy * ${(o.gs || .55).toFixed(3)} + vOb.z * vec2( .375, .625 ); vec3 gn = texture2D( uGrain, guv ).rgb; diffuseColor.rgb *= 1. + ( ( gn.r - .5 ) * .10 + ( gn.g - .5 ) * .12 + ( gn.b - .5 ) * ${(o.wax || .05).toFixed(3)} ) * vM.w; ${o.paint || ''}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n normal = normalize( normal + ( vec3( gn.g, texture2D( uGrain, guv.yx * 1.7 + .3 ).g, .5 ) - .5 ) * ${(o.dent ?? .16).toFixed(3)} * vM.w );`)
+      .replace('#include <shadowmap_pars_fragment>', SH).replace('#include <lights_lambert_pars_fragment>', LIGHT).replace('#include <lights_fragment_begin>', LB)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n vec2 guv = vOb.xy * ${(o.gs || .55).toFixed(3)} + vOb.z * vec2( .375, .625 ); vec4 gn = texture2D( uGrain, guv ); diffuseColor.rgb *= 1. + ( ( gn.r - .5 ) * .10 + ( gn.g - .5 ) * .12 + ( gn.b - .5 ) * ${(o.wax || .05).toFixed(3)} ) * vM.w; ${o.paint || ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n normal = normalize( normal + vec3( gn.g - .5, gn.a - .5, 0. ) * ${(o.dent ?? .16).toFixed(3)} * vM.w );`)
       .replace('#include <aomap_fragment>', FINISH);
     if (o.frag) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', o.frag + '\n#include <opaque_fragment>');
   };
-  const key = JSON.stringify([o.clay, o.wrap, o.norm, o.sway, o.vdef, o.vert, o.rim, o.fdef, o.gs, o.wax, o.paint, o.dent, o.frag]); m.customProgramCacheKey = () => key; return m;
+  const key = JSON.stringify([o.clay, o.wrap, o.air, o.norm, o.sway, o.vdef, o.vert, o.rim, o.fdef, o.gs, o.wax, o.paint, o.dent, o.frag]); m.customProgramCacheKey = () => key; return m;
 }
 const cache = {};
 /** The clay material. Same options, same material, so everything batches well. */
@@ -88,7 +93,7 @@ export function skyDome(r = 120) {
   const u = { a: { value: new THREE.Color(0x35b6dd) }, b: { value: new THREE.Color(0x9fe4e6) }, c: { value: new THREE.Color(0xd9f6e6) }, glow: { value: new THREE.Color(0xfff2c2) }, gp: { value: new THREE.Vector4(.0, .12, -1, .6) }, night: { value: 0 }, uTime: U.uTime, uGrain: U.uGrain };
   U.uGrain.value ||= grainTex();
   const m = new THREE.ShaderMaterial({
-    uniforms: u, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
+    uniforms: u, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
     vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * mat4( mat3( viewMatrix ) ) * vec4( position, 1. ); gl_Position = p.xyww; }',
     fragmentShader: `uniform vec3 a, b, c, glow; uniform vec4 gp; uniform float night, uTime; uniform sampler2D uGrain; varying vec3 d;
       void main(){ vec3 n = normalize( d ); float h = n.y; vec3 k = mix( c, b, smoothstep( -.06, .15, h ) ); k = mix( k, a, smoothstep( .08, .46, h ) );
@@ -98,12 +103,13 @@ export function skyDome(r = 120) {
         gl_FragColor = vec4( k, 1. );
         #include <colorspace_fragment>
       }` });
-  const o = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m); o.renderOrder = -10; o.frustumCulled = false; o.userData.u = u; return o;
+  const o = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m); o.renderOrder = 500; o.frustumCulled = false; o.userData.u = u; return o;   // drawn last of the solid things: only where nothing else is
 }
 // ---- light rig: one sun, one soft sky ----
 export function rig(scene, o = {}) {
   const h = new THREE.HemisphereLight(o.sky ?? 0xdff4ff, o.gnd ?? 0xf0cfa6, o.h ?? 2.35), d = new THREE.DirectionalLight(o.sun ?? 0xfff0d6, o.d ?? 2.35), c = d.shadow.camera; d.position.set(-4.5, 10, 6.5); d.castShadow = true; d.shadow.mapSize.set(1024, 1024); c.left = -7; c.right = 7; c.top = 8; c.bottom = -8; c.near = 1; c.far = 32; d.shadow.bias = -.0012; d.shadow.normalBias = .035; d.shadow.radius = 5; scene.add(h, d, d.target); return { h, d };
 }
 export function renderer(canvas, dpr) {
-  const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }); r.setPixelRatio(dpr); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0; return r;
+  const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }); r.setPixelRatio(dpr); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0;
+  r.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id); return r;   // near things first: what is hidden is never painted
 }

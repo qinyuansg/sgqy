@@ -24,7 +24,7 @@ const app = { UI, input, calm, save, persist, W, H, quick: false };
 function fit() { W = app.W = innerWidth; H = app.H = innerHeight; R.setSize(W, H, false); hub?.resize(W, H); ride?.resize(W, H); Q?.hold(1); draw(); }
 let fitT; addEventListener('resize', () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fit); });
 function tier(t, [dpr, shadow]) { R.setPixelRatio(min(dpr, devicePixelRatio || 1)); const on_ = shadow > 0; for (const s of [hub, stage]) { const d = s?.light.d; if (!d) continue; if (d.shadow.mapSize.x !== shadow && on_) { d.shadow.mapSize.set(shadow, shadow); d.shadow.map?.dispose(); d.shadow.map = null; } d.castShadow = on_; } R.setSize(innerWidth, innerHeight, false); if (save.tier !== t) { save.tier = t; if (Q) persist(); } }
-const draw = () => { if (ride) R.render(stage.scene, stage.cam); else if (hub) R.render(hub.scene, hub.cam); };
+const draw = () => { R.shadowMap.autoUpdate = true; if (ride) R.render(stage.scene, stage.cam); else if (hub) R.render(hub.scene, hub.cam); };
 const theStage = () => { if (!stage) { stage = app.stage = new Stage(); app.fx = stage.fx; tier(Q.t, TIERS[Q.t]); } return stage; };
 
 // ---- start ----
@@ -103,10 +103,10 @@ on.gallery = () => UI.gallery(save.pals, q => { hub.fx.burst('heart', 0, 2, 2, 8
 addEventListener('keydown', e => { if (e.key !== 'Escape' || e.repeat) return; if (ride) ride.paused ? on.resume() : on.pause(); else if (UI.panelOn()) UI.closePanel(); else if (mode === 'scene') on.leave(); });
 
 // ---- frame ----
-let last = 0, acc = 0; function tick(now) { requestAnimationFrame(tick); const raw = (now - last) / 1000; last = now; if (document.hidden || app.manual || !(raw > 0)) return; frame(raw); }
+let last = 0, acc = 0, odd = false; function tick(now) { requestAnimationFrame(tick); const raw = (now - last) / 1000; last = now; if (document.hidden || app.manual || !(raw > 0)) return; frame(raw); }
 function frame(raw) {
-  const dt = min(.05, raw); if (ride) { if (ride.paused) return; played += dt; ride.update(dt); if (!ride) return; if (!app.blind) R.render(stage.scene, stage.cam); Q.frame(raw * 1000); return; } if (!hub) return;
-  const still = UI.panelOn(); acc += dt; if (still && acc < .062) return; const d = acc; acc = 0; if (!still) played += dt; hub.update(d); if (!app.blind) R.render(hub.scene, hub.cam); if (!still) Q.frame(raw * 1000);
+  const dt = min(.05, raw); if (ride) { if (ride.paused) return; played += dt; ride.update(dt); if (!ride) return; R.shadowMap.autoUpdate = true; if (!app.blind) R.render(stage.scene, stage.cam); Q.frame(raw * 1000); return; } if (!hub) return;
+  const still = UI.panelOn(); acc += dt; if (still && acc < .062) return; const d = acc; acc = 0; if (!still) played += dt; hub.update(d); R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = still || !(odd = !odd); if (!app.blind) R.render(hub.scene, hub.cam); if (!still) Q.frame(raw * 1000);
   if (mode !== 'hub') return; if (hub.i !== cur) { cur = hub.i; UI.hub(cur, hub.open(cur), STUDIO + 1); idle = 0; nags = 0; } if (still || busy) return; idle += dt; if (idle > (nags ? 22 : 7) && nags < 3) { idle = 0; nags++; if (rest()) return; if (cur !== STUDIO && hub.open(cur) && !me().stars[LEVELS[cur].id]) A.say('wake', 0); }
 }
 if (TEST) window.game = { app, on, UI, A, save, LEVELS, C, input, launch, goHub, frame, get hub() { return hub; }, get ride() { return ride; }, get stage() { return stage; }, get mode() { return mode; }, get busy() { return busy; }, get R() { return R; }, get Q() { return Q; }, set played(v) { played = v; } };
