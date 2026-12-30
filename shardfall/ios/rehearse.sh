@@ -14,7 +14,7 @@ xcrun simctl boot "$ID" 2>/dev/null
 xcrun simctl bootstatus "$ID" -b >/dev/null
 xcrun simctl install "$ID" "$APP" || exit 1
 B=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
-for place in ${PLACES:-menu court foundry hollow run storm eclipse}; do
+for place in ${PLACES:-menu court foundry hollow sunken run storm eclipse}; do
   LOG=$OUT/$place.txt
   xcrun simctl launch --terminate-running-process --console-pty "$ID" "$B" -rehearse $place > "$LOG" 2>&1 &
   i=0; while [ $i -lt 90 ] && ! grep -q '"pictures":{' "$LOG"; do sleep 3; i=$((i + 1)); done
