@@ -3,7 +3,7 @@ const { spawn } = require('child_process'), fs = require('fs'), path = require('
 const LIST = [
   ['fingers', 'tap, flick, follow, second finger, cancelled touches'],
   ['buttons touch pause 390 844 3', 'pause and go on from three lanes, by touch'], ['buttons mouse pause 700 560 2', 'pause and go on from three lanes, by mouse'], ['buttons touch rest 390 844', 'home, re-enter, edge swipes, by touch'], ['buttons mouse rest 700 560', 'home, re-enter, hover, by mouse'],
-  ['result', 'double taps on every button of the result page'], ['doors out/d1 1 390 844 baby', 'wrong, wrong again, then right at a question'], ['doors out/d2 4 844 390 play', 'the same with three doors, on its side'],
+  ['result', 'double taps on every button of the result page'], ['doors out/d1 1 390 844 baby', 'wrong, wrong again, then right; a steering finger; an early answer'], ['doors out/d2 2 844 390 play', 'the same with three doors, on its side'],
   ['visit out/v0 0 390 844 teach', 'first lesson and first ride'], ['visit out/v1 1 390 844 bump,stars=sun', 'zebra ride with two bumps'], ['visit out/v2 2 390 844 wrong,mode=play,stars=sun+zebra', 'cloud ride with wrong answers'], ['visit out/v9 9 844 390 mode=brave,stars=sun+zebra+cloud+dino+giraffe+teapot+snow+rocket+glove', 'monkey party, brave, on its side'],
   ['endings 0,1,2 hand', 'endings 1-3, following the hand'], ['endings 3,4,5 hand', 'endings 4-6'], ['endings 6,7 hand', 'endings 7-8'], ['endings 8,9 hand', 'endings 9-10'], ['endings 1,6 none', 'endings when nobody taps'], ['endings 2,5,8 wild', 'endings with taps anywhere'],
   ...['rotate', 'background', 'nostore', 'players', 'volumes', 'rest', 'calm'].map(k => ['settings ' + k, k]),

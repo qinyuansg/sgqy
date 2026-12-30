@@ -44,7 +44,7 @@ const P = {}; function portrait(id) { if (P[id]) return P[id]; if (R && friendRe
 let g = null; const hands = {
   lane: () => 1, step: d => { if (mode === 'hub') (d < 0 ? on.prev : on.nextst)(); }, tap: () => { if (mode === 'hub') on.play(); },
   raw(t, x, y) {
-    idle = 0; if (mode === 'scene') { hub.hands?.(t, x, y); return; } if (mode === 'title') { if (t === 'up' && x >= 0) on.start(); return; } if (mode !== 'hub') return; const n = performance.now();
+    idle = 0; if (t === 'down') UI.hand(null); if (mode === 'scene') { hub.hands?.(t, x, y); return; } if (mode === 'title') { if (t === 'up' && x >= 0) on.start(); return; } if (mode !== 'hub') return; const n = performance.now();
     if (t === 'down') { g = { x0: x, y0: y, x, t: n, v: 0, far: 0 }; return; } if (!g) return; if (t === 'move') { const dx = x - g.x, dt = max(4, n - g.t); g.v = g.v * .5 + dx / dt * 500; g.x = x; g.t = n; g.far = max(g.far, abs(x - g.x0) * W); if (g.far > 12) hub.drag(dx); return; }
     const q = g; g = null; if (x < 0 || q.far > 12) { hub.drop(x < 0 || n - q.t > 90 ? 0 : q.v * .25); return; } const r = hub.tap(x, y); if (!r) return; if (r.go != null) { r.go < hub.i ? on.prev() : on.nextst(); } else if (r.studio) on[r.studio]?.(); else if (r.poke != null) { A.fx.pop(); A.say('w_' + LEVELS[r.poke].id, 2); } else if (r.play != null) on.play();
   },
@@ -73,7 +73,7 @@ function hello() { if (asked || mode !== 'hub' || !Object.keys(me().stars).lengt
 // ---- ride ----
 on.play = () => { const i = hub.i; if (busy || mode !== 'hub' || i === STUDIO) return; if (hub.open(i)) { launch(i); return; } A.fx.boing(); hub.isles[i].wob = 1; A.talk(['lock']); const n = hub.next(); if (n >= 0) { const at = hub.i; setTimeout(() => { if (mode === 'hub' && hub.i === at && !busy) hub.go(n); }, 1500); } };
 function launch(i) {
-  if (busy) return; const L = LEVELS[i], p = me(); UI.resultStop(); again = null; A.prime('wake', 'ready', 'w_' + L.id); hub.isles[i].poke(); const need = again3(() => Ride.need(L));
+  if (busy) return; const L = LEVELS[i], p = me(); UI.hand(null); UI.resultStop(); again = null; A.prime('wake', 'ready', 'w_' + L.id); hub.isles[i].poke(); const need = again3(() => Ride.need(L));
   return curtain(cols(L.id), async () => { await need; theStage(); C.stop(); hub.leaveNook(); const r = new Ride(app, L, { mode: save.mode, first: !Object.keys(p.stars).length, seen: !!p.stars[L.id] }, q => finish(i, q)); await r.build(); mode = 'ride'; U.uBend.value.x = .0021; jar0 = save.jar; ride = r; R.compile(stage.scene, stage.cam); r.play().catch(e => { console.error(e); if (ride === r) curtain(SOFT, () => { endRide(); goHub(i); }); }); });
 }
 function endRide() { ride?.dispose(); ride = null; }
@@ -108,7 +108,7 @@ let last = 0, acc = 0, odd = false; function tick(now) { requestAnimationFrame(t
 function frame(raw) {
   const dt = min(.05, raw); if (ride) { if (ride.paused) return; played += dt; ride.update(dt); if (!ride) return; R.shadowMap.autoUpdate = true; if (!app.blind) R.render(stage.scene, stage.cam); Q.frame(raw * 1000); return; } if (!hub) return;
   const still = UI.panelOn(); acc += dt; if (still && acc < .062) return; const d = acc; acc = 0; if (!still) played += dt; hub.update(d); R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = still || !(odd = !odd); if (!app.blind) R.render(hub.scene, hub.cam); if (!still) Q.frame(raw * 1000);
-  if (mode !== 'hub') return; if (hub.i !== cur) { cur = hub.i; UI.hub(cur, hub.open(cur), STUDIO + 1); idle = 0; nags = 0; } if (still || busy) return; idle += dt; if (idle > (nags ? 22 : 7) && nags < 3) { idle = 0; nags++; if (rest()) return; if (cur !== STUDIO && hub.open(cur) && !me().stars[LEVELS[cur].id]) A.say('wake', 0); }
+  if (mode !== 'hub') return; if (hub.i !== cur) { cur = hub.i; UI.hand(null); UI.hub(cur, hub.open(cur), STUDIO + 1); idle = 0; nags = 0; } if (still || busy) return; idle += dt; const fresh = !Object.keys(me().stars).length; if (idle > (nags ? 22 : fresh ? 2.2 : 7) && nags < 3) { idle = 0; nags++; if (rest()) return; if (cur !== STUDIO && hub.open(cur) && !me().stars[LEVELS[cur].id]) { A.say('wake', 0); if (fresh) UI.handOn('play'); } }
 }
 if (TEST) window.game = { app, on, UI, A, save, LEVELS, C, input, launch, goHub, frame, get hub() { return hub; }, get ride() { return ride; }, get stage() { return stage; }, get mode() { return mode; }, get busy() { return busy; }, get R() { return R; }, get Q() { return Q; }, set played(v) { played = v; } };
 boot().catch(e => { console.error(e); UI.loading(1, '加载出错了，请刷新试试。'); });
