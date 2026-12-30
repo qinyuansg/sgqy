@@ -13,6 +13,9 @@
 | 图标 1024×1024、启动画面、中英文显示名 | `shardfall/ios/SHARDFALL/` |
 | 隐私清单、隐私政策网页（中英文，游戏内「设置 → 隐私」可打开） | `ios/SHARDFALL/PrivacyInfo.xcprivacy`、`ios/SHARDFALL/web/privacy.html` |
 | 商店截图 2868×1320，中英文各 8 张 | `shardfall/docs/assets/appstore/zh`、`…/en` |
+| 搜索结果图片候选 3840×2560，3 张，🧑 从中选一张 | `shardfall/docs/assets/appstore/search` |
+| 构建说明、独立工程包的制作脚本 | `shardfall/ios/BUILD.md`、`shardfall/ios/make-package.sh` |
+| 素材权利：已有依据与待确认 | `shardfall/docs/rights.md` |
 | 商店文案、分级答案、审核备注 | 本文附录 |
 | 自动编译与模拟器试玩；可选的签名上传 | `.github/workflows/shardfall-ios.yml` |
 
@@ -130,7 +133,7 @@ A 注册开发者账号 → B 建立 App 记录 → C 编译并上传 → D Test
 
 ### E-2 「App 信息」
 
-副标题、类别：附录 A。内容版权：选「包含、显示或访问第三方内容，且拥有必要的权利」。第三方素材全部是 CC0、CC BY 4.0 或 OFL 许可，清单在 `docs/LICENCES.md`，游戏内「设置 → 致谢」已署名。
+副标题、类别：附录 A。内容版权：选「包含、显示或访问第三方内容，且拥有必要的权利」。第三方素材全部是 CC0、CC BY 4.0 或 OFL 许可，清单在 `docs/LICENCES.md`，游戏内「设置 → 致谢」已署名。🧑 先确认 `docs/rights.md` 里标出的几项（自有素材包、AI 画作、名称），再选这一项。
 
 ### E-3 年龄分级
 
@@ -143,10 +146,11 @@ A 注册开发者账号 → B 建立 App 记录 → C 编译并上传 → D Test
 ### E-5 「1.0 准备提交」页面
 
 1. 截图：iPhone 6.9 英寸一栏，按文件名顺序拖入 `docs/assets/appstore/en` 的 8 张；切到简体中文，拖入 `zh` 的 8 张。其他尺寸由系统缩放。
-2. 宣传文本、描述、关键词、技术支持网址、版权（`2026 你的姓名或公司名`）：附录 A。
-3. 构建版本：选 TestFlight 已验证过的那个。
-4. App 审核信息：不需要登录账号；联系人 🧑 填写；备注粘贴附录 C。
-5. 版本发布：选「手动发布此版本」。
+2. 搜索结果图片（可选）：在素材库（Asset Library）上传 `docs/assets/appstore/search` 里选定的一张。它只在 iOS 27 以上的搜索结果里代替截图，需要苹果审核；不传也能上架。规格：3:2，1920×1280 到 3840×2560，JPEG 或 PNG，不能带透明通道，重要内容放在中央 2168×1030 以内。
+3. 宣传文本、描述、关键词、技术支持网址、版权（`2026 你的姓名或公司名`）：附录 A。
+4. 构建版本：选 TestFlight 已验证过的那个。
+5. App 审核信息：不需要登录账号；联系人 🧑 填写；备注粘贴附录 C。
+6. 版本发布：选「手动发布此版本」。
 
 ### E-6 价格与地区
 

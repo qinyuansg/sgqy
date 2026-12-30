@@ -181,9 +181,12 @@ shardfall/
     wechat-publish-sop.md           step-by-step publishing procedure (Chinese)
     LICENCES.md  licences/          origin and licence of every borrowed file
     appstore-publish-sop.md         the same for the App Store (Chinese)
+    rights.md                       what is known about the rights to the material, and what the owner has to confirm (Chinese)
     iphone-playtest.md              how to test on real iPhones, and what counts as passed (Chinese)
     assets/                         store icons and listing screenshots
   ios/                 the iPhone app: Xcode project, Swift shell, privacy policy; its build copies the game from minigame/ and preview/
+                       BUILD.md how to build it; make-package.sh a folder that builds on its own; check.sh plays it with real touches in a simulator,
+                       stress.sh for minutes on end, pictures.sh takes the pictures for the store out of the running app
   preview/             browser harness (wx shim + generated bundle)
   tools/               preflight, AppID / listing helpers, upload, bundler, tests; art, audio and ui pipelines
 ```
