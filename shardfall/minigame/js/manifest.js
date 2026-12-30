@@ -207,10 +207,17 @@ module.exports = {
     ['sub/hollow/wood_n.jpg', 7568]
   ] },
   score: { files: [
-    ['sub/score/boss.mp3', 81502],
+    ['sub/score/blaze.mp3', 241580],
+    ['sub/score/boss.mp3', 121626],
+    ['sub/score/eclipse.mp3', 106422],
     ['sub/score/fold.mp3', 108460],
-    ['sub/score/foot.mp3', 241580],
-    ['sub/score/thread.mp3', 210285],
-    ['sub/score/veil.mp3', 422765]
+    ['sub/score/mix.mp3', 180360],
+    ['sub/score/pulse.mp3', 71314],
+    ['sub/score/road.mp3', 241580],
+    ['sub/score/sand.mp3', 161541],
+    ['sub/score/stings.bin', 232212],
+    ['sub/score/veil.mp3', 362371],
+    ['sub/score/voice.mp3', 211382],
+    ['sub/score/war.mp3', 282697]
   ] }
 };

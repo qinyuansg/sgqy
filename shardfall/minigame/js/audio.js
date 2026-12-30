@@ -218,13 +218,14 @@ function has(c, fn) { return typeof c[fn] === 'function'; }
 
 /**
  * Open a sound container: 'SND1', length of the directory, directory (JSON), mp3 clips. Clips turn into objects
- * { raw, at, n, sec, loop, sr, parts: moments at which something new happens in a long clip, or null,
+ * { id, raw, at, n, sec, loop, sr, parts: moments at which something new happens in a long clip, or null,
  *   buf: AudioBuffer, st: 0 packed / 1 decoding / 2 ready / 3 broken, bad: failed once, heard: when it was last played,
  *   late: a request that waits }.
  */
 function open(path) {
-  var raw = Loader.raw(path), b, n, s = '', i, d, k;
+  var raw = Loader.raw(path), b, n, s = '', i, d, k, tag;
   if (!raw) return null;
+  tag = path.replace(/^sub\/|\.bin$/g, '').replace(/\W/g, '_');
   try {
     b = new Uint8Array(raw, 0, 8);
     if (b[0] !== 83 || b[1] !== 78 || b[2] !== 68 || b[3] !== 49) return null;
@@ -233,7 +234,7 @@ function open(path) {
     for (i = 0; i < n; i += 4096) s += String.fromCharCode.apply(null, b.subarray(i, Math.min(n, i + 4096)));
     d = JSON.parse(s);
   } catch (e) { return null; }
-  d.clips = d.clips.map(function (c) { return { raw: raw, at: 8 + n + c[0], n: c[1], sec: c[2], loop: c[3], sr: c[4], parts: c[5] || null, buf: null, st: 0, bad: false, heard: -1e9, late: null }; });
+  d.clips = d.clips.map(function (c, i) { return { id: tag + i, raw: raw, at: 8 + n + c[0], n: c[1], sec: c[2], loop: c[3], sr: c[4], parts: c[5] || null, buf: null, st: 0, bad: false, heard: -1e9, late: null }; });
   function real(id) { return d.clips[id]; }
   for (k in d.sounds) for (i = 0; i < d.sounds[k].length; i++) d.sounds[k][i][2] = d.sounds[k][i][2].map(real);
   for (k in d.tails) d.tails[k][2] = d.tails[k][2].map(real);
@@ -334,6 +335,7 @@ A.trim = function () {
   if (!A.ready) return;
   todo = [];
   pack.clips.concat(tails ? tails.clips : []).forEach(function (c) { if (t - c.heard > 20000 && !c.loop) drop([c]); });       // what plays without end is in use
+  startMusic();                                            // the smaller cast
 };
 
 /* ------------------------------------------------------------------- clock */
@@ -446,7 +448,7 @@ function stepGlides(dt) {
 
 /* ------------------------------------------------------------------- graph */
 
-var bus = {};                    // out, sfx, world, amb, roomIn, roomOut, music, duckHand, duckAuto, muffle
+var bus = {};                    // out, sfx, world, amb, roomIn, roomOut, music, space (filter), sting, duckHand, duckAuto, muffle
 
 function gainNode(v, to) { var g = A.ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }
 
@@ -482,7 +484,10 @@ function buildGraph() {
   bus.amb = gainNode(1, bus.world);
   bus.duckHand = gainNode(1, bus.out);
   bus.duckAuto = gainNode(1, bus.duckHand);
-  bus.music = gainNode(musicGain(), bus.duckAuto);
+  bus.space = fx ? filter('peaking', 2100, 0, bus.duckAuto) : null;       // where steps are heard, see stepMood
+  if (bus.space) set(bus.space.Q, 0.6);
+  bus.music = gainNode(musicGain(), bus.space || bus.duckAuto);
+  bus.sting = gainNode(musicGain(), bus.duckHand);
   if (fx) { bus.roomOut = gainNode(ROOM, bus.world); bus.roomIn = gainNode(1); }
   // does automation work here, and does the head-related panner deserve its name? Both are tried out unheard and looked at later
   var mute = gainNode(0, last), g = gainNode(1, mute), s = c.createBufferSource(), b = c.createBuffer(1, 4096, c.sampleRate || 44100), d = b.getChannelData(0);
@@ -952,7 +957,7 @@ function start(a) {
     if (!a.s) { held = { t: P.now(), a: a }; wake(700); }
     return;
   }
-  try { emit(a); } catch (e) {}
+  try { if (a.g) gesture.apply(null, a.g); else emit(a); } catch (e) {}
 }
 
 var HANDS = /^(load_.*|gourd|defeat)$/;                    // whoever does this has let go of a half-finished reload
@@ -1249,20 +1254,61 @@ function stepEvents(dt) {
 /* ------------------------------------------------------------------- music */
 
 /**
- * Four tracks share one grid (24 bars of 1.25 s): the kit's Veil (strings, flute) and Footwork (drums, clappers), whose
- * balance makes both of its loops, SilentInk and RedThread; the boss stem; and LastFold for the end.
- * Balance: [veil, footwork, boss, low-pass on veil], calm and heated. In calm moments the court is heard behind it (bed,
- * wind and lasting sounds lie at -32 LUFS), a fight brings it up by 6 dB.
+ * The pieces of the score (tools/audio/score.py) share one grid: bars of 1.25 s in 6/8. All of them are loops of whole bars
+ * counted from the same moment, so that each can come in and go at any beat and is always where it would have been.
+ * bars: length of the loop; in, out: it may enter and leave every so many beats (two to a bar); rise, fall: time constants in s;
+ * rests: bars of the loop at which a singer may begin (never in the middle of a line); cut: a filter of its own
  */
-var BAR = 1.25, BEAT = 0.625, TRACK = 30, BOSS = 10;
+var BAR = 1.25, BEAT = 0.625, EIGHTH = BAR / 6;
 var FOLD = 5 * BAR;              // by then the last chord of LastFold has died away
-var SCORE = { veil: 'sub/score/veil.mp3', foot: 'sub/score/foot.mp3', boss: 'sub/score/boss.mp3', fold: 'sub/score/fold.mp3' };
-var MUSIC = {
-  menu: [[0.50, 0.07, 0, 20000]],                          // -20 LUFS
-  battle: [[0.25, 0.076, 0, 20000], [0.40, 0.47, 0, 20000]],        // -26, -20.5
-  boss: [[0.13, 0.165, 0.195, 1300], [0.21, 0.43, 0.41, 3200]]      // -28, -21.5
+var STEM = {
+  sand: { bars: 16, 'in': 1, rise: 0.9, out: 2, fall: 1.5 },
+  pulse: { bars: 8, 'in': 1, rise: 0.12, out: 2, fall: 0.6, cut: 'lowpass' },
+  voice: { bars: 24, 'in': 2, rise: 0.5, out: 1, fall: 0.8, rests: [0, 6, 13] },
+  war: { bars: 16, 'in': 1, rise: 0.012, out: 2, fall: 0.9 },
+  blaze: { bars: 24, 'in': 2, rise: 0.3, out: 2, fall: 0.9 },
+  boss: { bars: 12, 'in': 2, rise: 0.3, out: 2, fall: 1 },
+  road: { bars: 24, 'in': 1, rise: 0.7, out: 2, fall: 0.8 },
+  eclipse: { bars: 12, 'in': 1, rise: 1, out: 2, fall: 1 },
+  veil: { bars: 24, 'in': 4, rise: 0.25, out: 2, fall: 0.8, cut: 'highpass' }
 };
-var mus = { t0: 0, tracks: {}, bufs: {}, sent: -1, hold: 0, turns: 0, fold: null, foldAt: 0 };
+/**
+ * What plays in which state of the fight: piece -> [gain when it is calm for that state, gain when it is heated].
+ * calm: nobody about. stalk: somebody is near and not seen. hush: one against one, and nobody has made a sound for a while.
+ * contact: shots. peak: it does not stop. Loudness (tools/audio/render.js): -28, -26, -33, -20, -17 LUFS.
+ * Every register belongs to one piece at a time: under the voice there is no string, over the growl of blaze no reed.
+ */
+var SCENE = {
+  battle: {
+    calm: { sand: [0.36, 0.36], pulse: [0.22, 0.26], voice: [0.34, 0.34] },
+    stalk: { sand: [0.36, 0.44], pulse: [0.42, 0.52] },
+    hush: { sand: [0.10, 0.10], pulse: [0.40, 0.40] },
+    contact: { sand: [0.30, 0.22], pulse: [0.26, 0.20], war: [0.50, 0.62] },
+    peak: { war: [0.62, 0.68], blaze: [0.48, 0.62] }
+  },
+  boss: {
+    calm: { sand: [0.24, 0.24], pulse: [0.24, 0.28], boss: [0.16, 0.18] },
+    stalk: { pulse: [0.44, 0.52], boss: [0.18, 0.22] },
+    hush: { pulse: [0.42, 0.42], sand: [0.10, 0.10] },
+    contact: { war: [0.38, 0.48], boss: [0.38, 0.46] },
+    peak: { war: [0.54, 0.60], boss: [0.52, 0.60] }
+  },
+  menu: { calm: { road: [0.30, 0.30], veil: [0.30, 0.30] } },                   // SilentInk, the kit's own song, with a horizon behind it
+  road: { calm: { road: [0.52, 0.52] } }
+};
+/** The last point: the kit's song returns, and over the drums of war it is the kit's RedThread. In the peak the growl has the low strings, so only the lute and the flute are left of it. */
+var THREAD = { calm: 0, stalk: 0, hush: 0, contact: 0.34, peak: 0.30 };
+/** The sun is gone (mood.dark): next to nothing, whatever happens. */
+var DARK = {
+  calm: { eclipse: [0.5, 0.5], pulse: [0.12, 0.16] }, stalk: { eclipse: [0.5, 0.5], pulse: [0.34, 0.44] }, hush: { eclipse: [0.34, 0.34], pulse: [0.34, 0.34] },
+  contact: { eclipse: [0.42, 0.34], war: [0.34, 0.46] }, peak: { eclipse: [0.3, 0.3], war: [0.54, 0.6] }
+};
+var HEAT = { calm: 0, hush: 0, stalk: 1, contact: 2, peak: 3 };                 // how high a state stands
+var STAY = { calm: 0, hush: 2, stalk: 3, contact: 4, peak: 4 };                 // bars it lasts at least before a lower one may follow
+
+var mus = { t0: 0, tracks: {}, bufs: {}, bad: {}, busy: null, busyAt: 0, fold: null, foldAt: 0, stings: null };
+var mood = { heat: 0, dread: 0, hush: 0, edge: 0, dark: 0, at: -1e9 };         // what the game says
+var dir = { state: 'calm', since: 0, heat: 0, dread: 0, quiet: -1e9, dip: 0, turn: 0, shut: 0, fine: 0 };        // what the director makes of it, see stepMood
 var score = 0, scoreTry = 0;     // 0 not asked for, 1 loading, 2 there
 
 function stepScore() {
@@ -1278,66 +1324,209 @@ function stepScore() {
   }
   if (!j.done) { Loader.step(2); return; }
   score = 2;
+  if (!mus.stings) mus.stings = open('sub/score/stings.bin');
   startMusic();
 }
 
-/** A decoded track, or null while it is being prepared. */
+/** A decoded piece, or null while it is being prepared. One after the other: half a minute of music is a lot of work for a phone. */
 function track(k) {
   var b = mus.bufs[k], raw;
-  if (b) return b === 1 ? null : b;
-  raw = Loader.raw(SCORE[k]);
+  if (b || mus.bad[k]) return b || null;
+  if (mus.busy && P.now() - mus.busyAt < 8000) return null;
+  raw = Loader.raw('sub/score/' + k + '.mp3');
   if (!raw) { score = 0; return null; }                    // the loader was emptied meanwhile
-  mus.bufs[k] = 1;
-  P.decodeAudio(A.ctx, raw.slice(0), function (d) { mus.bufs[k] = d; startMusic(); }, function () { mus.bufs[k] = 0; });
+  mus.busy = k; mus.busyAt = P.now();
+  P.decodeAudio(A.ctx, raw.slice(0), function (d) { mus.bufs[k] = d; mus.busy = null; startMusic(); }, function () { mus.bad[k] = true; mus.busy = null; startMusic(); });       // broken: the others play without it
   return null;
 }
 
+/** The pieces a scene may need, the most urgent first. What is not on the list gives its memory back. */
+function cast(name) {
+  if (name === 'menu') return ['veil', 'road'];
+  if (name === 'road') return ['road'];
+  var l = name === 'boss' ? ['pulse', 'war', 'boss', 'sand'] : ['pulse', 'war', 'sand'];
+  if (mood.dark > 0.1) { l.push('eclipse'); return l; }
+  if (name !== 'boss' && !lean) l.push('blaze', mood.edge > 0.3 ? 'veil' : 'voice');
+  return l;
+}
+
+/** Decode one more piece of the cast, if any is missing, and forget who no longer belongs to it. Never more than some 180 s of one channel: 35 MB. */
+function rehearse() {
+  var l = cast(A.musicWanted), i, k;
+  for (k in mus.bufs) if (l.indexOf(k) < 0 && !mus.tracks[k]) delete mus.bufs[k];
+  for (i = 0; i < l.length; i++) if (!mus.bad[l[i]] && !track(l[i])) return l;
+  return l;
+}
+
 function startMusic() {
-  var name = A.musicWanted, t = now(), veil, foot, bar;
+  var name = A.musicWanted, l;
   if (score !== 2 || !name || A.musicVol <= 0.001) return;
   if (mus.fold && name !== 'end') return;                  // the lobby lets LastFold finish; stepScore comes back
   if (A.mode === 'inner') { innerMusic(name); return; }
   if (name === 'end') { playFold(); return; }
-  veil = track('veil'); foot = track('foot');
-  if (!veil || !foot) return;
-  if (!mus.tracks.veil) {                                  // both start on the same sample and never drift
-    mus.t0 = t + 0.06; mus.sent = -1; mus.hold = 0;
-    A.musicName = null;
-    add('veil', veil, TRACK, mus.t0, 0); add('foot', foot, TRACK, mus.t0, 0);
-  }
-  if (name === 'boss' && !mus.tracks.boss && track('boss')) {
-    bar = nextBar(t + 0.05);
-    add('boss', track('boss'), BOSS, bar, (bar - mus.t0) % BOSS);
-  }
-  balance(true);
+  l = rehearse();
+  if (!mus.bufs[l[0]] && !mus.bad[l[0]]) return;
+  if (!mus.t0) mus.t0 = now() + 0.06;
+  if (A.musicName !== name) { A.musicName = name; dir.fine = 0; }
+  balance();
 }
 
-function add(k, b, len, when, offset) {
-  var lp = k === 'veil' ? filter('lowpass', 20000, 0, bus.music) : null, g = gainNode(0, lp || bus.music), src = cycle(b, len, when, offset);
+/** The next moment at which something may begin that keeps to every nth beat (or fraction of one). */
+function boundary(n, soon) { var u = n * BEAT, t = now() + (soon || 0.02); return mus.t0 + Math.max(0, Math.ceil((t - mus.t0) / u - 1e-3)) * u; }
+
+function enterStem(k, v) {
+  var s = STEM[k], len = s.bars * BAR, when = boundary(s['in']), i, at, g, f;
+  if (s.rests && A.musicName !== 'menu') {                 // a line begins at its beginning, or not now
+    at = Math.round(((when - mus.t0) % len) / BAR);
+    if (s.rests.indexOf(at % s.bars) < 0) return;
+  }
+  g = gainNode(0, bus.music);
+  f = s.cut && fx ? filter(s.cut, s.cut === 'lowpass' ? 20000 : 10, 0, g) : null;
+  if (f && s.cut === 'highpass') set(f.Q, -3);
+  i = { src: cycle(mus.bufs[k], len, when, Math.max(0, when - mus.t0) % len), g: g, lp: f, v: v, on: when, f: 0 };
+  i.src.connect(f || g);
+  glide(g.gain, v, s.rise, when);
+  mus.tracks[k] = i;
+}
+
+/** Bring every piece to the gain the scene wants. Small changes wait: a filter or a gain that is told something every frame costs time and pumps. */
+function balance() {
+  var name = A.musicName, all = SCENE[name], S = all && (all[dir.state] || all.calm), k, w, r, T, s, t = now(), h = dir.heat;
+  if (!S || !mus.t0 || mus.fold) return;
+  if (mood.dark > 0.5 && all.peak) S = DARK[dir.state];
+  if (dir.state === 'stalk' || dir.state === 'calm') h = dir.dread; else if (dir.state === 'contact') h = clamp1((h - 0.12) / 0.56); else if (dir.state === 'peak') h = clamp1((h - 0.42) / 0.5);
+  for (k in STEM) {
+    s = STEM[k]; T = mus.tracks[k]; r = S[k];
+    w = r ? r[0] + (r[1] - r[0]) * h : 0;
+    if (k === 'veil' && all.peak && mood.edge > 0.5 && mood.dark < 0.5 && name !== 'boss') w = THREAD[dir.state];
+    // who sings all the time is not heard any more: one round of the song, then one without it
+    if (k === 'voice' && w && (mood.edge > 0.3 || (!T && (t - dir.since < 2 * BAR || Math.floor((t - mus.t0) / (24 * BAR) + 0.02) % 2)))) w = 0;
+    if (k === 'voice' && w && T && t - T.on > 23 * BAR) w = 0;
+    if (w && !T) { if (mus.bufs[k]) enterStem(k, w); }
+    else if (!w && T) {
+      leave(T, s.fall, s.fall * 7 + s.out * BEAT, Math.max(boundary(s.out), T.on + 0.1));
+      delete mus.tracks[k];
+    } else if (T && Math.abs(w - T.v) > 0.05 * T.v + 0.004) {
+      glide(T.g.gain, w, w > T.v ? 0.25 : 1.2, T.on, ++dir.fine % 32 === 0);
+      T.v = w;
+    }
+  }
+}
+
+/**
+ * The director. The game says every frame how things stand (A.mood), and he turns that into a state of the fight and a balance
+ * of the pieces. He is quick to rise and slow to fall: a shot is answered on the next beat, but four bars must pass before it may
+ * get quieter, and then by one step at a time. The thresholds for coming and going lie far apart, so that nothing flickers.
+ */
+function stepMood(dt) {
+  var m = mood, d = dir, t = now(), held = t - d.since, raw = m.heat, s = d.state, want, k, up = 0.08 * clamp1(m.edge), hot, x;
+  if (!SCENE[A.musicName] || !SCENE[A.musicName].peak) { d.state = 'calm'; d.since = t; d.heat = 0; if (mus.t0 && (d.turn -= dt) < 0) { d.turn = 1; rehearse(); } return; }
+  if (still) return;                                       // a pause: things stay as they are
+  if (P.now() - m.at > 1500) raw = 0;                      // nobody says anything any more
+  d.heat += (raw - d.heat) * (1 - Math.exp(-dt / (raw > d.heat ? 0.12 : m.hush > 0.55 ? 1.2 : 3.6)));
+  d.dread += (m.dread - d.dread) * (1 - Math.exp(-dt / (m.dread > d.dread ? 0.5 : 2.5)));
+  hot = d.heat + up;
+  if (hot > (s === 'peak' ? 0.42 : 0.68)) want = 'peak';
+  else if (hot > (HEAT[s] > 1 ? 0.12 : 0.28)) want = 'contact';
+  else if (m.hush > (s === 'hush' ? 0.3 : 0.55)) want = 'hush';
+  else if (d.dread > (s === 'stalk' ? 0.2 : 0.4)) want = 'stalk';
+  else want = 'calm';
+  if (s === 'hush') d.quiet = t;
+  if (want !== s) {
+    k = HEAT[want] - HEAT[s];
+    if (k > 0 && want === 'peak' && (s !== 'contact' || held < 2 * BAR)) { want = 'contact'; k = HEAT[want] - HEAT[s]; }      // a storm gathers before it breaks
+    else if (k < -1 && s === 'peak') want = 'contact';
+    if (want !== s && (k > 0 || held > STAY[s] * BAR)) {
+      if (k > 0 && want === 'contact') A.sting(t - d.quiet < 2 * BAR ? 'break' : held > 8 * BAR ? 'first' : '');       // the first shot after a silence is a blow
+      d.state = want; d.since = t;
+      balance();
+    }
+  }
+  if ((d.turn -= dt) > 0) return;
+  d.turn = 0.08;
+  // whoever is afraid listens: the music makes room where steps are heard. The heart keeps beating while its ticking stops
+  x = -(d.state === 'hush' ? 9 : 8 * clamp1(d.dread * 1.2) * (d.state === 'peak' ? 0.4 : 1));
+  if (bus.space && Math.abs(x - d.dip) > 0.1) { d.dip += 0.12 * (x - d.dip); bus.space.gain.value = d.dip; }
+  x = d.state === 'hush' ? 1 : 0;
+  if (Math.abs(x - d.shut) > 0.01) {
+    d.shut += (x - d.shut) * (x ? 0.10 : 0.5);
+    if (Math.abs(x - d.shut) <= 0.01) d.shut = x;
+  }
+  k = mus.tracks.pulse;
+  if (k && k.lp && Math.abs(k.f - d.shut) > 0.005) { k.f = d.shut; k.lp.frequency.value = 20000 * Math.pow(0.011, d.shut); }
+  k = mus.tracks.veil;
+  if (k && k.lp) { x = d.state === 'peak' ? 1 : 0; if (k.f !== x) { k.f += (x - k.f) * 0.2; if (Math.abs(x - k.f) < 0.02) k.f = x; k.lp.frequency.value = 10 * Math.pow(48, k.f); } }
+  if (A.musicVol > 0.001 && score === 2) rehearse();
+  balance();
+}
+
+/**
+ * How the fight stands, 0..1 each; call it every frame. heat: shots and hits of the last seconds. dread: a rival is near but not
+ * seen, time or health is running out. hush: one against one, and nobody has seen or heard the other for some seconds. edge: the
+ * last point. dark (may be left out): the sun is gone.
+ */
+A.mood = function (m) {
+  mood.heat = clamp1(+m.heat || 0); mood.dread = clamp1(+m.dread || 0); mood.hush = clamp1(+m.hush || 0); mood.edge = clamp1(+m.edge || 0); mood.dark = clamp1(+m.dark || 0);
+  mood.at = mood.said = P.now();
+  A.intensity = mood.heat;
+};
+
+/** The single number of the earlier editions, 0..1. Whoever calls mood does not need it. */
+A.setIntensity = function (k) {
+  k = clamp1(+k || 0);
+  if (mood.said && P.now() - mood.said < 1000) return;
+  mood.heat = clamp1((k - 0.22) / 0.5); mood.dread = mood.hush = mood.edge = mood.dark = 0;
+  mood.at = P.now();
+  A.intensity = k;
+};
+
+/* ----------------------------------------------------------------- stings */
+
+/**
+ * Short gestures in the key of the score (sub/score/stings.bin): [level in dB, plays on every nth beat (0 = at once), how far the
+ * music steps back, for how many seconds]. Those that answer the player begin with a noise at once, and what has a pitch
+ * (`name~`) waits for the next eighth.
+ */
+var STING = {
+  round: [-20, 1, 0.8, 1.2], kill: [-17, 0, 0.75, 0.6], multi: [-14, 0, 0.55, 1.2], death: [-15, 0, 0.35, 2], win: [-13, 0, 0.3, 3], lose: [-14, 0, 0.3, 3], boon: [-17, 1, 0.6, 1.4],
+  warden: [-14, 0, 0.4, 3.5], eclipse: [-15, 0, 0.3, 4], storm: [-14, 0, 0.4, 3], toll: [-12, 0, 0.35, 4], crane: [-17, 1, 0.6, 1.5], last: [-18, 1, 0.6, 2.4],
+  'break': [-11, 0, 0.9, 0.3], first: [-17, 1, 1, 0]
+};
+var LADDER = [0, 3, 5, 7, 10, 12];                         // one step up the scale for every further kill
+var stingBus = [];
+
+/** step: the how manieth of a row it is (kill), 0 = the first. */
+A.sting = function (name, step) {
+  var q = STING[name], b = mus.stings, t, at;
+  if (!q || !b || A.muted || A.musicVol <= 0.001 || score !== 2) return;
+  if (A.mode === 'inner') { innerSting(name, q); return; }
+  if (A.mode !== 'web' || asleep()) return;
+  t = now(); at = q[1] && mus.t0 ? boundary(q[1]) : t;
+  gesture(name, amp(q[0]), at, 1);
+  gesture(name + '~', amp(q[0]), mus.t0 ? Math.max(boundary(1 / 3, 0.012), at) : at + 0.1, step ? Math.pow(2, LADDER[Math.min(step, 5)] / 12) : 1);
+  if (q[2] < 1) push(q[2], at - t + q[3]);
+};
+
+function gesture(name, level, when, rate) {
+  var l = mus.stings.sounds[name], c, src, g, i;
+  if (!l) return;
+  c = take('sting ' + name, l[0][2]);
+  if (!c) {                                                // still packed. A tenth of a second late it is still an answer
+    for (i = 0; i < l[0][2].length; i++) if (l[0][2][i].st < 2) { l[0][2][i].late = { t: P.now(), a: { s: true, g: [name, level, when, rate] } }; break; }
+    pump();
+    return;
+  }
+  for (i = stingBus.length - 1; i >= 0; i--) if (now() > stingBus[i].end) stingBus.splice(i, 1);
+  if (stingBus.length > 5) { i = stingBus.shift(); leave(i, 0.05, 0.4); }
+  g = gainNode(level * amp(-l[0][1]), bus.sting); src = A.ctx.createBufferSource();
+  src.buffer = c.buf;
+  if (src.playbackRate) src.playbackRate.value = rate;
   src.connect(g);
-  mus.tracks[k] = { src: src, g: g, lp: lp };
-}
-
-function nextBar(t) { return mus.t0 + Math.ceil((t - mus.t0) / BAR - 1e-4) * BAR; }
-
-/** Bring the stems to the wanted balance: on the next bar line when the piece changes, within a beat when the fight heats up. */
-function balance(change) {
-  var name = A.musicWanted, m = MUSIC[name], T = mus.tracks, k = A.intensity, t = now(), i, w = [], when = 0, tau, fresh;
-  if (!T.veil || !m) return;
-  if (m.length === 1) k = 0;
-  if (!change && (t < mus.hold || Math.abs(k - mus.sent) < 0.03)) return;
-  for (i = 0; i < 4; i++) w.push(m[0][i] + (m[m.length - 1][i] - m[0][i]) * Math.pow(k, 1.2));
-  if (change) {
-    tau = A.musicName ? BEAT / 2 : 0.5;
-    if (A.musicName && A.musicName !== name) mus.hold = when = nextBar(t + 0.03);
-    A.musicName = name;
-  } else tau = k > mus.sent ? BEAT / 3 : BAR * 0.8;
-  mus.sent = k;
-  fresh = !when && ++mus.turns % 64 === 0;
-  glide(T.veil.g.gain, w[0], tau, when, fresh);
-  glide(T.foot.g.gain, w[1], tau, when, fresh);
-  if (T.boss) glide(T.boss.g.gain, w[2], tau, when, fresh);
-  if (T.veil.lp) glide(T.veil.lp.frequency, w[3], tau, when, fresh);
+  try { src.start(Math.max(when, now()), lead(c.sr)); } catch (e) { src.start(0); }
+  c.heard = P.now();
+  i = { src: src, g: g, end: Math.max(when, now()) + c.sec / rate + 0.1 };
+  stingBus.push(i);
+  bury(i.end - now(), [src, g]);
 }
 
 function dropTracks(sec, tau) {
@@ -1349,7 +1538,7 @@ function dropTracks(sec, tau) {
 function playFold() {
   var b = track('fold'), t = now(), g, src;
   if (mus.fold) return;
-  if (!mus.foldAt) mus.foldAt = mus.tracks.veil ? nextBar(t + 1.7) : t + 1.7;
+  if (!mus.foldAt) mus.foldAt = mus.t0 ? boundary(2, 1.7) : t + 1.7;
   dropTracks(1.5, BEAT / 3);
   if (!b) return;                                          // comes back when it is decoded
   g = gainNode(0.5, bus.music); src = A.ctx.createBufferSource();
@@ -1357,6 +1546,7 @@ function playFold() {
   src.connect(g);
   try { src.start(Math.max(t + 0.02, mus.foldAt), lead(44100)); } catch (e) { src.start(0); }
   mus.fold = { src: src, g: g, end: Math.max(t, mus.foldAt) + FOLD };
+  mus.t0 = 0;                                              // whatever comes next counts from one
   A.musicName = 'end';
 }
 
@@ -1367,9 +1557,9 @@ function endFold() {
   mus.fold = null;
 }
 
-/** 'menu', 'battle', 'boss', 'end', or null for silence. */
+/** 'menu', 'road', 'battle', 'boss', 'end', or null for silence. */
 A.music = function (name) {
-  if (!MUSIC[name] && name !== 'end') name = null;
+  if (!SCENE[name] && name !== 'end') name = null;
   if (name === 'menu') { byHand = false; go(HOME); } else if (name) guess = true;       // until the next frame the game may still say where
   if (A.musicWanted === name) return;
   A.musicWanted = name;
@@ -1380,9 +1570,8 @@ A.music = function (name) {
     for (var k in pack.sounds) if (DESK.test(k)) want(clipsOf(k), false);
     pump();
   }
-  if (name !== 'end') mus.foldAt = mus.bufs.fold = 0;       // heard once, then it only takes memory
-  if (name !== 'boss') mus.bufs.boss = 0;
-  if (mus.tracks.boss && name !== 'boss') { leave(mus.tracks.boss, BEAT / 2, 4, nextBar(now() + 0.03)); delete mus.tracks.boss; }
+  if (name !== 'end') { mus.foldAt = 0; delete mus.bufs.fold; }       // heard once, then it only takes memory
+  if (name === 'battle' || name === 'boss') { dir.state = 'calm'; dir.since = now(); dir.heat = dir.dread = 0; if (mus.stings) { for (k in mus.stings.sounds) want(mus.stings.sounds[k][0][2], false); pump(); } }
   if (name) startMusic(); else { dropTracks(2, 0.4); A.musicName = null; }
 };
 
@@ -1390,12 +1579,6 @@ function loaded() {
   for (var id in PLACE) if (Loader.raw('sub/' + id + '/amb.mp3')) return id;
   return A.place;
 }
-
-/** How heated the fight is, 0..1; brings the drums forward. Cheap enough for every frame. */
-A.setIntensity = function (k) {
-  A.intensity = !(k > 0) ? 0 : k > 1 ? 1 : k;
-  if (A.mode === 'web') balance(false);
-};
 
 /** Hold the music down for longer (end of a match, a pause). 1 = normal. `rest`: the court steps back as far, and nothing new begins in it. */
 A.duck = function (k, rest) {
@@ -1406,7 +1589,7 @@ A.duck = function (k, rest) {
 
 /* ------------------------------------------------- InnerAudioContext instead */
 
-var inn = { pool: [], paths: {}, music: null, bed: null, loop: null, duck: 1, loopAt: 0 };
+var inn = { pool: [], sting: null, music: null, bed: null, loop: null, duck: 1, loopAt: 0 };
 
 /** Clips are written to the user folder: in the menu and behind the loading picture, or at the latest when they are needed. */
 function innerWrite(ms) {
@@ -1415,7 +1598,7 @@ function innerWrite(ms) {
 }
 
 function innerPath(c) {
-  if (c.path === undefined) c.path = P.writeUserFile('sf3_' + pack.clips.indexOf(c) + '.mp3', bytes(c)) || null;
+  if (c.path === undefined) c.path = P.writeUserFile('sf4_' + c.id + '.mp3', bytes(c)) || null;
   return c.path;
 }
 
@@ -1448,6 +1631,18 @@ function innerHush(who, word) {
   inn.pool.forEach(function (c) { if (t < c.end && c.who === who && c.name.indexOf(word) === 0) { c.end = t; try { c.ctx.stop(); } catch (e) {} } });
 }
 
+/** Only the part that answers at once. */
+function innerSting(name, q) {
+  var l = mus.stings.sounds[name], c = l && any(l[0][2]), ic, g;
+  if (!c || !innerPath(c)) return;
+  try {
+    g = clamp1(amp(q[0] - l[0][1]) * musicGain() * inn.duck);
+    ic = inn.sting = inn.sting || P.createInnerAudio();
+    if (!ic) return;
+    ic.stop(); ic.src = c.path; ic.volume = g; ic.play();
+  } catch (e) {}
+}
+
 /** Every change is a call into the phone's system: only for one that can be heard. */
 function innerVolume(c, v) {
   v = clamp1(v);
@@ -1473,10 +1668,10 @@ function innerTrack(slot, src, loop, vol) {
 function innerMusic(name) {
   if (name === 'end') mus.fold = { end: time() + FOLD }; else if (mus.fold && name) return;
   A.musicName = name;
-  var f = name === 'end' ? 'fold' : name === 'menu' ? 'veil' : name ? 'thread' : '';
+  var f = name === 'end' ? 'fold' : name === 'menu' ? 'veil' : name === 'road' ? 'road' : name ? 'mix' : '';
   innerTrack('music', f && A.musicVol > 0.001 ? 'sub/score/' + f + '.mp3' : '', name !== 'end', innerMusicVol());
 }
-function innerMusicVol() { return musicGain() * inn.duck * (A.musicName === 'menu' ? 0.6 : A.musicName === 'end' ? 0.5 : 0.33 + 0.29 * Math.pow(A.intensity, 1.2)); }
+function innerMusicVol() { return musicGain() * inn.duck * (A.musicName === 'menu' ? 0.6 : A.musicName === 'end' ? 0.5 : A.musicName === 'road' ? 0.55 : mood.hush > 0.55 ? 0.1 : 0.3 + 0.42 * dir.heat); }
 function innerBedVol() { return 0.215 * sfxGain() * calm * (1 + 1.5 * clamp1((wind.v - CALM) / 13)); }       // its wind is part of the recording
 function innerSpace() { innerTrack('bed', waits.bed && Loader.has(waits.bed) ? waits.bed : '', true, innerBedVol()); }
 
@@ -1597,6 +1792,7 @@ function tick(dt) {
     if (held) { if (P.now() - held.t < 500) start(held.a); held = null; }
     looks = 2; renewals = 1;                               // rays per frame for obstacles, head models started afresh
     if (probe) checkProbe(); else checkPace();
+    stepMood(dt);
     if (glides.length) stepGlides(dt);
     if (dying.length) stepDying();
     stepWind(dt);
@@ -1607,6 +1803,7 @@ function tick(dt) {
     if (todo.length) innerWrite(alone ? 12 : 1);
     if ((inn.loopAt -= dt) > 0) return;
     inn.loopAt = 0.2; wind.v += (wind.want - wind.v) * 0.5;
+    dir.heat += (mood.heat - dir.heat) * (mood.heat > dir.heat ? 0.6 : 0.07);
     innerLoops();
     innerSpace();
     innerLevels();
@@ -1619,7 +1816,7 @@ A.setVolumes = function (sfx, music) {
   var was = A.musicVol;
   A.sfxVol = sfx; A.musicVol = music;
   if (A.mode === 'web') {
-    glide(bus.sfx.gain, sfxGain(), 0.03, 0, true); glide(bus.music.gain, musicGain(), 0.05, 0, true);
+    glide(bus.sfx.gain, sfxGain(), 0.03, 0, true); glide(bus.music.gain, musicGain(), 0.05, 0, true); glide(bus.sting.gain, musicGain(), 0.05, 0, true);
     if (was <= 0.001 && music > 0.001) startMusic();
   } else if (A.mode === 'inner') {
     innerLevels();

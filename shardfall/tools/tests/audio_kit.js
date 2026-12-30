@@ -12,8 +12,9 @@
  *      seed; decode = ms a clip takes, write = ms a file takes; music = the score is loaded (its length is known, its sound is not)
  */
 var fs = require('fs'), path = require('path');
+var RATES = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];               // kbit/s of an mp3 frame (MPEG 1, layer 3), by the first four bits of its third byte
 var ROOT = path.join(__dirname, '..', '..', 'minigame');
-var INSIDE = '\n;module.exports.inside = { bus: bus, flat: flat, near: near, wide: wide, lasting: lasting, answers: answers, loops: loops, events: events, mus: mus, inn: inn, wind: wind, MIX: MIX, PLACE: PLACE,' +
+var INSIDE = '\n;module.exports.inside = { bus: bus, flat: flat, near: near, wide: wide, lasting: lasting, answers: answers, loops: loops, events: events, mus: mus, dir: dir, inn: inn, STING: STING, SCENE: SCENE, STEM: STEM, wind: wind, MIX: MIX, PLACE: PLACE,' +
   ' pack: function () { return pack; }, tails: function () { return tails; }, todo: function () { return todo; }, waits: function () { return waits; } };';
 
 module.exports = function (opt) {
@@ -115,20 +116,24 @@ module.exports = function (opt) {
     decodeAudio: function (c, data, ok) {
       W.decodes++;
       later.push([W.wall + (opt.decode || 5), function () {
-        var clip = W.clips[key(new Uint8Array(data))], b = buffer(clip ? 1 : 2, Math.round((clip ? clip.sec + 0.2 : data.byteLength * 8 / 64000) * 48000), 48000);
-        b.name = clip ? clip.name : tune(data.byteLength); b.clip = clip;
+        var d = new Uint8Array(data), clip = W.clips[key(d)], b = buffer(clip || d[3] >> 6 === 3 ? 1 : 2, Math.round((clip ? clip.sec + 0.2 : d.length / 125 / RATES[d[2] >> 4]) * 48000), 48000);
+        b.name = clip ? clip.name : tune(data); b.clip = clip;
         ok(b);
       }]);
     }
   };
-  function raw(p) {
-    if (/^sub\/score/.test(p) && !opt.music) return null;
+  function raw(p) { return /^sub\/score/.test(p) && !opt.music ? null : file(p); }
+  function file(p) {
     if (files[p] === undefined) { var f = path.join(ROOT, p); files[p] = fs.existsSync(f) ? new Uint8Array(fs.readFileSync(f)).buffer : null; }
     return files[p];
   }
   var L = { need: function () { return { done: !!opt.music, prog: 1, error: null }; }, step: function () {}, done: function () { return true; }, has: function (p) { return !!raw(p); }, raw: raw, free: function () {}, drop: function () {} };
-  /** The files of the score are told apart by their size. */
-  function tune(n) { for (var i = 0, s = ['veil', 'foot', 'boss', 'fold']; i < s.length; i++) if (raw('sub/score/' + s[i] + '.mp3') && raw('sub/score/' + s[i] + '.mp3').byteLength === n) return s[i]; return 'room'; }
+  /** Which file of the score is this? */
+  function tune(d) {
+    var h = key(new Uint8Array(d)), s = ['sand', 'pulse', 'voice', 'war', 'blaze', 'boss', 'road', 'eclipse', 'veil', 'fold'], i, r;
+    for (i = 0; i < s.length; i++) if ((r = raw('sub/score/' + s[i] + '.mp3')) && r.byteLength === d.byteLength && key(new Uint8Array(r)) === h) return s[i];
+    return 'room';
+  }
   function timer(f, ms) { later.push([W.wall + (ms || 0), f]); return 1; }
 
   /* ---- the module itself, with random numbers of its own ---- */
@@ -142,9 +147,9 @@ module.exports = function (opt) {
   /* which clip is which: the decoder gets nothing but bytes */
   function key(b) { for (var i = 0, h = b.length; i < b.length; i += 7) h = h * 31 + b[i] | 0; return h; }
   W.clips = {};
-  [['sub/core/sfx.bin', 'sounds']].concat(['court', 'foundry', 'hollow'].map(function (c) { return ['sub/' + c + '/tail.bin', 'tails']; })).forEach(function (f) {
-    var b = new Uint8Array(raw(f[0])), n = b[4] | b[5] << 8 | b[6] << 16 | b[7] << 24, dir = JSON.parse(Buffer.from(b.subarray(8, 8 + n)).toString('latin1')), k;
-    function note(i) { var c = dir.clips[i], at = 8 + n + c[0]; W.clips[key(b.subarray(at, at + c[1]))] = { name: f[1] === 'tails' ? 'tail_' + k : k, sec: c[2], parts: c[5] || null }; }
+  [['sub/core/sfx.bin', 'sounds'], ['sub/score/stings.bin', 'sounds']].concat(['court', 'foundry', 'hollow'].map(function (c) { return ['sub/' + c + '/tail.bin', 'tails']; })).forEach(function (f) {
+    var b = new Uint8Array(raw(f[0]) || file(f[0])), n = b[4] | b[5] << 8 | b[6] << 16 | b[7] << 24, dir = JSON.parse(Buffer.from(b.subarray(8, 8 + n)).toString('latin1')), k;
+    function note(i) { var c = dir.clips[i], at = 8 + n + c[0]; W.clips[key(b.subarray(at, at + c[1]))] = { name: f[1] === 'tails' ? 'tail_' + k : /score/.test(f[0]) ? 'sting ' + k : k, sec: c[2], parts: c[5] || null }; }
     for (k in dir[f[1]]) (f[1] === 'tails' ? [dir.tails[k]] : dir.sounds[k]).forEach(function (l) { l[2].forEach(note); });
   });
 
