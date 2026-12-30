@@ -67,6 +67,9 @@ module.exports = function (FX) {
     }
   };
 
+  /** Behind the title of a run: what would cost a moment in the middle of a fight. */
+  FX.prototype.ready = function (r) { if (r && r.createMesh && r.material && (!this.pit || this.pit.r !== r)) this.pit = Stands.hollow(r); };
+
   /** The vigil is over and the court is wanted for something else. */
   FX.prototype.douse = function () { if (this.stand) { Stands.drop(this.r, this.stand); this.stand = null; } };
 

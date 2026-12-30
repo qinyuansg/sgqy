@@ -14115,6 +14115,9 @@ module.exports = function (FX) {
     }
   };
 
+  /** Behind the title of a run: what would cost a moment in the middle of a fight. */
+  FX.prototype.ready = function (r) { if (r && r.createMesh && r.material && (!this.pit || this.pit.r !== r)) this.pit = Stands.hollow(r); };
+
   /** The vigil is over and the court is wanted for something else. */
   FX.prototype.douse = function () { if (this.stand) { Stands.drop(this.r, this.stand); this.stand = null; } };
 
@@ -27136,6 +27139,7 @@ function Trek(match, run) {
 
 /** From the constructor of the match, when everything else exists. */
 Trek.prototype.begin = function () {
+  if (this.m.fx.ready) this.m.fx.ready(this.m.r);
   var p = this.m.player, run = this.run;
   this._equip();
   this.m.endow(p, run.lv, D.MAX_HP + run.tea);
