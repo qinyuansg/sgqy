@@ -131,7 +131,7 @@
       timer = setInterval(function () {
         if (court !== 'menu' && !(game.match && game.match.phase === 'live')) return;
         clearInterval(timer);
-        if (sky) game.match.callOmen(sky);
+        if (sky) setInterval(function () { var m = game.match; if (m && m.phase === 'live' && m.omen.id !== sky) m.callOmen(sky); if (m) m.actors.forEach(function (x) { x.guardT = 1e9; }); }, 300);        // nobody falls, so that the picture shows it
         if (sky || place === 'run') takeOver(game.match);
         setTimeout(function () { look(game.r.gl).then(function (r) { pictures = r; }, function (e) { pictures = { seen: 0, wrong: [String(e)] }; }); }, 4000);
       }, 500);
