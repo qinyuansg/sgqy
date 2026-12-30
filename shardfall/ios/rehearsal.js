@@ -32,6 +32,7 @@
 
   var tool = null, N = 32;
   function mean(gl, tex) {
+    if (gl.isContextLost()) throw new Error('the graphics memory is gone');              // a tool made now would be a broken one, also later on
     if (!tool || tool.lost !== lost) {
       var p = gl.createProgram();
       [[gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 u; void main() { u = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }'],
@@ -166,7 +167,7 @@
         if (sky) setInterval(function () { var m = game.match; if (m && m.phase === 'live' && m.omen.id !== sky) m.callOmen(sky); if (m) m.actors.forEach(function (x) { x.guardT = 1e9; }); }, 300);        // nobody falls, so that the picture shows it
         if (sky || place === 'run') takeOver(game.match);
         setTimeout(function () {
-          function done(r) { if (lost !== was) again(); else pictures = r; }
+          function done(r) { if (lost !== was || game.r.gl.isContextLost()) again(); else pictures = r; }
           if (lost !== was) again(); else look(game.r.gl).then(done, function (e) { done({ seen: 0, wrong: [String(e)] }); });
         }, 4000);
       }, 500);
