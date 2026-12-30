@@ -50,10 +50,10 @@ class Level:
     def kit(self, role):
         return [b for b in self.src if b['role'] == role]
 
-    def spawns(self):
-        x = (0, -2.6, 2.6)
-        self.d['spawns'] = {'a': [[v, 0, 13 if v == 0 else 13.4, 0] for v in x],
-                            'b': [[-v, 0, -13 if v == 0 else -13.4, r3(math.pi)] for v in x]}
+    def spawns(self, a=((0, 13), (-2.6, 13.4), (2.6, 13.4))):
+        # places (x, z) of side a; b has the same ones seen from the other end. No dart may fly from one side to the other: test_world.js
+        self.d['spawns'] = {'a': [[x, 0, z, 0] for x, z in a],
+                            'b': [[-x, 0, -z, r3(math.pi)] for x, z in a]}
 
 
 def court(src):
@@ -78,7 +78,7 @@ def court(src):
     L.box([-4.8, 0.55, -11.4], [2.0, 1.1, 1.5], 'snow', 'rock', id='rock')
     L.cyl(-6.4, 11.6, 0.32, 0, 1.9, 'stone', 'lantern', id='lampA')
     L.cyl(4.6, -12.4, 0.32, 0, 1.9, 'stone', 'lantern', id='lampB')
-    L.spawns()
+    L.spawns(((0.5, 13), (-0.5, 11.5), (-0.5, 14.5)))
     L.d['perches'] = [[-6, 0, 0], [5, 0, 1.4], [0, 0, -7.2], [0, 0, 8.6]]
     L.d['dyn'] = [
         {'id': 'bell', 'kind': 'bell', 'pivot': [8.96, 5.9, -6.4], 'r': 1.0, 'top': 5.55, 'lip': 3.3, 'mass': 3200, 'surf': 'bronze'},
@@ -112,6 +112,7 @@ def foundry(src):
     for i, b in enumerate(L.kit('vat')):
         c = b['center']
         L.cyl(c[0], c[2], 1.12, 0, 1.3, 'ceramic', 'vat', id='vat%d' % i)
+    L.cyl(-10.52, 10.44, 1.1, 1.3, 1.33, 'wood', 'lid')      # the last one has a cover of woven bamboo
     for b in L.kit('pole'):
         L.cyl(b['center'][0], b['center'][2], 0.105, 0, 5.4, 'wood', 'pole')
     # dyed cloth on drying frames: hides you, stops nothing
@@ -120,7 +121,9 @@ def foundry(src):
         L.cyl(x1, z, 0.06, 0, 3.0, 'wood', 'frame')
         L.mm([x0 + 0.08, 0.55, z - 0.03], [x1 - 0.08, 2.85, z + 0.03], 'cloth', 'cloth', soft=1, id='cloth%d' % i)
     L.box([-10.9, 0.55, 3.6], [2.2, 1.1, 1.3], 'wood', 'crates', id='crates')
-    L.spawns()
+    # bales and bolts on a pallet between the frames, too high to climb: cloth that stops everything and blocks the start-to-start lines
+    L.box([0, 0.94, 0.1], [1.6, 1.88, 0.68], 'cloth', 'bales', id='bales')
+    L.spawns(((0, 13), (-1, 11.5), (-1, 14.5)))
     L.d['perches'] = [[-6, 0, 0.6], [6.4, 0, 0], [0, 0, -6], [0, 0, 7.4]]
     L.d['dyn'] = [{'id': 'wheel', 'kind': 'wheel', 'pivot': [wx, wy, wz], 'r': R, 'axis': 'z', 'rpm': 5.5, 'surf': 'wood'}]
     L.d['sounds'] = [{'id': 'wheel', 'p': [wx, 2.0, wz], 'r': 16}, {'id': 'water', 'p': [-8.0, 0.5, wz], 'r': 10}]
@@ -156,7 +159,7 @@ def hollow(src):
     L.box([0, 0.6, 4.9], [2.5, 1.2, 1.7], 'stone', 'rock', id='rock')         # lantern rock, blocks the start-to-start line
     L.cyl(0, 4.9, 0.36, 1.2, 2.7, 'stone', 'lantern', id='lamp')
     L.box([0, 1.1, -5.4], [1.9, 2.2, 0.5], 'stone', 'stele', id='stele')
-    L.spawns()
+    L.spawns(((0.5, 12.5), (3.5, 12.5), (1, 14.5)))
     L.d['perches'] = [[-6, 0.233, 0], [6, 0.233, 0], [0, 0, -7.4], [0, 0, 7.8]]
     L.d['sounds'] = [{'id': 'stream', 'p': [-7, 0, 0], 'r': 12}, {'id': 'stream', 'p': [7, 0, 0], 'r': 12}]
     return L.d

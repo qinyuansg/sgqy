@@ -1,12 +1,18 @@
 'use strict';
 /**
- * Immediate-mode UI drawn entirely with WebGL (mini games have no DOM).
- *  - shapes are signed-distance rounded rectangles (crisp at any resolution)
- *  - text uses a glyph atlas rasterised on demand with an offscreen 2D canvas
- *  - icons are small vector drawings rasterised into the same atlas
+ * Immediate-mode UI drawn with WebGL (mini games have no DOM): parchment, ink, cinnabar seals and thin gold.
+ *  - shapes are signed-distance rounded rectangles; paper adds a deckled edge and fibre grain
+ *  - brush strokes, seals and emblems come from art/icon_ink.png, which is copied into the glyph atlas as soon as it
+ *    has been loaded, so a whole screen shares one texture and needs only a few draw calls
+ *  - glyphs and icons (ui_icons.js) are rasterised on demand with an offscreen 2D canvas, at the exact pixel size
  * All coordinates are "design units": the screen is at least 667 x 375 units.
+ * Everything here also works before the ink sheet and the fonts have arrived; it just looks plainer.
  */
 var M = require('./math');
+var T = require('./i18n');
+var Icons = require('./ui_icons');
+var INK = require('./ui_atlas');
+var Loader = require('./loader');
 
 var VS = [
   'attribute vec2 aPos;',
@@ -25,6 +31,8 @@ var VS = [
   '}'
 ].join('\n');
 
+// vParams.z picks the kind of quad: 0 plain shape, 1 atlas coverage (glyph, icon, brush mark), 2 render target,
+// 3 ink creeping in from the screen edge, 4 picture, 5 paper or ink wash with grain, 6 raw copy
 var FS = [
   '#ifdef GL_FRAGMENT_PRECISION_HIGH',
   'precision highp float;',
@@ -33,6 +41,7 @@ var FS = [
   '#endif',
   'uniform sampler2D uTex;',
   'uniform float uAA;',
+  'uniform vec4 uGrain;',
   'varying vec2 vUV;',
   'varying vec4 vColor;',
   'varying vec4 vShape;',
@@ -40,29 +49,64 @@ var FS = [
   'void main() {',
   '  float mode = vParams.z;',
   '  vec4 col = vColor;',
-  '  if (mode < 0.5) {',
+  '  if (mode > 0.5 && mode < 1.5) {',
+  '    col.a *= texture2D(uTex, vUV).a;',
+  '  } else if (mode > 1.5 && mode < 2.5) {',
+  '    vec4 t = texture2D(uTex, vUV);',
+  '    col *= vec4(t.rgb / max(t.a, 0.004), t.a);',
+  '  } else if (mode > 2.5 && mode < 3.5) {',
+  // the noise is laid around the centre, so the ink runs inwards in long brush strokes; the middle stays clean
+  '    float r = length(vShape.xy), an = atan(vShape.y, vShape.x) * 0.159155;',
+  '    float n = texture2D(uTex, uGrain.xy + fract(vec2(an * 2.0 + 0.13, r * 0.12)) * uGrain.zw).g + texture2D(uTex, uGrain.xy + fract(vec2(an * 9.0, r * 0.2)) * uGrain.zw).g * 0.6 - 0.8;',
+  '    col.a *= smoothstep(vParams.x, vParams.y, r + n * vParams.w);',
+  '  } else if (mode > 5.5) {',
+  '    col = texture2D(uTex, vUV);',
+  '  } else {',
   '    vec2 q = abs(vShape.xy) - vShape.zw + vParams.x;',
   '    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - vParams.x;',
   '    float aa = uAA + vParams.w;',
-  '    float a = 1.0 - smoothstep(-aa, aa, d);',
-  '    if (vParams.y > 0.0) a *= smoothstep(-uAA, uAA, d + vParams.y);',
-  '    col.a *= a;',
-  '  } else if (mode < 1.5) {',
-  '    col.a *= texture2D(uTex, vUV).a;',
-  '  } else if (mode < 2.5) {',
-  '    vec4 t = texture2D(uTex, vUV);',
-  '    col *= vec4(t.rgb / max(t.a, 0.004), t.a);',
-  '  } else {',
-  '    float r = length(vShape.xy);',
-  '    col.a *= smoothstep(vParams.x, vParams.y, r);',
+  '    if (mode > 4.5) {',
+  '      vec2 g = texture2D(uTex, uGrain.xy + fract(vUV) * uGrain.zw).rg - 0.5;',
+  '      d += g.g * vParams.y;',
+  '      float rim = smoothstep(-13.0, 0.0, d);',
+  '      col.rgb *= 1.0 + g.r * 0.115 - rim * rim * (0.07 + 0.16 * (g.g + 0.5));',
+  '      col.a *= 1.0 - smoothstep(-aa, aa, d);',
+  '    } else {',
+  '      if (mode > 3.5) col.rgb *= texture2D(uTex, vUV).rgb;',
+  '      float a = 1.0 - smoothstep(-aa, aa, d);',
+  '      if (vParams.y > 0.0) a *= smoothstep(-uAA, uAA, d + vParams.y);',
+  '      col.a *= a;',
+  '    }',
   '  }',
   '  gl_FragColor = col;',
   '}'
 ].join('\n');
 
-var ATLAS_W = 2048, ATLAS_H = 1024;
-var FONT_FAMILY = '"PingFang SC", "Helvetica Neue", "Microsoft YaHei", Arial, sans-serif';
+var AW = 2048, AH = 1536;          // atlas: ink sheet top left, icons top right, glyphs below
 var MAX_BATCH = 2048;
+var GRAIN = 190;                   // one tile of paper grain covers this many units
+var NONE = {};
+
+// Type faces by style: 0 small text, 1 the same with a little more weight, 2 display serif, 3 brush
+var FACES = [
+  { file: 'art/fold_sans.ttf', sys: '"PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif', bold: 'bold ' },
+  { file: 'art/fold_serif.ttf', sys: '"Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "PingFang SC", Georgia, serif', bold: 'bold ' },
+  { file: 'art/fold_brush.ttf', sys: '"Kaiti SC", "STKaiti", "KaiTi", "Songti SC", Georgia, serif', bold: 'bold ' }
+];
+var FACE_OF = [0, 0, 1, 2];
+var ICON_PX = [24, 32, 40, 48, 64, 80, 96, 128, 192];
+
+function Shelf(x0, y0, x1, y1) { this.x0 = x0; this.y0 = y0; this.x1 = x1; this.y1 = y1; this.reset(); }
+Shelf.prototype.reset = function () { this.x = this.x0; this.y = this.y0; this.h = 0; };
+/** Finds room for w x h pixels; the corner is returned in this.ox / this.oy. */
+Shelf.prototype.alloc = function (w, h) {
+  if (this.x + w > this.x1) { this.x = this.x0; this.y += this.h + 1; this.h = 0; }
+  if (this.y + h > this.y1) return false;
+  this.ox = this.x; this.oy = this.y;
+  this.x += w + 1;
+  if (h > this.h) this.h = h;
+  return true;
+};
 
 function UI(gl, P, renderer) {
   this.gl = gl;
@@ -72,6 +116,7 @@ function UI(gl, P, renderer) {
   this.buf = gl.createBuffer();
   this.data = new Float32Array(MAX_BATCH * 4 * 16);
   this.n = 0;                 // quads in the current batch
+  this.draws = 0;             // draw calls of the last frame
   this.tex = null;            // currently bound texture
   this.W = 667; this.H = 375; // design size
   this.s = 1;                 // logical px per design unit
@@ -83,25 +128,32 @@ function UI(gl, P, renderer) {
   this.onClick = null;        // callback for button sounds
   this.clips = [];
 
-  this.ptr = { id: -1, x: -1, y: -1, sx: 0, sy: 0, down: false, pressed: false, released: false, tap: false, moved: 0, dx: 0, dy: 0 };
+  this.ptr = { id: -1, x: -1, y: -1, sx: 0, sy: 0, down: false, pressed: false, released: false, tap: false, felt: false, moved: 0, dx: 0, dy: 0 };
 
-  // atlas
   this.atlasTex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ATLAS_W, ATLAS_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, AW, AH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   this.scratch = P.createOffscreenCanvas(256, 256);
   this.ctx = this.scratch.getContext('2d');
-  this.glyphs = {};
+  this.shIcon = new Shelf(INK.w + 2, 1, AW - 1, INK.h);
+  this.shGlyph = new Shelf(1, INK.h + 2, AW - 1, AH - 1);
   this.icons = {};
-  this.shelfX = 1; this.shelfY = 1; this.shelfH = 0;
-  this.iconEnd = null;
-  this.atlasFull = false;
-  this._buildIcons();
-  this.iconEnd = { x: this.shelfX, y: this.shelfY, h: this.shelfH };
+  this.faces = {};            // pixel size and style -> { font, g: char code -> glyph }
+  this.kern = {};
+  this.wraps = {}; this.wrapN = 0;
+  this.inkOn = false;
+  // a neutral grain keeps paper plain until the real tile arrives
+  var gr = INK.r.grain, px = new Uint8Array((gr[2] + 4) * (gr[3] + 4) * 4);
+  for (var i = 0; i < px.length; i++) px[i] = i % 4 === 3 ? 255 : 128;
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, gr[0] - 2, gr[1] - 2, gr[2] + 4, gr[3] + 4, gl.RGBA, gl.UNSIGNED_BYTE, px);
+
+  this.fam = [null, null, null];
+  this.fontsNew = false;
+  this._loadFonts();
   this.resize();
 }
 
@@ -109,12 +161,12 @@ UI.prototype.resize = function () {
   var P = this.P;
   var s = Math.min(P.H / 375, P.W / 667);
   if (!(s > 0)) s = 1;
-  var newPpu = s * P.scale;
-  if (Math.abs(newPpu - this.ppu) > 0.01 && this.iconEnd) this._resetGlyphs();
+  var ppu = s * P.scale;
+  if (Math.abs(ppu - this.ppu) > 0.01) this._resetGlyphs();
   this.s = s;
   this.W = P.W / s;
   this.H = P.H / s;
-  this.ppu = newPpu;
+  this.ppu = ppu;
   // safe insets in design units
   this.safeL = P.safe.l / s; this.safeR = P.safe.r / s; this.safeT = P.safe.t / s; this.safeB = P.safe.b / s;
   this.capsule = P.capsule ? { l: P.capsule.left / s, t: P.capsule.top / s, r: P.capsule.right / s, b: P.capsule.bottom / s } : null;
@@ -122,29 +174,52 @@ UI.prototype.resize = function () {
 
 /* ------------------------------------------------------------------ atlas */
 
-UI.prototype._alloc = function (w, h) {
-  if (this.shelfX + w + 1 > ATLAS_W) { this.shelfX = 1; this.shelfY += this.shelfH + 1; this.shelfH = 0; }
-  if (this.shelfY + h + 1 > ATLAS_H) return null;
-  var r = { x: this.shelfX, y: this.shelfY };
-  this.shelfX += w + 1;
-  if (h > this.shelfH) this.shelfH = h;
-  return r;
+UI.prototype._loadFonts = function () {
+  var self = this;
+  if (!this.P.loadFont) return;
+  function one(i) { self.P.loadFont(FACES[i].file, function (fam) { if (fam) { self.fam[i] = fam; self.fontsNew = true; } }); }
+  for (var i = 0; i < FACES.length; i++) one(i);
+};
+
+/** Copies the ink sheet into its corner of the atlas (its pixels are straight alpha, so blending stays off). */
+UI.prototype._loadInk = function () {
+  var gl = this.gl, tex = Loader.tex(INK.file), fbo;
+  if (!tex) return;
+  fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.atlasTex, 0);
+  this.inkOn = null;          // do not try again if this device cannot do it
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+    gl.viewport(0, 0, AW, AH);
+    gl.disable(gl.BLEND);
+    gl.uniform2f(this.prog.u.uInv, 2 / AW, 2 / AH);
+    this._setTex(tex);
+    // row 0 of a texture sits at the bottom of a framebuffer
+    this._q(0, AH, INK.w, AH, INK.w, AH - INK.h, 0, AH - INK.h, 0, 0, 1, 1, 0, 0, 6, 0, 0, 1, 0, 1, 0, 0, 1, 1);
+    this.flush();
+    this.inkOn = true;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(fbo);
+  this._setTex(this.atlasTex);
+};
+
+UI.prototype._wipe = function (x0, y0, x1, y1) {
+  // old pixels would bleed into the new neighbours
+  var gl = this.gl, rows = 64, w = x1 - x0, zero = this._zero || (this._zero = new Uint8Array(AW * rows * 4));
+  gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+  for (var y = y0; y < y1; y += rows) {
+    var h = Math.min(rows, y1 - y);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, zero.subarray(0, w * h * 4));
+  }
+  if (this.tex && this.tex !== this.atlasTex) gl.bindTexture(gl.TEXTURE_2D, this.tex);
 };
 
 UI.prototype._resetGlyphs = function () {
-  this.glyphs = {};
-  var ie = this.iconEnd, gl = this.gl;
-  this.shelfX = ie.x; this.shelfY = ie.y; this.shelfH = ie.h;
-  // wipe everything after the icons, otherwise old glyph pixels bleed into the new ones
-  var rows = 64, zero = this._zero || (this._zero = new Uint8Array(ATLAS_W * rows * 4));
-  gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
-  var y0 = ie.y, y1 = Math.min(ATLAS_H, ie.y + ie.h + 1);
-  if (ie.x < ATLAS_W && y1 > y0) gl.texSubImage2D(gl.TEXTURE_2D, 0, ie.x, y0, ATLAS_W - ie.x, y1 - y0, gl.RGBA, gl.UNSIGNED_BYTE, zero.subarray(0, (ATLAS_W - ie.x) * (y1 - y0) * 4));
-  for (var y = y1; y < ATLAS_H; y += rows) {
-    var h = Math.min(rows, ATLAS_H - y);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, ATLAS_W, h, gl.RGBA, gl.UNSIGNED_BYTE, zero.subarray(0, ATLAS_W * h * 4));
-  }
-  if (this.tex && this.tex !== this.atlasTex) gl.bindTexture(gl.TEXTURE_2D, this.tex);
+  this.faces = {};
+  this.wraps = {}; this.wrapN = 0;
+  this.shGlyph.reset();
+  this._wipe(0, INK.h + 1, AW, AH);
 };
 
 UI.prototype._upload = function (x, y, w, h) {
@@ -155,150 +230,88 @@ UI.prototype._upload = function (x, y, w, h) {
   if (this.tex && this.tex !== this.atlasTex) gl.bindTexture(gl.TEXTURE_2D, this.tex);
 };
 
-UI.prototype._ensureScratch = function (w, h) {
-  var c = this.scratch;
-  if (c.width < w || c.height < h) {
-    c.width = Math.max(c.width, w);
-    c.height = Math.max(c.height, h);
-    this.ctx = c.getContext('2d');
-  }
+/** Whole device pixels for a text size in units, so that glyphs are drawn 1:1. */
+UI.prototype._px = function (size) {
+  var px = Math.round(size * this.ppu);
+  if (px > 36) px = Math.round(px / 2) * 2;
+  if (px > 80) px = Math.round(px / 4) * 4;
+  return px < 9 ? 9 : (px > 160 ? 160 : px);
 };
 
-UI.prototype._glyph = function (ch, px, style) {
-  var key = style + px + ch;
-  var g = this.glyphs[key];
+UI.prototype._face = function (px, st) {
+  var key = px * 4 + st, f = this.faces[key];
+  if (f) return f;
+  var i = FACE_OF[st], F = FACES[i], fam = this.fam[i];
+  // the embedded faces come in one weight each; style 1 gets a thin outline of its own colour instead of a second file
+  f = { px: px, st: st, font: (fam || st === 0 ? '' : F.bold) + px + 'px ' + (fam ? '"' + fam + '", ' : '') + F.sys, fat: fam && st === 1 ? px * 0.030 : 0, g: {} };
+  this.faces[key] = f;
+  return f;
+};
+
+/** Glyph number i of str. The character itself is only cut out of the string when it has to be drawn for the first time. */
+UI.prototype._glyph = function (f, code, str, i) {
+  var g = f.g[code];
   if (g) return g;
-  var ctx = this.ctx;
-  var font = (style === 2 ? 'italic bold ' : (style === 1 ? 'bold ' : '')) + px + 'px ' + FONT_FAMILY;
-  ctx.font = font;
+  var ch = str.charAt(i), ctx = this.ctx, px = f.px, pad = 2 + Math.ceil(px * 0.06);
+  ctx.font = f.font;
   var adv = ctx.measureText(ch).width;
-  var pad = 2 + (style === 2 ? Math.ceil(px * 0.16) : 0);
-  var cw = Math.ceil(adv) + pad * 2 + 2;
-  var chh = Math.ceil(px * 1.46) + 4;
-  if (ch === ' ') { g = { adv: adv, w: 0, h: 0, x: 0, y: 0, pad: pad }; this.glyphs[key] = g; return g; }
-  if (cw > this.scratch.width || chh > this.scratch.height) { this._ensureScratch(cw, chh); ctx = this.ctx; }
-  ctx.clearRect(0, 0, cw, chh);
-  ctx.font = font;
-  ctx.fillStyle = '#ffffff';
-  ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'left';
-  ctx.fillText(ch, pad, 2 + Math.round(px * 1.08));
-  var r = this._alloc(cw, chh);
-  if (!r) {
-    // atlas is full: start over (rare; only after lots of unique glyph/size combos)
+  g = f.g[code] = { adv: adv, w: 0, h: 0, x: 0, y: 0, pad: pad };
+  if (ch === ' ' || ch === '\u3000') return g;
+  var w = Math.min(256, Math.ceil(adv) + pad * 2 + 2), h = Math.min(256, Math.ceil(px * 1.30) + 4);
+  if (!this.shGlyph.alloc(w, h)) {
+    // the atlas is full: start over (rare, only after very many different sizes)
     this.flush();
     this._resetGlyphs();
-    r = this._alloc(cw, chh);
-    if (!r) return { adv: adv, w: 0, h: 0, x: 0, y: 0, pad: pad };
+    if (!this.shGlyph.alloc(w, h)) return g;
+    f.g = {}; f.g[code] = g;
+    this.faces[px * 4 + f.st] = f;
   }
-  this._upload(r.x, r.y, cw, chh);
-  g = { adv: adv, w: cw, h: chh, x: r.x, y: r.y, pad: pad };
-  this.glyphs[key] = g;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = ctx.strokeStyle = '#ffffff';
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillText(ch, pad, 2 + Math.round(px * 0.97));
+  if (f.fat) { ctx.lineWidth = f.fat; ctx.lineJoin = 'round'; ctx.strokeText(ch, pad, 2 + Math.round(px * 0.97)); }
+  g.x = this.shGlyph.ox; g.y = this.shGlyph.oy; g.w = w; g.h = h;
+  this._upload(g.x, g.y, w, h);
   return g;
 };
 
-UI.prototype._px = function (size) {
-  var px = Math.round(size * this.ppu / 2) * 2;
-  if (px < 10) px = 10;
-  if (px > 120) px = 120;
-  return px;
+/** Pair kerning in em between Latin letters a and b, which are number i - 1 and i of str. */
+UI.prototype._kern = function (st, a, b, str, i) {
+  if (a < 65 || b < 65 || a > 122 || b > 122) return 0;
+  var key = (st * 256 + a) * 256 + b, k = this.kern[key];
+  if (k === undefined) {
+    var f = this._face(100, st), ctx = this.ctx, s = str.substr(i - 1, 2);
+    ctx.font = f.font;
+    k = (ctx.measureText(s).width - ctx.measureText(s.charAt(0)).width - ctx.measureText(s.charAt(1)).width) / 100;
+    this.kern[key] = k = k === k ? k : 0;
+  }
+  return k;
 };
 
-/** style: 0 regular, 1 bold, 2 bold italic */
+/** Width in device pixels. */
+UI.prototype._width = function (str, f) {
+  var w = 0, prev = 0;
+  for (var i = 0; i < str.length; i++) {
+    var c = str.charCodeAt(i);
+    if (prev) w += this._kern(f.st, prev, c, str, i) * f.px;
+    w += this._glyph(f, c, str, i).adv;
+    prev = c;
+  }
+  return w;
+};
+
+/** Units per raster pixel of a face: one whole screen pixel when that is close enough, so that small letters stay sharp. */
+UI.prototype._k = function (size, f) {
+  var k = size / f.px;
+  return Math.abs(k * this.ppu - 1) < 0.05 ? 1 / this.ppu : k;
+};
+
+/** Width of a line in units. style as in text(). */
 UI.prototype.measure = function (str, size, style) {
-  str = String(str);
-  var px = this._px(size), k = size / px, w = 0;
-  if (style === undefined) style = 1;
-  for (var i = 0; i < str.length; i++) w += this._glyph(str.charAt(i), px, style).adv;
-  return w * k;
-};
-
-/* ------------------------------------------------------------------ icons */
-
-UI.prototype._icon = function (name, draw) {
-  var S = 64, ctx = this.ctx;
-  this._ensureScratch(S, S);
-  ctx = this.ctx;
-  ctx.clearRect(0, 0, S, S);
-  ctx.save();
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 6;
-  draw(ctx, S);
-  ctx.restore();
-  var r = this._alloc(S, S);
-  if (!r) return;
-  this._upload(r.x, r.y, S, S);
-  this.icons[name] = { x: r.x, y: r.y, w: S, h: S };
-};
-
-function poly(ctx, pts, close) {
-  ctx.beginPath();
-  ctx.moveTo(pts[0], pts[1]);
-  for (var i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-  if (close !== false) ctx.closePath();
-}
-
-UI.prototype._buildIcons = function () {
-  var self = this, PI = Math.PI;
-  function I(n, f) { self._icon(n, f); }
-  // currency: shard (cut gem)
-  I('shard', function (c) { poly(c, [32, 4, 54, 24, 32, 60, 10, 24]); c.fill(); c.globalCompositeOperation = 'destination-out'; c.lineWidth = 3; poly(c, [10, 24, 54, 24], false); c.stroke(); poly(c, [32, 4, 24, 24, 32, 60, 40, 24], true); c.stroke(); });
-  // core: hexagon with inner dot
-  I('core', function (c) { c.beginPath(); for (var i = 0; i < 6; i++) { var a = PI / 6 + i * PI / 3; c[i ? 'lineTo' : 'moveTo'](32 + Math.cos(a) * 27, 32 + Math.sin(a) * 27); } c.closePath(); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(32, 32, 14, 0, PI * 2); c.fill(); c.globalCompositeOperation = 'source-over'; c.beginPath(); c.arc(32, 32, 7, 0, PI * 2); c.fill(); });
-  I('lock', function (c) { c.lineWidth = 7; c.beginPath(); c.arc(32, 24, 12, PI, 0); c.lineTo(44, 30); c.moveTo(20, 24); c.lineTo(20, 30); c.stroke(); c.beginPath(); c.rect(12, 28, 40, 30); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(32, 41, 5, 0, PI * 2); c.fill(); c.fillRect(30, 42, 4, 9); });
-  I('check', function (c) { c.lineWidth = 10; poly(c, [10, 34, 25, 49, 54, 16], false); c.stroke(); });
-  I('close', function (c) { c.lineWidth = 9; poly(c, [14, 14, 50, 50], false); c.stroke(); poly(c, [50, 14, 14, 50], false); c.stroke(); });
-  I('star', function (c) { c.beginPath(); for (var i = 0; i < 10; i++) { var a = -PI / 2 + i * PI / 5, r = i % 2 ? 12 : 28; c[i ? 'lineTo' : 'moveTo'](32 + Math.cos(a) * r, 33 + Math.sin(a) * r); } c.closePath(); c.fill(); });
-  I('crown', function (c) { poly(c, [8, 48, 6, 18, 21, 32, 32, 10, 43, 32, 58, 18, 56, 48]); c.fill(); c.fillRect(8, 51, 48, 6); });
-  // knocked out: a Striker's head with crossed-out eyes (deliberately not a skull)
-  I('skull', function (c) {
-    c.fillRect(29, 3, 6, 11);
-    c.beginPath(); c.moveTo(19, 12); c.lineTo(45, 12); c.quadraticCurveTo(54, 12, 54, 21); c.lineTo(54, 45); c.quadraticCurveTo(54, 54, 45, 54);
-    c.lineTo(19, 54); c.quadraticCurveTo(10, 54, 10, 45); c.lineTo(10, 21); c.quadraticCurveTo(10, 12, 19, 12); c.fill();
-    c.globalCompositeOperation = 'destination-out'; c.lineWidth = 4.5; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(18, 23); c.lineTo(28, 33); c.moveTo(28, 23); c.lineTo(18, 33); c.moveTo(36, 23); c.lineTo(46, 33); c.moveTo(46, 23); c.lineTo(36, 33); c.stroke();
-    c.fillRect(22, 42, 20, 4);
-  });
-  I('head', function (c) { c.lineWidth = 6; c.beginPath(); c.arc(32, 32, 22, 0, PI * 2); c.stroke(); c.beginPath(); c.arc(32, 32, 7, 0, PI * 2); c.fill(); poly(c, [32, 2, 32, 14], false); c.stroke(); poly(c, [32, 50, 32, 62], false); c.stroke(); poly(c, [2, 32, 14, 32], false); c.stroke(); poly(c, [50, 32, 62, 32], false); c.stroke(); });
-  I('gear', function (c) { c.beginPath(); for (var i = 0; i < 16; i++) { var a = i * PI / 8 + PI / 16, r = (i % 2) ? 27 : 20; var a2 = a + PI / 8; c.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); c.lineTo(32 + Math.cos(a2) * r, 32 + Math.sin(a2) * r); } c.closePath(); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(32, 32, 9, 0, PI * 2); c.fill(); });
-  I('pause', function (c) { c.fillRect(16, 12, 11, 40); c.fillRect(37, 12, 11, 40); });
-  I('play', function (c) { poly(c, [18, 10, 54, 32, 18, 54]); c.fill(); });
-  I('back', function (c) { c.lineWidth = 9; poly(c, [38, 12, 18, 32, 38, 52], false); c.stroke(); });
-  I('next', function (c) { c.lineWidth = 9; poly(c, [26, 12, 46, 32, 26, 52], false); c.stroke(); });
-  I('jump', function (c) { c.lineWidth = 8; poly(c, [12, 34, 32, 14, 52, 34], false); c.stroke(); poly(c, [12, 52, 32, 32, 52, 52], false); c.stroke(); });
-  I('slide', function (c) { c.lineWidth = 8; poly(c, [12, 14, 32, 34, 52, 14], false); c.stroke(); c.fillRect(8, 46, 48, 8); });
-  I('reload', function (c) { c.lineWidth = 7; c.beginPath(); c.arc(32, 32, 20, -PI * 0.35, PI * 1.25); c.stroke(); poly(c, [34, 2, 52, 14, 32, 24]); c.fill(); });
-  I('aim', function (c) { c.lineWidth = 5; c.beginPath(); c.arc(32, 32, 24, 0, PI * 2); c.stroke(); poly(c, [32, 8, 32, 24], false); c.stroke(); poly(c, [32, 40, 32, 56], false); c.stroke(); poly(c, [8, 32, 24, 32], false); c.stroke(); poly(c, [40, 32, 56, 32], false); c.stroke(); });
-  I('fire', function (c) { // bullet
-    c.beginPath(); c.moveTo(24, 58); c.lineTo(24, 26); c.quadraticCurveTo(24, 10, 32, 4); c.quadraticCurveTo(40, 10, 40, 26); c.lineTo(40, 58); c.closePath(); c.fill();
-    c.globalCompositeOperation = 'destination-out'; c.fillRect(22, 44, 20, 4);
-  });
-  I('swap', function (c) { c.lineWidth = 6; poly(c, [10, 22, 50, 22], false); c.stroke(); poly(c, [40, 10, 54, 22, 40, 34]); c.fill(); poly(c, [54, 42, 14, 42], false); c.stroke(); poly(c, [24, 30, 10, 42, 24, 54]); c.fill(); });
-  I('plus', function (c) { c.fillRect(25, 8, 14, 48); c.fillRect(8, 25, 48, 14); });
-  I('bolt', function (c) { poly(c, [38, 2, 12, 36, 28, 36, 22, 62, 52, 26, 35, 26]); c.fill(); });
-  I('orb', function (c) { c.beginPath(); c.arc(32, 36, 22, 0, PI * 2); c.fill(); c.fillRect(27, 4, 10, 12); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(25, 29, 6, 0, PI * 2); c.fill(); });
-  I('stun', function (c) { c.beginPath(); for (var i = 0; i < 16; i++) { var a = i * PI / 8, r = i % 2 ? 13 : 29; c[i ? 'lineTo' : 'moveTo'](32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } c.closePath(); c.fill(); });
-  I('blade', function (c) { poly(c, [50, 4, 58, 12, 26, 46, 18, 38]); c.fill(); c.lineWidth = 6; poly(c, [12, 34, 30, 52], false); c.stroke(); poly(c, [16, 48, 6, 58], false); c.stroke(); });
-  I('gift', function (c) { c.fillRect(8, 22, 48, 10); c.fillRect(12, 35, 40, 23); c.lineWidth = 5; c.beginPath(); c.arc(23, 14, 8, 0, PI * 2); c.stroke(); c.beginPath(); c.arc(41, 14, 8, 0, PI * 2); c.stroke(); c.globalCompositeOperation = 'destination-out'; c.fillRect(29, 22, 6, 36); });
-  I('list', function (c) { for (var i = 0; i < 3; i++) { c.beginPath(); c.arc(13, 16 + i * 16, 5, 0, PI * 2); c.fill(); c.fillRect(24, 12 + i * 16, 32, 8); } });
-  I('capsule', function (c) { c.beginPath(); c.arc(32, 22, 18, PI, 0); c.lineTo(50, 28); c.lineTo(14, 28); c.closePath(); c.fill(); c.beginPath(); c.arc(32, 42, 18, 0, PI); c.lineTo(14, 34); c.lineTo(50, 34); c.closePath(); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(32, 31, 6, 0, PI * 2); c.fill(); });
-  I('trophy', function (c) { c.beginPath(); c.moveTo(16, 8); c.lineTo(48, 8); c.lineTo(46, 26); c.quadraticCurveTo(44, 40, 32, 40); c.quadraticCurveTo(20, 40, 18, 26); c.closePath(); c.fill(); c.fillRect(28, 38, 8, 12); c.fillRect(18, 50, 28, 7); c.lineWidth = 5; c.beginPath(); c.arc(14, 18, 8, PI * 0.5, PI * 1.5); c.stroke(); c.beginPath(); c.arc(50, 18, 8, -PI * 0.5, PI * 0.5); c.stroke(); });
-  I('sound', function (c) { poly(c, [8, 24, 20, 24, 34, 10, 34, 54, 20, 40, 8, 40]); c.fill(); c.lineWidth = 5; c.beginPath(); c.arc(34, 32, 12, -PI * 0.3, PI * 0.3); c.stroke(); c.beginPath(); c.arc(34, 32, 22, -PI * 0.3, PI * 0.3); c.stroke(); });
-  I('music', function (c) { c.fillRect(24, 8, 6, 36); c.fillRect(24, 8, 26, 8); c.fillRect(44, 8, 6, 30); c.beginPath(); c.arc(19, 46, 10, 0, PI * 2); c.fill(); c.beginPath(); c.arc(39, 40, 10, 0, PI * 2); c.fill(); });
-  I('flame', function (c) { c.beginPath(); c.moveTo(32, 2); c.quadraticCurveTo(58, 28, 50, 46); c.quadraticCurveTo(44, 62, 32, 62); c.quadraticCurveTo(20, 62, 14, 46); c.quadraticCurveTo(10, 32, 22, 22); c.quadraticCurveTo(24, 34, 30, 32); c.quadraticCurveTo(26, 16, 32, 2); c.fill(); });
-  I('clock', function (c) { c.lineWidth = 6; c.beginPath(); c.arc(32, 32, 24, 0, PI * 2); c.stroke(); poly(c, [32, 16, 32, 32, 44, 40], false); c.stroke(); });
-  I('user', function (c) { c.beginPath(); c.arc(32, 20, 13, 0, PI * 2); c.fill(); c.beginPath(); c.arc(32, 62, 24, PI, 0); c.fill(); });
-  I('info', function (c) { c.beginPath(); c.arc(32, 32, 27, 0, PI * 2); c.fill(); c.globalCompositeOperation = 'destination-out'; c.fillRect(28, 28, 8, 20); c.beginPath(); c.arc(32, 19, 5, 0, PI * 2); c.fill(); });
-  I('up', function (c) { poly(c, [32, 8, 56, 40, 40, 40, 40, 58, 24, 58, 24, 40, 8, 40]); c.fill(); });
-  I('down', function (c) { poly(c, [32, 56, 56, 24, 40, 24, 40, 6, 24, 6, 24, 24, 8, 24]); c.fill(); });
-  I('tri', function (c) { poly(c, [32, 50, 12, 18, 52, 18]); c.fill(); });
-  I('gun', function (c) { c.fillRect(6, 18, 50, 13); c.fillRect(48, 14, 8, 6); poly(c, [12, 31, 28, 31, 24, 54, 10, 54]); c.fill(); c.lineWidth = 4; c.beginPath(); c.arc(34, 33, 7, 0, PI); c.stroke(); });
-  I('paint', function (c) { c.beginPath(); c.arc(32, 32, 26, 0, PI * 2); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(21, 24, 5, 0, PI * 2); c.arc(36, 17, 5, 0, PI * 2); c.arc(46, 30, 5, 0, PI * 2); c.fill(); c.beginPath(); c.arc(38, 46, 8, 0, PI * 2); c.fill(); });
-  I('exit', function (c) { c.lineWidth = 7; poly(c, [36, 10, 12, 10, 12, 54, 36, 54], false); c.stroke(); poly(c, [28, 32, 56, 32], false); c.stroke(); poly(c, [44, 20, 56, 32, 44, 44], false); c.stroke(); });
-  I('dot', function (c) { c.beginPath(); c.arc(32, 32, 30, 0, PI * 2); c.fill(); });
+  var f = this._face(this._px(size), style === undefined ? 1 : style);
+  return this._width(String(str), f) * this._k(size, f);
 };
 
 /* ------------------------------------------------------------------ frame */
@@ -309,41 +322,50 @@ UI.prototype.feed = function (events) {
   for (var i = 0; i < events.length; i++) {
     var e = events[i], x = e.x / s, y = e.y / s;
     if (e.t === 's') {
-      if (p.id === -1) { p.id = e.id; p.x = p.sx = x; p.y = p.sy = y; p.down = true; p.pressed = true; p.moved = 0; }
+      // the newest finger counts: a thumb that still rests on the stick must not block the buttons of the pause menu
+      p.id = e.id; p.x = p.sx = x; p.y = p.sy = y; p.down = true; p.pressed = true; p.moved = 0;
     } else if (e.id === p.id) {
       p.dx += x - p.x; p.dy += y - p.y;
       p.x = x; p.y = y;
       var d = Math.abs(x - p.sx) + Math.abs(y - p.sy);
       if (d > p.moved) p.moved = d;
       if (e.t === 'e') { p.down = false; p.released = true; p.tap = p.moved < 14; p.id = -1; }
+      else if (e.t === 'c') this.letGo();                  // taken away by the system: no tap
     }
   }
 };
 
+/** A new screen: a finger that was put down on the last one must not press anything here when it is lifted. */
+UI.prototype.letGo = function () { var p = this.ptr; p.id = -1; p.down = p.pressed = p.released = p.tap = false; };
+
 UI.prototype.begin = function (dt) {
-  var gl = this.gl;
+  var gl = this.gl, gr = INK.r.grain;
   this.dt = dt;
   this.time += dt;
-  this.n = 0;
+  this.n = 0; this.draws = 0;
   this.tex = this.atlasTex;
   this.alpha = 1;
   this.inputOn = true;
+  this.ptr.felt = false;
   this.clips.length = 0;
+  if (this.fontsNew) { this.fontsNew = false; this.kern = {}; this._resetGlyphs(); }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, this.P.canvas.width, this.P.canvas.height);
   gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
   gl.disable(gl.SCISSOR_TEST);
   gl.depthMask(false);
-  gl.enable(gl.BLEND);
-  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(this.prog.p);
   this.r._attribs(5);
-  gl.uniform2f(this.prog.u.uInv, 2 / this.W, 2 / this.H);
   gl.uniform1f(this.prog.u.uAA, 0.7 / this.ppu);
   gl.uniform1i(this.prog.u.uTex, 0);
+  gl.uniform4f(this.prog.u.uGrain, gr[0] / AW, gr[1] / AH, gr[2] / AW, gr[3] / AH);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+  if (this.inkOn === false && Loader.has(INK.file)) this._loadInk();
+  gl.viewport(0, 0, this.P.canvas.width, this.P.canvas.height);
+  gl.uniform2f(this.prog.u.uInv, 2 / this.W, 2 / this.H);
+  gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 };
 
 UI.prototype.flush = function () {
@@ -358,7 +380,7 @@ UI.prototype.flush = function () {
   gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 64, 32);
   gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 64, 48);
   gl.drawElements(gl.TRIANGLES, this.n * 6, gl.UNSIGNED_SHORT, 0);
-  this.n = 0;
+  this.n = 0; this.draws++;
 };
 
 UI.prototype.end = function () {
@@ -378,9 +400,13 @@ UI.prototype._setTex = function (tex) {
   }
 };
 
+UI.prototype._scissor = function (c) {
+  var k = this.ppu, ch = this.P.canvas.height;
+  this.gl.scissor(Math.floor(c[0] * k), Math.floor(ch - (c[1] + c[3]) * k), Math.max(0, Math.ceil(c[2] * k)), Math.max(0, Math.ceil(c[3] * k)));
+};
+
 UI.prototype.pushClip = function (x, y, w, h) {
   this.flush();
-  var gl = this.gl, k = this.ppu, ch = this.P.canvas.height;
   if (this.clips.length) {
     var c = this.clips[this.clips.length - 1];
     var x1 = Math.max(x, c[0]), y1 = Math.max(y, c[1]);
@@ -388,18 +414,15 @@ UI.prototype.pushClip = function (x, y, w, h) {
     x = x1; y = y1; w = Math.max(0, x2 - x1); h = Math.max(0, y2 - y1);
   }
   this.clips.push([x, y, w, h]);
-  gl.enable(gl.SCISSOR_TEST);
-  gl.scissor(Math.floor(x * k), Math.floor(ch - (y + h) * k), Math.max(0, Math.ceil(w * k)), Math.max(0, Math.ceil(h * k)));
+  this.gl.enable(this.gl.SCISSOR_TEST);
+  this._scissor(this.clips[this.clips.length - 1]);
 };
 
 UI.prototype.popClip = function () {
   this.flush();
-  var gl = this.gl, k = this.ppu, ch = this.P.canvas.height;
   this.clips.pop();
-  if (this.clips.length) {
-    var c = this.clips[this.clips.length - 1];
-    gl.scissor(Math.floor(c[0] * k), Math.floor(ch - (c[1] + c[3]) * k), Math.max(0, Math.ceil(c[2] * k)), Math.max(0, Math.ceil(c[3] * k)));
-  } else gl.disable(gl.SCISSOR_TEST);
+  if (this.clips.length) this._scissor(this.clips[this.clips.length - 1]);
+  else this.gl.disable(this.gl.SCISSOR_TEST);
 };
 
 /* ------------------------------------------------------------- primitives */
@@ -429,11 +452,9 @@ UI.prototype._q = function (x0, y0, x1, y1, x2, y2, x3, y3, lx, ly, hx, hy, rad,
   this.n++;
 };
 
-/**
- * Rounded rectangle. o: { r (radius), a (alpha), c2 (bottom colour), a2 (bottom alpha), stroke (px), skew, soft }
- */
+/** Rounded rectangle. o: { r (radius), a (alpha), c2 (bottom colour), a2 (bottom alpha), stroke, skew, soft } */
 UI.prototype.rect = function (x, y, w, h, col, o) {
-  o = o || {};
+  o = o || NONE;
   var a = o.a === undefined ? 1 : o.a;
   var c2 = o.c2 === undefined ? col : o.c2;
   var a2 = o.a2 === undefined ? a : o.a2;
@@ -447,6 +468,11 @@ UI.prototype.rect = function (x, y, w, h, col, o) {
   var cx = x + hx + sk / 2, cy = y + hy;
   this._q(cx - lx + skp, cy - ly, cx + lx + skp, cy - ly, cx + lx - skp, cy + ly, cx - lx - skp, cy + ly,
     lx, ly, hx, hy, rad, o.stroke || 0, 0, soft, col, a, c2, a2, 0, 0, 0, 0);
+};
+
+/** Rectangle whose alpha runs from a0 (left) to a1 (right). */
+UI.prototype.fade = function (x, y, w, h, col, a0, a1) {
+  this._q(x, y + h, x, y, x + w, y, x + w, y + h, h / 2, w / 2, h, w, 0, 0, 0, 0, col, a0, col, a1, 0, 0, 0, 0);
 };
 
 UI.prototype.circle = function (cx, cy, r, col, a, stroke, soft) {
@@ -470,95 +496,353 @@ UI.prototype.line = function (x1, y1, x2, y2, w, col, a) {
 /** Arc from angle a0 to a1 (radians, 0 = up, clockwise). */
 UI.prototype.arc = function (cx, cy, r, w, a0, a1, col, a) {
   var span = a1 - a0;
-  if (Math.abs(span) < 0.001) return;
-  var n = Math.max(2, Math.ceil(Math.abs(span) / 0.2));
-  var px = cx + Math.sin(a0) * r, py = cy - Math.cos(a0) * r;
+  if (Math.abs(span) < 0.001 || !(a > 0)) return;
+  // slices of a ring that share their edges, so a translucent arc shows no seams
+  var n = Math.ceil(Math.abs(span) / 0.5), step = span / n, R = r + w / 2, pad = 1.5 / this.ppu, ro = (R + pad) / Math.cos(step / 2), ri = Math.max(0, r - w / 2 - pad);
+  var cr = ((col >> 16) & 255) / 255, cg = ((col >> 8) & 255) / 255, cb = (col & 255) / 255, s0 = Math.sin(a0), c0 = Math.cos(a0);
+  a *= this.alpha;
   for (var i = 1; i <= n; i++) {
-    var t = a0 + span * i / n;
-    var x = cx + Math.sin(t) * r, y = cy - Math.cos(t) * r;
-    this.line(px, py, x, y, w, col, a);
-    px = x; py = y;
+    var t = a0 + step * i, s1 = Math.sin(t), c1 = Math.cos(t);
+    if (this.n >= MAX_BATCH) this.flush();
+    this._ring(0, cx, cy, s0 * ro, -c0 * ro, R, w, cr, cg, cb, a); this._ring(16, cx, cy, s1 * ro, -c1 * ro, R, w, cr, cg, cb, a);
+    this._ring(32, cx, cy, s1 * ri, -c1 * ri, R, w, cr, cg, cb, a); this._ring(48, cx, cy, s0 * ri, -c0 * ri, R, w, cr, cg, cb, a);
+    this.n++;
+    s0 = s1; c0 = c1;
   }
 };
 
-/** Full-screen vignette: transparent at radius `inner`, full colour at `outer` (1 = screen edge centre). */
-UI.prototype.vignette = function (col, a, inner, outer) {
+/** One corner of a slice for arc(): the plain shape is a circle of radius R of which only the outer w units are filled. */
+UI.prototype._ring = function (k, cx, cy, x, y, R, w, r, g, b, a) {
+  var d = this.data, o = this.n * 64 + k;
+  d[o] = cx + x; d[o + 1] = cy + y; d[o + 2] = 0; d[o + 3] = 0; d[o + 4] = r; d[o + 5] = g; d[o + 6] = b; d[o + 7] = a;
+  d[o + 8] = x; d[o + 9] = y; d[o + 10] = R; d[o + 11] = R; d[o + 12] = R; d[o + 13] = w; d[o + 14] = 0; d[o + 15] = 0;
+};
+
+/** Ink that creeps in from the screen edge: clear at radius `inner`, full at `outer` (1 = middle of an edge). */
+UI.prototype.vignette = function (col, a, inner, outer, rough) {
   var W = this.W, H = this.H;
-  this._q(0, 0, W, 0, W, H, 0, H, 1, 1, 1, 1, inner, outer, 3, 0, col, a, col, a, 0, 0, 0, 0);
+  this._setTex(this.atlasTex);
+  this._q(0, 0, W, 0, W, H, 0, H, 1, 1, 1, 1, inner, outer, 3, rough === undefined ? 0.5 : rough, col, a, col, a, 0, 0, W / 1500, H / 1500);
 };
 
 /**
- * Text. y is the vertical centre of the capitals.
- * o: { al: 'l'|'c'|'r', st: 0|1|2 (regular / bold / bold italic), a, sh (shadow alpha), maxW, ls (letter spacing), sc (extra scale) }
+ * Paper, or any other colour with paper grain. o: { r, a, c2, deckle: roughness of the edge in units, soft: feathering }
+ * The grain is pinned to the sheet, so a moving panel takes its fibres along.
+ */
+UI.prototype.fibre = function (x, y, w, h, col, o) {
+  o = o || NONE;
+  var a = o.a === undefined ? 1 : o.a, dk = o.deckle === undefined ? 1.6 : o.deckle, soft = o.soft || 0;
+  var pad = 1.5 / this.ppu + soft + dk * 0.5, hx = w / 2, hy = h / 2, lx = hx + pad, ly = hy + pad, cx = x + hx, cy = y + hy;
+  var su = (w * 0.013) % 1, sv = (h * 0.017) % 1;   // sheets of different size show different fibres
+  this._setTex(this.atlasTex);
+  this._q(cx - lx, cy - ly, cx + lx, cy - ly, cx + lx, cy + ly, cx - lx, cy + ly, lx, ly, hx, hy, Math.min(o.r || 0, hx, hy), dk, 5, soft,
+    col, a, o.c2 === undefined ? col : o.c2, a, su, sv, su + lx * 2 / GRAIN, sv + ly * 2 / GRAIN);
+};
+
+/**
+ * One leaf of an accordion-folded sheet: the left and right edges sit dl and dr units lower, and the colour runs from
+ * the left edge (col) to the right one (c2). o: { a, c2, deckle }
+ */
+UI.prototype.leaf = function (x, y, w, h, dl, dr, col, o) {
+  o = o || NONE;
+  var a = o.a === undefined ? 1 : o.a, dk = o.deckle === undefined ? 1.2 : o.deckle, pad = 1.5 / this.ppu + dk * 0.5;
+  var hx = h / 2, hy = w / 2, su = (x * 0.013) % 1, sv = (w * 0.017) % 1;
+  this._setTex(this.atlasTex);
+  this._q(x - pad, y + h + dl + pad, x - pad, y + dl - pad, x + w + pad, y + dr - pad, x + w + pad, y + h + dr + pad,
+    hx + pad, hy + pad, hx, hy, 0, dk, 5, 0, col, a, o.c2 === undefined ? col : o.c2, a, su, sv, su + h / GRAIN, sv + w / GRAIN);
+};
+
+/** One region of the ink sheet, stretched into a rectangle. o: { flipX, flipY, c2 } */
+UI.prototype.mark = function (name, x, y, w, h, col, a, o) {
+  var r = INK.r[name];
+  if (!this.inkOn || !r) return false;
+  this._setTex(this.atlasTex);
+  var u0 = r[0] / AW, v0 = r[1] / AH, u1 = (r[0] + r[2]) / AW, v1 = (r[1] + r[3]) / AH, t;
+  if (o && o.flipX) { t = u0; u0 = u1; u1 = t; }
+  if (o && o.flipY) { t = v0; v0 = v1; v1 = t; }
+  if (a === undefined) a = 1;
+  this._q(x, y, x + w, y, x + w, y + h, x, y + h, 0, 0, 1, 1, 0, 0, 1, 0, col, a, o && o.c2 !== undefined ? o.c2 : col, a, u0, v0, u1, v1);
+  return true;
+};
+
+// atlas pixels that may not be stretched at either end of a brush mark, and how much of its width is used: the last wisps
+// of the dry tails are left out, so that a mark really ends where its value ends
+var CAPS = { stroke: [60, 120, 500], line: [34, 110, 372], block: [40, 64, 400], plate: [36, 52, 356] };
+
+/** A brush stroke of any length: the ragged ends keep their proportions, the middle is stretched. */
+UI.prototype.brush = function (name, x, y, w, h, col, a, c2) {
+  // the long dry tail of the thin line needs room; a short dash is cut from the broad stroke instead
+  if (name === 'line' && w < h * 13) name = 'stroke';
+  var r = INK.r[name], cap = CAPS[name];
+  if (a === undefined) a = 1;
+  if (c2 === undefined) c2 = col;
+  if (w <= 0) return;
+  if (!this.inkOn) { this.rect(x + 1, y + h * 0.14, Math.max(0, w - 2), h * 0.72, col, { r: h * 0.2, a: a, c2: c2 }); return; }
+  this._setTex(this.atlasTex);
+  var k = h / r[3], l = cap[0] * k, t = cap[1] * k, f = Math.min(1, w / (l + t));
+  l *= f; t *= f;
+  var v0 = r[1] / AH, v1 = (r[1] + r[3]) / AH, u0 = r[0] / AW, u1 = (r[0] + cap[0]) / AW, u2 = (r[0] + cap[2] - cap[1]) / AW, u3 = (r[0] + cap[2]) / AW;
+  var x1 = x + l, x2 = x + w - t, x3 = x + w, y1 = y + h;
+  this._q(x, y, x1, y, x1, y1, x, y1, 0, 0, 1, 1, 0, 0, 1, 0, col, a, c2, a, u0, v0, u1, v1);
+  if (x2 > x1 + 0.01) this._q(x1, y, x2, y, x2, y1, x1, y1, 0, 0, 1, 1, 0, 0, 1, 0, col, a, c2, a, u1, v0, u2, v1);
+  this._q(x2, y, x3, y, x3, y1, x2, y1, 0, 0, 1, 1, 0, 0, 1, 0, col, a, c2, a, u2, v0, u3, v1);
+};
+
+/** Dividing rule with a folded lozenge in the middle, centred on cx. */
+UI.prototype.rule = function (cx, y, w, col, a) {
+  if (a === undefined) a = 1;
+  if (!this.inkOn) { this.fade(cx - w / 2, y - 0.4, w / 2, 0.8, col, 0, a); this.fade(cx, y - 0.4, w / 2, 0.8, col, a, 0); return; }
+  var r = INK.r.hair, m = 34, k = 0.5, hw = m * k / 2, hh = r[3] * k / 2, side = (r[2] - m) / 2;
+  var v0 = r[1] / AH, v1 = (r[1] + r[3]) / AH, u0 = r[0] / AW, u1 = (r[0] + side) / AW, u2 = (r[0] + side + m) / AW, u3 = (r[0] + r[2]) / AW;
+  this._setTex(this.atlasTex);
+  this._q(cx - w / 2, y - hh, cx - hw, y - hh, cx - hw, y + hh, cx - w / 2, y + hh, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u0, v0, u1, v1);
+  this._q(cx - hw, y - hh, cx + hw, y - hh, cx + hw, y + hh, cx - hw, y + hh, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u1, v0, u2, v1);
+  this._q(cx + hw, y - hh, cx + w / 2, y - hh, cx + w / 2, y + hh, cx + hw, y + hh, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u2, v0, u3, v1);
+};
+
+/** Thin gilt frame just inside a rectangle, with folded corners. */
+UI.prototype.frame = function (x, y, w, h, col, a, inset, corner) {
+  var i = inset === undefined ? 5 : inset, c = corner === undefined ? 22 : corner;
+  x += i; y += i; w -= i * 2; h -= i * 2;
+  if (!this.inkOn || !c || w < c * 2.4 || h < c * 2.2) { this.rect(x, y, w, h, col, { a: a, stroke: 0.8 }); return; }
+  this.mark('corner', x, y, c, c, col, a, NONE);
+  this.mark('corner', x + w - c, y, c, c, col, a, FX);
+  this.mark('corner', x, y + h - c, c, c, col, a, FY);
+  this.mark('corner', x + w - c, y + h - c, c, c, col, a, FXY);
+  // the drawn corners fade out where the plain rules take over
+  var e = c * 0.72, g = c * 0.05;
+  this.rect(x + e, y + g - 0.4, w - e * 2, 0.8, col, { a: a }); this.rect(x + e, y + h - g - 0.4, w - e * 2, 0.8, col, { a: a });
+  this.rect(x + g - 0.4, y + e, 0.8, h - e * 2, col, { a: a }); this.rect(x + w - g - 0.4, y + e, 0.8, h - e * 2, col, { a: a });
+};
+var FX = { flipX: 1 }, FY = { flipY: 1 }, FXY = { flipX: 1, flipY: 1 };
+
+/** The shadow of large letters is laid down in several thin passes, so that it has no hard edge: offsets in parts of the size. */
+var SOFT = [0, 0.02, -0.03, 0.035, 0.03, 0.035, 0, 0.06, 0, 0.09];
+
+/**
+ * One line of text. y is the vertical centre of the capitals. Returns the width.
+ * o: { al: 'l'|'c'|'r', st: 0 small | 1 strong | 2 serif | 3 brush, a, maxW: shrink to this width, ls: letter spacing,
+ *      sc: extra scale for animations, c2: bottom colour, sh: soft shadow alpha, ol: outline alpha (for text over the 3D view), olc }
  */
 UI.prototype.text = function (str, x, y, size, col, o) {
+  if (str === undefined || str === null) return 0;
   str = String(str);
-  o = o || {};
-  var st = o.st === undefined ? 1 : o.st;
-  var a = o.a === undefined ? 1 : o.a;
-  var ls = o.ls || 0;
-  var px = this._px(size);
-  var k = size / px;
-  var i, g, w = 0, n = str.length;
-  for (i = 0; i < n; i++) w += this._glyph(str.charAt(i), px, st).adv;
-  w = w * k + ls * (n - 1);
-  if (o.maxW && w > o.maxW) { var f = o.maxW / w; k *= f; ls *= f; w = o.maxW; size *= f; }
-  if (o.sc) { k *= o.sc; ls *= o.sc; w *= o.sc; size *= o.sc; }
-  var al = o.al || 'l';
-  var penX = al === 'c' ? x - w / 2 : (al === 'r' ? x - w : x);
-  var top = y + size * 0.36 - (2 + Math.round(px * 1.08)) * k;
-  this._setTex(this.atlasTex);
-  var sh = o.sh === undefined ? 0 : o.sh;
-  var pass = sh > 0 ? 0 : 1;
-  for (; pass < 2; pass++) {
-    var pxn = penX, off = pass === 0 ? Math.max(0.6, size * 0.06) : 0;
-    var c = pass === 0 ? 0x05070f : col, al2 = pass === 0 ? a * sh : a;
-    for (i = 0; i < n; i++) {
-      g = this._glyph(str.charAt(i), px, st);
-      if (g.w) {
-        var gx = pxn - g.pad * k + off, gy = top + off, gw = g.w * k, gh = g.h * k;
-        this._q(gx, gy, gx + gw, gy, gx + gw, gy + gh, gx, gy + gh, 0, 0, 1, 1, 0, 0, 1, 0, c, al2, o.c2 === undefined || pass === 0 ? c : o.c2, al2,
-          g.x / ATLAS_W, g.y / ATLAS_H, (g.x + g.w) / ATLAS_W, (g.y + g.h) / ATLAS_H);
-      }
-      pxn += g.adv * k + ls;
-    }
+  o = o || NONE;
+  var st = o.st === undefined ? 1 : o.st, a = o.a === undefined ? 1 : o.a, ls = o.ls || 0, n = str.length;
+  if (!n || a <= 0.003) return 0;
+  var f = this._face(this._px(size), st), k = this._k(size, f), w = this._width(str, f) * k + ls * (n - 1), ppu = this.ppu, snap;
+  if (o.maxW && w > o.maxW) {
+    size *= o.maxW / w; ls *= o.maxW / w;
+    f = this._face(this._px(size), st);
+    k = this._k(size, f);
+    w = this._width(str, f) * k + ls * (n - 1);
+    if (w > o.maxW) { k *= o.maxW / w; ls *= o.maxW / w; w = o.maxW; }
   }
+  if (o.sc) { k *= o.sc; ls *= o.sc; w *= o.sc; size *= o.sc; }
+  snap = !o.sc && Math.abs(k * ppu - 1) < 1e-6;
+  var penX = o.al === 'c' ? x - w / 2 : (o.al === 'r' ? x - w : x);
+  var top = y + size * 0.36 - (2 + Math.round(f.px * 0.97)) * k;
+  if (snap) top = Math.round(top * ppu) / ppu;
+  this._setTex(this.atlasTex);
+  if (o.sh) {
+    var shc = o.shc === undefined ? 0x0d0907 : o.shc;
+    if (size < 26) this._run(str, f, penX, top + Math.max(0.7, size * 0.07), k, ls, shc, a * o.sh, undefined, snap);
+    else for (var q = 0; q < SOFT.length; q += 2) this._run(str, f, penX + SOFT[q] * size, top + SOFT[q + 1] * size, k, ls, shc, a * o.sh * 0.34, undefined, false);
+  }
+  if (o.ol) {
+    var e = Math.max(0.55, Math.min(1.1, size * 0.055)), oc = o.olc === undefined ? 0x0d0907 : o.olc, oa = a * o.ol;
+    this._run(str, f, penX - e, top - e * 0.6, k, ls, oc, oa, undefined, false); this._run(str, f, penX + e, top - e * 0.6, k, ls, oc, oa, undefined, false);
+    this._run(str, f, penX - e, top + e, k, ls, oc, oa, undefined, false); this._run(str, f, penX + e, top + e, k, ls, oc, oa, undefined, false);
+  }
+  this._run(str, f, penX, top, k, ls, col, a, o.c2, snap);
   return w;
 };
 
-/** Word-wrapped text; returns the number of lines drawn. y = centre of the first line. */
-UI.prototype.textWrap = function (str, x, y, size, col, maxW, lineH, o) {
+UI.prototype._run = function (str, f, x, top, k, ls, col, a, c2, snap) {
+  var prev = 0, ppu = this.ppu, n = str.length;
+  if (c2 === undefined) c2 = col;
+  for (var i = 0; i < n; i++) {
+    var c = str.charCodeAt(i), g;
+    if (prev) x += this._kern(f.st, prev, c, str, i) * f.px * k;
+    g = this._glyph(f, c, str, i);
+    prev = c;
+    if (g.w) {
+      var gx = x - g.pad * k, gw = g.w * k, gh = g.h * k;
+      if (snap) gx = Math.round(gx * ppu) / ppu;
+      this._q(gx, top, gx + gw, top, gx + gw, top + gh, gx, top + gh, 0, 0, 1, 1, 0, 0, 1, 0, col, a, c2, a, g.x / AW, g.y / AH, (g.x + g.w) / AW, (g.y + g.h) / AH);
+    }
+    x += g.adv * k + ls;
+  }
+};
+
+/** Characters below each other, as on a hanging scroll. y = top of the first one. Returns the height. */
+UI.prototype.textV = function (str, cx, y, size, col, o) {
+  var gap = size * (1 + ((o && o.gap) || 0.06)), oo = {}, k;
+  if (o) for (k in o) oo[k] = o[k];
+  oo.al = 'c'; oo.maxW = 0;
+  for (var i = 0, cy = y + size * 0.52; i < str.length; i++) {
+    var ch = str.charAt(i), stop = '，。、'.indexOf(ch) >= 0;
+    // in vertical lines commas and full stops hang in the upper right corner of their square
+    if (stop) this.text(ch, cx + size * 0.52, cy - size * 0.42, size, col, oo);
+    else this.text(ch, '：；'.indexOf(ch) >= 0 ? cx + size * 0.3 : cx, cy, size, col, oo);
+    cy += stop ? gap * 0.62 : gap;
+  }
+  return cy - y - size * 0.52;
+};
+
+/** Cuts a Chinese sentence into vertical columns of at most per characters, at its punctuation where possible. */
+UI.prototype.columns = function (str, per) {
+  var key = str + '|v' + per, out = this.wraps[key], part = str.match(/[^，。：；？！]+[，。：；？！]*/g) || [str], cur = '', i;
+  if (out) return out;
+  out = this.wraps[key] = [];
+  for (i = 0; i < part.length; i++) {
+    if (cur && cur.length + part[i].length > per) { out.push(cur); cur = ''; }
+    cur += part[i];
+    while (cur.length > per + 1) { out.push(cur.substr(0, per)); cur = cur.substr(per); }
+  }
+  if (cur) out.push(cur);
+  return out;
+};
+
+var NO_START = '，。、；：！？）》」』”’…—·,.;:!?)%', NO_END = '（《「『“‘(';
+
+var PAUSE = '，。；：！？、」…,.;:!?';
+
+/** Sets tokens in `rows` lines of similar length; a break after a comma or full stop is worth some unevenness. */
+function even(tok, wid, rows, maxW) {
+  var n = tok.length, sum = [0], cost = [0], from = [], i, j, r, out = [];
+  for (i = 0; i < n; i++) sum.push(sum[i] + wid[i]);
+  var avg = sum[n] / rows;
+  for (i = 1; i <= n; i++) cost.push(1e9);
+  for (r = 1; r <= rows; r++) {
+    var next = [], back = [];
+    for (i = 0; i <= n; i++) {
+      next.push(1e9); back.push(0);
+      if (i < n && r === rows) continue;
+      var last = i && tok[i - 1] === ' ' ? i - 1 : i, w0 = last ? tok[last - 1] : '', end = w0.charAt(w0.length - 1);
+      var p = i === n || PAUSE.indexOf(end) >= 0 ? 0 : (end.charCodeAt(0) > 0x2E80 ? 0.45 : 0.06);
+      if (p === 0.06 && last > 2 && '.!?'.indexOf(tok[last - 3].charAt(tok[last - 3].length - 1)) >= 0) p = 0.2;      // one word of the next sentence
+      for (j = 0; j < last; j++) {
+        if (cost[j] >= 1e9) continue;
+        var w = sum[last] - sum[tok[j] === ' ' ? j + 1 : j], d = (w - avg) / avg, c = cost[j] + d * d + p;
+        if (w <= maxW && c < next[i]) { next[i] = c; back[i] = j; }
+      }
+    }
+    cost = next; from.push(back);
+  }
+  if (cost[n] >= 1e9) return null;
+  for (i = n, r = rows - 1; r >= 0; r--) { j = from[r][i]; out.unshift(tok.slice(j, i).join('').replace(/^ +| +$/g, '')); i = j; }
+  return out;
+}
+
+/** Breaks a text into lines no wider than maxW (balance: of similar length). The result is cached; do not change it. */
+UI.prototype.wrap = function (str, size, st, maxW, balance) {
   str = String(str);
-  var st = (o && o.st !== undefined) ? o.st : 0;
-  var words = [], i, cur = '';
-  // split on spaces; CJK characters wrap individually
+  var key = str + '|' + size + '|' + st + '|' + Math.round(maxW) + (balance ? 'b' : ''), hit = this.wraps[key];
+  if (hit) return hit;
+  if (++this.wrapN > 240) { this.wraps = {}; this.wrapN = 1; }
+  var self = this, f = this._face(this._px(size), st), k = this._k(size, f), tok = [], cur = '', wid = [], i;
+  function push() { if (cur) { tok.push(cur); cur = ''; } }
+  // a hyphen is a place to break only in a word that does not fit on one line
+  function wide(at) { var a = str.lastIndexOf(' ', at) + 1, b = str.indexOf(' ', at); return self._width(str.slice(a, b < 0 ? str.length : b), f) * k > maxW; }
   for (i = 0; i < str.length; i++) {
-    var ch = str.charAt(i), code = str.charCodeAt(i);
-    if (ch === ' ') { if (cur) words.push(cur); cur = ''; words.push(' '); }
-    else if (code > 0x2E80) { if (cur) words.push(cur); cur = ''; words.push(ch); }
-    else cur += ch;
+    var ch = str.charAt(i), cjk = str.charCodeAt(i) > 0x2E80;
+    if (ch === '\n' || ch === ' ') { push(); tok.push(ch); }
+    // punctuation never starts a line, opening brackets never end one
+    else if (NO_START.indexOf(ch) >= 0) { if (!cur && tok.length && tok[tok.length - 1] !== ' ' && tok[tok.length - 1] !== '\n') cur = tok.pop(); cur += ch; if (cjk) push(); }
+    else if (NO_END.indexOf(ch) >= 0) { if (cjk) push(); cur += ch; }
+    else if (cjk) { if (cur && NO_END.indexOf(cur.charAt(cur.length - 1)) < 0) push(); cur += ch; push(); }
+    else { cur += ch; if (ch === '-' && cur.length > 3 && wide(i)) push(); }
   }
-  if (cur) words.push(cur);
-  var line = '', lines = [];
-  for (i = 0; i < words.length; i++) {
-    var test = line + words[i];
-    if (line && this.measure(test, size, st) > maxW) { lines.push(line); line = words[i] === ' ' ? '' : words[i]; }
-    else line = test;
+  push();
+  for (i = 0; i < tok.length; i++) wid.push(tok[i] === '\n' ? 0 : self._width(tok[i], f) * k);
+  function fill(max) {
+    var lines = [], line = '', w = 0;
+    for (var j = 0; j < tok.length; j++) {
+      if (tok[j] === '\n') { lines.push(line); line = ''; w = 0; continue; }
+      if (line && tok[j] !== ' ' && w + wid[j] > max) { lines.push(line); line = ''; w = 0; }
+      if (!line && tok[j] === ' ') continue;
+      line += tok[j]; w += wid[j];
+    }
+    if (line) lines.push(line);
+    for (j = 0; j < lines.length; j++) lines[j] = lines[j].replace(/ +$/, '');
+    return lines;
   }
-  if (line) lines.push(line);
-  var oo = {}; if (o) for (var k in o) oo[k] = o[k];
+  var out = fill(maxW);
+  if (balance && out.length > 1 && str.indexOf('\n') < 0) out = even(tok, wid, out.length, maxW) || out;
+  this.wraps[key] = out;
+  return out;
+};
+
+/**
+ * Wrapped text; y = centre of the first line. o as for text() plus { bal: even line lengths }; o.maxW = how wide a single long
+ * word may get (default: the column) before it is set smaller. Returns the number of lines.
+ */
+UI.prototype.textWrap = function (str, x, y, size, col, maxW, lineH, o) {
+  var st = (o && o.st !== undefined) ? o.st : 0, lines = this.wrap(str, size, st, maxW, o && o.bal), oo = {}, k;
+  if (o) for (k in o) oo[k] = o[k];
   oo.st = st;
-  for (i = 0; i < lines.length; i++) this.text(lines[i].replace(/^ +| +$/g, ''), x, y + i * lineH, size, col, oo);
+  for (var i = 0; i < lines.length; i++) {
+    if (!o || !o.maxW) oo.maxW = lines[i].indexOf(' ') < 0 && this.measure(lines[i], size, st) > maxW ? maxW : 0;
+    this.text(lines[i], x, y + i * lineH, size, col, oo);
+  }
   return lines.length;
 };
 
-UI.prototype.icon = function (name, cx, cy, size, col, a, rot) {
-  var ic = this.icons[name];
+/** Wrapped text that gets smaller (down to 9 units) until it fits into w x h; y = top edge. Returns the height used. */
+UI.prototype.textBox = function (str, x, y, size, col, w, h, o) {
+  var st = (o && o.st !== undefined) ? o.st : 0, lh = (o && o.lh) || 1.5, lines;
+  for (;; size -= 0.5) {
+    lines = this.wrap(str, size, st, w, o && o.bal);
+    if (lines.length * size * lh <= h || size <= 9) break;
+  }
+  this.textWrap(str, x, y + size * lh * 0.5, size, col, w, size * lh, o);
+  return lines.length * size * lh;
+};
+
+/** A short name centred on cx, cy: on one line, or on two when it does not fit well. */
+UI.prototype.caption = function (str, cx, cy, size, col, maxW, st, a) {
+  var o = { al: 'c', st: st, maxW: maxW, a: a }, l = this.measure(str, size, st) > maxW * 1.06 ? this.wrap(str, size, st, maxW, true) : null;
+  if (!l || l.length < 2) { this.text(str, cx, cy, size, col, o); return 1; }
+  var rest = l.length > 2 ? l.slice(1).join(' ').replace(/- /g, '-') : l[1];
+  size *= Math.min(1, maxW / Math.max(this.measure(l[0], size, st), this.measure(rest, size, st)));      // both lines in one size
+  this.text(l[0], cx, cy - size * 0.55, size, col, o); this.text(rest, cx, cy + size * 0.55, size, col, o);
+  return 2;
+};
+
+UI.prototype._iconAt = function (name, px) {
+  var i = 0;
+  while (i < ICON_PX.length - 1 && ICON_PX[i] < px * 0.92) i++;
+  var S = ICON_PX[i], set = this.icons[name] || (this.icons[name] = {}), ic = set[S];
+  if (ic) return ic;
+  if (!Icons.draw[name]) return null;
+  if (!this.shIcon.alloc(S, S)) {
+    this.flush();
+    this.icons = {}; set = this.icons[name] = {};
+    this.shIcon.reset();
+    this._wipe(INK.w + 1, 0, AW, INK.h + 1);
+    this.shIcon.alloc(S, S);
+  }
+  var ctx = this.ctx;
+  ctx.clearRect(0, 0, S, S);
+  ctx.save();
+  ctx.scale(S / 64, S / 64);
+  Icons.paint(name, ctx);
+  ctx.restore();
+  ic = set[S] = { x: this.shIcon.ox, y: this.shIcon.oy, w: S, h: S };
+  this._upload(ic.x, ic.y, S, S);
+  return ic;
+};
+
+/** Icon from ui_icons.js. o: { ol: outline alpha, for icons over the 3D view } */
+UI.prototype.icon = function (name, cx, cy, size, col, a, rot, o) {
+  var h = size / 2, r = INK.r[name], ic;
+  if (a === undefined) a = 1;
+  if (r && this.inkOn && size * this.ppu > 44 && r[2] === r[3]) ic = _ic(r); else ic = this._iconAt(name, size * this.ppu);
   if (!ic) return;
   this._setTex(this.atlasTex);
-  var h = size / 2;
-  if (a === undefined) a = 1;
-  var u0 = ic.x / ATLAS_W, v0 = ic.y / ATLAS_H, u1 = (ic.x + ic.w) / ATLAS_W, v1 = (ic.y + ic.h) / ATLAS_H;
+  var u0 = ic.x / AW, v0 = ic.y / AH, u1 = (ic.x + ic.w) / AW, v1 = (ic.y + ic.h) / AH;
+  if (o && o.ol) { var e = Math.max(0.6, size * 0.045), oc = 0x0d0907, oa = a * o.ol, j; for (j = 0; j < 4; j++) { var ex = j % 2 ? e : -e, ey = j < 2 ? e : -e; this._q(cx - h + ex, cy - h + ey, cx + h + ex, cy - h + ey, cx + h + ex, cy + h + ey, cx - h + ex, cy + h + ey, 0, 0, 1, 1, 0, 0, 1, 0, oc, oa, oc, oa, u0, v0, u1, v1); } }
   if (rot) {
     var c = Math.cos(rot) * h, s = Math.sin(rot) * h;
     this._q(cx - c + s, cy - s - c, cx + c + s, cy + s - c, cx + c - s, cy + s + c, cx - c - s, cy - s + c, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u0, v0, u1, v1);
@@ -567,7 +851,19 @@ UI.prototype.icon = function (name, cx, cy, size, col, a, rot) {
   }
 };
 
-/** Arbitrary RGBA texture (render targets): uv origin is bottom-left like GL framebuffers. */
+/** Something light tumbling in the wind: an icon whose width follows the turn (-1..1). All sizes share one drawing. */
+UI.prototype.flake = function (name, cx, cy, size, rot, turn, col, a) {
+  var ic = this._iconAt(name, 30);
+  if (!ic) return;
+  this._setTex(this.atlasTex);
+  var h = size / 2, c = Math.cos(rot) * h, s = Math.sin(rot) * h, px = c * turn, py = s * turn;
+  var u0 = ic.x / AW, v0 = ic.y / AH, u1 = (ic.x + ic.w) / AW, v1 = (ic.y + ic.h) / AH;
+  this._q(cx - px + s, cy - py - c, cx + px + s, cy + py - c, cx + px - s, cy + py + c, cx - px - s, cy - py + c, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u0, v0, u1, v1);
+};
+var _icTmp = { x: 0, y: 0, w: 0, h: 0 };
+function _ic(r) { _icTmp.x = r[0]; _icTmp.y = r[1]; _icTmp.w = r[2]; _icTmp.h = r[3]; return _icTmp; }
+
+/** Render target texture: uv origin is bottom-left like GL framebuffers. */
 UI.prototype.image = function (tex, x, y, w, h, u0, v0, u1, v1, col, a) {
   this._setTex(tex);
   if (a === undefined) a = 1;
@@ -575,7 +871,26 @@ UI.prototype.image = function (tex, x, y, w, h, u0, v0, u1, v1, col, a) {
   this._q(x, y, x + w, y, x + w, y + h, x, y + h, 0, 0, 1, 1, 0, 0, 2, 0, col, a, col, a, u0, v1, u1, v0);
 };
 
-/* ---------------------------------------------------------------- input */
+/**
+ * A painting that fills the rectangle without distortion.
+ * o: { fx, fy: the point of the picture that should be in the middle, z: zoom >= 1, a, col, c2: tints, r, soft, flip }
+ * Returns false (and draws nothing) while the file has not been loaded.
+ */
+UI.prototype.pic = function (path, x, y, w, h, o) {
+  var tex = Loader.tex(path), sz = Loader.size(path);
+  if (!tex || !sz || !sz[0]) return false;
+  o = o || NONE;
+  var ia = sz[0] / sz[1], ra = w / h, z = o.z || 1, uw = ra > ia ? 1 : ra / ia, vh = ra > ia ? ia / ra : 1;
+  uw /= z; vh /= z;
+  var u0 = M.clamp((o.fx === undefined ? 0.5 : o.fx) - uw / 2, 0, 1 - uw), v0 = M.clamp((o.fy === undefined ? 0.5 : o.fy) - vh / 2, 0, 1 - vh);
+  var u1 = u0 + uw, a = o.a === undefined ? 1 : o.a, c = o.col === undefined ? 0xffffff : o.col, soft = o.soft || 0;
+  if (o.flip) { var t = u0; u0 = u1; u1 = t; }
+  this._setTex(tex);
+  this._q(x, y, x + w, y, x + w, y + h, x, y + h, w / 2, h / 2, soft ? w / 2 - soft : w / 2 + 1, soft ? h / 2 - soft : h / 2 + 1, o.r || 0, 0, 4, soft, c, a, o.c2 === undefined ? c : o.c2, a, u0, v0, u1, v0 + vh);
+  return true;
+};
+
+/* ----------------------------------------------------------------- input */
 
 UI.prototype.inRect = function (px, py, x, y, w, h) { return px >= x && px <= x + w && py >= y && py <= y + h; };
 
@@ -585,153 +900,236 @@ UI.prototype._visible = function (px, py) {
   return px >= c[0] && px <= c[0] + c[2] && py >= c[1] && py <= c[1] + c[3];
 };
 
-/** true while the pointer is held on this rect (press started inside) */
+/** true while the pointer is held on this rect (press started inside). The first area that asks feels the finger, as it will get the tap. */
 UI.prototype.held = function (x, y, w, h) {
   var p = this.ptr;
-  return this.inputOn && p.down && this.inRect(p.sx, p.sy, x, y, w, h) && this.inRect(p.x, p.y, x, y, w, h) && this._visible(p.x, p.y) && p.moved < 14;
+  if (p.felt || !this.inputOn || !p.down || p.moved >= 14 || !this.inRect(p.sx, p.sy, x, y, w, h) || !this.inRect(p.x, p.y, x, y, w, h) || !this._visible(p.x, p.y)) return false;
+  return (p.felt = true);
 };
 
-/** true once when the rect is tapped; consumes the tap */
-UI.prototype.tapped = function (x, y, w, h) {
+/**
+ * true once when the rect is tapped; consumes the tap. Call it after the entry has been drawn: the area takes a shade while the
+ * finger rests on it, unless the caller has shown that in its own way (see held). bare: no shade, for taps on the whole screen.
+ */
+UI.prototype.tapped = function (x, y, w, h, bare) {
   var p = this.ptr;
+  if (!bare && this.held(x, y, w, h)) this.rect(x, y, w, h, 0x8a6a45, FELT);
   if (!this.inputOn || !p.tap) return false;
   if (this.inRect(p.sx, p.sy, x, y, w, h) && this.inRect(p.x, p.y, x, y, w, h) && this._visible(p.x, p.y)) { p.tap = false; return true; }
   return false;
 };
+var FELT = { a: 0.3, r: 2 };
 
-/* -------------------------------------------------------------- widgets */
+/** Small widgets get a touch area of at least 44 units unless tight is set: what a side of length l lacks at either end. */
+function lacks(l, tight) { return tight ? 0 : Math.max(0, (44 - l) / 2); }
+
+/** held() for the touch area of a widget. */
+UI.prototype._down = function (x, y, w, h, tight) {
+  var ex = lacks(w, tight), ey = lacks(h, tight);
+  return this.held(x - ex, y - ey, w + ex * 2, h + ey * 2);
+};
+
+/** Tap test for the touch area of a widget. */
+UI.prototype._press = function (x, y, w, h, tight, snd) {
+  var ex = lacks(w, tight), ey = lacks(h, tight);
+  if (!this.tapped(x - ex, y - ey, w + ex * 2, h + ey * 2)) return false;
+  if (this.onClick) this.onClick(snd || 'tap');
+  return true;
+};
+
+/* --------------------------------------------------------------- widgets */
 
 var COL = {
-  bg: 0x0a0e1c, panel: 0x121830, panel2: 0x1a2242, line: 0x33407a, text: 0xffffff, dim: 0x9aa9d0, mute: 0x5d6a94,
-  cyan: 0x3fe0ff, pink: 0xff4f93, gold: 0xffcb52, green: 0x51f5a1, red: 0xff5263, violet: 0x9b7bff, orange: 0xff9a3d,
-  ally: 0x3fc8ff, enemy: 0xff5b4d
+  // on paper
+  paper: 0xf0dfc2, paper2: 0xe2cba6, ink: 0x241a13, soft: 0x5d4836, faint: 0x8d745a, line: 0x8a6a45,
+  red: 0xa92b1d, redHi: 0xc64330, redLo: 0x7d1d14, gold: 0xa87b2e, green: 0x4a6b4c, blue: 0x35507c,
+  // on dark ground
+  night: 0x15172a, dusk: 0x262238, text: 0xf8eedb, dim: 0xcdbd9f, mute: 0x9b8b72, leaf: 0xe3bf72, leaf2: 0xb98a3a, jade: 0x9fcfb4, rose: 0xf08a72,
+  // sides: celadon with you, vermilion against you
+  ally: 0x9ad8c6, enemy: 0xff7a5c
 };
 UI.COL = COL;
+var SHADOW = { r: 5, a: 0.34, soft: 7 };
 
-/** Glassy panel */
+/** A sheet of paper. o: { a, col, c2, frame: false for none, gold: frame colour, corner, shadow: false, deckle } */
+UI.prototype.sheet = function (x, y, w, h, o) {
+  o = o || NONE;
+  if (o.shadow !== false) this.rect(x - 2, y + 3, w + 4, h + 3, 0x0b0705, SHADOW);
+  this.fibre(x, y, w, h, o.col === undefined ? COL.paper : o.col, { a: o.a, c2: o.c2 === undefined ? COL.paper2 : o.c2, deckle: o.deckle === undefined ? 2.4 : o.deckle, r: 1.5 });
+  if (o.frame !== false) this.frame(x, y, w, h, o.gold === undefined ? COL.leaf2 : o.gold, 0.8, 5, o.corner);
+};
+
+/** A small slip of paper for list rows and cards. o: { sel, dim, a, col, held: a finger rests on it } */
+UI.prototype.slip = function (x, y, w, h, o) {
+  o = o || NONE;
+  var sel = !!o.sel;
+  this.rect(x + 0.5, y + 1.6, w, h, 0x1a0f08, { r: 2, a: o.dim ? 0.12 : 0.26, soft: 2.2 });
+  this.fibre(x, y, w, h, o.col !== undefined ? o.col : (sel ? 0xfbefd8 : (o.dim ? 0xd6c19c : 0xf0dfc1)), { a: o.a === undefined ? (o.dim ? 0.72 : 1) : o.a, c2: o.c2, deckle: 1.1, r: 1.5 });
+  if (o.held) this.rect(x, y, w, h, 0x8a6a45, FELT);
+  if (sel) this.rect(x + 1, y + 1, w - 2, h - 2, COL.red, { stroke: 1.3, a: 0.95, r: 1.5 });
+};
+
+/** Dark translucent wash for text over the 3D view. */
+UI.prototype.ink = function (x, y, w, h, a, o) {
+  this.fibre(x, y, w, h, o && o.col !== undefined ? o.col : 0x17110e, { a: a === undefined ? 0.5 : a, soft: o && o.soft !== undefined ? o.soft : 3, deckle: 4, r: o && o.r !== undefined ? o.r : 4 });
+};
+
+/** General panel: dark lacquer with a gold hairline. */
 UI.prototype.panel = function (x, y, w, h, o) {
-  o = o || {};
-  var a = o.a === undefined ? 0.86 : o.a, r = o.r === undefined ? 10 : o.r;
-  if (o.shadow !== false) this.rect(x - 4, y - 1, w + 8, h + 10, 0x000000, { r: r + 6, a: 0.28, soft: 6 });
-  this.rect(x, y, w, h, o.col === undefined ? COL.panel2 : o.col, { r: r, a: a, c2: o.c2 === undefined ? COL.panel : o.c2, skew: o.skew });
-  this.rect(x, y, w, h, o.line === undefined ? COL.line : o.line, { r: r, a: (o.la === undefined ? 0.9 : o.la), stroke: 1.2, skew: o.skew });
+  o = o || NONE;
+  if (o.shadow !== false) this.rect(x - 2, y + 2, w + 4, h + 3, 0x050305, SHADOW);
+  this.fibre(x, y, w, h, o.col === undefined ? 0x2a2027 : o.col, { a: o.a === undefined ? 0.9 : o.a, c2: o.c2 === undefined ? 0x1b151c : o.c2, deckle: 0.8, r: o.r === undefined ? 3 : o.r });
+  this.rect(x + 3, y + 3, w - 6, h - 6, o.line === undefined ? COL.leaf2 : o.line, { stroke: 0.7, a: o.la === undefined ? 0.55 : o.la, r: 2 });
+};
+
+/** In English the stamps that say something carry a picture: received, new, a fold, mine. */
+var STAMP = { '\u6536': 'check', '\u65b0': 'crane', '\u6298': 'crane', '\u6211': 'check' };
+
+/** Cinnabar stamp with one, two or four characters (read from the right, top to bottom). o: { col, tcol, frame: outline only, round, a, st } */
+UI.prototype.seal = function (cx, cy, size, str, o) {
+  o = o || NONE;
+  var a = o.a === undefined ? 1 : o.a, col = o.col === undefined ? COL.red : o.col, h = size / 2, n = str.length, i;
+  var tc = o.tcol !== undefined ? o.tcol : (o.frame ? col : 0xf9ead0), t = { al: 'c', st: o.st === undefined ? 2 : o.st, a: a };
+  if (!this.mark(o.frame ? 'sealf' : (o.round ? 'sealr' : 'seal'), cx - h, cy - h, size, size, col, a)) {
+    this.rect(cx - h * 0.9, cy - h * 0.9, size * 0.9, size * 0.9, col, { r: o.round ? h : size * 0.1, a: a, stroke: o.frame ? size * 0.05 : 0 });
+  }
+  if (STAMP[str] && T.lang !== 'zh') this.icon(STAMP[str], cx, cy, size * 0.6, tc, a);
+  else if (n === 1) this.text(str, cx, cy, size * 0.58, tc, t);
+  else if (n === 2) { this.text(str.charAt(0), cx, cy - size * 0.195, size * 0.37, tc, t); this.text(str.charAt(1), cx, cy + size * 0.195, size * 0.37, tc, t); }
+  else for (i = 0; i < Math.min(4, n); i++) this.text(str.charAt(i), cx + (i < 2 ? 1 : -1) * size * 0.195, cy + (i % 2 ? 1 : -1) * size * 0.195, size * 0.36, tc, t);
+};
+
+/** Label with an optional icon in front, centred on cx and never wider than maxW. */
+UI.prototype.label = function (str, icon, cx, cy, size, col, st, maxW, a, icol, ls) {
+  if (!icon) return this.text(str, cx, cy, size, col, { al: 'c', st: st, maxW: maxW, a: a, ls: ls });
+  var tw = this.measure(str, size, st) + (ls || 0) * Math.max(0, str.length - 1), isz = size * 1.3, gap = size * 0.42, tot = isz + gap + tw;
+  if (tot > maxW) { var f = maxW / tot; size *= f; isz *= f; gap *= f; tw *= f; tot = maxW; ls = (ls || 0) * f; }
+  this.icon(icon, cx - tot / 2 + isz / 2, cy, isz, icol === undefined ? col : icol, a);
+  this.text(str, cx - tot / 2 + isz + gap, cy, size, col, { st: st, a: a, ls: ls, maxW: tw + 1 });
+  return tot;
 };
 
 /**
- * Button. o: { label, icon, col, c2, size, st, skew, dis (disabled), sub (small label), tcol, badge, r, glow }
+ * Main button: a block of lacquer brushed onto the ground.
+ * o: { label, icon, sub: small second line, kind: 'red' (default) | 'ink' | 'gold', size, st, dis: disabled, badge, snd, tight, a }
  * Returns true when tapped.
  */
 UI.prototype.button = function (x, y, w, h, o) {
-  o = o || {};
-  var dis = !!o.dis;
-  var held = !dis && this.held(x, y, w, h);
-  var col = o.col === undefined ? COL.cyan : o.col;
-  var c2 = o.c2 === undefined ? this._shade(col, 0.72) : o.c2;
-  if (dis) { col = 0x3a4263; c2 = 0x2b3250; }
-  var sk = o.skew === undefined ? 0 : o.skew;
-  var r = o.r === undefined ? 8 : o.r;
-  var k = held ? 0.96 : 1;
-  var bx = x + w * (1 - k) / 2, by = y + h * (1 - k) / 2, bw = w * k, bh = h * k;
-  if (o.glow && !dis) this.rect(bx - 3, by - 2, bw + 6, bh + 6, col, { r: r + 5, a: 0.22 + 0.1 * Math.sin(this.time * 4), soft: 7, skew: sk });
-  this.rect(bx, by + 2.5, bw, bh, 0x000000, { r: r, a: 0.35, skew: sk });
-  this.rect(bx, by, bw, bh, held ? this._shade(col, 1.15) : col, { r: r, c2: c2, skew: sk });
-  this.rect(bx + 1, by + 1, bw - 2, bh * 0.45, 0xffffff, { r: r - 1, a: 0.16, a2: 0.02, skew: sk * 0.45 });
-  var tcol = o.tcol === undefined ? (dis ? 0x8b93b3 : 0x06101f) : o.tcol;
-  var size = o.size || Math.min(18, h * 0.42);
-  var cx = bx + bw / 2 + sk / 2, cy = by + bh / 2;
-  if (o.icon && o.label) {
-    var tw = this.measure(o.label, size, o.st === undefined ? 2 : o.st);
-    var isz = size * 1.15, tot = isz + 5 + tw;
-    var maxT = bw - 14;
-    if (tot > maxT) { var f = maxT / tot; size *= f; isz *= f; tw *= f; tot = maxT; }
-    this.icon(o.icon, cx - tot / 2 + isz / 2, cy - (o.sub ? size * 0.3 : 0), isz, tcol);
-    this.text(o.label, cx - tot / 2 + isz + 5, cy - (o.sub ? size * 0.3 : 0), size, tcol, { st: o.st === undefined ? 2 : o.st });
-  } else if (o.icon) {
-    this.icon(o.icon, cx, cy, o.isz || Math.min(bw, bh) * 0.55, tcol);
-  } else if (o.label) {
-    this.text(o.label, cx, cy - (o.sub ? size * 0.32 : 0), size, tcol, { al: 'c', st: o.st === undefined ? 2 : o.st, maxW: bw - 14 });
-  }
-  if (o.sub) this.text(o.sub, cx, cy + size * 0.62, size * 0.58, tcol, { al: 'c', st: 1, a: 0.8, maxW: bw - 12 });
-  if (o.badge) this.badge(x + w - 4, y + 3, o.badge);
-  if (dis) return false;
-  if (this.tapped(x, y, w, h)) { if (this.onClick) this.onClick(o.snd || 'tap'); return true; }
-  return false;
-};
-
-/** Ghost / secondary button drawn as a dark pill */
-UI.prototype.ghost = function (x, y, w, h, o) {
-  o = o || {};
-  var held = this.held(x, y, w, h);
-  var col = o.col === undefined ? COL.cyan : o.col;
-  var r = o.r === undefined ? 8 : o.r;
-  this.rect(x, y, w, h, held ? 0x2a3566 : (o.fill === undefined ? COL.panel2 : o.fill), { r: r, a: o.a === undefined ? 0.88 : o.a, c2: held ? 0x222b55 : (o.fill === undefined ? COL.panel : o.fill), skew: o.skew });
-  this.rect(x, y, w, h, o.sel ? col : COL.line, { r: r, stroke: o.sel ? 1.8 : 1.2, a: o.sel ? 1 : 0.9, skew: o.skew });
-  var size = o.size || Math.min(16, h * 0.4);
-  var tcol = o.tcol === undefined ? (o.sel ? col : COL.text) : o.tcol;
-  var cx = x + w / 2 + (o.skew || 0) / 2, cy = y + h / 2;
-  if (o.icon && o.label) {
-    var tw = this.measure(o.label, size, 1), isz = size * 1.2, tot = isz + 5 + tw, maxT = w - 12;
-    if (tot > maxT) { var f = maxT / tot; size *= f; isz *= f; tot = maxT; }
-    this.icon(o.icon, cx - tot / 2 + isz / 2, cy, isz, o.icol === undefined ? tcol : o.icol);
-    this.text(o.label, cx - tot / 2 + isz + 5, cy, size, tcol, { st: 1 });
-  } else if (o.icon) this.icon(o.icon, cx, cy, o.isz || Math.min(w, h) * 0.5, o.icol === undefined ? tcol : o.icol);
-  else if (o.label) this.text(o.label, cx, cy, size, tcol, { al: 'c', st: 1, maxW: w - 10 });
+  o = o || NONE;
+  var dis = !!o.dis, held = !dis && this._down(x, y, w, h, o.tight), kind = o.kind || 'red';
+  var col = kind === 'gold' ? 0xd2a24a : (kind === 'ink' ? 0x3a2c25 : COL.red), c2 = kind === 'gold' ? 0xb07f30 : (kind === 'ink' ? 0x241a16 : 0x8d2217);
+  var tcol = kind === 'gold' ? 0x2a1a0c : 0xfcefd9;
+  if (o.col !== undefined) { col = o.col; c2 = this._shade(col, 0.78); }
+  if (o.tcol !== undefined) tcol = o.tcol;
+  if (dis) { col = 0x9c8b74; c2 = 0x8b7a64; tcol = 0xe9dcc4; }
+  if (held) { col = this._shade(col, 0.82); c2 = this._shade(c2, 0.82); }
+  var a = o.a === undefined ? 1 : o.a, d = held ? 1 : 0, ox = Math.min(7, h * 0.13), oy = h * 0.13;
+  var cx = x + w / 2, cy = y + h / 2 + d;
+  // the stroke overshoots the touch area a little, as a real one would
+  if (!dis) this.brush(w > h * 5 ? 'plate' : 'block', x - ox + 1, y - oy + 2.2 + d, w + ox * 2, h + oy * 2, 0x1c0b06, 0.30 * a);
+  this.brush(w > h * 5 ? 'plate' : 'block', x - ox, y - oy + d, w + ox * 2, h + oy * 2, col, (dis ? 0.75 : 1) * a, c2);
+  var size = o.size || Math.min(19, h * 0.42), st = o.st === undefined ? 2 : o.st;
+  if (o.label) this.label(o.label, o.icon, cx, cy - (o.sub ? size * 0.42 : 0), size, tcol, st, w - 18, a, undefined, o.ls);
+  else if (o.icon) this.icon(o.icon, cx, cy, o.isz || Math.min(w, h) * 0.5, tcol, a);
+  if (o.sub) this.text(o.sub, cx, cy + size * 0.68, Math.max(9, size * 0.54), tcol, { al: 'c', st: 1, a: 0.86 * a, maxW: w - 18 });
   if (o.badge) this.badge(x + w - 3, y + 3, o.badge);
-  if (this.tapped(x, y, w, h)) { if (this.onClick) this.onClick(o.snd || 'tap'); return true; }
-  return false;
+  return !dis && this._press(x, y, w, h, o.tight, o.snd);
 };
 
-/** The age-rating mark (适龄提示) with its top-left corner at x,y. */
+/**
+ * Secondary button: a hairline frame. o: { label, icon, sel, dk: on dark ground, size, st, tcol, icol, dis, badge, snd, tight, isz, a }
+ */
+UI.prototype.ghost = function (x, y, w, h, o) {
+  o = o || NONE;
+  var held = !o.dis && this._down(x, y, w, h, o.tight), dk = !!o.dk, sel = !!o.sel, a = (o.a === undefined ? 1 : o.a) * (o.dis ? 0.45 : 1);
+  var tcol = o.tcol !== undefined ? o.tcol : (sel ? 0xfcefd9 : (dk ? COL.text : COL.ink)), size = o.size || Math.min(14, h * 0.38), st = o.st === undefined ? 1 : o.st;
+  if (sel) this.brush(w > h * 5 ? 'plate' : 'block', x - 3, y - h * 0.09, w + 6, h * 1.18, dk ? (held ? COL.redLo : COL.red) : (held ? 0x5a4434 : 0x3a2a20), 0.96 * a);
+  else {
+    if (dk) this.fibre(x, y, w, h, held ? 0x4a3a3a : 0x1d161b, { a: 0.62 * a, deckle: 0.8, r: 2 });
+    else if (held) this.fibre(x, y, w, h, 0xcfb58b, { a: 0.8 * a, deckle: 0.8, r: 2 });
+    this.rect(x + 0.5, y + 0.5, w - 1, h - 1, dk ? COL.leaf2 : COL.line, { stroke: 0.9, a: (dk ? 0.75 : 0.8) * a, r: 2 });
+  }
+  var cx = x + w / 2, cy = y + h / 2 + (held ? 0.7 : 0);
+  if (o.label) this.label(o.label, o.icon, cx, cy, size, tcol, st, w - 12, a, o.icol, o.ls);
+  else if (o.icon) this.icon(o.icon, cx, cy, o.isz || Math.min(w, h) * 0.5, o.icol === undefined ? tcol : o.icol, a);
+  if (o.badge) this.badge(x + w - 2, y + 2, o.badge);
+  return !o.dis && this._press(x, y, w, h, o.tight, o.snd);
+};
+
+/** Bare icon with a touch area. o: { dk, snd, a, sel } */
+UI.prototype.iconBtn = function (name, cx, cy, size, col, o) {
+  o = o || NONE;
+  var t = Math.max(44, size + 12), held = this.held(cx - t / 2, cy - t / 2, t, t);
+  this.icon(name, cx, cy + (held ? 0.7 : 0), size * (held ? 0.92 : 1), col, o.a, 0, o);
+  if (!this.tapped(cx - t / 2, cy - t / 2, t, t)) return false;
+  if (this.onClick) this.onClick(o.snd || 'tap');
+  return true;
+};
+
+/** Text tab; the chosen one is underlined with a stroke of cinnabar. o: { dk, size, badge, icon, st } */
+UI.prototype.tab = function (x, y, w, h, label, sel, o) {
+  o = o || NONE;
+  var held = this.held(x, y, w, h), size = o.size || 14, dk = !!o.dk, cx = x + w / 2, cy = y + h / 2 - 1;
+  var col = sel ? (dk ? COL.text : COL.ink) : (dk ? COL.dim : COL.soft);
+  var tw = Math.min(w - 8, this.measure(label, size, o.st === undefined ? 2 : o.st) + (o.icon ? size * 1.72 : 0));
+  if (sel) this.brush('line', cx - tw / 2 - 5, cy + size * 0.62, tw + 14, 6.5, dk ? COL.redHi : COL.red, 0.95);
+  this.label(label, o.icon, cx, cy, size, held ? COL.redHi : col, o.st === undefined ? 2 : o.st, w - 8, sel ? 1 : 0.92);
+  if (o.badge) this.badge(cx + tw / 2 + 7, cy - size * 0.55, o.badge);
+  return this._press(x, y, w, h, true, o.snd);
+};
+
+/** The age-rating mark (适龄提示) with its top-left corner at x,y. Its look follows the published template, not our style. */
 UI.prototype.ageBadge = function (x, y, label, a) {
   a = a === undefined ? 1 : a;
-  this.rect(x, y, 30, 36, 0x2f7de1, { r: 5, a: a, c2: 0x1f5fc0 });
-  this.rect(x, y, 30, 36, 0xffffff, { r: 5, a: 0.9 * a, stroke: 1.2 });
-  this.text(label, x + 15, y + 13, 12.5, 0xffffff, { al: 'c', st: 2, a: a });
-  this.text('适龄提示', x + 15, y + 28, 6, 0xffffff, { al: 'c', st: 1, a: a });
+  this.rect(x, y, 41, 42, 0x2f7de1, { r: 5, a: a, c2: 0x1f5fc0 });
+  this.rect(x, y, 41, 42, 0xffffff, { r: 5, a: 0.9 * a, stroke: 1.2 });
+  this.text(label, x + 20.5, y + 15.5, 16, 0xffffff, { al: 'c', st: 1, a: a });
+  this.text('适龄提示', x + 20.5, y + 32.5, 9, 0xffffff, { al: 'c', st: 1, a: a });
 };
 
+/** Wax drop with a count (or true for a plain dot). */
 UI.prototype.badge = function (x, y, n) {
-  var pulse = 1 + 0.12 * Math.sin(this.time * 6);
-  this.circle(x, y, 8 * pulse, COL.red, 1);
-  this.circle(x, y, 8 * pulse, 0xffffff, 0.9, 1.2);
-  if (n !== true) this.text(n > 9 ? '9+' : String(n), x, y, 10, 0xffffff, { al: 'c' });
+  this.circle(x, y + 0.7, 7.6, 0x1c0b06, 0.4, 0, 1.4);
+  this.circle(x, y, 7.4, COL.redHi, 1);
+  this.circle(x, y, 7.4, 0xf9e3bb, 0.85, 0.9);
+  if (n !== true) this.text(n > 9 ? '9+' : String(n), x, y, 9.5, 0xfff4e0, { al: 'c' });
 };
 
-/** Progress bar */
+/** Progress: a hairline track that is gone over with the brush. o: { dk, bga, lag: second value drawn paler behind } */
 UI.prototype.bar = function (x, y, w, h, t, col, o) {
-  o = o || {};
+  o = o || NONE;
   t = M.clamp01(t);
-  var r = o.r === undefined ? h / 2 : o.r;
-  this.rect(x, y, w, h, o.bg === undefined ? 0x060a16 : o.bg, { r: r, a: o.bga === undefined ? 0.75 : o.bga, skew: o.skew });
-  if (t > 0.001) {
-    var fw = Math.max(h, w * t);
-    if (o.r === 0 || o.skew) fw = w * t;
-    this.rect(x, y, fw, h, col, { r: r, c2: o.c2 === undefined ? this._shade(col, 0.7) : o.c2, skew: o.skew });
-    this.rect(x + 1, y + 0.8, Math.max(0, fw - 2), h * 0.4, 0xffffff, { r: r, a: 0.25, a2: 0, skew: (o.skew || 0) * 0.4 });
-  }
-  if (o.line !== false) this.rect(x, y, w, h, o.lcol === undefined ? 0xffffff : o.lcol, { r: r, a: 0.18, stroke: 1, skew: o.skew });
+  var dk = !!o.dk, over = h * 0.42;
+  this.rect(x, y, w, h, dk ? 0xe6d3b0 : 0x9c7d57, { r: h * 0.3, a: o.bga === undefined ? (dk ? 0.24 : 0.32) : o.bga });
+  if (o.lag > t) this.brush('plate', x - over, y - over, w * M.clamp01(o.lag) + over * 2, h + over * 2, o.lagc === undefined ? col : o.lagc, 0.4);
+  if (t > 0.004) this.brush(w * t > h * 7 ? 'stroke' : 'plate', x - over, y - over, Math.max(h * 0.9, w * t) + over * 2, h + over * 2, col, o.a === undefined ? 1 : o.a, o.c2);
 };
 
-UI.prototype.toggle = function (x, y, on) {
-  var w = 44, h = 22;
-  this.rect(x, y, w, h, on ? COL.cyan : 0x2a3358, { r: 11, c2: on ? 0x1b9fd6 : 0x222a4a });
-  var kx = on ? x + w - 11 : x + 11;
-  this.circle(kx, y + 11, 8.5, 0xffffff, 1);
-  if (this.tapped(x - 8, y - 8, w + 16, h + 16)) { if (this.onClick) this.onClick('tap'); return !on; }
+/** On/off slot, 44 x 22. Returns the new value. Under the finger the knob gives way a little. */
+UI.prototype.toggle = function (x, y, on, dk) {
+  var w = 44, h = 22, held = this.held(x - 10, y - 11, w + 20, h + 22), kx = on ? x + w - (held ? 15 : 11) : x + (held ? 15 : 11);
+  this.rect(x, y, w, h, on ? 0x7a2a1c : (dk ? 0x0f0b0d : 0xb79b74), { r: 11, a: on ? 0.95 : 0.6 });
+  this.rect(x, y, w, h, dk ? COL.leaf2 : COL.line, { r: 11, a: 0.85, stroke: 0.9 });
+  this.circle(kx, y + 11.8, 8.4, 0x1c0b06, 0.35, 0, 1.4);
+  this.circle(kx, y + 11, 8.2, on ? 0xf6e2bc : 0xf2e3c8, 1);
+  if (on) this.icon('check', kx, y + 11, 9, COL.red);
+  if (this.tapped(x - 10, y - 11, w + 20, h + 22)) { if (this.onClick) this.onClick('tap'); return !on; }
   return on;
 };
 
-/** Horizontal slider; returns the new value in 0..1 */
-UI.prototype.slider = function (id, x, y, w, v) {
-  var p = this.ptr, h = 22;
-  if (this.inputOn && p.down && this.inRect(p.sx, p.sy, x - 12, y - 10, w + 24, h + 20)) {
-    v = M.clamp01((p.x - x) / w);
+/** Horizontal slider (22 high); returns the new value in 0..1 */
+UI.prototype.slider = function (id, x, y, w, v, dk) {
+  var p = this.ptr, h = 22, r = 8.6;
+  if (this.inputOn && p.down && this.inRect(p.sx, p.sy, x - 14, y - 11, w + 28, h + 22)) {
+    v = M.clamp01((p.x - x) / w); r = 10;
     p.moved = 99; // not a tap
   }
-  this.rect(x, y + 8, w, 6, 0x0a0f20, { r: 3, a: 0.9 });
-  this.rect(x, y + 8, Math.max(6, w * v), 6, COL.cyan, { r: 3, c2: 0x1b9fd6 });
-  this.circle(x + w * v, y + 11, 9, 0xffffff, 1);
-  this.circle(x + w * v, y + 11, 4, COL.cyan, 1);
+  this.rect(x, y + 10, w, 2, dk ? COL.leaf2 : COL.line, { r: 1, a: 0.75 });
+  this.brush('plate', x - 3, y + 6.5, Math.max(8, w * v) + 6, 9, COL.red, 1);
+  this.circle(x + w * v, y + 12, r + 0.6, 0x1c0b06, 0.4, 0, 2);
+  this.circle(x + w * v, y + 11, r, COL.red, 1);
+  this.circle(x + w * v, y + 11, r, 0xf2d08a, 0.9, 1);
+  this.circle(x + w * v - 2, y + 9, 2.4, 0xffd9c2, 0.5);
   return v;
 };
 

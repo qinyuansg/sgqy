@@ -5,9 +5,10 @@
     ph.model('rock_07', '1k')            -> path of the .gltf (textures beside it)
     ph.licence('path.json')              -> writes what was used in this run
 """
+import tempfile
 import json, os, subprocess, time
 
-CACHE = os.environ.get('FF_PH', '/tmp/claude-0/s/144586626994/scratchpad/ph')
+CACHE = os.environ.get('FF_PH', os.path.join(tempfile.gettempdir(), 'ph'))
 AGENT = 'art-pipeline/1.0'
 _used = {}
 

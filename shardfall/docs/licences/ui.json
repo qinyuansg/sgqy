@@ -1,0 +1,37 @@
+[
+  {
+    "asset": "Noto Sans SC, weight 500 (npm @fontsource/noto-sans-sc 6.0.0), subset as FoldSans",
+    "author": "Adobe, Google",
+    "licence": "SIL Open Font License 1.1",
+    "url": "https://fonts.google.com/noto/specimen/Noto+Sans+SC",
+    "used_for": "minigame/art/fold_sans.ttf: labels, small text and long descriptions"
+  },
+  {
+    "asset": "Noto Serif SC, weight 700 (npm @fontsource/noto-serif-sc 6.0.0), subset as FoldSerif",
+    "author": "Adobe, Google",
+    "licence": "SIL Open Font License 1.1",
+    "url": "https://fonts.google.com/noto/specimen/Noto+Serif+SC",
+    "used_for": "minigame/art/fold_serif.ttf: names, headings, numbers and story cards"
+  },
+  {
+    "asset": "Ma Shan Zheng (typeface)",
+    "author": "The MaShanZheng Project Authors",
+    "licence": "SIL Open Font License 1.1",
+    "url": "https://github.com/googlefonts/mashanzheng",
+    "used_for": "minigame/art/fold_brush.ttf (from npm @fontsource/ma-shan-zheng 6.0.0, subset as FoldBrush): the Chinese title, court names, the lines of the letter, round results"
+  },
+  {
+    "asset": "Paintings of the Foldfire kit",
+    "author": "AI image generator, after the briefs of the kit",
+    "licence": "Own material, AI-generated",
+    "url": "",
+    "used_for": "minigame/art/key*.jpg: title, loading, story and menu pages; docs/assets/icon-512.png: game icon, cut from the title painting. Selected, cropped, scaled and graded"
+  },
+  {
+    "asset": "Code, texts and 3D models",
+    "author": "the project, with AI tools",
+    "licence": "Own material, AI-assisted",
+    "url": "",
+    "used_for": "the whole game; models are built by the scripts in tools/art"
+  }
+]

@@ -165,6 +165,14 @@ var M = {
   lerp: function (a, b, t) { return a + (b - a) * t; },
   /** frame-rate independent exponential approach: rate ~ how fast (1/s) */
   damp: function (a, b, rate, dt) { return a + (b - a) * (1 - Math.exp(-rate * dt)); },
+  /**
+   * Critically damped spring towards zero: position o[k], velocity o[kv], stiffness w (rad/s).
+   * Exact for any dt. A velocity kick v peaks at v / (e * w) after 1 / w seconds.
+   */
+  settle: function (o, k, kv, w, dt) {
+    var t = (o[kv] + w * o[k]) * dt, e = Math.exp(-w * dt);
+    o[k] = (o[k] + t) * e; o[kv] = (o[kv] - w * t) * e;
+  },
   smooth: function (t) { t = t < 0 ? 0 : (t > 1 ? 1 : t); return t * t * (3 - 2 * t); },
   easeOut: function (t) { t = t < 0 ? 0 : (t > 1 ? 1 : t); return 1 - (1 - t) * (1 - t) * (1 - t); },
   easeIn: function (t) { t = t < 0 ? 0 : (t > 1 ? 1 : t); return t * t * t; },
@@ -199,6 +207,7 @@ var M = {
   hex: function (h) { return [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]; },
   mixColor: function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; },
   scaleColor: function (a, s) { return [a[0] * s, a[1] * s, a[2] * s]; },
+  len: function (x, y, z) { return Math.sqrt(x * x + y * y + z * z); },
   /** forward vector for yaw/pitch (yaw 0 looks down -Z, positive yaw turns left) */
   forward: function (out, yaw, pitch) {
     var cp = Math.cos(pitch);

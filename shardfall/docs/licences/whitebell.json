@@ -1,0 +1,93 @@
+[
+ {
+  "asset": "Dark Wooden Planks (Poly Haven texture)",
+  "author": "Amal Kumar",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/dark_wooden_planks",
+  "used_for": "Whitebell Pass: gallery deck boards"
+ },
+ {
+  "asset": "Grey Roof Tiles (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/grey_roof_tiles",
+  "used_for": "Whitebell Pass: roof tile variation"
+ },
+ {
+  "asset": "Kloofendal 48d Partly Cloudy (Pure Sky) (Poly Haven HDRI)",
+  "author": "Greg Zaal, Jarod Guest",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+  "used_for": "Whitebell Pass: clouds and light of the sky above the painted mountains"
+ },
+ {
+  "asset": "Large Sandstone Blocks (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/large_sandstone_blocks",
+  "used_for": "Whitebell Pass: dressed stone walls"
+ },
+ {
+  "asset": "Pine Bark (Poly Haven texture)",
+  "author": "Dimitrios Savva",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/pine_bark",
+  "used_for": "Whitebell Pass: pine bark"
+ },
+ {
+  "asset": "Rock 08 (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/rock_08",
+  "used_for": "Whitebell Pass: slate slabs, plaster"
+ },
+ {
+  "asset": "Rock Face 03 (Poly Haven texture)",
+  "author": "Dario Barresi, Rico Cilliers",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/rock_face_03",
+  "used_for": "Whitebell Pass: cliffs and boulders"
+ },
+ {
+  "asset": "Rough Wood (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/rough_wood",
+  "used_for": "Whitebell Pass: aged timber grain"
+ },
+ {
+  "asset": "Rusty Metal 02 (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/rusty_metal_02",
+  "used_for": "Whitebell Pass: surface of old bronze"
+ },
+ {
+  "asset": "Seaside Rock (Poly Haven texture)",
+  "author": "Dimitrios Savva",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/seaside_rock",
+  "used_for": "Whitebell Pass: grain of the slate slabs"
+ },
+ {
+  "asset": "Snow 02 (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/snow_02",
+  "used_for": "Whitebell Pass: snow"
+ },
+ {
+  "asset": "Wood Peeling Paint Weathered (Poly Haven texture)",
+  "author": "Rob Tuytel, Dimitrios Savva",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/wood_peeling_paint_weathered",
+  "used_for": "Whitebell Pass: chipped lacquer mask"
+ },
+ {
+  "asset": "Noto Serif SC, weight 900 (typeface)",
+  "author": "Adobe, Google",
+  "licence": "SIL Open Font License 1.1",
+  "url": "https://fonts.google.com/noto/specimen/Noto+Serif+SC",
+  "used_for": "Whitebell Pass: outline of the three characters on the gate plaque, drawn into a picture; the typeface itself is not shipped with it"
+ }
+]

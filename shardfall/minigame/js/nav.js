@@ -1,144 +1,187 @@
 'use strict';
 /**
- * Navigation grid for the AI, generated automatically from the world's colliders.
- * Nodes sit on every standable surface (1 m grid, multiple levels). Edges:
- *   0 walk (incl. stairs)   1 drop down   2 jump up   3 launch pad
+ * Navigation grid for the AI, built from the solids of the court when a match loads.
+ * Nodes stand on every floor, stair, dais, bridge and stream bed (about 0.7 m apart). Edges:
+ *   0 walk (incl. stairs)   1 drop down   2 climb a ledge or vault over something thin
+ * Near obstacles an edge exists only if the real body movement gets through.
+ * A survey tells how much of the court looks at each node, and picks posts: good places to wait and watch from.
  */
-var STEP = 0.55, R = 0.3, H = 1.75, C0 = 0.58;
-var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+var World = require('./world').World;
+
+var GRID = 0.7, R = 0.3, STEP = 0.32, STAND = 1.78, CROUCH = 1.2, CLIMB = 1.5;
+var DX = [1, 0, 1, 1, -1, 0, -1, -1], DZ = [0, 1, 1, -1, 0, -1, -1, 1];      // d and d + 4 are opposite
+/** what a node may stand on; everything else is only climbed over */
+var GROUND = { floor: 1, dais: 1, step: 1, bed: 1, bridge: 1 };
+var THIN = { screen: 1, basin: 1 };
+var _near = [];
 
 function Nav(world) {
   this.w = world;
-  var half = world.half;
-  this.x0 = -half; this.z0 = -half;
-  this.nx = Math.round(half * 2); this.nz = Math.round(half * 2);
-  this.cols = [];
+  var hx = world.half[0], hz = world.half[1];
+  this.nx = Math.round(hx * 2 / GRID); this.nz = Math.round(hz * 2 / GRID);
+  this.sx = hx * 2 / this.nx; this.sz = hz * 2 / this.nz;
+  this.x0 = -hx; this.z0 = -hz;
+  this.cell = new Int16Array(this.nx * this.nz);       // node of a cell or -1
   this.px = []; this.py = []; this.pz = [];
-  this.edges = [];
+  this.open = [];                                      // 1 = level ground and nothing within a body's width of the cell
+  this.wet = [];                                       // water depth
+  this.edges = [];                                     // [node, cost, type, ...]
   this.count = 0;
+  this._b = { x: 0, y: 0, z: 0, h: STAND, vx: 0, vz: 0 };
   this._build();
   var n = this.count;
-  this.g = new Float32Array(n);
-  this.f = new Float32Array(n);
-  this.came = new Int32Array(n);
-  this.mark = new Int32Array(n);
-  this.closed = new Int32Array(n);
+  this.g = new Float32Array(n); this.f = new Float32Array(n);
+  this.came = new Int32Array(n); this.mark = new Int32Array(n); this.closed = new Int32Array(n);
   this.heap = new Int32Array(n * 4 + 16);
+  this.queue = new Int32Array(n + 1); this.depth = new Int32Array(n);
   this.searchId = 0;
-  this.bfsMark = new Int32Array(n);
-  this.bfsId = 0;
-  this.queue = new Int32Array(n + 1);
-  this.depth = new Int32Array(n);
+  this.expo = new Float32Array(n);                     // share of the court from which somebody standing here is seen
+  this.low = new Uint8Array(n);                        // 1 = low cover: standing one looks over it, crouching one is hidden
+  this.posts = [];                                     // good places to wait and watch from, best first
+  this.eyes = []; this.score = new Float32Array(n); this.done = 0; this.ready = false;       // state of the survey
 }
 
-Nav.prototype._col = function (cx, cz) {
-  if (cx < 0 || cz < 0 || cx >= this.nx || cz >= this.nz) return null;
-  return this.cols[cz * this.nx + cx];
-};
-
 Nav.prototype._build = function () {
-  var w = this.w, c = w.c, e = w.n * 6, nx = this.nx, nz = this.nz;
-  var cx, cz, i, j, k, tops = [];
+  var w = this.w, nx = this.nx, nz = this.nz, cx, cz, k, x, z, y, i, n, id, d, j;
   for (cz = 0; cz < nz; cz++) {
     for (cx = 0; cx < nx; cx++) {
-      var x = this.x0 + cx + 0.5, z = this.z0 + cz + 0.5;
-      tops.length = 0;
-      for (i = 0; i < e; i += 6) {
-        if (x > c[i] && x < c[i + 3] && z > c[i + 2] && z < c[i + 5]) {
-          var top = c[i + 4];
-          if (top > -0.01 && top < 14) tops.push(top);
-        }
-      }
-      tops.sort(function (a, b) { return a - b; });
-      var list = [];
-      for (j = 0; j < tops.length; j++) {
-        var y = tops[j];
-        if (j > 0 && Math.abs(y - tops[j - 1]) < 0.01) continue;
-        var superseded = false;
-        for (k = j + 1; k < tops.length; k++) if (tops[k] > y + 0.01 && tops[k] <= y + STEP) { superseded = true; break; }
-        if (superseded) continue;
-        if (w.hits(x - R, y + C0, z - R, x + R, y + H, z + R)) continue;
-        var id = this.count++;
-        this.px.push(x); this.py.push(y); this.pz.push(z);
-        this.edges.push([]);
-        list.push(id);
-      }
-      this.cols.push(list);
+      x = this.x0 + (cx + 0.5) * this.sx; z = this.z0 + (cz + 0.5) * this.sz;
+      this.cell[cz * nx + cx] = -1;
+      y = w.support(x, z, R - 0.01, 2);
+      i = w.supI;
+      if (i < 0 || !GROUND[w.role[i]] || !w.free(x, z, R + 0.02, y + STEP + 0.01, y + STAND)) continue;
+      id = this.count++;
+      this.cell[cz * nx + cx] = id;
+      this.px.push(x); this.py.push(y); this.pz.push(z); this.edges.push([]);
+      this.wet.push(w.depth(x, y, z));
+      // open: the whole neighbourhood is one level floor
+      var pad = GRID * 0.75 + R, m = w._gather(x - pad, z - pad, x + pad, z + pad), ok = 1;
+      for (k = 0; k < m && ok; k++) { j = w.tmp[k]; if (w.y1[j] > y + 0.02 && w.y0[j] < y + STAND) ok = 0; else if (w.y1[j] === y && !(w.x0[j] <= x - pad && w.x1[j] >= x + pad && w.z0[j] <= z - pad && w.z1[j] >= z + pad)) ok = 0; }
+      this.open.push(ok);
     }
   }
-  // edges
   for (cz = 0; cz < nz; cz++) {
     for (cx = 0; cx < nx; cx++) {
-      var la = this.cols[cz * nx + cx];
-      for (i = 0; i < la.length; i++) {
-        var a = la[i], ax = this.px[a], ay = this.py[a], az = this.pz[a];
-        for (var d = 0; d < 8; d++) {
-          var lb = this._col(cx + DIRS[d][0], cz + DIRS[d][1]);
-          if (!lb) continue;
-          var diag = d >= 4;
-          for (j = 0; j < lb.length; j++) {
-            var b = lb[j], bx = this.px[b], by = this.py[b], bz = this.pz[b];
-            var dy = by - ay;
-            var minx = Math.min(ax, bx) - R, maxx = Math.max(ax, bx) + R, minz = Math.min(az, bz) - R, maxz = Math.max(az, bz) + R;
-            if (Math.abs(dy) <= STEP) {
-              var yy = Math.max(ay, by);
-              if (!w.hits(minx, yy + C0, minz, maxx, yy + H, maxz)) this.edges[a].push(b, (diag ? 1.414 : 1) + Math.abs(dy), 0);
-            } else if (!diag && dy < -STEP && dy > -9) {
-              // drop: b must be the first surface under a's level in that column
-              var first = true;
-              for (k = 0; k < lb.length; k++) if (this.py[lb[k]] > by && this.py[lb[k]] <= ay + STEP) { first = false; break; }
-              if (first && !w.hits(minx, ay + C0, minz, maxx, ay + H, maxz) && !w.hits(bx - R, by + C0, bz - R, bx + R, ay + H, bz + R)) {
-                this.edges[a].push(b, 1.6 - dy * 0.35, 1);
-              }
-            } else if (!diag && dy > STEP && dy <= 1.15) {
-              if (!w.hits(ax - R, ay + C0, az - R, ax + R, by + H, az + R) && !w.hits(bx - R, by + 0.06, bz - R, bx + R, by + H, bz + R)) {
-                this.edges[a].push(b, 2.4 + dy * 1.5, 2);
-              }
-            }
-          }
+      id = this.cell[cz * nx + cx];
+      for (d = 0; d < 4; d++) {
+        n = this._at(cx + DX[d], cz + DZ[d]);
+        if (id >= 0 && n >= 0) this._link(id, n, d);
+        else if ((d < 2) && id >= 0) {
+          // something in between: can it be vaulted?
+          for (k = 2; k < 4; k++) { n = this._at(cx + DX[d] * k, cz + DZ[d] * k); if (n >= 0) { this._vault(id, n); break; } }
         }
       }
     }
-  }
-  // launch pads
-  for (i = 0; i < w.pads.length; i++) {
-    var p = w.pads[i];
-    var from = this.nearest(p.x, p.y, p.z);
-    if (from < 0) continue;
-    var sx = p.x, sy = p.y + 0.05, sz = p.z, vx = p.vx, vy = p.vy, vz = p.vz, landed = -1;
-    for (var t = 0; t < 300; t++) {
-      var dt = 1 / 60;
-      vy -= 22 * dt;
-      sx += vx * dt; sy += vy * dt; sz += vz * dt;
-      if (w.hits(sx - R, sy + 0.02, sz - R, sx + R, sy + H, sz + R)) {
-        if (vy < 0) {
-          var gy = w.groundY(sx, sy + 0.7, sz, R, 0);
-          landed = this.nearest(sx, gy > -999 ? gy : sy, sz);
-        }
-        break;
-      }
-    }
-    p.from = from; p.to = landed;
-    if (landed >= 0 && landed !== from) this.edges[from].push(landed, 3, 3);
   }
 };
 
-/** Closest node to a position (prefers nodes at or just below the given height). -1 if none nearby. */
+Nav.prototype._at = function (cx, cz) { return cx < 0 || cz < 0 || cx >= this.nx || cz >= this.nz ? -1 : this.cell[cz * this.nx + cx]; };
+
+Nav.prototype._add = function (a, b, cost, type) {
+  if (this.wet[b] > 0.1) cost *= 1.7;
+  this.edges[a].push(b, cost, type);
+};
+
+/** Does a body that walks from node a straight to node b arrive there? */
+Nav.prototype._walks = function (a, b) {
+  var o = this._b;
+  o.x = this.px[a]; o.y = this.py[a]; o.z = this.pz[a]; o.vx = 0; o.vz = 0;
+  this.w.moveBody(o, R, this.px[b] - o.x, this.pz[b] - o.z, STEP);
+  return Math.abs(o.x - this.px[b]) + Math.abs(o.z - this.pz[b]) < 0.06 && o.y - this.py[b] < STEP * 2.2 && this.py[b] - o.y < 0.02;
+};
+
+Nav.prototype._link = function (a, b, d) {
+  var dx = this.px[b] - this.px[a], dz = this.pz[b] - this.pz[a], dy = this.py[b] - this.py[a], l = Math.sqrt(dx * dx + dz * dz);
+  if (this.open[a] && this.open[b] && dy === 0) { this._add(a, b, l, 0); this._add(b, a, l, 0); return; }
+  if (dy < 0) { var s = a; a = b; b = s; dy = -dy; dx = -dx; dz = -dz; }                 // a is now the lower one
+  if (this._walks(a, b)) { this._add(a, b, l + dy, 0); this._add(b, a, l + dy * 0.5, 0); return; }
+  if (d > 1 || dy < STEP) return;
+  // a ledge between them
+  var w = this.w, y = this.py[b];
+  if (!w.free(this.px[a], this.pz[a], R, this.py[a] + 0.02, y + STAND) || !w.free(this.px[b], this.pz[b], R, y + 0.02, y + STAND)) return;
+  if (!w.free((this.px[a] + this.px[b]) / 2, (this.pz[a] + this.pz[b]) / 2, R, y + 0.02, y + STAND)) return;
+  this._add(b, a, l + 0.4, 1);
+  // a climb ends 16 cm behind the edge (see Actor._ledge): is that spot free?
+  var t = w.raycast(this.px[a], y - 0.05, this.pz[a], dx / l, 0, dz / l, l + R, World.SOFT), q = t < 0 ? 1 : (t + 0.16) / l;
+  if (dy <= CLIMB && w.free(this.px[a] + dx * q, this.pz[a] + dz * q, R - 0.02, y + 0.02, y + CROUCH)) this._add(a, b, l + 1.2 + dy, 2);
+};
+
+/** Over a folding screen or the rim of the basin. */
+Nav.prototype._vault = function (a, b) {
+  var w = this.w, x = this.px[a], z = this.pz[a], y = this.py[a], dx = this.px[b] - x, dz = this.pz[b] - z, l = Math.sqrt(dx * dx + dz * dz), t, i, c;
+  if (Math.abs(this.py[b] - y) > STEP) return;
+  t = w.raycast(x, y + 0.42, z, dx / l, 0, dz / l, l, World.SOFT);
+  i = w.hitI;
+  if (t < 0 || !THIN[w.role[i]] || w.y1[i] - y > CLIMB) return;
+  c = Math.abs(dx) > Math.abs(dz);
+  if ((c ? w.x1[i] - w.x0[i] : w.z1[i] - w.z0[i]) > 0.75) return;
+  for (c = 0; c <= 4; c++) if (!w.free(x + dx * c / 4, z + dz * c / 4, R, w.y1[i] + 0.02, w.y1[i] + CROUCH)) return;
+  this._add(a, b, l + 2, 2); this._add(b, a, l + 2, 2);
+};
+
+/**
+ * The survey: which places are seen from everywhere, which have cover? It casts some 40 000 rays, so match.js calls it
+ * once per frame while the court is shown, for `count` nodes at a time. Returns true when there is nothing left to do.
+ */
+Nav.prototype.survey = function (count) {
+  if (this.ready) return true;
+  var w = this.w, n = this.count, px = this.px, py = this.py, pz = this.pz, score = this.score, eyes = this.eyes, i, j, k, e, a, b;
+  if (!eyes.length) {
+    // well spread watchers: each is the open node farthest from all earlier ones
+    var near = [];
+    for (i = 0; i < n; i++) near.push(this.open[i] ? 1e9 : -1);
+    for (k = 0, e = this.nearest(0, 0, 0); k < 14 && e >= 0; k++) {
+      eyes.push(e);
+      for (i = 0, j = -1; i < n; i++) {
+        a = px[i] - px[e]; b = pz[i] - pz[e];
+        if (near[i] > a * a + b * b) near[i] = a * a + b * b;
+        if (near[i] > 0 && (j < 0 || near[i] > near[j])) j = i;
+      }
+      e = j;
+    }
+    return false;
+  }
+  for (i = this.done; i < n && count > 0; i++, count--) {
+    a = b = 0;
+    for (k = 0; k < eyes.length; k++) {
+      e = eyes[k];
+      if (!w.clear(px[e], py[e] + 1.55, pz[e], px[i], py[i] + 1.55, pz[i])) continue;
+      a++;
+      if (w.clear(px[e], py[e] + 1.55, pz[e], px[i], py[i] + 0.85, pz[i])) b++;
+    }
+    this.expo[i] = a / eyes.length;
+    this.low[i] = a - b > 1 ? 1 : 0;
+    score[i] = (a - b) * 0.09;
+  }
+  // a post is behind low cover, or a hidden place one or two steps from a wide view
+  for (; i >= n && i < n * 2 && count > 0; i++, count--) {
+    e = i - n; a = 0;
+    this.reach(e, 2, _near);
+    for (k = 1; k < _near.length; k++) a = Math.max(a, this.expo[_near[k]]);
+    score[e] += (a - this.expo[e]) * 0.8 - Math.max(0, this.expo[e] - this.low[e] * 0.3 - 0.35) - (this.wet[e] > 0.1 ? 1 : 0) - (this.reach(e, 6, _near) < 25 ? 1 : 0);
+  }
+  this.done = i;
+  if (i < n * 2) return false;
+  for (k = 0; k < 18; k++) {
+    for (i = 0, j = -1; i < n; i++) if (score[i] > 0.05 && (j < 0 || score[i] > score[j])) j = i;
+    if (j < 0) break;
+    this.posts.push(j);
+    for (i = 0; i < n; i++) { a = px[i] - px[j]; b = pz[i] - pz[j]; if (a * a + b * b < 9) score[i] = -1; }
+  }
+  this.ready = true;
+  return true;
+};
+
+/** Closest node to a position. -1 if none nearby. */
 Nav.prototype.nearest = function (x, y, z) {
-  var cx = Math.floor(x - this.x0), cz = Math.floor(z - this.z0);
-  var best = -1, bd = 1e9;
-  for (var r = 0; r <= 4; r++) {
+  var cx = Math.floor((x - this.x0) / this.sx), cz = Math.floor((z - this.z0) / this.sz), best = -1, bd = 1e9;
+  for (var r = 0; r <= 6; r++) {
     for (var dz = -r; dz <= r; dz++) {
-      for (var dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-        var l = this._col(cx + dx, cz + dz);
-        if (!l) continue;
-        for (var i = 0; i < l.length; i++) {
-          var n = l[i];
-          var ex = this.px[n] - x, ez = this.pz[n] - z, ey = this.py[n] - y;
-          var dd = ex * ex + ez * ez + ey * ey * (ey > 0.7 ? 9 : 2.5);
-          if (dd < bd) { bd = dd; best = n; }
-        }
+      for (var dx = -r; dx <= r; dx += Math.abs(dz) === r || r === 0 ? 1 : 2 * r) {
+        var n = this._at(cx + dx, cz + dz);
+        if (n < 0) continue;
+        var ex = this.px[n] - x, ez = this.pz[n] - z, ey = this.py[n] - y, q = ex * ex + ez * ez + ey * ey * (ey > 0.5 ? 9 : 2.5);
+        if (q < bd) { bd = q; best = n; }
       }
     }
     if (best >= 0 && r >= 1) break;
@@ -146,17 +189,8 @@ Nav.prototype.nearest = function (x, y, z) {
   return best;
 };
 
-/** Node in the column under (x,z) whose height is within tol of y; -1 if none. */
-Nav.prototype.nodeAt = function (x, y, z, tol) {
-  var l = this._col(Math.floor(x - this.x0), Math.floor(z - this.z0));
-  if (!l) return -1;
-  var best = -1, bd = tol;
-  for (var i = 0; i < l.length; i++) {
-    var d = Math.abs(this.py[l[i]] - y);
-    if (d <= bd) { bd = d; best = l[i]; }
-  }
-  return best;
-};
+/** Node of the cell under (x, z), or -1. */
+Nav.prototype.nodeAt = function (x, z) { return this._at(Math.floor((x - this.x0) / this.sx), Math.floor((z - this.z0) / this.sz)); };
 
 Nav.prototype.edgeType = function (a, b) {
   var e = this.edges[a];
@@ -167,27 +201,26 @@ Nav.prototype.edgeType = function (a, b) {
 /**
  * A* search. Fills `out` with node ids from start (exclusive) to goal (inclusive) and returns the count.
  * If the goal is unreachable the path leads to the reachable node closest to it.
+ * bias (optional): function(node) → extra cost, lets a bot prefer a side of the court or avoid a dangerous place.
  */
-Nav.prototype.path = function (from, to, out) {
+Nav.prototype.path = function (from, to, out, bias) {
   out.length = 0;
   if (from < 0 || to < 0 || from === to) return 0;
   var px = this.px, py = this.py, pz = this.pz, g = this.g, f = this.f, came = this.came, mark = this.mark, closed = this.closed, heap = this.heap;
-  var id = ++this.searchId, hn = 0;
-  var tx = px[to], ty = py[to], tz = pz[to];
-  function h(n) { var dx = px[n] - tx, dy = py[n] - ty, dz = pz[n] - tz; return Math.sqrt(dx * dx + dz * dz) + Math.abs(dy); }
-  g[from] = 0; f[from] = h(from); came[from] = -1; mark[from] = id;
+  var id = ++this.searchId, hn = 0, tx = px[to], ty = py[to], tz = pz[to], best = from, bestH, found = false, i, k;
+  function h(n) { var dx = px[n] - tx, dy = py[n] - ty, dz = pz[n] - tz; return Math.sqrt(dx * dx + dz * dz) + Math.abs(dy) * 0.5; }
+  g[from] = 0; f[from] = bestH = h(from); came[from] = -1; mark[from] = id;
   heap[hn++] = from;
-  var best = from, bestH = f[from], found = false, guard = 0;
-  while (hn > 0 && guard++ < 6000) {
-    // pop min
+  while (hn > 0) {
     var cur = heap[0];
     hn--;
-    if (hn > 0) {
-      var last = heap[hn], i = 0;
+    if (hn > 0) {                                                // pop the smallest
+      var last = heap[hn];
+      i = 0;
       for (;;) {
         var l = i * 2 + 1, r = l + 1, m = i, mv = f[last];
         if (l < hn && f[heap[l]] < mv) { m = l; mv = f[heap[l]]; }
-        if (r < hn && f[heap[r]] < mv) { m = r; }
+        if (r < hn && f[heap[r]] < mv) m = r;
         if (m === i) break;
         heap[i] = heap[m]; i = m;
       }
@@ -199,38 +232,35 @@ Nav.prototype.path = function (from, to, out) {
     var hc = f[cur] - g[cur];
     if (hc < bestH) { bestH = hc; best = cur; }
     var e = this.edges[cur];
-    for (var k = 0; k < e.length; k += 3) {
+    for (k = 0; k < e.length; k += 3) {
       var nb = e[k];
       if (closed[nb] === id) continue;
-      var ng = g[cur] + e[k + 1];
-      if (mark[nb] !== id || ng < g[nb]) {
-        mark[nb] = id; g[nb] = ng; f[nb] = ng + h(nb); came[nb] = cur;
-        if (hn < heap.length) {
-          var j = hn++;
-          while (j > 0) {
-            var p = (j - 1) >> 1;
-            if (f[heap[p]] <= f[nb]) break;
-            heap[j] = heap[p]; j = p;
-          }
-          heap[j] = nb;
-        }
+      var ng = g[cur] + e[k + 1] + (bias ? bias(nb) : 0);
+      if (mark[nb] === id && ng >= g[nb]) continue;
+      mark[nb] = id; g[nb] = ng; f[nb] = ng + h(nb); came[nb] = cur;
+      if (hn >= heap.length) continue;
+      var j = hn++;
+      while (j > 0) {
+        var p = (j - 1) >> 1;
+        if (f[heap[p]] <= f[nb]) break;
+        heap[j] = heap[p]; j = p;
       }
+      heap[j] = nb;
     }
   }
-  var end = found ? to : best;
-  if (end === from) return 0;
-  var n = 0, c = end;
+  var c = found ? to : best, n = 0;
+  if (c === from) return 0;
   while (c !== -1 && c !== from && n < 400) { out[n++] = c; c = came[c]; }
   out.length = n;
   out.reverse();
   return n;
 };
 
-/** Collects nodes reachable from `from` by walking at most `steps` cells (no drops or jumps). */
+/** Collects nodes that can be walked to within `steps` cells (no drops or climbs), nearest first. */
 Nav.prototype.reach = function (from, steps, out) {
   out.length = 0;
   if (from < 0) return 0;
-  var id = ++this.bfsId, q = this.queue, qh = 0, qt = 0, mark = this.bfsMark, depth = this.depth;
+  var id = ++this.searchId, q = this.queue, qh = 0, qt = 0, mark = this.mark, depth = this.depth;
   q[qt++] = from; mark[from] = id; depth[from] = 0;
   while (qh < qt) {
     var cur = q[qh++];
@@ -238,9 +268,8 @@ Nav.prototype.reach = function (from, steps, out) {
     if (depth[cur] >= steps) continue;
     var e = this.edges[cur];
     for (var k = 0; k < e.length; k += 3) {
-      if (e[k + 2] !== 0) continue;
       var nb = e[k];
-      if (mark[nb] === id) continue;
+      if (e[k + 2] !== 0 || mark[nb] === id) continue;
       mark[nb] = id; depth[nb] = depth[cur] + 1;
       q[qt++] = nb;
     }
@@ -248,22 +277,20 @@ Nav.prototype.reach = function (from, steps, out) {
   return out.length;
 };
 
-/** Can an actor walk in a straight line from (x,y,z) to node b? Used to smooth paths. */
+/** Can a body walk in a straight line from (x, y, z) to node b? Used to cut corners off paths. */
 Nav.prototype.lineWalk = function (x, y, z, b) {
-  var bx = this.px[b], bz = this.pz[b];
-  var dx = bx - x, dz = bz - z, len = Math.sqrt(dx * dx + dz * dz);
-  if (len < 0.01) return true;
-  var steps = Math.ceil(len / 0.4), ox = -dz / len * 0.32, oz = dx / len * 0.32;
-  for (var side = -1; side <= 1; side++) {
-    var cy = y;
-    for (var i = 1; i <= steps; i++) {
-      var t = i / steps;
-      var n = this.nodeAt(x + dx * t + ox * side, cy, z + dz * t + oz * side, 0.6);
-      if (n < 0) return false;
-      cy = this.py[n];
-    }
+  var dx = this.px[b] - x, dz = this.pz[b] - z, l = Math.sqrt(dx * dx + dz * dz), n = Math.ceil(l / (GRID * 0.5)), i, a, ok = true;
+  if (l < 0.01) return true;
+  if (Math.abs(this.py[b] - y) < 0.03) {
+    // over open floor the grid knows the answer
+    for (i = 0; i < n && ok; i++) { a = this.nodeAt(x + dx * i / n, z + dz * i / n); ok = a >= 0 && this.open[a] === 1 && Math.abs(this.py[a] - y) < 0.03; }
+    if (ok) return true;
   }
-  return Math.abs(this.py[b] - y) < 3;
+  if (l > 4) return false;
+  var o = this._b;
+  o.x = x; o.y = y; o.z = z; o.vx = 0; o.vz = 0;
+  this.w.moveBody(o, R + 0.02, dx, dz, STEP);
+  return Math.abs(o.x - this.px[b]) + Math.abs(o.z - this.pz[b]) < 0.08 && Math.abs(o.y - this.py[b]) < 0.35;
 };
 
 module.exports = Nav;

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Match: one full game (several rounds) on one arena.
+ * Match: one full game (several rounds) on one court. The teams change sides after every round.
  * Phases: intro (cinematic fly-by) -> countdown -> live -> roundEnd -> ... -> victory -> done.
  */
 var M = require('./math');
@@ -8,12 +8,15 @@ var m4 = M.m4;
 var D = require('./data');
 var P = require('./platform');
 var R = require('./renderer');
+var Scene = require('./scene');
 var WorldMod = require('./world');
+var SOFT = WorldMod.World.SOFT;
 var Nav = require('./nav');
 var Actor = require('./actor');
 var ActorView = require('./actor_view');
 var Props = require('./props');
 var Bot = require('./bot');
+var Ballistics = require('./ballistics');
 var View = require('./view');
 var HUD = require('./hud');
 var Assets = require('./assets');
@@ -21,7 +24,7 @@ var Audio = require('./audio');
 
 var T = require('./i18n');
 var ROUND_TIME = 90;
-var _m = m4.create(), _f = [0, 0, 0], _pr = [0, 0, 0];
+var _m = m4.create(), _f = [0, 0, 0], _pr = [0, 0, 0], _aim = [0, 0, 0], _s = [0, 0, 0], _show = { emote: 0 };
 
 function Match(game, cfg) {
   this.g = game;
@@ -31,21 +34,23 @@ function Match(game, cfg) {
   this.cfg = cfg;
   this.modeId = cfg.mode;
   this.mode = D.MODES[cfg.mode];
-  this.ranked = !!cfg.ranked;
+  this.warmup = !!cfg.roster.warmup;       // the very first duel of a profile, see makeRoster() and _hold()
+  this.truce = this.warmup;                // its rivals do not attack yet
+  this.ranked = !!cfg.ranked && !this.warmup;
   this.mapId = cfg.map;
   this.settings = cfg.settings;
   this.firstMatch = !!cfg.firstMatch;
 
   this.world = WorldMod.buildMap(cfg.map);
   this.nav = new Nav(this.world);
-  this.worldMeshes = [];
-  for (var wm = 0; wm < this.world.meshes.length; wm++) this.worldMeshes.push(this.r.createMesh(this.world.meshes[wm]));
+  this.scene = Scene.create(this.r, cfg.map, this.world);
   this.world.meshes = null;
-  this.r.setScene({ statics: this.worldMeshes, env: this.world.env, center: this.world.center, radius: this.world.radius });
+  this.r.setScene(this.scene);
   this.fx.clear();
-  this.fx.halos = this.world.glowLights;
+  this.fx.halos = [];                    // the scene draws the halos of its lamps itself
 
   this.props = new Props(this.world);
+  this.scene.props = this.props;
 
   this.actors = [];
   this.teams = { a: [], b: [] };
@@ -56,7 +61,7 @@ function Match(game, cfg) {
     list = cfg.roster[team];
     for (i = 0; i < list.length; i++) {
       var o = list[i];
-      a = new Actor({ id: id++, name: o.name, team: team, isPlayer: !!o.isPlayer, rating: o.rating, friendly: team === 'a', palette: o.palette, loadout: o.loadout, finishes: o.finishes });
+      a = new Actor({ id: id++, name: o.name, team: team, isPlayer: !!o.isPlayer, rating: o.rating, friendly: team === 'a', courier: o.courier, palette: o.palette, loadout: o.loadout, finishes: o.finishes });
       a.view = new ActorView(a);
       a.ai = !o.isPlayer;
       a.title = o.title || '';
@@ -66,7 +71,11 @@ function Match(game, cfg) {
     }
   }
 
-  this.projectiles = [];
+  this.shots = new Ballistics(this);
+  this.projectiles = this.shots.live;      // everything in the air right now
+  if (this.fx.attach) this.fx.attach(this);
+  this.aimHelp = false;                    // touch aim with assistance switched on
+  this.help = { yaw: 0, pitch: 0, on: null, vx: 0, vz: 0 };      // lead and drop correction for the local player's shots
   this.feed = [];
   this.lastKill = null;
   this.cam = new R.Camera();
@@ -83,19 +92,22 @@ function Match(game, cfg) {
   this.roundTime = ROUND_TIME;
   this.score = { a: 0, b: 0 };
   this.roundWinner = null;
+  this.byTime = null;                      // when time has decided the round, until the next one: { a, b: health left, na, nb: couriers standing }
   this.matchWinner = null;
   this.flawless = 0;
   this.fpView = false;
   this.paused = false;
   this.done = false;
   this.result = null;
-  this.specTarget = null;
+  this.specTarget = null; this.specYaw = 0; this.specV = 0; this.specOut = 0;      // who is watched after a defeat, from where, how fast the camera turns, how far away it is
   this.killer = null;
   this.orbit = 0;
   this.autoT = 0;
   this.onTarget = false;
   this.lastBeep = -1;
   this.confettiT = 0;
+  this.hold = false;                       // a blast is being dealt with: see explode()
+  this.buzzT = -1; this.buzzK = 0;         // time and strength of the last vibration of the phone
   this.camMode = 'intro';
   var self = this;
   this._drawFx = function (r) { self.fx.draw(r); };
@@ -107,9 +119,12 @@ function Match(game, cfg) {
   for (i = 0; i < this.world.shots.length; i++) this.introLen += this.world.shots[i].dur;
   this.introLen += this.story ? 4.2 : 2.6;
   this.vsLen = this.story ? 4.2 : 2.6;
+  // flight tables now rather than at the first shot
+  for (i = 0; i < this.actors.length; i++) for (t = 0; t < 2; t++) Ballistics.table(this.actors[i].slots[t].def);
   Audio.setIntensity(0);
   Audio.music(this.story ? 'boss' : 'battle');
-  if (this.story) Audio.play('story', 0.8);
+  if (Audio.space) Audio.space(this.mapId);
+  if (Audio.setOcclusion) Audio.setOcclusion(function (x, y, z) { return self._muffle(x, y, z); });
 }
 require('./combat')(Match);
 require('./events')(Match);
@@ -119,15 +134,14 @@ require('./events')(Match);
 /** Build both teams. The player's side is always team "a". Every other fighter is an AI. */
 Match.makeRoster = function (profile, modeId, ranked, opts) {
   opts = opts || {};
-  var mutDef = opts.mut ? D.MUTATORS[opts.mut] : null, force = mutDef && mutDef.primary;
+  var rule = opts.mut ? Match.RULES[opts.mut] : null, force = rule && rule.primary;
+  var mine = profile.courier === 'hart' ? 'hart' : 'ibis', theirs = mine === 'ibis' ? 'hart' : 'ibis';
   var mode = D.MODES[modeId], names = D.BOT_NAMES.slice(), roster = { a: [], b: [] };
-  var base;
-  if (profile.matches < 1) base = 0.05;
-  else if (profile.matches < 3) base = 0.15;
-  else base = 0.2 + Math.min(1, profile.rating / 1800) * 0.6;
-  base += Math.min(0.12, profile.streak * 0.03);
-  if (!ranked) base -= 0.05;
-  base = M.clamp(base, 0.04, 0.95);
+  // the lobby promises that the very first duel is a warm-up: weak rivals with the free weapons, who hurt less (see damage())
+  var warm = roster.warmup = profile.matches < 1 && !opts.chapter && !opts.mut;
+  // rivals grow with the renown, slowly at first: beginners find their equals among the lower tallies, a good courier under Jade, the best of
+  // all beyond the first Crane (strengths below 0: see Bot.setSkill)
+  var x = profile.rating / 1000, base = Math.min(0.95, (0.2 * x + 0.23) * x - (ranked ? 0.5 : 0.55));
 
   var openPalettes = D.PALETTE_IDS.filter(function (id) { return !D.PALETTES[id].excl; });
   function pickName() { return names.splice(Math.floor(Math.random() * names.length), 1)[0]; }
@@ -135,7 +149,7 @@ Match.makeRoster = function (profile, modeId, ranked, opts) {
     var pool = [];
     for (var i = 0; i < D.WEAPON_IDS.length; i++) {
       var w = D.WEAPONS[D.WEAPON_IDS[i]];
-      if (w.slot !== slot) continue;
+      if (w.slot !== slot || (warm && w.cost)) continue;
       if (skill < 0.22 && (w.kind === 'sniper' || w.kind === 'launcher')) continue;
       pool.push(w.id);
     }
@@ -149,7 +163,7 @@ Match.makeRoster = function (profile, modeId, ranked, opts) {
       if (!D.FINISHES[f].excl && D.FINISHES[f].rarity <= 1 + Math.round(skill * 2)) { fin[lo.primary] = f; fin[lo.melee] = f; }
     }
     return {
-      name: pickName(), isPlayer: false, skill: M.clamp(skill + M.rand(-0.05, 0.05), 0.03, 0.97),
+      name: pickName(), isPlayer: false, skill: warm ? -0.25 : skill + M.rand(-0.05, 0.05),
       rating: Math.max(0, Math.round(profile.rating + M.rand(-70, 70))),
       palette: M.pick(openPalettes), loadout: lo, finishes: fin
     };
@@ -165,39 +179,61 @@ Match.makeRoster = function (profile, modeId, ranked, opts) {
   });
   var i;
   if (opts.chapter) {
-    // a story duel: one named Warden with a fixed kit
-    var ch = opts.chapter, wl = ch.loadout, wf = {};
+    // a story duel: one named Warden with a fixed kit. After every duel lost at the fold that is next he is weaker: hardly after the
+    // first, much after the fifth, so that everybody sees the end of the letter; nobody says so
+    var ch = opts.chapter, wl = ch.loadout, wf = {}, st = profile.story, lost = st && st.done === opts.index ? st.lost || 0 : 0;
+    var sk = Math.max(Math.min(ch.skill, -0.5), ch.skill - 0.04 * lost * (lost + 1));
     wf[wl.primary] = 'warden'; wf[wl.melee] = 'warden';
     roster.b.push({
-      name: T(ch.warden), title: ch.title, isPlayer: false, skill: ch.skill, rating: 300 + opts.index * 260, palette: ch.palette,
+      name: T(ch.warden), title: ch.title, isPlayer: false, skill: sk, rating: 300 + opts.index * 260, palette: ch.palette,
       loadout: { primary: force || wl.primary, secondary: wl.secondary, melee: wl.melee, utility: wl.utility }, finishes: wf
     });
-    roster.skill = ch.skill;
-    return roster;
+    roster.skill = sk;
+    return dress();
   }
   for (i = 1; i < mode.team; i++) roster.a.push(bot(base - 0.04));
   for (i = 0; i < mode.team; i++) roster.b.push(bot(base));
   roster.skill = base;
-  return roster;
+  return dress();
+
+  /** One courier per side, so that everybody knows friend from foe at a glance; partners also wear the player's dye. */
+  function dress() {
+    var k;
+    for (k = 0; k < roster.a.length; k++) { roster.a[k].courier = mine; roster.a[k].palette = profile.palette; }
+    for (k = 0; k < roster.b.length; k++) roster.b[k].courier = theirs;
+    return roster;
+  }
 };
 
+/** Music and court step back while the match rests, and the music from the last blow until the winners are shown. */
+Match.prototype._level = function () {
+  Audio.duck(this.paused || (this.matchWinner && this.phase === 'roundEnd') ? 0.35 : 1, this.paused);
+};
+
+/** Everybody to the starting places; the sides change after every round. */
 Match.prototype._placeAll = function () {
-  var w = this.world;
+  var w = this.world, flip = this.round > 0 && this.round % 2 === 0;
   for (var t = 0; t < 2; t++) {
-    var team = t === 0 ? 'a' : 'b', list = this.teams[team], sp = w.spawns[team];
+    var team = t === 0 ? 'a' : 'b', list = this.teams[team], sp = w.spawns[flip ? (t === 0 ? 'b' : 'a') : team];
     for (var i = 0; i < list.length; i++) {
       var s = sp[i % sp.length];
       list[i].reset(s.x, s.y, s.z, s.yaw);
+      this._hush(list[i]);
       if (list[i].bot) list[i].bot.reset();
     }
   }
 };
 
 Match.prototype.dispose = function () {
-  for (var i = 0; i < this.worldMeshes.length; i++) this.r.deleteMesh(this.worldMeshes[i]);
+  // sound first: after a broken frame or lost graphics the rest may fail
+  Audio.duck(1);
+  if (Audio.setOcclusion) Audio.setOcclusion(null);
+  for (var i = 0; i < this.actors.length; i++) this._hush(this.actors[i]);
+  this.scene.release();
   this.fx.clear();
   this.fx.halos = [];
   P.exitPointerLock();
+  this.shots.clear();                                                         // rockets and fuses fall silent
 };
 
 /* ------------------------------------------------------------ round logic */
@@ -205,11 +241,12 @@ Match.prototype.dispose = function () {
 Match.prototype.startRound = function () {
   this.round++;
   this._placeAll();
-  this.projectiles.length = 0;
+  this.shots.clear();
+  this.props.reset();
   this.phase = 'countdown';
-  this.phaseT = this.round === 1 ? 3.6 : 3.0;
+  this.phaseT = this.round === 1 ? 3.6 : 2;                                  // a moment to arrive, later only to breathe in: "two, one"
   this.roundTime = ROUND_TIME;
-  this.roundWinner = null;
+  this.roundWinner = this.byTime = null;
   this.killer = null;
   this.specTarget = null;
   this.timeScale = 1; this.slowT = 0;
@@ -220,6 +257,14 @@ Match.prototype.startRound = function () {
   for (var i = 0; i < this.actors.length; i++) this.actors[i].damagedThisRound = false;
 };
 
+/** Warm-up, first round: nobody attacks a player who is still reading the hints, for half a minute at most and only until he attacks himself. */
+Match.prototype._hold = function () {
+  var p = this.player, tu = this.hud.tut, i, b;
+  if (this.round === 1 && this.roundTime > ROUND_TIME - 30 && tu && tu.step < 99 && p.lastShotT < 0 && p.meleeT <= 0 && p.tossT <= 0) return;
+  this.truce = false;
+  for (i = 0; i < this.actors.length; i++) if ((b = this.actors[i].bot)) { b.seeT = 0; b.utilT = Math.max(b.utilT, 1); }        // they need their time to react to that
+};
+
 Match.prototype.aliveCount = function (team) {
   var n = 0, l = this.teams[team];
   for (var i = 0; i < l.length; i++) if (l[i].alive) n++;
@@ -227,10 +272,10 @@ Match.prototype.aliveCount = function (team) {
 };
 
 Match.prototype.checkRoundEnd = function () {
-  if (this.phase !== 'live') return;
+  if (this.phase !== 'live' || this.hold) return;
   var a = this.aliveCount('a'), b = this.aliveCount('b');
   if (a > 0 && b > 0) return;
-  this.endRound(a > 0 ? 'a' : 'b');
+  this.endRound(a > 0 ? 'a' : (b > 0 ? 'b' : null));                          // nobody is left after one blast: a draw
 };
 
 Match.prototype.endRound = function (winner) {
@@ -246,16 +291,26 @@ Match.prototype.endRound = function (winner) {
   this.phaseT = this.matchWinner ? 3.6 : 3.2;
   this.timeScale = 0.25; this.slowT = this.matchWinner ? 1.1 : 0.7;
   this.hud.onRoundEnd(winner);
-  if (winner === 'a') Audio.play('roundwin', 0.8); else if (winner === 'b') Audio.play('roundlose', 0.8);
-  if (this.matchWinner) Audio.duck(0.35);
+  if (winner === 'a') Audio.play('round_win', 0.8); else if (winner === 'b') Audio.play('round_lose', 0.8);
+  this._level();
 };
 
+/** A tap on the result of a round: the next one begins at once, or the winners are shown. Not in its first second, which belongs to the last blow. True if it did. */
+Match.prototype.skipRound = function () {
+  if (this.phase !== 'roundEnd' || this.paused || this.phaseT > (this.matchWinner ? 2.4 : 2.2)) return false;
+  this.phaseT = 0;                                                           // the next update goes on, in its own order
+  return true;
+};
+
+/** Time ran out: the side with more couriers standing takes the round, among equals the one with more health, counted as everybody reads it. An exact tie is played again. */
 Match.prototype._timeout = function () {
-  // time ran out: the side with more total health takes the round
-  var ha = 0, hb = 0, i;
-  for (i = 0; i < this.teams.a.length; i++) if (this.teams.a[i].alive) ha += this.teams.a[i].hp;
-  for (i = 0; i < this.teams.b.length; i++) if (this.teams.b[i].alive) hb += this.teams.b[i].hp;
-  this.endRound(ha === hb ? null : (ha > hb ? 'a' : 'b'));
+  var r = this.byTime = { a: 0, b: 0, na: 0, nb: 0 }, i, o;
+  for (i = 0; i < this.actors.length; i++) {
+    o = this.actors[i];
+    if (o.alive) { r[o.team] += Math.ceil(o.hp); r['n' + o.team]++; }
+  }
+  i = r.na - r.nb || r.a - r.b;
+  this.endRound(i ? (i > 0 ? 'a' : 'b') : null);
 };
 
 Match.prototype.onPlayerDeath = function (attacker) {
@@ -267,21 +322,32 @@ Match.prototype.onPlayerDeath = function (attacker) {
   P.exitPointerLock();
 };
 
+/**
+ * Where the losers stand behind one, two or three winners: metres back, then metres to the right in the picture for each of
+ * them. The next line counts where a wall is in the way. The camera swings to the right, and nobody hides them for long.
+ */
+var BEHIND = [
+  [[2.4, 1.7, -2.8, 3], [1.2, 1.7, -2.4, 2.8]],
+  [[2.4, 1.8, -2, 3], [1.2, 1.6, -1.7, 2.8]],
+  [[2.4, 0.8, -2.35, 4.1], [1.2, 0.9, -2, 4.3], [0.4, 4.6, -5.6, -4.6]]
+];
+
 Match.prototype._startVictory = function () {
   this.phase = 'victory';
   this.phaseT = 6.5;
   this.orbit = 0;
-  this.projectiles.length = 0;
+  this.shots.clear();
+  this.crane = this.shard = null;
   this.timeScale = 1;
   var win = this.matchWinner, w = this.world, list = this.teams[win], sp = w.spawns[win], i;
   for (i = 0; i < this.actors.length; i++) this.actors[i].alive = false;
   // winners line up in the open, backs to the arena centre, so the whole map is their backdrop
-  var dir = sp[0].z >= 0 ? 1 : -1, zs = [11.5, 12.2, 10.8, 13, 10], xs = [0, -2.3, 2.3], stage = 0, j;
+  var dir = sp[0].z >= 0 ? 1 : -1, zs = [10.4, 11.5, 12.2, 13, 9.6], xs = [0, -2.3 * dir, 2.3 * dir], stage = 0, j;
   for (i = 0; i < zs.length && !stage; i++) {
     var ok = true;
     for (j = 0; j < list.length && j < 3; j++) {
       var sx = xs[j], sz = zs[i] * dir;
-      if (w.hits(sx - 0.7, 0.06, sz - 0.7, sx + 0.7, 2.2, sz + 0.7) || Math.abs(w.groundY(sx, 0.3, sz, 0.4)) > 0.02) { ok = false; break; }
+      if (!w.free(sx, sz, 0.8, 0.02, 2.2) || w.support(sx, sz, 0.4, 0.5) !== 0) { ok = false; break; }
     }
     if (ok) stage = zs[i] * dir;
   }
@@ -291,8 +357,18 @@ Match.prototype._startVictory = function () {
     else list[i].reset(s.x, s.y, s.z, s.yaw);
     list[i].emote = 1;
   }
+  // the others stand behind them, heads down
+  var out = this.teams[win === 'a' ? 'b' : 'a'], rows = BEHIND[Math.min(3, list.length) - 1];
+  for (i = 0; i < out.length && stage; i++) for (j = 0; j < rows.length && !out[i].alive; j++) {
+    var side = rows[j][1 + i % 3], gx = side * dir, gz = stage - rows[j][0] * dir;
+    if (!w.free(gx, gz, 0.45, 0.02, 2.2) || w.support(gx, gz, 0.3, 0.5) !== 0 || !w.clear(gx, 1.4, gz, gx, 1.4, stage)) continue;
+    out[i].reset(gx, 0, gz, sp[0].yaw + Math.PI + (side > 0 ? 0.35 : -0.35));
+    out[i].emote = 2;
+  }
   this.hud.onVictory(win === 'a');
-  Audio.play(win === 'a' ? 'victory' : 'defeat', 0.9);
+  Audio.play(win === 'a' ? 'victory' : 'loss', 0.9);
+  Audio.music('end');
+  this._level();
   P.exitPointerLock();
 };
 
@@ -304,7 +380,7 @@ Match.prototype._buildResult = function (quit) {
   }
   return {
     mode: this.modeId, ranked: this.ranked, map: this.mapId, won: won, quit: !!quit,
-    roundsWon: this.score.a, roundsLost: this.score.b, kills: st.kills, deaths: st.deaths, headshots: st.headshots, damage: st.damage,
+    roundsWon: this.score.a, roundsLost: this.score.b, kills: st.kills, deaths: st.deaths, headshots: st.headshots, damage: Math.round(st.damage),
     bySlot: st.bySlot, byWeapon: st.byWeapon, utilityUsed: st.utility, flawless: this.flawless, board: board,
     medals: this.medals, medalXp: this.medalXp, shards: this.shardsTaken, mut: this.mutId,
     story: this.story ? this.story.index : -1
@@ -315,13 +391,15 @@ Match.prototype.finish = function (quit) {
   if (this.done) return;
   this.done = true;
   this.result = this._buildResult(quit);
-  Audio.duck(1);
+  this.shots.clear();
   P.exitPointerLock();
 };
 
 Match.prototype.setPaused = function (on) {
   if (this.phase === 'victory' || this.done) on = false;
   this.paused = on;
+  this._level();
+  for (var i = 0; i < this.actors.length; i++) if (this.actors[i].alive) this._loading(this.actors[i]);
   if (on) P.exitPointerLock();
   this.hud.releaseAll();
 };
@@ -338,6 +416,7 @@ Match.prototype.update = function (rawDt) {
   var dt = rawDt * this.timeScale;
   this.time += dt;
   var w = this.world, p = this.player;
+  if (!this.nav.ready) this.nav.survey(24);
 
   if (this.phase === 'intro') {
     this.introT += rawDt;
@@ -345,12 +424,13 @@ Match.prototype.update = function (rawDt) {
   } else if (this.phase === 'countdown') {
     this.phaseT -= dt;
     var sec = Math.ceil(this.phaseT);
-    if (sec !== this.lastBeep && sec >= 1 && sec <= 3) { this.lastBeep = sec; Audio.play('beep', 0.7); }
+    if (sec !== this.lastBeep && sec >= 1 && sec <= 3) { this.lastBeep = sec; Audio.play('count', 0.7); }
     if (this.phaseT <= 0) { this.phase = 'live'; this.phaseT = 0; Audio.play('go', 0.8); hud.onGo(); }
   } else if (this.phase === 'live') {
     this.roundTime -= dt;
+    if (this.truce) this._hold();
     if (this.roundTime <= 0) { this.roundTime = 0; this._timeout(); }
-    else if (this.roundTime < 10 && Math.ceil(this.roundTime) !== this.lastBeep) { this.lastBeep = Math.ceil(this.roundTime); Audio.play('tick', 0.6); }
+    else if (this.roundTime < 10 && Math.ceil(this.roundTime) !== this.lastBeep) { this.lastBeep = Math.ceil(this.roundTime); Audio.play('count', 0.4, 1.12); }
   } else if (this.phase === 'roundEnd') {
     this.phaseT -= rawDt;
     if (this.phaseT <= 0) {
@@ -369,6 +449,7 @@ Match.prototype.update = function (rawDt) {
   }
 
   var sim = this.phase === 'countdown' || this.phase === 'live' || this.phase === 'roundEnd';
+  this._blow(dt);
   if (sim) {
     this._playerInput(dt, rawDt);
     for (i = 0; i < this.actors.length; i++) {
@@ -380,63 +461,86 @@ Match.prototype.update = function (rawDt) {
         inp.mx = 0; inp.mz = 0; inp.jump = false; inp.fire = false; inp.util = false; inp.crouch = false;
       }
       a.updateMove(dt, w, this);
+      if (a.sliding && a.slideT > a.scrapeT) this.scrape(a);
       a.updateWeapons(dt, this);
+      this._loading(a);
     }
     this._separate();
+    this.updateEchoes(dt);
     this.updateProjectiles(dt);
   } else if (this.phase === 'victory') {
     for (i = 0; i < this.actors.length; i++) { a = this.actors[i]; if (a.alive) { a.spawnT += dt; a.walkPhase += dt; } }
   }
 
-  // launch pads: idle shimmer + pulse decay
-  for (i = 0; i < w.pads.length; i++) {
-    var pd = w.pads[i];
-    if (pd.t > 0) pd.t = Math.max(0, pd.t - dt * 2.5);
-    if (Math.random() < dt * 3) this.fx.spawn(pd.x + M.rand(-0.5, 0.5), pd.y + 0.1, pd.z + M.rand(-0.5, 0.5), 0, M.rand(1.5, 3.5), 0, 0.6, 0.07, 0.01, 0.3, 1, 0.75, 0.8, 0, 0, 1);
-  }
   for (i = this.feed.length - 1; i >= 0; i--) { this.feed[i].t += rawDt; if (this.feed[i].t > 6) this.feed.splice(i, 1); }
 
   this._updateEvents(dt, rawDt);
-  for (i = 0; i < this.actors.length; i++) this.actors[i].view.update(dt, w);
+  for (i = 0; i < this.actors.length; i++) { a = this.actors[i]; a.view.update(dt, w); if (a.alive) a.readBody(); if (a.echo) a.echo.readBody(); }
+  if (!p.alive && sim) this._watch(rawDt);
   this.props.update(dt, this);
   this.fx.update(dt);
   this.view.update(dt, p);
+  this.view.kick = p.kick;                 // the camera shows exactly the recoil that the shots feel
   hud.update(rawDt);
+};
+
+/**
+ * How much a wall muffles a sound for the listener, 0..1: straight line, then a path over the top. The rays run from the
+ * sound to the ear, because a ray does not see the solid it starts in: nothing muffles what sounds inside it or on its own skin.
+ */
+Match.prototype._muffle = function (x, y, z) {
+  var c = this.cam.pos, w = this.world;
+  if (w.open(x, y + 0.2, z, c[0], c[1], c[2])) return 0;
+  return w.open(x, y + 1.6, z, c[0], c[1] + 0.6, c[2]) ? 0.45 : 1;
+};
+
+/** The point of a courier, or of the flying crane, that aim assist works with. */
+function aimSpot(o, out) {
+  if (o.spot) return o.spot(false, out);
+  out[0] = o.x; out[1] = o.y; out[2] = o.z;
+  return out;
+}
+
+/** What looks like an opponent, number i of all couriers and then of their paper doubles: the sights cannot tell them apart. Null if it is none. */
+Match.prototype._foe = function (i) {
+  var n = this.actors.length, o = this.actors[i < n ? i : i - n];
+  if (o.team === this.player.team) return null;
+  return i < n ? (o.alive ? o : null) : o.echo;
 };
 
 /** Translate HUD input into the player's actor input, including aim assist and auto-fire. */
 Match.prototype._playerInput = function (dt, rawDt) {
-  var p = this.player, h = this.hud.inp, inp = p.input, s = this.settings;
+  var p = this.player, h = this.hud.inp, inp = p.input, s = this.settings, live = this.phase === 'live', i, o;
   if (!p.alive) return;
-  var def = p.cur().def;
-  var zoom = M.lerp(1, def.zoom || 1, p.ads);
+  var def = p.cur().def, zoom = M.lerp(1, def.zoom || 1, p.ads), touch = !P.mouse.locked;
+  this.aimHelp = touch && s.aimAssist;
 
-  // ---- aim assist: find the enemy closest to the crosshair
-  M.forward(_f, p.yaw, p.pitch);
-  var ex = p.x, ey = p.eyeY(), ez = p.z, best = null, bestAng = 0.16, bdx = 0, bdy = 0, bdz = 0, bd = 0;
-  for (var i = 0; i < this.actors.length; i++) {
-    var o = this.actors[i];
-    if (!o.alive || o.team === p.team) continue;
-    var dx = o.x - ex, dy = o.y + o.h * 0.62 - ey, dz = o.z - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  // ---- aim assist: find the enemy closest to the crosshair; the flying crane counts when nobody else is near it
+  M.forward(_f, p.yaw, p.pitch + p.kick);
+  var ex = p.x, ey = p.eyeY(), ez = p.z, best = null, ang = 0.16, n = this.actors.length * 2, d, dx, dy, dz, k;
+  for (i = 0; i <= n; i++) {
+    o = i < n ? this._foe(i) : this.crane;
+    if (!o || (o === this.crane && (best || o.state !== 'glide' || def.kind === 'melee'))) continue;
+    aimSpot(o, _s); dx = _s[0] - ex; dy = _s[1] - ey; dz = _s[2] - ez; d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (d < 0.5 || d > 60) continue;
-    var ang = Math.acos(M.clamp((dx * _f[0] + dy * _f[1] + dz * _f[2]) / d, -1, 1));
-    if (ang < bestAng && this.world.clear(ex, ey, ez, o.x, o.y + o.h * 0.62, o.z)) { best = o; bestAng = ang; bdx = dx; bdy = dy; bdz = dz; bd = d; }
+    k = Math.acos(M.clamp((dx * _f[0] + dy * _f[1] + dz * _f[2]) / d, -1, 1));
+    if (k < ang && this.world.clear(ex, ey, ez, ex + dx, ey + dy, ez + dz)) { best = o; ang = k; }
   }
-  var touchAim = !P.mouse.locked;
+  this._lead(best, def, ex, ey, ez, dt);
   var friction = 1;
-  if (best && s.aimAssist && touchAim && this.phase === 'live') {
-    friction = M.lerp(0.5, 1, bestAng / 0.16);
+  if (best && this.aimHelp && live) {
+    friction = M.lerp(0.5, 1, ang / 0.16);
     var active = h.fire || p.ads > 0.5 || Math.abs(h.mx) + Math.abs(h.my) > 0.2 || Math.abs(h.lookX) + Math.abs(h.lookY) > 0.2;
-    if (active && bestAng > 0.012) {
-      var pull = (def.kind === 'melee' ? 1.4 : 0.42) * dt * (1 - bestAng / 0.16);
-      var wy = M.yawTo(bdx, bdz), wp = M.pitchTo(bdx, bdy, bdz);
-      p.yaw = M.wrapAngle(p.yaw + M.clamp(M.angleDiff(p.yaw, wy), -pull, pull));
-      p.pitch += M.clamp(wp - p.pitch, -pull * 0.7, pull * 0.7);
+    if (active && ang > 0.012 && best !== this.crane) {
+      aimSpot(best, _s); dx = _s[0] - ex; dy = _s[1] - ey; dz = _s[2] - ez;
+      k = (def.kind === 'melee' ? 1.4 : 0.42) * dt * (1 - ang / 0.16);
+      p.yaw = M.wrapAngle(p.yaw + M.clamp(M.angleDiff(p.yaw, M.yawTo(dx, dz)), -k, k));
+      p.pitch += M.clamp(M.pitchTo(dx, dy, dz) - p.pitch, -k * 0.7, k * 0.7);
     }
   }
 
   // ---- look
-  var k = (0.0032 + s.sens * 0.0095) / zoom * friction;
+  k = (0.0032 + s.sens * 0.0095) / zoom * friction;
   if (p.stun > 0) k *= 0.6;
   p.yaw = M.wrapAngle(p.yaw - h.lookX * k);
   p.pitch = M.clamp(p.pitch - h.lookY * k * 0.85, -1.45, 1.45);
@@ -453,30 +557,76 @@ Match.prototype._playerInput = function (dt, rawDt) {
   if (h.util) inp.util = true;
 
   // ---- fire: manual button, plus optional auto-fire when the crosshair rests on a target
-  var fire = h.fire, on = false;
-  if (this.phase === 'live') {
-    var maxT = def.kind === 'melee' ? def.reach + 0.3 : (def.range ? def.range[1] * 0.95 : 40);
-    if (def.kind === 'shotgun') maxT = 15;
-    var tw = this.world.raycast(ex, ey, ez, _f[0], _f[1], _f[2], maxT);
-    if (tw < 0) tw = maxT;
-    for (i = 0; i < this.actors.length; i++) {
-      o = this.actors[i];
-      if (!o.alive || o.team === p.team) continue;
-      var th = o.rayHit(ex, ey, ez, _f[0], _f[1], _f[2], tw, def.kind === 'melee' ? 0.5 : 0.1);
-      if (th >= 0 && th < tw) { on = true; bd = th; break; }
+  var fire = h.fire, on = false, bd = 0;
+  if (live) {
+    var max = def.kind === 'melee' ? def.reach + 0.15 : (def.kind === 'shotgun' ? 13 : def.range[1]), tw;
+    M.forward(_f, p.yaw, p.pitch + p.kick);
+    tw = this.world.raycast(ex, ey, ez, _f[0], _f[1], _f[2], max, 1);
+    if (tw < 0) tw = max;
+    for (i = 0; i < n && !on; i++) {
+      if (!(o = this._foe(i))) continue;
+      bd = o.rayHit(ex, ey, ez, _f[0], _f[1], _f[2], tw, def.kind === 'melee' ? 0.4 : 0.1);
+      on = bd >= 0 && bd < tw && (def.kind !== 'melee' || this.inReach(p, o, def, _f));
     }
   }
   this.onTarget = on;
   if (on) this.autoT += rawDt; else this.autoT = 0;
-  if (s.autoFire && touchAim && on && this.autoT > 0.09) {
-    if (def.scope) { if (p.ads > 0.85) fire = true; }
-    else if (def.kind === 'launcher') { if (bd > 5.5) fire = true; }
-    else fire = true;
-  }
+  if (s.autoFire && touch && on && this.autoT > 0.09 && !(def.scope && p.ads <= 0.85) && !(def.kind === 'launcher' && bd <= 5)) fire = true;
   inp.fire = fire;
-  void best;
 };
 
+/**
+ * Shots need time and fall on the way. With aim assist a player who holds the crosshair on somebody gets the lead and
+ * the drop that are missing added to the shot, never a correction of the aim itself: whoever aims past the target
+ * still misses, whoever already leads gets nothing extra. The result is used by shoot().
+ */
+Match.prototype._lead = function (o, def, ex, ey, ez, dt) {
+  var c = this.help, p = this.player;
+  if (!o || !this.aimHelp || !def.v0 || def.kind === 'throw') { c.yaw = c.pitch = 0; c.on = null; return; }
+  if (c.on !== o) { c.on = o; c.vx = o.vx * 0.5; c.vz = o.vz * 0.5; }
+  c.vx = M.damp(c.vx, o.vx, 9, dt); c.vz = M.damp(c.vz, o.vz, 9, dt);
+  aimSpot(o, _s);
+  var bird = o === this.crane, x = _s[0], y = _s[1], z = _s[2], d = M.len(x - ex, y - ey, z - ez);
+  var vy = bird ? o.vy : (o.onGround ? 0 : o.vy - 4.9 * Ballistics.flight(def, d));
+  Ballistics.aim(def, ex, ey, ez, x, y, z, c.vx, vy, c.vz, _aim);
+  var yaw = M.yawTo(x - ex, z - ez), pitch = M.pitchTo(x - ex, y - ey, z - ez);
+  var ly = M.angleDiff(yaw, _aim[0]), lp = _aim[1] - pitch, uy = M.angleDiff(yaw, p.yaw), up = p.pitch + p.kick - pitch, l2 = ly * ly + lp * lp;
+  // s = the part of the lead the player already has; far = how far the aim is from the line between target and lead point
+  var s = l2 > 1e-8 ? M.clamp01((uy * ly + up * lp) / l2) : 0, fy = uy - ly * s, fp = up - lp * s, far = Math.sqrt(fy * fy + fp * fp);
+  var k = (1 - s) * (1 - M.smooth(far / 0.16)), l = Math.sqrt(l2) * k;
+  if (l > 0.14) k *= 0.14 / l;
+  c.yaw = ly * k; c.pitch = lp * k;
+};
+
+/** Would a push of v metres a second in this direction lead o over an edge? */
+Match.prototype._edge = function (o, nx, nz, v) {
+  for (var w = this.world, y = o.onGround ? o.y : o.baseY, i = 1; i < 4; i++) {
+    var far = (0.3 + 0.25 * v) * i / 3;
+    if (w.support(o.x + nx * far, o.z + nz * far, 0.1, y + 0.45) < y - 0.5) return true;
+  }
+  return false;
+};
+
+/**
+ * a has run into b, or b into a; (nx, nz) points from a to b. Neither goes on through the other: a hard knock moves both with
+ * their common speed, as two bodies of the same weight, while somebody who is only leant on stands fast. Rivals are thrown off their
+ * stride by it, friends are not.
+ */
+Match.prototype._bump = function (a, b, nx, nz) {
+  var va = a.vx * nx + a.vz * nz, vb = b.vx * nx + b.vz * nz, v = va - vb, stand = M.clamp(0, vb, va), u;
+  if (v <= 0 || a.y > b.y + b.h || b.y > a.y + a.h) return;
+  u = a.mantle ? va : (b.mantle ? vb : stand + ((va + vb) / 2 - stand) * M.clamp01((v - 1) / 2));
+  if (u > stand ? this._edge(b, nx, nz, u) : u < stand && this._edge(a, -nx, -nz, -u)) u = stand;
+  a.vx += (u - va) * nx; a.vz += (u - va) * nz;
+  b.vx += (u - vb) * nx; b.vz += (u - vb) * nz;
+  if (v < 3) return;
+  if (a.team !== b.team) { a.reelT = Math.max(a.reelT, v * 0.035); b.reelT = Math.max(b.reelT, v * 0.035); }
+  if (this.time < a.knockT || this.time < b.knockT) return;
+  a.knockT = b.knockT = this.time + 0.5;
+  Audio.play3d('hit_cloth', a.x + nx * 0.3, (a.y + b.y) / 2 + 1.1, a.z + nz * 0.3, Math.min(1.3, 0.35 + v * 0.13), 0.8);
+};
+
+/** Bodies do not overlap. */
 Match.prototype._separate = function () {
   var acts = this.actors, w = this.world;
   for (var i = 0; i < acts.length; i++) {
@@ -486,29 +636,58 @@ Match.prototype._separate = function () {
       var b = acts[j];
       if (!b.alive) continue;
       var dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
-      if (d2 > 0.6 || Math.abs(a.y - b.y) > 1.6) continue;
+      if (d2 > 0.384 || Math.abs(a.y - b.y) > 1.5) continue;
       var d = Math.sqrt(d2);
       if (d < 0.001) { dx = 1; dz = 0; d = 1; }
-      var push = (0.78 - d) * 0.5;
+      var push = (0.62 - d) * 0.5;
       if (push <= 0) continue;
-      a.nudge(w, -dx / d * push, -dz / d * push);
-      b.nudge(w, dx / d * push, dz / d * push);
+      dx /= d; dz /= d;
+      if (!a.mantle && !this._edge(a, -dx, -dz, 0)) a.nudge(w, -dx * push, -dz * push);
+      if (!b.mantle && !this._edge(b, dx, dz, 0)) b.nudge(w, dx * push, dz * push);
+      this._bump(a, b, dx, dz);
     }
   }
 };
 
 /* ----------------------------------------------------------------- camera */
 
-/** Orbit camera around a focus point with a wall check so it never clips into geometry. */
-Match.prototype._orbitCam = function (fx, fy, fz, yaw, pitch, dist, fov) {
+var SPEC_PITCH = 0.22;                     // the camera looks down on whom it watches
+/** Defeated: a teammate is watched from behind, or else the opponent who won from the front. However quickly he turns, the camera follows calmly. */
+Match.prototype._watch = function (dt) {
+  var tgt = this.specTarget, cut = !tgt || !tgt.alive, i, want;
+  if (cut) {
+    tgt = null;
+    for (i = 0; i < this.teams.a.length; i++) if (this.teams.a[i].alive) { tgt = this.teams.a[i]; break; }
+    if (!tgt && this.killer && this.killer.alive) tgt = this.killer;
+    if (!tgt) for (i = 0; i < this.teams.b.length; i++) if (this.teams.b[i].alive) { tgt = this.teams.b[i]; break; }
+    this.specTarget = tgt; this.orbit = 0;
+    if (!tgt) return;
+  }
+  this.orbit += dt;
+  want = tgt.yaw + (tgt.team === 'a' ? 0.35 : Math.PI + this.orbit * 0.25);
+  if (cut) { this.specYaw = want; this.specV = 0; }
+  this.specV = M.damp(this.specV, M.clamp(M.wrapAngle(want - this.specYaw) * 3, -1.8, 1.8), 6, dt);
+  this.specYaw = M.wrapAngle(this.specYaw + this.specV * dt);
+  // it draws in before the corner of a wall beside the way covers him, and moves out again slowly
+  var room = tgt.team === 'a' ? 3.4 : 4.2, s = Math.sin(this.specYaw), c = Math.cos(this.specYaw), out = Math.cos(SPEC_PITCH) * room, up = Math.sin(SPEC_PITCH) * room, l = Math.sqrt(room * room + 0.2), t;
+  for (i = -1; i < 2; i += 2) {
+    t = this.world.raycast(tgt.x, tgt.y - tgt.stepUp + 1.45, tgt.z, (s * out + i * 0.45 * c) / l, up / l, (c * out - i * 0.45 * s) / l, l + 0.4, SOFT);
+    if (t >= 0) room = Math.min(room, Math.max(0.8, t - 0.4));
+  }
+  this.specOut = cut ? room : this.specOut + M.clamp(room - this.specOut, -9 * dt, 3 * dt);
+};
+
+/** Orbit camera around a focus point with a wall check so it never clips into geometry. It stays in the court unless it may go out. Returns its distance. */
+Match.prototype._orbitCam = function (fx, fy, fz, yaw, pitch, dist, fov, out) {
   var cam = this.cam;
   var dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
-  var t = this.world.raycast(fx, fy, fz, dx, dy, dz, dist + 0.4);
+  var t = this.world.raycast(fx, fy, fz, dx, dy, dz, dist + 0.4, out ? SOFT | WorldMod.World.PLAYER : SOFT);
   if (t >= 0) dist = Math.max(0.8, t - 0.4);
   cam.pos[0] = fx + dx * dist; cam.pos[1] = fy + dy * dist; cam.pos[2] = fz + dz * dist;
   cam.roll = 0;
   cam.fovY = (fov || 55) * M.DEG;
   cam.lookAt(fx, fy, fz);
+  return dist;
 };
 
 Match.prototype._setupCamera = function () {
@@ -518,7 +697,7 @@ Match.prototype._setupCamera = function () {
     this.camMode = 'intro';
     var t = this.introT, shot = null, k = 0, vs = t - (this.introLen - this.vsLen);
     if (vs >= 0) {
-      // versus card: slow low-angle orbit around the player's Striker
+      // versus card: slow low-angle orbit around the player's courier
       this._orbitCam(p.x, p.y + 1.25, p.z, p.yaw + Math.PI - 0.75 + vs * 0.22, 0.06, 3.3 - vs * 0.15, 50);
       return;
     }
@@ -540,7 +719,7 @@ Match.prototype._setupCamera = function () {
     for (i = 0; i < l.length; i++) { cx += l[i].x; cz += l[i].z; }
     cx /= l.length; cz /= l.length;
     var face = l[0].yaw + Math.PI + Math.sin(this.orbit * 0.5) * 0.55;
-    this._orbitCam(cx, 1.05, cz, face, 0.3, M.lerp(6.6, 4.6, M.easeOut(this.orbit / 5)) + (l.length - 1) * 0.7, 50);
+    this._orbitCam(cx, 1.05, cz, face, 0.3, M.lerp(6.6, 4.6, M.easeOut(this.orbit / 5)) + (l.length - 1) * 0.7, 50, true);
     return;
   }
   if (p.alive) {
@@ -549,20 +728,11 @@ Match.prototype._setupCamera = function () {
     this.view.applyCamera(cam, p);
     return;
   }
-  // dead: watch a teammate, otherwise the opponent who won the duel
-  var tgt = this.specTarget;
-  if (!tgt || !tgt.alive) {
-    tgt = null;
-    for (i = 0; i < this.teams.a.length; i++) if (this.teams.a[i].alive) { tgt = this.teams.a[i]; break; }
-    if (!tgt && this.killer && this.killer.alive) tgt = this.killer;
-    if (!tgt) for (i = 0; i < this.teams.b.length; i++) if (this.teams.b[i].alive) { tgt = this.teams.b[i]; break; }
-    this.specTarget = tgt;
-  }
+  // defeated: see _watch(); nobody left to watch: the place where he fell
   this.camMode = 'spec';
+  var tgt = this.specTarget;
   if (tgt) {
-    this.orbit += 0.016 * 0.25;
-    var yaw = tgt.team === 'a' ? tgt.yaw + 0.35 : tgt.yaw + Math.PI + this.orbit;
-    this._orbitCam(tgt.x, tgt.y + 1.45, tgt.z, yaw, 0.22, tgt.team === 'a' ? 3.4 : 4.2, 58);
+    this.specOut = this._orbitCam(tgt.x, tgt.y - tgt.stepUp + 1.45, tgt.z, this.specYaw, SPEC_PITCH, this.specOut, 58);
   } else {
     this._orbitCam(p.x, p.y + 1.2, p.z, p.yaw + Math.PI * 0.2, 0.5, 6, 58);
   }
@@ -574,20 +744,19 @@ Match.prototype.render = function () {
   var r = this.r, cam = this.cam, p = this.player, w = this.world, i;
   this._setupCamera();
   cam.update(P.W / P.H);
-  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2], cam.yaw);
+  Audio.setListener(cam.pos[0], cam.pos[1], cam.pos[2], cam.yaw, cam.pitch);
 
   r.begin();
-  var emote = this.phase === 'victory';
   for (i = 0; i < this.actors.length; i++) {
     var a = this.actors[i];
-    if (!a.alive) continue;
+    if (!a.alive) { a.view.draw(r, this.time, null); continue; }             // the body on the ground, also when nobody is left standing
     // nearby crystals, strips and pads tint whoever stands in their glow
     r.setProbe(w.probe(a.probe || (a.probe = [0, 0, 0]), a.x, a.y + 1, a.z));
     if (a === p && this.fpView) { a.view.draw(r, this.time, { shadowOnly: true }); continue; }
     // a teammate brushing past the lens would fill the whole screen: keep only their shadow
     var cdx = a.x - cam.pos[0], cdz = a.z - cam.pos[2];
     if (this.fpView && a.team === p.team && cdx * cdx + cdz * cdz < 1.1 && Math.abs(a.y - p.y) < 2) a.view.draw(r, this.time, { shadowOnly: true });
-    else a.view.draw(r, this.time, emote ? { emote: 1 } : null);
+    else { _show.emote = a.emote; a.view.draw(r, this.time, a.emote ? _show : null); }
   }
   r.setProbe(null);
   for (i = 0; i < w.pads.length; i++) {
@@ -605,6 +774,7 @@ Match.prototype.render = function () {
   this._screenFx();
   this.fx.build(cam, this.time);
   r.render(cam, { vmProj: this.view.vmProj, particles: this._drawFx, vmParticles: this._drawVm });
+  if (this.fpView && this.view.drawOverlay) this.view.drawOverlay(r);        // the brass scope of the Inkneedle
 };
 
 module.exports = Match;

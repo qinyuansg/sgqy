@@ -1,0 +1,72 @@
+[
+ {
+  "asset": "Ma Shan Zheng (typeface)",
+  "author": "The MaShanZheng Project Authors",
+  "licence": "SIL Open Font License 1.1",
+  "url": "https://github.com/googlefonts/mashanzheng",
+  "used_for": "Saffron Works court: outline of one character printed on a yellow cloth, drawn into a picture"
+ },
+ {
+  "asset": "Clay Block Wall (Poly Haven texture)",
+  "author": "Amal Kumar",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/clay_block_wall",
+  "used_for": "Saffron Works court: cracks in the mud plaster"
+ },
+ {
+  "asset": "Cliff Side (Poly Haven texture)",
+  "author": "James Ray Cock, Jenelle van Heerden, Dario Barresi",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/cliff_side",
+  "used_for": "Saffron Works court: canyon rock"
+ },
+ {
+  "asset": "Gravelly Sand (Poly Haven texture)",
+  "author": "Dario Barresi",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/gravelly_sand",
+  "used_for": "Saffron Works court: drifted sand"
+ },
+ {
+  "asset": "Hessian 230 (Poly Haven texture)",
+  "author": "colormass, Rico Cilliers",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/hessian_230",
+  "used_for": "Saffron Works court: weave of canopies and hanging cloth"
+ },
+ {
+  "asset": "Kloofendal 48d Partly Cloudy (Pure Sky) (Poly Haven HDRI)",
+  "author": "Greg Zaal, Jarod Guest",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+  "used_for": "Saffron Works court: clouds of the far picture, light of the sky"
+ },
+ {
+  "asset": "Red Plaster Weathered (Poly Haven texture)",
+  "author": "Amal Kumar",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/red_plaster_weathered",
+  "used_for": "Saffron Works court: mud plaster"
+ },
+ {
+  "asset": "Rock 05 (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/rock_05",
+  "used_for": "Saffron Works court: pits and grain of the paving"
+ },
+ {
+  "asset": "Rough Wood (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/rough_wood",
+  "used_for": "Saffron Works court: all timber"
+ },
+ {
+  "asset": "Sandstone Cracks (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/sandstone_cracks",
+  "used_for": "Saffron Works court: paving, steps, vats, masonry"
+ }
+]

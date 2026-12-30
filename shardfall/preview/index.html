@@ -2,32 +2,58 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>SHARDFALL — sky arena duels</title>
-<meta name="claude:search" content="SHARDFALL is an original 3D first-person arena shooter that plays in the browser. You fight short round-based duels (1v1, 2v2 or 3v3) against AI rivals on floating sky arenas, with touch controls on a phone or keyboard and mouse on a computer, and earn levels, rank, daily missions and weapon finishes. Blocky robot fighters, bright low-poly arenas, cinematic intros and victory scenes. An arena duel FPS; this page is the web preview of a WeChat Mini Game build.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SHARDFALL — courtyard duels</title>
+<meta name="claude:search" content="SHARDFALL is an original 3D first-person arena shooter that plays in the browser. You fight short round-based duels (1v1, 2v2 or 3v3) against AI rivals in three courts: a snowed-in mountain pass, dye works in a red canyon and an orchard by moonlight. Masked paper couriers carry lacquered, spring-driven weapons; whoever loses folds into paper and drifts away. Touch controls on a phone, keyboard and mouse on a computer; a story, levels, rank, daily missions and weapon finishes to earn. This page is the web preview of a WeChat Mini Game build.">
 <style>
-  html, body { margin: 0; height: 100%; background: #0b0f1a; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  html, body { margin: 0; height: 100%; background: #14110f; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  /* behind the canvas, which stays see-through until the game draws its first picture */
+  #note { position: fixed; left: 0; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #d9cfc0; font: 15px/1.6 Georgia, 'Songti SC', 'Noto Serif CJK SC', serif; }
+  #note b { font-size: 26px; font-weight: normal; letter-spacing: .3em; margin: 0 0 14px .3em; }
+  #note span { max-width: 34em; white-space: pre-line; }
+  #note.stop { z-index: 2; background: #14110f; -webkit-user-select: text; user-select: text; }
+  #note button { margin-top: 22px; min-height: 44px; padding: 0 34px; border: 1px solid #a08a5c; background: none; color: #f0c98a; font: inherit; cursor: pointer; }
+  #note code { font: 14px/1.6 Menlo, Consolas, monospace; color: #f0c98a; }
   #game { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; display: block; outline: none; -webkit-tap-highlight-color: transparent; }
 </style>
 </head>
 <body>
+<div id="note"><b>SHARDFALL</b><span id="text">Loading … 加载中</span></div>
 <canvas id="game" tabindex="0"></canvas>
-<script src="wx-shim.js"></script>
 <script>
 /* Browser preview boot. In WeChat the game starts from minigame/game.js directly; none of this is used there. */
 (function () {
   var KEY = 'shardfall_save_v1';
   var hot = window.claude && window.claude.hot;
-  function start(data) {
-    // a host page may hand back progress saved before a reload
-    if (data && typeof data.save === 'string' && data.save) {
-      var have = '';
-      try { have = wx.getStorageSync(KEY); } catch (e) {}
-      if (!have) { try { wx.setStorageSync(KEY, data.save); } catch (e2) {} }
-    }
+  /** Put a message in front of everything (also used by the shim for the game's own notices). */
+  window.__note = function (html) {
+    var n = document.getElementById('note');
+    n.className = html ? 'stop' : '';
+    document.getElementById('text').innerHTML = html;
+  };
+  function script(src, next) {
     var s = document.createElement('script');
-    s.src = 'game.bundle.js';
+    s.src = src;
+    s.onload = next || null;
+    s.onerror = function () { window.__note('This preview is incomplete: ' + src + ' is missing.\nIn the folder shardfall run <code>node tools/build-preview.js</code>'); };
     document.body.appendChild(s);
+  }
+  function start(data) {
+    script('wx-shim.js', function () {
+      // a host page may hand back progress saved before a reload
+      if (data && typeof data.save === 'string' && data.save) {
+        var have = '';
+        try { have = wx.getStorageSync(KEY); } catch (e) {}
+        if (!have) { try { wx.setStorageSync(KEY, data.save); } catch (e2) {} }
+      }
+      script('game.bundle.js');
+    });
+  }
+  if (location.protocol === 'file:') {
+    window.__note('Please open this page through a web server: a page opened from disk may not load the models and pictures of the game.\n' +
+      'In the folder shardfall run <code>node tools/serve-preview.js</code> and open <code>http://127.0.0.1:8123</code>\n\n' +
+      '请通过本地服务器打开此页：在 shardfall 文件夹中运行 <code>node tools/serve-preview.js</code>，再打开 <code>http://127.0.0.1:8123</code>');
+    return;
   }
   if (hot && hot.snapshot) hot.snapshot(function () { var v = ''; try { v = wx.getStorageSync(KEY) || ''; } catch (e) {} return { save: v }; });
   if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});

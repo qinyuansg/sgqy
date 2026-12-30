@@ -1,265 +1,235 @@
 'use strict';
 /**
- * Tiny localisation layer. Source strings are English; T('text') returns the Simplified Chinese
- * version when the game language is zh and a translation exists, otherwise the English text.
- * A single {n} placeholder is supported: T('ROUND {n}', 3).
+ * Short interface texts. The English string is the key; ZH holds the Simplified Chinese, EN holds English wording
+ * that differs from its key (keys that live in files with other owners, or that are not words). Longer texts are
+ * [Chinese, English] pairs in texts.js. `node tools/ui/check-texts.js` finds missing and unused entries, and
+ * tools/ui/build_fonts.py has to run again when a new character appears.
  */
 var ZH = {
-  // boot / generic
-  'SKY ARENA DUELS': '天空竞技场对决', 'Tuning the arena...': '正在布置竞技场…', 'Ready': '准备就绪',
-  'Matching you with AI rivals...': '正在为你匹配电脑对手…', 'Something went wrong. Back to the lobby.': '出了点问题，已返回大厅。',
-  'Could not load the arena. Check your connection and try again.': '竞技场加载失败，请检查网络后重试。',
-  'AI': '电脑', 'YOU': '你', 'LV': '等级', 'RP': '分',
-  // lobby
-  'LOADOUT': '武器配置', 'MISSIONS': '任务', 'CAPSULES': '补给舱', 'STYLE': '外观', 'SETTINGS': '设置',
-  'PLAY': '开始对战', 'vs AI rivals': '对战电脑对手', 'RANKED': '排位', 'CASUAL': '休闲',
-  'Wins and losses move your rating': '胜负会影响你的段位分', 'Relaxed match, rating is safe': '轻松对局，不影响段位分',
-  'Next rank at {n}': '下一段位：{n} 分', 'Top tier reached': '已达到最高段位',
-  'Wins': '胜场', 'K/D': '击败/阵亡', 'Best streak': '最佳连胜',
-  'Welcome, Striker. Your first match is a warm-up.': '欢迎你，突击者。第一场比赛是热身赛。',
-  'Duel': '单挑', 'Doubles': '双人', 'Trios': '三人',
-  'Headshots deal bonus damage with every gun.': '任何枪械命中头部都会造成额外伤害。',
-  'Slide while sprinting to cross open ground fast.': '冲刺时滑铲，可以快速穿过开阔地带。',
-  'Launch pads throw you onto high ground. Height wins duels.': '弹射板能把你送上高处，占据高点更容易取胜。',
-  'Swap to your secondary instead of reloading mid-fight.': '交火中切换副武器比换弹更快。',
-  'Win streaks boost the Shards you earn.': '连胜会提高你获得的晶片数量。',
-  'Daily missions refresh at midnight. Finish all three for a free Capsule.': '每日任务零点刷新，全部完成可免费获得一个补给舱。',
-  'Your utility recharges on a cooldown. Use it every round.': '战术道具会自动冷却恢复，每回合都别忘了用。',
-  // loadout
-  'PRIMARY': '主武器', 'SECONDARY': '副武器', 'MELEE': '近战', 'UTILITY': '战术道具',
-  'Cores unlock weapons.': '核心可用于解锁武器。', 'Earn them by levelling up.': '升级即可获得核心。',
-  'EQUIPPED': '已装备', 'OWNED': '已拥有', 'EQUIP': '装备', 'UNLOCK': '解锁', 'Not enough Cores': '核心不足', 'unlocked!': '已解锁！',
-  'Mastery': '熟练度', 'FINISH': '涂装', 'Open Capsules to collect finishes': '开启补给舱可收集涂装', 'Cooldown': '冷却',
-  'Damage': '伤害', 'Fire rate': '射速', 'Range': '射程', 'Mobility': '机动', 'Power': '威力', 'Radius': '范围',
-  'Full auto': '全自动', 'Semi auto': '半自动', 'Burst': '点射', 'Shotgun': '霰弹枪', 'Sniper': '狙击枪', 'Launcher': '发射器',
-  'Melee': '近战', 'Throwable': '投掷物', 'Support': '支援',
-  // weapons
-  'Pulsar': '脉冲步枪', 'Hornet': '黄蜂冲锋枪', 'Breaker': '破阵霰弹枪', 'Tricore': '三核点射步枪', 'Farsight': '远视狙击枪', 'Comet': '彗星发射器',
-  'Sidekick': '伙伴手枪', 'Zip': '疾风冲锋手枪', 'Verdict': '裁决手炮', 'Shiv': '短刃', 'Arcblade': '弧光刃', 'Quake Hammer': '震地锤',
-  'Frag Orb': '破片球', 'Stun Orb': '眩晕球', 'Medi-Cell': '医疗电池', 'Dash Core': '冲刺核心',
-  'Balanced pulse rifle. Reliable at every range and easy to control.': '均衡的脉冲步枪，各距离都可靠，容易控制。',
-  'Compact SMG with a furious fire rate. Shreds up close, fades at range.': '射速极快的紧凑型冲锋枪，近战凶猛，远距离乏力。',
-  'Pump scattergun. Nine pellets of bad news for anyone within arm\'s reach.': '泵动霰弹枪，一次九发弹丸，贴身无敌。',
-  'Three-round burst rifle. Land the whole burst and the duel is nearly over.': '三连发点射步枪，三发全中基本就能结束对决。',
-  'Scoped rail rifle. One clean headshot ends the round. Miss and you are exposed.': '带瞄准镜的轨道步枪，精准命中头部可一击制胜，打空则暴露自己。',
-  'Plasma launcher. Slow shots, big splash. Aim at their feet.': '等离子发射器，弹速慢但爆炸范围大，请瞄准脚下。',
-  'Trusty sidearm. Quick to draw and accurate when you pace your shots.': '可靠的配枪，掏枪快，控制节奏时十分精准。',
-  'Pocket machine pistol. Empties its mag in a blink — make it count.': '袖珍冲锋手枪，眨眼间打空弹匣，把握好每一梭子。',
-  'Heavy hand cannon. Slow, loud and final.': '重型手炮，缓慢、响亮、一锤定音。',
-  'Light combat knife. Fast slashes, and you sprint faster with it drawn.': '轻型战术刀，挥砍迅速，持刀时奔跑更快。',
-  'Energy sabre that lunges at your target. Two cuts decide most fights.': '能量军刀，会向目标突进，两刀通常就能分出胜负。',
-  'Two-handed hammer. Slow wind-up, shockwave finish that hits everything in front.': '双手重锤，蓄力较慢，落地冲击波可命中前方所有敌人。',
-  'Bouncing explosive. Flush enemies out of cover.': '会弹跳的爆炸物，把敌人逼出掩体。',
-  'Dazzles and slows everyone caught in the pulse. Follow up fast.': '致盲并减速范围内的所有人，记得迅速跟进。',
-  'Restores 60 health over two seconds. Break line of sight first.': '两秒内恢复 60 点生命，使用前先脱离敌方视线。',
-  'Instant burst of speed in the direction you are moving.': '朝移动方向瞬间加速冲刺。',
-  // missions + gifts
-  'DAILY MISSIONS': '每日任务', 'CLAIM': '领取', 'MISSION COMPLETE': '任务完成', 'DAILY BONUS': '每日奖励',
-  'Clear all three missions': '完成全部三个任务', 'Bonus: 1 free Capsule': '额外奖励：免费补给舱 ×1',
-  'DAILY GIFT': '每日礼物', 'Come back every day for bigger gifts': '每天登录，礼物越来越丰厚', 'DAY {n}': '第 {n} 天',
-  'CLAIM TODAY': '领取今日礼物', 'COME BACK TOMORROW': '明天再来',
-  'Win {n} matches': '赢得 {n} 场比赛', 'Win {n} match': '赢得 {n} 场比赛', 'Play {n} matches': '完成 {n} 场比赛', 'Win {n} rounds': '赢得 {n} 个回合',
-  'Get {n} eliminations': '击败 {n} 名对手', 'Get {n} headshot eliminations': '以头部命中击败 {n} 名对手', 'Deal {n} damage': '造成 {n} 点伤害',
-  'Get {n} eliminations with a primary': '用主武器击败 {n} 名对手', 'Get {n} eliminations with a secondary': '用副武器击败 {n} 名对手',
-  'Get {n} melee eliminations': '用近战武器击败 {n} 名对手', 'Use your utility {n} times': '使用战术道具 {n} 次',
-  'Win a round without taking damage': '无伤赢得一个回合',
-  // capsules
-  'Each Capsule holds one weapon finish.': '每个补给舱内含一款武器涂装。', 'Duplicates turn into Shards.': '重复的涂装会转化为晶片。',
-  'OPEN': '开启', 'BUY': '兑换', 'K': '击败', 'D': '阵亡', 'Spark': '星火', 'Blaze': '烈焰', 'Storm': '风暴', 'Nova': '新星', 'Apex': '巅峰', 'Not enough Shards': '晶片不足', 'DROP RATES': '掉落概率', 'COLLECTION': '收藏',
-  'Common': '普通', 'Rare': '稀有', 'Epic': '史诗', 'Legendary': '传说',
-  'Already owned': '已拥有', 'NEW!': '全新！', 'Equip it on any weapon in Loadout': '可在武器配置中装备到任意武器', 'OPEN NEXT': '继续开启', 'DONE': '完成',
-  'Factory': '原厂', 'Slate': '石板', 'Dune': '沙丘', 'Moss': '苔藓', 'Rust': '铁锈', 'Frost': '霜白', 'Ember': '余烬', 'Tide': '潮汐', 'Bloom': '花语',
-  'Volt': '伏特', 'Nebula': '星云', 'Magma': '熔岩', 'Aurora': '极光', 'Solaris': '日冕', 'Voidstar': '虚空之星',
-  // style
-  'STRIKER COLOURS': '突击者配色', 'CALLSIGN': '代号', 'New random callsign': '随机生成新代号', 'Drag to turn your Striker': '拖动可旋转角色',
-  'Glacier': '冰川', 'Onyx': '黑曜', 'Citrus': '柑橘', 'Rose': '玫瑰', 'Jade': '翡翠', 'Royal': '皇家',
-  // settings
-  'Look sensitivity': '视角灵敏度', 'Auto-fire': '自动开火', 'Shoots when your crosshair is on a rival': '准星对准对手时自动射击',
-  'Sound effects': '音效', 'Aim assist': '辅助瞄准', 'Gently slows your aim near targets': '准星靠近目标时会略微减速',
-  'Music': '音乐', 'Vibration': '振动', 'Graphics': '画质', 'Auto': '自动', 'Low': '低', 'Medium': '中', 'High': '高', 'Language': '语言',
-  'Reset progress': '重置进度', 'Tap again to erase everything': '再次点击将清除全部进度', 'Progress reset': '进度已重置',
-  'SHARDFALL is a single-player arena shooter. Every rival and teammate is an AI. Capsules are opened only with currency earned by playing; drop rates are shown on the Capsules screen.':
-    '《碎星对决》是一款单机竞技场射击游戏，所有对手和队友均由电脑控制，无需联网，不收集任何个人信息。补给舱只能用游戏内获得的晶片开启，掉落概率在补给舱界面公示。',
-  // match
-  'FIRST TO {n}': '先赢 {n} 回合', 'ROUND {n}': '第 {n} 回合', 'MATCH POINT': '赛点', 'FIGHT!': '开战！',
-  'ROUND WON': '回合胜利', 'ROUND LOST': '回合失利', 'DRAW': '平局', 'VICTORY': '胜利', 'DEFEAT': '失败', 'MATCH LEFT': '已退出比赛',
-  'ELIMINATED': '击败', 'ELIMINATED BY': '你被击败：', 'DOUBLE DOWN': '双重击破', 'TRIPLE DOWN': '三重击破', 'HEADSHOT': '精准命中', 'LEFT': '剩余',
-  'SPECTATING': '正在观战', 'RELOADING': '换弹中', 'EMPTY': '弹匣已空',
-  'TAP TO SKIP': '点击跳过', 'TAP TO CONTINUE': '点击继续', 'Opponents are AI rivals': '对手均由电脑控制',
-  'Crystal Court': '水晶庭院', 'Sunset Foundry': '落日工坊', 'Neon Hollow': '霓虹谷地',
-  'A sunlit sky plaza around a singing shard.': '阳光下的空中广场，环绕着一块鸣响的晶石。',
-  'Cargo stacks and catwalks above the clouds.': '云端之上的货柜与栈桥。',
-  'A midnight arena lit by glowing rails.': '由发光轨道照亮的午夜竞技场。',
-  'Move with W A S D': '使用 W A S D 移动', 'Drag the LEFT side of the screen to move': '拖动屏幕左侧进行移动',
-  'Click the game to aim with the mouse': '点击画面后用鼠标瞄准', 'Drag the RIGHT side to look around': '拖动屏幕右侧转动视角',
-  'Auto-fire is on: rest the crosshair on a rival': '自动开火已开启：把准星停在对手身上',
-  'Hold FIRE to shoot. Headshots hit harder': '按住开火键射击，命中头部伤害更高',
-  'Slide while sprinting, and ride launch pads to high ground': '冲刺时可滑铲，踩弹射板能飞上高处',
-  'PAUSED': '已暂停', 'The match waits for you: every rival here is AI.': '比赛会等你回来：这里的对手都由电脑控制。',
-  'RESUME': '继续游戏', 'Leave match': '退出比赛', 'Tap again: leaving counts as a loss': '再次点击确认：退出将判负',
-  // results
-  'SCOREBOARD': '计分板', 'DMG': '伤害', 'REWARDS': '奖励', 'LOBBY': '返回大厅', 'PLAY AGAIN': '再来一局',
-  'Match played': '完成比赛', 'Rounds won': '回合胜利', 'Eliminations': '击败', 'Headshots': '精准命中', 'Victory': '比赛胜利',
-  'First win of the day': '今日首胜', 'Streak': '连胜', 'Casual match: rating unchanged': '休闲对局：段位分不变',
-  'LEVEL UP': '等级提升', 'COLLECT': '收下',
-  // v2: events, medals, arcade, story, season
+  /* ---- title, loading, errors */
   'SHARDFALL': '碎星对决',
-  'First Strike': '先发制人',
-  'Sharpshooter': '神枪手',
-  'Blast Radius': '爆破专家',
-  'Shard Taker': '夺星者',
-  'Skyshot': '凌空击破',
-  'Longshot': '超远距离',
-  'Close Call': '绝处逢生',
-  'Up Close': '贴身近战',
-  'Supercharged': '超载击破',
-  'Payback': '以牙还牙',
-  'Flawless': '完美回合',
-  'Double Down': '双重击破',
-  'On Fire': '手感火热',
-  'Triple Threat': '三重击破',
-  'Unstoppable': '势不可挡',
-  'Clutch': '力挽狂澜',
-  'Ace': '王牌表现',
-  'Comeback': '绝地翻盘',
-  'Low Gravity': '低重力',
-  'Jumps carry you across the arena.': '一跃就能横跨半个竞技场。',
-  'Glass Cannon': '玻璃大炮',
-  'Every hit deals double damage.': '所有命中都造成双倍伤害。',
-  'Shard Storm': '星核风暴',
-  'Star shards rain down all round long.': '整个回合不断有星核坠落。',
-  'Turbo': '极速模式',
-  'Everyone moves and reloads faster.': '所有人移动和换弹都更快。',
-  'Leech': '能量汲取',
-  'Dealing damage heals you.': '造成伤害会为自己恢复生命。',
-  'Rocket Rumble': '火箭乱斗',
-  'Launchers for everyone, in low gravity.': '全员火箭筒，外加低重力。',
-  'Headhunter': '精准猎手',
-  'Headshots hit much harder.': '头部命中伤害大幅提高。',
-  'Arcade': '街机',
-  'ARCADE': '街机',
-  'Ascent': '登天之路',
-  'ASCENT': '登天之路',
-  'THE ASCENT': '登天之路',
-  'SEASON': '赛季',
-  'SEASON ROAD': '赛季之路',
-  'SEASON 1': '第一赛季',
-  'First Light': '破晓',
-  'Today\'s twist on the rules. First to 3 rounds.': '今日特殊规则，先胜 3 回合。',
-  'Duel a Warden. First to 3 rounds.': '与守望者单挑，先胜 3 回合。',
-  'The Gate': '天门',
-  'Hot Metal': '炽铁',
-  'Weightless': '失重',
-  'Starfall': '星落',
-  'Redline': '极限',
-  'Long Shadows': '长影',
-  'Thunderhead': '雷云',
-  'Zenith': '天顶',
-  'Gatekeeper': '守门人',
-  'Forge Warden': '熔炉守望者',
-  'Keeper of the Hollow': '谷地守护者',
-  'The Tactician': '谋略家',
-  'The Blur': '疾影',
-  'The Long Eye': '千里眼',
-  'Stormcaller': '唤雷者',
-  'First of the Aerie': '天巢首席',
-  'Pip': '皮普',
-  'Brasa': '布拉莎',
-  'Lumen': '流明',
-  'Tessel': '泰瑟',
-  'Vex': '维克斯',
-  'Orrin': '奥林',
-  'Kaida': '凯达',
-  'A rookie from Driftwood? Nobody gets past the gate on the first try.': '浮木岛来的新人？没人能第一次就闯过天门。',
-  'Huh. The gate is open. Do not make me regret it.': '嗬，门开了。别让我后悔。',
-  'The Foundry forges Strikers or breaks them. Let us see which you are.': '工坊要么把突击者锻造成材，要么把他们压垮。看看你是哪一种。',
-  'Tempered, not broken. Go on, then.': '百炼成钢，没被压垮。去吧。',
-  'In the Hollow even gravity lets go. Try to keep up.': '在谷地，连重力都会松手。跟得上就来。',
-  'You dance well in the dark.': '你在黑暗里的舞步不错。',
-  'Shards fall where I say they fall. Adapt, or lose.': '星核落在哪里，由我说了算。适应，或者认输。',
-  'You adapted. That is all the Ascent asks.': '你适应了。登天之路要的就是这个。',
-  'Blink and you will miss me. You will miss me anyway.': '眨眼就看不到我了。不眨眼也一样。',
-  'Fine. You are fast. I will say it once.': '行吧，你很快。这话我只说一次。',
-  'I saw you coming three islands away.': '隔着三座岛，我就看见你来了。',
-  'A clean shot ends every story. Yours is not over.': '每个故事都结束于干净利落的一枪，而你的故事还没完。',
-  'One mistake. That is all the storm needs.': '一次失误——风暴只需要这么多。',
-  'The sky bows to you today, Striker.': '突击者，今天连天空都向你低头。',
-  'I climbed from Driftwood once, too. Show me our island still breeds Strikers.': '我当年也是从浮木岛爬上来的。让我看看，我们的岛还能不能走出突击者。',
-  'Take the Heartshard home. Then come back: the Aerie needs a ninth Warden.': '把心核带回家吧。然后回来——天巢需要第九位守望者。',
-  'High above the clouds drifts the Aerie: a ring of islands held up by shards of a fallen star.': '云层之上漂浮着“天巢”——一圈由陨落星辰的碎片托起的浮岛。',
-  'Each season the star sheds new shards. Wherever they land, Strikers duel to claim them.': '每个赛季，星辰都会洒下新的星核。它们落在哪里，突击者就在哪里对决争夺。',
-  'Your home island, Driftwood, is sinking. Its last shard is fading.': '你的家乡浮木岛正在下沉，岛上最后一块星核即将熄灭。',
-  'Climb the Ascent. Beat the eight Wardens. Bring a Heartshard home.': '踏上登天之路，击败八位守望者，把心核带回家。',
-  'The Heartshard is home. Driftwood climbs back into the light.': '心核回到了家乡，浮木岛重新升入阳光之中。',
-  'The Wardens saved a ninth seat for you. The Aerie is watching what you do next.': '守望者们为你留了第九个席位。整个天巢都在看着你的下一步。',
-  'SHARD INCOMING': '星核坠落',
-  'Grab it for Overdrive': '抢到它即可进入超载',
-  'OVERDRIVE': '超载',
-  'More damage, more speed': '伤害提升，速度提升',
-  'RIVAL OVERDRIVE': '对手进入超载',
-  'ALLY OVERDRIVE': '队友进入超载',
-  'CHAPTER {n}': '第 {n} 章',
-  'Tap JUMP again in mid-air for a second hop': '在空中再点一次跳跃键，可以二段跳',
-  'The Warden is waiting...': '守望者正在等你…',
-  'EPILOGUE': '尾声',
-  'SKIP': '跳过',
-  '{n} of 8 Wardens beaten': '已击败 {n} / 8 位守望者',
-  'CLEARED': '已通关',
-  'FIRST CLEAR REWARD': '首次通关奖励',
-  'Rematch any time. Rating is safe.': '可随时重新挑战，不影响段位分。',
-  'Beat chapter {n} first': '请先通关第 {n} 章',
-  'REMATCH': '再次挑战',
-  'CHALLENGE': '发起挑战',
-  'First to 3 rounds': '先胜 3 回合',
-  'SEASON REWARDS': '赛季奖励',
-  'TIER {n}': '第 {n} 级',
-  'NEW STYLE UNLOCKED': '解锁新外观',
-  'Road complete': '已全部完成',
-  'Earn XP in any mode. No deadline: rewards wait for you.': '任何模式获得的经验都会推进赛季之路。没有截止时间，奖励一直为你保留。',
-  'CLAIM ALL': '全部领取',
-  'MEDALS': '勋章',
-  'Weapon finish': '武器涂装',
-  'Striker colours': '角色配色',
-  'Capsule': '补给舱',
-  'Cores': '核心',
-  'Shards': '晶片',
-  'WARDEN BEATEN': '击败守望者',
-  'finish': '涂装',
-  'colours': '配色',
-  'Earned by finishing the Ascent': '通关登天之路后获得',
-  'Earned on the Season Road': '在赛季之路中获得',
-  'NEXT CHAPTER': '下一章',
-  '{n} rewards ready': '{n} 个奖励可领取',
-  'Medals': '勋章',
-  'Arcade win of the day': '今日街机首胜',
-  'Grab {n} star shards': '夺取 {n} 个星核',
-  'Earn {n} medals': '获得 {n} 枚勋章',
-  'Dawn': '晨曦',
-  'Warden': '守望者',
-  'Prism': '棱镜',
-  'Starforged': '星铸',
-  'A star shard falls every round. Grab it for Overdrive.': '每回合都会有星核坠落，抢到它就能进入超载。',
-  'Tap JUMP in mid-air for a second hop.': '在空中再按一次跳跃键可以二段跳。',
-  'Medals pay bonus XP. Try an elimination in mid-air.': '勋章会带来额外经验，试试在空中击败对手。',
-  'The Season Road never expires. Play at your own pace.': '赛季之路永不过期，按自己的节奏玩就好。',
-  'Sky arena duels you can play right inside WeChat': '点开就能玩的空中竞技场对决',
-  'SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of stylised robots with no realistic violence. There is no chat with strangers and nothing to buy. Minors should play in moderation, with a guardian\'s guidance.':
-    '本游戏是一款玩法简单的竞技射击类单机游戏，适用于年满 12 周岁及以上的用户，建议未成年人在家长监护下使用。游戏基于架空的幻想世界观，角色均为卡通机器人，画面不含血腥、恐怖内容；剧情简单且积极向上，没有基于真实历史和现实事件的改编。游戏依靠操作与反应，没有基于文字或语音的陌生人社交系统，也没有任何付费内容。请合理安排游戏时间，注意休息。',
-  'GOT IT': '知道了',
+  'Folding the paper...': '正在折纸……',
+  'Ready': '好了',
+  'Tip': '小记',
+  'Could not load the arena. Check your connection and try again.': '场地没有加载成功，请检查网络后再试。',
+  'Something went wrong. Back to the lobby.': '出了点问题，已回到大厅。',
+  'Duels of paper and fire, right inside WeChat': '折纸为信，一决先后。点开就能玩。',
+
+  /* ---- lobby */
+  'Play': '出发',
+  'Duel': '单挑', 'Doubles': '双人', 'Trios': '三人', "Today's Twist": '今日奇局', 'The Letter of Eight Folds': '八折信',
+  'Ranked': '排位', 'Casual': '切磋',
+  'Results change your renown': '胜负会影响名望',
+  'Your renown stays as it is': '名望不会变化',
+  'The first duel is not ranked': '第一场不计名望',
+  'Next step at {n}': '名望满 {n} 升阶',
+  'The highest tally': '已是最高一阶',
+  'Welcome, courier. Play one duel to get the feel of it.': '信使，欢迎。先去打一场，找找手感。',
+  'AI rivals': '电脑对手',
+  'Level {n}': '{n} 级', 'XP': '经验', 'renown': '名望',
+  'Wins': '胜场', 'Folds per loss': '胜负比', 'Best streak': '最长连胜',
+  'The Letter': '八折信', 'A fold is open': '这一折，拆开了', 'All eight folds are open': '八折全开', 'Delivered': '已送达',
+  'Foldfire Book': '折火册', 'Armoury': '兵器架', 'Attire': '行装', 'Errands': '今日差事', 'Cases': '漆匣', 'Lacquer Cases': '漆匣',
+  'Settings': '设置', 'Guide': '指南', 'Credits': '致谢', 'Privacy': '隐私', 'Unwrapping the weapons...': '兵器正在拆封……',
+  '{n} to collect': '{n} 件待领取',
+  "Maker's Seals unlock weapons. Levels, gifts, the book and the story bring them.": '匠印用来解锁兵器，升级、小礼、折火册和故事中都能获得。',
+  'Stardust buys lacquer cases and robe dyes.': '星屑可以换漆匣和袍色。',
+  'Stardust': '星屑', "Maker's Seal": '匠印', 'Lacquer case': '漆匣',
+
+  /* ---- settings, about, guide */
+  'Look sensitivity': '视角灵敏度', 'Auto-fire': '自动射击', 'Aim assist': '辅助瞄准',
+  'Shoots when your aim rests on a rival': '准星停在对手身上时自动出手',
+  'Slows your aim gently near a rival': '准星靠近对手时略微放慢',
+  'Button size': '按钮大小', 'Mirror the controls': '左右对调', 'Stick on the right, buttons on the left': '摇杆在右，按钮在左',
+  'Sound effects': '音效', 'Music': '音乐', 'Vibration': '震动',
+  'Reduce motion': '减少镜头晃动', 'The view stays calm': '奔跑、开火时画面更稳',
+  'Graphics': '画质', 'Auto': '自动', 'Low': '低', 'Medium': '中', 'High': '高', 'Language': '语言',
+  'Reset progress': '重置进度', 'Tap again to erase everything': '再点一次，清空全部进度', 'Progress erased': '进度已清空',
   'Age rating': '适龄提示',
   'HEALTHY GAMING': '健康游戏忠告',
-  'Suitable for ages 12 and up. Play in moderation and take regular breaks.': '本游戏适合年满 12 周岁的用户。请适度游戏，注意休息。'
+  'Suitable for ages 12 and up. Play in moderation and take regular breaks.': '本游戏适合年满 12 周岁的用户。请适度游戏，注意休息。',
+  "SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of masked paper couriers. Whoever loses a duel folds into paper and drifts away; there is no realistic violence. There is no chat with strangers and no paid content. Minors should play in moderation, with a guardian's guidance.":
+    '本游戏是一款玩法简单的竞技射击类单机游戏，适用于年满 12 周岁及以上的用户，建议未成年人在家长监护下使用。游戏基于架空的幻想世界观，角色均为戴面具的纸信使，落败者会化作折纸随风离场，画面不含血腥、恐怖内容；剧情简单且积极向上，没有基于真实历史和现实事件的改编。游戏依靠操作与反应，没有基于文字或语音的陌生人社交系统，也没有任何付费内容。请合理安排游戏时间，注意休息。',
+  'SHARDFALL is a single-player game. Every rival and partner is an AI, and no personal data is collected. Lacquer cases are given for playing, or can be bought with Stardust earned in play; the odds are shown on their page.':
+    '《碎星对决》是一款单机游戏，所有对手和同伴均由电脑控制，不收集任何个人信息。漆匣可通过升级、差事、小礼、折火册和故事免费获得，也可用游戏中获得的星屑兑换；出现概率在漆匣页公示。',
+  'Got it': '知道了',
+  'How to duel': '对决指南',
+  'Left thumb: move. Right thumb: look.': '左手移动，右手转动视角。', 'Right thumb: move. Left thumb: look.': '右手移动，左手转动视角。',
+  'WASD to move, Space to jump, mouse to look.': 'WASD 移动，空格跳跃，鼠标转动视角。',
+  'Fire by yourself, or let auto-fire do it when your aim is true.': '可以自己射击，也可以开启自动射击，瞄准就出手。',
+  'Left button fires, right button aims.': '鼠标左键射击，右键瞄准。',
+  'Aim down the sights for a steadier shot.': '举起瞄准再出手，准头更好。',
+  'R reloads, 1 2 3 change weapons, Esc pauses.': 'R 装填，1 2 3 切换兵器，Esc 暂停。',
+  'Crouch while sprinting to slide.': '疾跑时蹲下，就是滑铲。',
+  'Shift or C crouches; while sprinting it slides.': 'Shift 或 C 下蹲，疾跑时变成滑铲。',
+  'Run or jump at a low wall to climb over it.': '跑向或跳向矮墙，就能翻过去。',
+  'Your tool recharges by itself. Use it every round.': '道具会自己恢复，每回合都别忘了用。',
+  'Q or E uses your tool. It recharges by itself.': 'Q 或 E 使用道具，用完会自己恢复。',
+  'Catch the Golden Crane: more damage, more speed.': '接住金鹤：伤害更高，跑得更快。',
+  'Fold every rival to win the round. When time runs out, more couriers standing win, then more health left.': '击败所有对手，就赢下回合。时间到，先比场上人数，再比剩余体力。',
+  'First win today: +150 XP': '今日首胜：经验 +150',
+  'A new level': '升级了', 'Collect': '收下',
+
+  /* ---- the letter and the book */
+  'Prologue': '序', 'Epilogue': '尾声', 'Skip': '跳过',
+  'Fold {n}': '第{n}折',
+  'This fold is still sealed.': '这一折还封着。',
+  'Open fold {n} first': '先拆开第{n}折',
+  'Play it again whenever you like.': '随时可以再走一遍。',
+  'First win': '首胜', 'First to 3 rounds': '先胜三回合',
+  'Accept the duel': '应战', 'Duel again': '再战一场', 'Next fold': '下一折',
+  'At the Gate': '叩关', 'Xiaoman': '小满', 'Gate Apprentice': '守关学徒',
+  'An Old Dye': '旧染', 'Madam Qian': '茜娘', 'Master Dyer': '染坊主',
+  'A Lantern Left Lit': '留灯', 'Tingxue': '听雪', 'Lantern Keeper': '守灯人',
+  'The Unfinished Game': '残局', 'Luozi': '洛子', 'Go Player': '棋痴',
+  'Outrunning the Wind': '追风', 'Chiyu': '驰羽', 'Fastest in Saffron': '番红第一快',
+  'The Wrong Drawer': '错屉', 'Mo Shou': '墨守', 'Keeper of Letters': '掌卷人',
+  'The Silent Bell': '哑钟', 'Zhenyue': '震岳', 'Bell Striker': '司钟人',
+  'Plum Blossom Night': '归梅', 'Wenren Ji': '闻人寂', 'Master of the Bell': '白钟旧主',
+  'Foldfire': '折火',
+  'Pages collected': '已集书页', 'Page {n}': '第 {n} 页', 'Every page is yours': '整册已集齐',
+  '{n} XP to the next page': '再得 {n} 经验，翻到下一页',
+  'Any mode earns XP. The book has no deadline.': '任何玩法都能积累经验，没有截止日期。',
+  'Collect all': '全部收下', 'A new finish': '新漆作', 'A new dye': '新袍色', 'Finish': '漆作', 'Robe dye': '袍色',
+
+  /* ---- armoury */
+  'Primary': '主手', 'Secondary': '副手', 'Melee': '近身', 'Tool': '道具',
+  'Repeater': '连发', 'Single shot': '单发', 'Three-shot': '三连发', 'Scatter shot': '散射', 'Long shot': '远射', 'Rocket': '火箭',
+  'Close combat': '近战', 'Thrown': '投掷', 'Remedy': '回气', 'Paper art': '纸术',
+  'Damage': '伤害', 'Rate': '射速', 'Range': '射程', 'Mobility': '灵便',
+  'Muzzle speed': '初速', 'Top speed': '极速', 'Dart': '矢重', 'Shot': '弹重', 'Rocket weight': '箭重', 'Magazine': '装填', 'Weight': '自重', 'Length': '全长', '/min': '发/分',
+  'One stroke': '一击', 'Reach': '攻距', 'Throw': '投速', 'Fuse': '引线', 'Radius': '波及', 'Ready again': '恢复', 'Restores': '体力', 'Takes': '用时', 'Replays': '重走',
+  'Carried': '已带上', 'Owned': '已拥有', 'Carry this': '带上它', 'Unlock': '解锁', 'Mastery {n}': '熟练 {n} 阶',
+  "Not enough Maker's Seals": '匠印不够', '{n} is yours': '{n}归你了',
+  'Sunspindle': '旋日弩', 'Swallowtail': '燕尾连弩', 'Bellmouth': '钟口铳', 'Three-Eye': '三眼铳', 'Inkneedle': '墨针', 'Firecrow': '神火飞鸦',
+  'Sparrow': '雀舌弩', 'Cicada': '鸣蝉', 'Gavel': '惊堂铳', 'Papercut': '裁纸刀', 'Gale Fan': '疾风扇', 'Toll': '撞钟槌',
+  'Firecracker': '霹雳爆竹', 'Soul Bell': '定魂铃', 'Tea Gourd': '药茶葫芦', 'Paper Echo': '纸影',
+
+  /* ---- attire and cases */
+  'Courier': '信使', 'Ibis': '白鹮', 'Hart': '玄鹿',
+  'Road name': '名号', 'Another name': '换一个', 'Drag to turn': '拖动旋转', 'Worn': '使用中',
+  'Partners always match your robe.': '同伴的袍色总与你一致。',
+  'Waits at the end of the letter': '拆完八折信后获得', 'Waits inside the letter': '在八折信中获得', 'Waits in the Foldfire Book': '在折火册中获得',
+  'Found in lacquer cases': '开漆匣可得', 'Not enough Stardust': '星屑不够',
+  'The Book': '折火册', 'House Colours': '本门衣色', 'Pine Soot': '松烟', 'Gardenia': '栀子', 'Madder': '茜红', 'Young Bamboo': '竹青', 'Gromwell': '紫草', 'Morning Glow': '朝霞', 'One Robe': '同袍',
+  "Maker's Own": '匠作本色', 'Black Lacquer': '玄漆', 'Bamboo Skin': '竹皮', 'Old Verdigris': '铜绿', 'Vermilion Lacquer': '朱漆', 'Frosted Silver': '霜银',
+  'Gilt Black': '描金黑漆', 'Blue Calico': '蓝印花布', 'Fallen Plum': '落梅', 'Amber Lacquer': '琥珀漆', 'Mother-of-Pearl': '螺钿', 'Carved Cinnabar': '剔红',
+  'Celadon': '青瓷', 'Gold Leaf': '贴金', 'Star Glaze': '曜变', 'Gold-Mended': '金缮', 'Blue & White': '青花',
+  'Plain': '寻常', 'Fine': '精良', 'Rare': '珍稀', 'Masterpiece': '传世',
+  'One finish in every case. A duplicate turns into Stardust.': '每只漆匣有一件漆作，重复的会化作星屑。',
+  'Open': '打开', 'Another case': '再添一只', 'Next case': '下一只', 'Done': '收好',
+  'Odds': '出现概率', 'Duplicates pay Stardust': '重复时化作星屑', 'Collection': '收藏',
+  'You have this one already. It turns into Stardust.': '这件已经有了，化作星屑。',
+  'Goes on any weapon. Choose it under Attire.': '任何兵器都能用，在「行装」里更换。',
+
+  /* ---- errands and gifts */
+  'Win {n} matches': '赢下 {n} 场对局', 'Win {n} match': '赢下 {n} 场对局', 'Play {n} matches': '完成 {n} 场对局', 'Win {n} rounds': '赢下 {n} 个回合',
+  'Beat {n} rivals': '击败 {n} 名对手', 'Beat {n} rivals with a hit to the mask': '命中面具，击败 {n} 名对手', 'Deal {n} damage': '累计造成 {n} 点伤害',
+  'Beat {n} rivals with your primary weapon': '用主手兵器击败 {n} 名对手', 'Beat {n} rivals with your secondary weapon': '用副手兵器击败 {n} 名对手',
+  'Beat {n} rivals up close': '近身击败 {n} 名对手', 'Use your tool {n} times': '使用道具 {n} 次',
+  'Win a round without a scratch': '毫发无损赢下一个回合', 'Catch {n} Golden Cranes': '接住 {n} 只金鹤', 'Earn {n} honours': '获得 {n} 次嘉奖',
+  'Errand done': '差事办妥', 'Under way': '进行中', 'All three done': '三件全办妥', 'One lacquer case on top': '再添一只漆匣', 'A day well run': '今日圆满',
+  'Gifts of the road': '沿途小礼', 'A small gift for each day you stop by. No hurry.': '哪天来都有一份小礼，不用赶。',
+  'Day {n}': '第{n}天', "Take today's gift": '领取今天的小礼', "Today's gift is already in your bag.": '今天的小礼已经收好了。',
+
+  /* ---- results */
+  'Victory': '胜', 'Defeat': '负', 'You left the duel': '你离开了对决',
+  'Lobby': '大厅', 'Play again': '再来一局',
+  'Score': '得分', 'Folded': '击败', 'Lost': '落败', 'AI': '电脑', 'You': '你',
+  'Earned': '收获', '{n} wins in a row': '{n} 连胜', 'Honours': '嘉奖',
+  'Match played': '完成对局', 'Rounds won': '回合取胜', 'Rivals folded': '击败对手', 'Hits to the mask': '命中面具', 'Duel won': '对局获胜',
+  "First win in Today's Twist": '今日奇局首胜', 'First win of the day': '今日首胜',
+  'Bamboo Tally': '竹符', 'Iron Tally': '铁符', 'Bronze Tally': '铜符', 'Silver Tally': '银符', 'Gold Tally': '金符', 'Jade Tally': '玉符', 'Crane Tally': '鹤符',
+  'step1': '下', 'step2': '中', 'step3': '上',
+
+  /* ---- honours */
+  'First Strike': '先声夺人', 'Bullseye': '正中眉心', 'Thunderclap': '平地惊雷', 'Crane Catcher': '金鹤入怀', 'Mid-Air': '凌空一击', 'A Hundred Paces': '百步穿杨',
+  'By a Thread': '千钧一发', 'Up Close': '短兵相接', 'On the Wing': '乘势而上', 'Return to Sender': '原样奉还', 'Not a Crease': '片纸未损', 'Double Fold': '一箭双雕',
+  'On Fire': '势如破竹', 'Triple Fold': '连下三城', 'Unstoppable': '所向披靡', 'Against the Odds': '力挽狂澜', 'Clean Sweep': '横扫全场', 'Turned Tide': '柳暗花明',
+  'In teams, make the first fold of a round': '组队时，回合中率先击败对手', 'Fold a rival with a hit to the mask': '最后一击命中面具', 'Fold a rival with a blast': '用火药击败对手',
+  'Touch a Golden Crane, or bring it down': '碰到金鹤，或把它打下来', 'Fold a rival while in the air': '身在半空时击败对手', 'Fold a rival over 20 metres away': '击败 20 米以外的对手',
+  'Fold a rival with a fifth of your health or less': '体力不到两成时击败对手', 'Fold a rival with a melee weapon': '用近身兵器击败对手', "Fold a rival while you have the crane's favour": '借着鹤势击败对手',
+  'In teams, fold the rival who last folded you': '组队时，击败上次胜过你的对手', 'Fold two rivals within 4.5 seconds': '4.5 秒内击败两名对手', 'Fold three rivals within 4.5 seconds': '4.5 秒内击败三名对手',
+  'Fold three rivals without being folded': '连续击败三名对手，自己未曾落败', 'Fold five rivals without being folded': '连续击败五名对手，自己未曾落败',
+  'Win a round as the last of your side': '同伴都已落败，仍赢下这一回合', 'In teams, fold every rival of a round yourself': '一回合内独自击败对方全队', 'Come back from far behind and win': '大比分落后，最终反败为胜',
+
+  /* ---- rules of the day */
+  'Mountain Wind': '山风', 'A gale sweeps the court. Darts drift, so aim upwind.': '大风过场，箭矢会偏，往上风处瞄。',
+  'Thin Paper': '薄纸', 'Everyone is folded from thin paper. Every hit counts double.': '人人都是薄纸折的，每一下伤害加倍。',
+  'Flight of Cranes': '群鹤', 'One Golden Crane after another, all round long.': '金鹤一只接一只，整个回合不停。',
+  'Light Packs': '轻装', 'No luggage today. Everyone moves and reloads faster.': '今天不背行囊，跑得更快，装填也更快。',
+  'Second Wind': '回气', 'Every hit you land gives you back some of your strength.': '每次命中，自己也能缓过一口气。',
+  'Night of Firecrows': '火鸦夜', 'A Firecrow for everyone. Keep off the walls.': '人手一架神火飞鸦，别贴着墙站。',
+  'Between the Eyes': '点睛', 'Hits to the mask count for far more.': '命中面具，伤害大增。',
+
+  /* ---- courts */
+  'Whitebell Pass': '白钟隘', 'Saffron Works': '番红染坊', 'Moonfall Orchard': '月落梅园',
+
+  /* ---- in the match */
+  'Round {n}': '第{n}回合', 'Begin!': '请', 'Draw': '平', 'Round won': '回合胜', 'Round lost': '回合负',
+  'This round can decide it': '本回合可定胜负', 'The next round can decide it': '下一回合可定胜负',
+  "Time's up · still standing {n}": '时间到 · 场上人数 {n}', "Time's up · health left {n}": '时间到 · 剩余体力 {n}',
+  'First to {n} rounds': '先胜 {n} 回合', 'Every rival here is an AI': '对手均由电脑控制',
+  'Tap to skip': '轻触跳过', 'Tap to continue': '轻触继续',
+  'Reloading': '装填中', 'Empty': '空了', 'Swap': '换位', 'Drinking': '饮茶',
+  'Rival folded': '击败对手', 'Folded by': '败于', 'your own blast': '自己的火药', 'Health left': '对手余力', 'Watching': '观战',
+  'A Golden Crane': '金鹤来了', 'Touch it, or bring it down': '碰到它，或把它打下来',
+  "The crane's favour": '鹤势', 'Hit harder and run faster': '出手更重，脚步更快',
+  'A rival has the crane': '对手得了鹤势', 'Your partner has the crane': '同伴得了鹤势',
+  'Wading: slow and loud': '涉水：走得慢，水声也大',
+  'Your first duel is a warm-up: rivals go easy on you': '第一场是热身，对手会手下留情',
+  'Move with W A S D': '用 W A S D 移动', 'Drag here to move': '在这里拖动，控制移动',
+  'Look around with the mouse': '移动鼠标，转动视角', 'Click the game, then aim with the mouse': '点一下画面，再用鼠标瞄准', 'Drag here to look around': '在这里拖动，转动视角',
+  'Aim at your rival: it shoots by itself': '准星对准对手，会自动射击', 'Aim at your rival and hold the red seal': '准星对准对手，按住红色印章射击', 'Aim at your rival and hold the left mouse button': '准星对准对手，按住鼠标左键射击',
+  'Press Space to jump': '按空格跳跃', 'Tap here to jump': '点这里跳跃',
+  'Run, then press Shift or C to slide': '跑起来，再按 Shift 或 C 滑铲', 'Run, then tap here to slide': '跑起来，再点这里滑铲',
+  'Hold the right mouse button to aim. The mask counts for more': '按住鼠标右键瞄准，命中面具伤害更高', 'Tap here to aim. The mask counts for more': '点这里瞄准，命中面具伤害更高',
+  'Press R to reload': '按 R 装填', 'Tap here to reload': '点这里装填', 'Press 1, 2 or 3 to change weapons': '按 1、2、3 换兵器', 'Tap here to change weapons': '点这里换兵器',
+  'Press Q to throw your firecracker': '按 Q 扔出爆竹', 'Tap here to throw your firecracker': '点这里扔出爆竹', 'Press Q to use your tool': '按 Q 使用道具', 'Tap here to use your tool': '点这里使用道具',
+  'Paused': '暂歇', 'Take your time. Every rival here is an AI.': '不着急，对手都由电脑控制。',
+  'Back to the duel': '回到场上', 'Leave the duel': '离开对决', 'Tap again: leaving counts as a loss': '再点一次离开，本局记负',
+
+  /* ---- names of the other couriers */
+  'Kestrel': '红隼', 'Thrush': '画眉', 'Magpie': '喜鹊', 'Heron': '苍鹭', 'Oriole': '黄鹂', 'Skylark': '云雀', 'Old Crow': '老鸦', 'White Egret': '白鹭', 'Night Heron': '夜鹭', 'Swift': '雨燕',
+  'Juniper': '青桧', 'Old Pine': '老松', 'Sweet Olive': '木樨', 'Wild Ginger': '野姜', 'Reed Flute': '芦笛', 'Water Chestnut': '菱角', 'Lotus Root': '莲藕', 'Maple': '红枫', 'Bitter Tea': '苦茶', 'Persimmon': '柿子',
+  'First Snow': '初雪', 'Late Frost': '晚霜', 'Drizzle': '细雨', 'Thaw': '春融', 'South Wind': '南风', 'Morning Star': '启明', 'Thin Mist': '薄雾', 'Harvest Moon': '秋月', 'Dew': '白露', 'Long Night': '长夜',
+  'Paper Kite': '纸鸢', 'Inkstone': '砚台', 'Straw Hat': '斗笠', 'Oil Lamp': '油灯', 'Bamboo Raft': '竹筏', 'Copper Coin': '铜钱', 'Wax Seal': '火漆', 'Clay Whistle': '陶哨', 'Tea Smoke': '茶烟', 'Stone Lion': '石狮'
 };
 
+var EN = {
+  'Could not load the arena. Check your connection and try again.': 'Could not load the court. Check your connection and try again.',
+  'step1': 'I', 'step2': 'II', 'step3': 'III'
+};
+
+var NUM_ZH = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+var NUM_EN = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+
+// English is written with straight apostrophes and shown with round ones; every text is changed only once
+var round = {};
+function fine(s) { return s.indexOf("'") < 0 ? s : (round[s] || (round[s] = s.replace(/'/g, '\u2019'))); }
+
+/** Text for a key in the current language; n takes the place of {n}. */
 function T(s, n) {
-  var out = (T.lang === 'zh' && ZH[s]) || s;
-  if (n !== undefined) out = out.replace('{n}', n);
-  return out;
+  var out = (T.lang === 'zh' ? ZH : EN)[s];
+  if (out === undefined) out = s;
+  if (T.lang !== 'zh') out = fine(out);
+  return n === undefined ? out : out.replace('{n}', n);
 }
 
 T.lang = 'en';
-/** 《健康游戏忠告》: shown on the title screen for players in mainland China. */
+T.ZH = ZH;
+T.EN = EN;
+/** 《健康游戏忠告》: on the title screen in every language, under the note on the age rating in Chinese. */
 T.ADVICE = ['抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。', '适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。'];
 T.setLang = function (l) { T.lang = l === 'zh' ? 'zh' : 'en'; };
+/** One of a [Chinese, English] pair from texts.js */
+T.of = function (pair) { return T.lang === 'zh' ? pair[0] : fine(pair[1]); };
+/** Small number as a word: 三 or Three */
+T.num = function (n) { return (T.lang === 'zh' ? NUM_ZH : NUM_EN)[n] || String(n); };
+/** Courier names are stored in English ("Courier1234", "Kestrel"), or as the player typed them. */
+T.who = function (s) {
+  if (T.lang !== 'zh') return s;
+  return ZH[s] || String(s).replace(/^Courier(\d+)$/, '信使$1');
+};
 
 module.exports = T;

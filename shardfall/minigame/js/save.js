@@ -7,6 +7,7 @@ var P = require('./platform');
 var D = require('./data');
 
 var KEY = 'shardfall_save_v1';
+var COUNTS = ['xp', 'shards', 'cores', 'capsules', 'rating', 'peak', 'matches', 'wins', 'kills', 'deaths', 'headshots', 'streak', 'bestStreak', 'tutorial', 'shardsTaken', 'coresSeen'];
 
 var S = { d: null, dirty: false };
 
@@ -25,7 +26,7 @@ function dayNumber(str) {
 function defaults() {
   return {
     v: 1,
-    name: 'Striker' + (1000 + Math.floor(Math.random() * 9000)),
+    name: 'Courier' + (1000 + Math.floor(Math.random() * 9000)),
     lvl: 1, xp: 0, shards: 300, cores: 2, capsules: 1,
     rating: 0, peak: 0,
     matches: 0, wins: 0, kills: 0, deaths: 0, headshots: 0, streak: 0, bestStreak: 0,
@@ -36,47 +37,82 @@ function defaults() {
     mastery: {},
     palettes: { glacier: 1 },
     palette: 'glacier',
+    courier: 'ibis',                      // the house whose mask the player wears
     mode: 'duel', ranked: true,
     daily: { date: '', list: [], bonus: false },
     login: { last: '', day: 0, claimed: '' },
     firstWin: '',
     tutorial: 0,
-    story: { done: 0, seen: 0 },          // Wardens beaten so far, prologue watched
-    season: { xp: 0, claimed: 0 },        // Season Road progress and tiers collected
-    medals: {},                           // lifetime medal counts
-    arcade: { date: '' },                 // last day the Arcade win bonus was paid
+    story: { done: 0, seen: 0, lost: 0 }, // folds opened so far, prologue watched, duels lost at the fold that is next
+    season: { xp: 0, claimed: 0 },        // Foldfire Book: XP and pages collected
+    medals: {},                           // lifetime counts of honours
+    arcade: { date: '' },                 // last day the bonus for Today's Twist was paid
     shardsTaken: 0,
-    settings: { sens: 0.5, autoFire: true, aimAssist: true, sfx: 0.8, music: 0.5, haptics: true, quality: -1, lang: '' }
+    coresSeen: 0,                         // how many seals he had when he last looked into the armoury
+    settings: { sens: 0.5, autoFire: true, aimAssist: true, sfx: 0.8, music: 0.5, haptics: true, motion: true, mirror: false, btnScale: 1, quality: -1, lang: '' }      // motion false: the view does not sway, roll, shake or zoom; mirror: stick right, buttons left
   };
 }
 
+/**
+ * Copies a stored profile over the defaults. A value only counts if it has the type the game expects, so an old,
+ * damaged or hand-edited save can never put a string where a number belongs.
+ */
+function kind(v) { return Array.isArray(v) ? 'array' : (v === null ? 'null' : typeof v); }
 function merge(base, extra) {
+  if (kind(extra) !== 'object') return base;
   for (var k in extra) {
     if (!Object.prototype.hasOwnProperty.call(extra, k)) continue;
-    var v = extra[k];
-    if (v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) merge(base[k], v);
-    else if (v !== undefined && v !== null) base[k] = v;
+    var v = extra[k], t = kind(v), known = Object.prototype.hasOwnProperty.call(base, k);
+    if (t === 'null' || t === 'undefined' || (known && kind(base[k]) !== t)) continue;
+    if (t === 'object' && known) merge(base[k], v); else base[k] = v;
   }
   return base;
 }
 
+function whole(v, lo, hi) { v = Math.floor(v); return v >= lo ? Math.min(v, hi === undefined ? 1e9 : hi) : lo; }
+function has(map, id) { return Object.prototype.hasOwnProperty.call(map, id); }
+function counts(map) { for (var id in map) map[id] = whole(map[id], 0); }
+function share(v, std) { return v >= 0 && v <= 1 ? v : std; }
+
+/**
+ * Reads the profile. What the player chose must exist in this edition, otherwise the default takes its place; what the player
+ * earned stays in the record even if this edition does not know it.
+ */
 S.load = function () {
-  var d = defaults();
-  var raw = P.storageGet(KEY);
+  var std = defaults(), d = defaults(), set = d.settings, was = std.settings, i, k, id, m, raw = P.storageGet(KEY);
   if (raw) {
     try { merge(d, JSON.parse(raw)); } catch (e) { /* corrupted save: start fresh */ }
   }
-  // sanity: make sure the loadout only references owned, existing weapons
-  for (var i = 0; i < D.SLOTS.length; i++) {
-    var slot = D.SLOTS[i], id = d.loadout[slot];
-    if (!D.WEAPONS[id] || D.WEAPONS[id].slot !== slot || !d.owned[id]) d.loadout[slot] = defaults().loadout[slot];
+  // the loadout only holds weapons that exist, fit the slot and are owned
+  for (i = 0; i < D.SLOTS.length; i++) {
+    k = D.SLOTS[i]; id = d.loadout[k];
+    d.owned[std.loadout[k]] = 1;
+    if (!has(D.WEAPONS, id) || D.WEAPONS[id].slot !== k || !d.owned[id]) d.loadout[k] = std.loadout[k];
   }
-  if (!D.PALETTES[d.palette]) d.palette = 'glacier';
-  if (!D.MODES[d.mode] || D.MODES[d.mode].special) d.mode = 'duel';
-  d.story.done = Math.max(0, Math.min(D.STORY.length, Math.floor(d.story.done) || 0));
-  d.season.xp = Math.max(0, Math.floor(d.season.xp) || 0);
-  d.season.claimed = Math.max(0, Math.min(D.SEASON.tiers.length, Math.floor(d.season.claimed) || 0));
-  d.lvl = Math.max(1, Math.floor(d.lvl) || 1);
+  d.finishes.stock = 1; d.palettes.glacier = 1;
+  for (id in d.equipFinish) if (!has(D.WEAPONS, id) || !has(D.FINISHES, d.equipFinish[id]) || !d.finishes[d.equipFinish[id]]) delete d.equipFinish[id];
+  if (!has(D.PALETTES, d.palette) || !d.palettes[d.palette]) d.palette = std.palette;
+  if (!has(D.COURIERS, d.courier)) d.courier = std.courier;             // saves from before the two houses
+  if (!has(D.MODES, d.mode) || D.MODES[d.mode].special) d.mode = std.mode;
+  d.name = d.name.replace(/^Striker(\d+)$/, 'Courier$1').trim().slice(0, 24) || std.name;
+
+  if (set.quality !== 0 && set.quality !== 1 && set.quality !== 2) set.quality = was.quality;
+  if (set.lang !== 'zh' && set.lang !== 'en') set.lang = was.lang;
+  set.sens = share(set.sens, was.sens); set.sfx = share(set.sfx, was.sfx); set.music = share(set.music, was.music);
+  if (!(set.btnScale >= 0.85 && set.btnScale <= 1.2)) set.btnScale = was.btnScale;
+
+  d.story.done = whole(d.story.done, 0, D.STORY.length); d.story.lost = whole(d.story.lost, 0, 99);
+  d.season.xp = whole(d.season.xp, 0);
+  d.season.claimed = whole(d.season.claimed, 0, D.SEASON.tiers.length);
+  d.lvl = whole(d.lvl, 1, 9999);
+  d.login.day = whole(d.login.day, 0, 6);
+  for (i = 0; i < COUNTS.length; i++) d[COUNTS[i]] = whole(d[COUNTS[i]], 0);
+  d.peak = Math.max(d.peak, d.rating);
+  counts(d.mastery); counts(d.medals);
+  for (i = 0; i < d.daily.list.length; i++) {
+    m = d.daily.list[i];
+    if (kind(m) === 'object') { m.prog = whole(m.prog, 0); m.claimed = m.claimed === true; }
+  }
   S.d = d;
   S.refreshDaily();
   return d;
@@ -113,7 +149,7 @@ S.addXp = function (n) {
   var d = S.d, ups = [];
   n = Math.max(0, Math.round(n));
   d.xp += n;
-  d.season.xp += n;            // every bit of XP also moves the Season Road
+  d.season.xp += n;            // every bit of XP also turns the pages of the Foldfire Book
   var guard = 0;
   while (d.xp >= D.xpForLevel(d.lvl) && guard++ < 50) {
     d.xp -= D.xpForLevel(d.lvl);
@@ -128,6 +164,13 @@ S.addXp = function (n) {
 /* ----------------------------------------------------------------- loadout */
 
 S.owns = function (id) { return !!S.d.owned[id]; };
+
+/** Do the seals suffice for this weapon, which the player does not own yet? */
+S.affords = function (id) { return !S.d.owned[id] && S.d.cores >= D.WEAPONS[id].cost; };
+
+/** The mark on the armoury: there is a weapon to be had, and he has not been there with that many seals. */
+S.armouryNews = function () { return S.d.cores !== S.d.coresSeen && D.WEAPON_IDS.some(S.affords); };
+S.armourySeen = function () { if (S.d.coresSeen !== S.d.cores) { S.d.coresSeen = S.d.cores; S.save(); } };
 
 S.unlock = function (id) {
   var w = D.WEAPONS[id], d = S.d;
@@ -167,6 +210,13 @@ S.buyPalette = function (id) {
     d.palettes[id] = 1;
   }
   d.palette = id;
+  S.save();
+  return true;
+};
+
+S.setCourier = function (id) {
+  if (!D.COURIERS[id]) return false;
+  S.d.courier = id;
   S.save();
   return true;
 };
@@ -213,8 +263,9 @@ S.openCapsule = function () {
 /* ------------------------------------------------------- daily + login loop */
 
 S.refreshDaily = function () {
-  var d = S.d, t = today();
-  if (d.daily.date === t && d.daily.list.length) return;
+  var d = S.d, t = today(), ok = d.daily.list.length > 0;
+  for (var q = 0; q < d.daily.list.length; q++) if (!d.daily.list[q] || !S.missionDef(d.daily.list[q].id)) ok = false;
+  if (d.daily.date === t && ok) return;
   // deterministic pick per day so reopening the game does not reshuffle
   var seed = dayNumber(t) * 2654435761 >>> 0, pool = D.MISSIONS.slice(), list = [], types = {};
   function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
@@ -272,18 +323,12 @@ S.claimDailyBonus = function () {
   return { capsules: 1 };
 };
 
-/** Login calendar state: { day (0..6), canClaim } */
+/**
+ * Login calendar state: { day (0..6), canClaim }. A missed day costs nothing: the calendar goes on where it stopped.
+ */
 S.loginState = function () {
-  var d = S.d, t = today();
-  var can = d.login.claimed !== t;
-  var day = d.login.day;
-  if (can) {
-    var gap = dayNumber(t) - dayNumber(d.login.claimed);
-    if (d.login.claimed && gap > 1) day = 0;           // streak broken
-    else if (d.login.claimed) day = (d.login.day + 1) % 7;
-    else day = 0;
-  }
-  return { day: day, canClaim: can };
+  var l = S.d.login, can = l.claimed !== today();
+  return { day: can && l.claimed ? (l.day + 1) % 7 : (can ? 0 : l.day), canClaim: can };
 };
 
 S.claimLogin = function () {
@@ -306,7 +351,7 @@ S.seasonState = function () {
   return { tier: tier, into: tier >= n ? per : s.xp - tier * per, per: per, claimed: s.claimed, claimable: Math.max(0, tier - s.claimed), max: n };
 };
 
-/** Collect the next waiting Season Road tier. Returns { tier, reward } or null. */
+/** Collect the next waiting page of the Foldfire Book. Returns { tier, reward } or null. */
 S.claimSeason = function () {
   var st = S.seasonState(), d = S.d;
   if (st.claimable <= 0) return null;
@@ -333,11 +378,11 @@ S.applyMatch = function (res) {
   function xp(label, v) { if (v > 0) { out.xpParts.push([label, Math.round(v)]); out.xp += Math.round(v); } }
   xp('Match played', res.quit ? 0 : 60);
   xp('Rounds won', res.roundsWon * 25);
-  xp('Eliminations', res.kills * 18);
-  xp('Headshots', res.headshots * 8);
-  if (res.won) xp('Victory', 120);
-  xp('Medals', res.medalXp || 0);
-  if (res.mode === 'arcade' && res.won && d.arcade.date !== t) { xp('Arcade win of the day', 150); d.arcade.date = t; }
+  xp('Rivals folded', res.kills * 18);
+  xp('Hits to the mask', res.headshots * 8);
+  if (res.won) xp('Duel won', 120);
+  xp('Honours', res.medalXp || 0);
+  if (res.mode === 'arcade' && res.won && d.arcade.date !== t) { xp('First win in Today\'s Twist', 150); d.arcade.date = t; }
   var mid, nMedals = 0;
   for (mid in (res.medals || {})) {
     if (!D.MEDALS[mid]) continue;
@@ -345,23 +390,23 @@ S.applyMatch = function (res) {
     nMedals += res.medals[mid];
   }
   d.shardsTaken += res.shards || 0;
-  // story duels: the first win over each Warden pays out and opens the next chapter
+  // story duels: the first win over each rival pays out and opens the next fold
   if (res.story >= 0 && D.STORY[res.story]) {
     out.story = { index: res.story, first: false, reward: null, finale: false };
     if (res.won && res.story === d.story.done) {
-      d.story.done++;
+      d.story.done++; d.story.lost = 0;
       out.story.first = true;
       out.story.reward = D.STORY[res.story].reward;
       out.story.finale = d.story.done >= D.STORY.length;
       S.grant(out.story.reward);
-    }
+    } else if (res.story === d.story.done && res.roundsLost > res.roundsWon) d.story.lost = Math.min(99, d.story.lost + 1);       // his rival holds back a little next time, see Match.makeRoster()
   }
   if (res.won && d.firstWin !== t) { xp('First win of the day', 200); d.firstWin = t; out.firstWin = true; }
 
   d.matches++;
   d.kills += res.kills; d.deaths += res.deaths; d.headshots += res.headshots;
   if (res.won) d.wins++;
-  if (!(res.story >= 0)) {       // a Warden is meant to be retried: it never breaks a win streak
+  if (!(res.story >= 0)) {       // a story rival is meant to be tried again: it never breaks a win streak
     if (res.won) { d.streak++; if (d.streak > d.bestStreak) d.bestStreak = d.streak; }
     else d.streak = 0;
   }
@@ -373,10 +418,14 @@ S.applyMatch = function (res) {
   d.shards += sh;
 
   if (res.ranked) {
-    var tier = D.tierOf(d.rating).index, delta;
-    if (res.won) delta = 26 + Math.min(5, d.streak) * 2 + (res.roundsLost === 0 ? 4 : 0);
-    else delta = -(d.rating < 300 ? 6 : 12 + tier * 2) + Math.min(6, res.roundsWon);
-    d.rating = Math.max(0, d.rating + delta);
+    // A clear result moves the renown further than a narrow one, and the third win in a row and those after it bring more: whoever is too good
+    // for his rivals soon meets better ones (see Match.makeRoster). Where they are his equals an average win brings as much as an average
+    // defeat costs, so the ladder comes to rest where he wins every other duel. The first tally forgives defeats; leaving counts as a clear one.
+    var lead = res.quit ? 1 : (res.roundsWon - res.roundsLost) / (D.MODES[res.mode] || D.MODES.duel).target, delta;
+    lead = Math.min(1, lead * lead);
+    if (res.won) delta = 10 + 26 * lead + 9 * Math.max(0, Math.min(5, d.streak - 2));
+    else delta = d.rating < 300 ? Math.min(4, res.quit ? 0 : res.roundsWon) - 6 : -(14 + D.tierOf(d.rating).index / 2 + 10 * lead);
+    d.rating = Math.max(0, d.rating + Math.round(delta));
     if (d.rating > d.peak) d.peak = d.rating;
     out.ratingAfter = d.rating;
   }

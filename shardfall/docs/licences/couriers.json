@@ -1,0 +1,17 @@
+[
+ {
+  "asset": "MakeHuman base mesh (body, joint positions, skin weights) and its body shape targets",
+  "author": "MakeHuman team / MakeHuman Community",
+  "licence": "CC0 1.0",
+  "url": "https://static.makehumancommunity.org/oldsite/faq/what_changed_regarding_the_license_in_2020.html",
+  "used_for": "anatomy under the costumes of Ibis and Hart, the hands of the first-person arms, first guess of the skin weights; shaped, posed and stored in tools/art/cour/body.npz. No clothes, hair or textures were taken",
+  "note": "makehuman 1.3.2 (PyPI) states: \"The graphical assets bundled with MakeHuman have been released as CC0.\" According to the project's FAQ this covers the base mesh, targets and proxies since September 2020. The mesh was read from the JSON copy in the npm package makehuman-data 0.0.2 of 2016, whose readme still names the licence of that time (AGPL)."
+ },
+ {
+  "asset": "100STYLE locomotion data set, takes Swat_ID, Swat_FW, Swat_FR, Swat_BW, Swat_BR, Swat_SW, Swat_SR (BVH)",
+  "author": "Ian Mason and others",
+  "licence": "CC BY 4.0",
+  "url": "https://zenodo.org/records/8127870",
+  "used_for": "tools/art/cour/wide.npz: 15 single poses taken from the running game (its clips are retargeted and adjusted from this set), on which the wide sleeves of Ibis were hung; no motion is stored"
+ }
+]

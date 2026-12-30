@@ -1,0 +1,44 @@
+[
+ {
+  "asset": "Ma Shan Zheng (typeface)",
+  "author": "The MaShanZheng Project Authors",
+  "licence": "SIL Open Font License 1.1",
+  "url": "https://github.com/googlefonts/mashanzheng",
+  "used_for": "lobby: outlines of the characters on screen, letters, map and seals, drawn into a picture"
+ },
+ {
+  "asset": "Fine Grained Wood (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/fine_grained_wood",
+  "used_for": "lobby: wood under the vermilion lacquer"
+ },
+ {
+  "asset": "Glasshouse Sunset (Poly Haven HDRI)",
+  "author": "Jarod Guest, Greg Zaal",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/glasshouse_sunset",
+  "used_for": "lobby: evening sky of the mountain panorama and its light"
+ },
+ {
+  "asset": "Rock Face 03 (Poly Haven texture)",
+  "author": "Dario Barresi, Rico Cilliers",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/rock_face_03",
+  "used_for": "lobby: stone plinths, kerb and roof tiles"
+ },
+ {
+  "asset": "Weathered Planks (Poly Haven texture)",
+  "author": "Dario Barresi, Dimitrios Savva",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/weathered_planks",
+  "used_for": "lobby: deck boards, dark timber"
+ },
+ {
+  "asset": "Wood Peeling Paint Weathered (Poly Haven texture)",
+  "author": "Rob Tuytel, Dimitrios Savva",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/wood_peeling_paint_weathered",
+  "used_for": "lobby: chips and cracks of the lacquer"
+ }
+]

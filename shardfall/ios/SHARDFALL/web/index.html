@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SHARDFALL</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14110f; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  #note { position: fixed; left: 0; top: 0; right: 0; bottom: 0; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #d9cfc0; background: #14110f; font: 15px/1.6 Georgia, 'Songti SC', serif; }
+  #note.stop { display: flex; z-index: 2; }
+  #note button { margin-top: 22px; min-height: 44px; padding: 0 34px; border: 1px solid #a08a5c; background: none; color: #f0c98a; font: inherit; }
+  #game { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; display: block; outline: none; -webkit-tap-highlight-color: transparent; }
+</style>
+</head>
+<body>
+<div id="note"><span id="text"></span></div>
+<canvas id="game"></canvas>
+<script>
+window.__note = function (html) { document.getElementById('note').className = html ? 'stop' : ''; document.getElementById('text').innerHTML = html; };
+</script>
+<script src="saved.js"></script>
+<script src="wx-shim.js"></script>
+<script src="ios.js"></script>
+<script src="game.bundle.js"></script>
+</body>
+</html>

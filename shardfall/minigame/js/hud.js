@@ -1,19 +1,34 @@
 'use strict';
 /**
- * In-match HUD: multi-touch controls (floating move stick, drag-to-look, action buttons),
- * keyboard + mouse for the PC client, and every on-screen readout during a match.
+ * In-match HUD: multi-touch controls (floating move stick, drag-to-look, action buttons), keyboard + mouse for the
+ * PC client, and every on-screen readout during a match. The look is ink and thin gold on a faint dark wash, so it
+ * stays quiet and still reads on snow and at night. hud2.js holds the full-screen moments (intro, banners, pause).
+ *
+ * This file runs every frame of a match: option objects are kept at module level instead of being created per call.
  */
 var M = require('./math');
 var D = require('./data');
 var P = require('./platform');
 var UI = require('./ui');
 var Assets = require('./assets');
-var Audio = require('./audio');
 var T = require('./i18n');
 
 var C = UI.COL;
 var STICK_R = 50;
+var WASH = 0x140f0e, WHITE = 0xfbf1de, GOLD = 0xf0cd80, HOT = 0xff8a66;
 var _p = [0, 0, 0];
+
+/** Text options: alignment, style, outline, alpha, scale, letter spacing, greatest width. The object is shared. */
+var _t = { al: 'l', st: 1, ol: 0, a: 1, sc: 0, ls: 0, maxW: 0 };
+function tx(al, st, ol, a, sc, ls, maxW) {
+  _t.al = al; _t.st = st; _t.ol = ol; _t.a = a === undefined ? 1 : a; _t.sc = sc || 0; _t.ls = ls || 0; _t.maxW = maxW || 0;
+  return _t;
+}
+var OL = { ol: 0.5 };                 // icons over the 3D view
+var _w = { r: 9, soft: 5, a: 1 };     // plain dark wash
+var _a = { a: 1 }, LINE = { a: 0.6, r: 1 }, BED = { a: 0.4, r: 2 };      // a tint over the whole view; the ground of the two health lines
+
+var ICON_OF = { frag: 'orb', stun: 'bell', medi: 'gourd', dash: 'echo' };
 
 function HUD(match, ui) {
   this.m = match;
@@ -21,11 +36,13 @@ function HUD(match, ui) {
   this.inp = { mx: 0, my: 0, lookX: 0, lookY: 0, fire: false, ads: false, jump: false, crouch: false, reload: false, slot: -1, util: false, pause: false, skip: false };
   this.touches = {};
   this.stick = { id: -1, ox: 0, oy: 0, dx: 0, dy: 0 };
-  this.fireHeld = false;
+  this.fireHeld = this.fireTap = false;
   this.crouchOn = false;
   this.adsOn = false;
   this.wasSliding = false;
   this.wasLocked = false;
+  this.clicked = false; // the left mouse button was down in the last frame
+  this.early = false;   // a tap came before the opening may be skipped
   this.lastSlot = 0;
   this.btn = {};
   this.slotR = [];
@@ -38,15 +55,23 @@ function HUD(match, ui) {
   this.hurtA = 0;
   this.nums = [];
   this.banner = null;
-  this.medalQ = [];     // medal pills waiting on screen
-  this.ann = null;      // big event call-out: shard incoming, Overdrive
-  this.combo = 0; this.comboT = 0;
+  this.medalQ = [];     // honours waiting on screen
+  this.ann = null;      // big event call-out: the Golden Crane and who caught it
+  this.cranes = 0;      // cranes announced in this match
+  this.folds = [];      // when the player folded his latest rivals
   this.goT = 0;
   this.roundMsg = null;
   this.death = null;
   this.victory = null;
   this.hpShown = D.MAX_HP; this.hpLag = D.MAX_HP;
-  this.tut = { step: match.firstMatch ? 0 : 99, t: 0, moved: 0, looked: 0 };
+  this.showT = 0;       // how long the pause sheet still shows the controls after their side or size has changed
+  // hints of the first match, see _learn() in hud2.js. step: which one (99 = all given; the rules of the warm-up read this), t: seconds on screen,
+  // ok: seconds since it was followed, done: what the player has done so far (bits), kind: which of two wordings, a: how far it has faded in,
+  // at: in which of its two places r it lies, foe: when a rival stood in them last
+  this.tut = { step: match.firstMatch ? 0 : 99, t: 0, ok: 0, done: 0, kind: 0, a: 0, moved: 0, looked: 0, msg: '', lines: null, w: 0, at: 0, r: [{ x: 0, y: 0, w: 0, h: 0 }, { x: 0, y: 0, w: 0, h: 0 }], foe: [-9, -9] };
+  this.hintR = { x: 0, y: 0, w: 0, h: 0 };    // the hint on screen, w = 0: none
+  this.wadeT = 0; this.echoMax = 2.4;
+  this.drops = {};      // weapon id -> how far below the sights a shot lands at long range (radians)
   this.confirmLeave = false;
   this.time = 0;
   this._layout();
@@ -54,19 +79,33 @@ function HUD(match, ui) {
 
 /* ------------------------------------------------------------------ layout */
 
+function place(b, key, x, y, r, icon) {
+  var o = b[key] || (b[key] = { x: 0, y: 0, r: 0, icon: icon });
+  o.x = x; o.y = y; o.r = r;
+}
+
+/**
+ * Where every control lies. Only this function knows the settings `mirror` (stick right, buttons left) and `btnScale` (size of the
+ * buttons, 0.85 to 1.2); what is drawn, what a finger hits and where the hints point all follow it.
+ * Clock, pause button, health and weapon slips stay in their places.
+ */
 HUD.prototype._layout = function () {
-  var ui = this.ui, W = ui.W, H = ui.H, sr = ui.safeR, sb = Math.min(ui.safeB, 12), sl = ui.safeL;
-  var fx = W - sr - 86, fy = H - sb - 92;
-  var b = this.btn;
-  b.fire = { x: fx, y: fy, r: 38, icon: 'fire' };
-  b.jump = { x: fx + 46, y: fy - 80, r: 27, icon: 'jump' };
-  b.reload = { x: fx - 18, y: fy - 86, r: 20, icon: 'reload' };
-  b.ads = { x: fx - 74, y: fy - 36, r: 25, icon: 'aim' };
-  b.crouch = { x: fx - 70, y: fy + 38, r: 24, icon: 'slide' };
-  b.util = W < 740 ? { x: fx - 130, y: fy - 12, r: 23, icon: 'orb' } : { x: fx - 134, y: fy + 34, r: 24, icon: 'orb' };   // narrow phones: clear of the ammo read-out
-  this.pauseR.x = sl + 10; this.pauseR.y = 8;
-  var cw = 54, gap = 6, x0 = W / 2 - (cw * 3 + gap * 2) / 2, y0 = H - sb - 44;
-  for (var i = 0; i < 3; i++) this.slotR[i] = { x: x0 + i * (cw + gap), y: y0, w: cw, h: 36 };
+  var ui = this.ui, W = ui.W, H = ui.H, s = this.m.settings, sb = Math.min(ui.safeB, 12), b = this.btn;
+  var d = this.side = s.mirror ? -1 : 1, edge = d > 0 ? W - ui.safeR : ui.safeL, cw = W < 740 ? 54 : 60, gap = 6, x0 = W / 2 - (cw * 3 + gap * 2) / 2, y0 = H - sb - 44;
+  var room = Math.abs(edge - W / 2) - (W / 2 - x0);                 // from the edge to the weapon slips; the slide button has to fit in there
+  var k = Math.min(M.clamp(s.btnScale || 1, 0.85, 1.2), (room - 6) / 180), fx = edge - d * 86 * k, fy = H - sb - 92 * k;
+  place(b, 'fire', fx, fy, 38 * k, 'fire');
+  place(b, 'jump', fx + d * 46 * k, fy - 80 * k, 27 * k, 'jump');
+  place(b, 'reload', fx - d * 18 * k, fy - 86 * k, 21 * k, 'reload');
+  place(b, 'ads', fx - d * 74 * k, fy - 36 * k, 25 * k, 'aim');
+  place(b, 'crouch', fx - d * 70 * k, fy + 38 * k, 24 * k, 'slide');
+  if (W < 740 || room < 244 * k + 10) place(b, 'util', fx - d * 130 * k, Math.min(fy - 12 * k, y0 - 30 - 23 * k), 23 * k, 'orb'); else place(b, 'util', fx - d * 134 * k, fy + 34 * k, 24 * k, 'orb');   // narrow phones: clear of the ammo read-out
+  this.homeX = d > 0 ? ui.safeL + 92 : W - ui.safeR - 92; this.homeY = H - 96;       // where the stick waits
+  this.pauseR.x = ui.safeL + 10; this.pauseR.y = 8;
+  for (var i = 0; i < 3; i++) {
+    var r = this.slotR[i] || (this.slotR[i] = { x: 0, y: 0, w: 0, h: 36 });
+    r.x = x0 + i * (cw + gap); r.y = y0; r.w = cw;
+  }
 };
 
 HUD.prototype._hit = function (x, y) {
@@ -82,12 +121,32 @@ HUD.prototype._hit = function (x, y) {
 };
 
 HUD.prototype.releaseAll = function () {
+  this.ui.letGo();
   this.touches = {};
   this.stick.id = -1; this.stick.dx = 0; this.stick.dy = 0;
-  this.fireHeld = false;
+  this.fireHeld = this.fireTap = false;
+  this.confirmLeave = false;              // a new pause asks anew
 };
 
 /* ------------------------------------------------------------------- input */
+
+/** A finger on open ground: the first one on the side of the stick is the stick, every other one turns the view. */
+HUD.prototype._free = function (id, x, y) {
+  var ui = this.ui, st = this.stick, W = ui.W, left = this.side > 0;
+  if ((left ? x : W - x) >= W * 0.4 || st.id !== -1) return 'look';
+  st.id = id;
+  st.ox = left ? M.clamp(x, ui.safeL + 46, W * 0.4) : M.clamp(x, W * 0.6, W - ui.safeR - 46); st.oy = M.clamp(y, 70, ui.H - 46);
+  st.dx = x - st.ox; st.dy = y - st.oy;
+  return 'stick';
+};
+
+/** A finger leaves the glass, or the system takes it away ('c'). */
+HUD.prototype._lift = function (id) {
+  var t = this.touches[id], st = this.stick;
+  if (!t) return;
+  if (t.role === 'stick') { st.id = -1; st.dx = st.dy = 0; } else if (t.role === 'fire') this.fireHeld = false;
+  delete this.touches[id];
+};
 
 HUD.prototype.readInput = function (dt) {
   var inp = this.inp, m = this.m, ui = this.ui, s = ui.s, ev = P.events, i, e;
@@ -101,48 +160,47 @@ HUD.prototype.readInput = function (dt) {
       e = ev[i];
       var x = e.x / s, y = e.y / s, t;
       if (e.t === 's') {
-        if (cine) { inp.skip = true; continue; }
+        if (cine) { inp.skip = this.early = true; continue; }
+        this._lift(e.id);                 // the same finger twice: the system kept the news of its end to itself
         var role = this._hit(x, y);
-        if (role === 'pause') { inp.pause = true; continue; }
-        if (role && role.charAt(0) === 's' && role.length === 5) { inp.slot = +role.charAt(4); continue; }
-        if (!role) {
-          if (x < W * 0.4 && this.stick.id === -1) {
-            role = 'stick';
-            this.stick.id = e.id;
-            this.stick.ox = M.clamp(x, ui.safeL + 46, W * 0.4); this.stick.oy = M.clamp(y, 70, H - 46);
-            this.stick.dx = x - this.stick.ox; this.stick.dy = y - this.stick.oy;
-          } else {
-            role = 'look';
-            if (P.hasKeyboard && m.phase !== 'roundEnd' && m.player.alive) P.requestPointerLock();
-          }
+        if (role === 'pause') { inp.pause = true; role = 'none'; }
+        else if (role && role.charAt(0) === 's' && role.length === 5) { inp.slot = +role.charAt(4); this.pressT[role] = 0.18; role = 'none'; }
+        else if (!role) {
+          role = this._free(e.id, x, y);
+          if (role === 'look' && P.hasKeyboard && m.phase !== 'roundEnd' && m.player.alive) P.requestPointerLock();
         } else {
           this.pressT[role] = 0.18;
-          if (role === 'fire') this.fireHeld = true;
+          if (role === 'fire') this.fireHeld = this.fireTap = true;
           else if (role === 'jump') { inp.jump = true; this.crouchOn = false; }
           else if (role === 'crouch') this.crouchOn = !this.crouchOn;
           else if (role === 'ads') this.adsOn = !this.adsOn;
           else if (role === 'reload') inp.reload = true;
           else if (role === 'util') inp.util = true;
         }
-        this.touches[e.id] = { role: role, x: x, y: y };
+        this.touches[e.id] = { role: role, x: x, y: y, sx: x, sy: y, over: m.phase === 'roundEnd' && !inp.pause };
       } else {
         t = this.touches[e.id];
-        if (!t) continue;
+        if (!t) {
+          // a thumb that was on the glass before the round began, or before a pause, takes part again as soon as it moves
+          if (e.t !== 'm' || cine) continue;
+          t = this.touches[e.id] = { role: this._hit(x, y) === 'fire' ? 'fire' : this._free(e.id, x, y), x: x, y: y };
+          if (t.role === 'fire') this.fireHeld = true;
+        }
         if (t.role === 'stick') {
           this.stick.dx = x - this.stick.ox; this.stick.dy = y - this.stick.oy;
-        } else {
+        } else if (t.role !== 'none') {
           inp.lookX += x - t.x; inp.lookY += y - t.y;
-          this.tut.looked += Math.abs(x - t.x);
+          this.tut.looked += Math.abs(x - t.x) + Math.abs(y - t.y);
         }
         t.x = x; t.y = y;
-        if (e.t === 'e') {
-          if (t.role === 'stick') { this.stick.id = -1; this.stick.dx = 0; this.stick.dy = 0; }
-          else if (t.role === 'fire') this.fireHeld = false;
-          delete this.touches[e.id];
-        }
+        // a tap on the result of a round, wherever, goes on to the next one: only a finger that came after the last blow, and did not drag
+        if (e.t === 'e' && t.over && m.phase === 'roundEnd' && Math.abs(x - t.sx) + Math.abs(y - t.sy) < 14) m.skipRound();
+        if (e.t !== 'm') this._lift(e.id);
       }
     }
   }
+
+  if (this.early && m.phase === 'intro') inp.skip = true;
 
   // stick -> move vector (the origin trails the thumb so it never runs out of travel)
   var st = this.stick, mx = 0, my = 0;
@@ -169,6 +227,7 @@ HUD.prototype.readInput = function (dt) {
       if (code === 'Escape' || code === 'KeyP') inp.pause = true;
       else if (m.paused) continue;
       else if (cine && (code === 'Enter' || code === 'Space')) inp.skip = true;
+      else if (m.phase === 'roundEnd' && (code === 'Enter' || code === 'Space')) m.skipRound();
       else if (code === 'KeyR') inp.reload = true;
       else if (code === 'Digit1') inp.slot = 0;
       else if (code === 'Digit2') inp.slot = 1;
@@ -177,8 +236,10 @@ HUD.prototype.readInput = function (dt) {
     }
   }
   if (P.mouse.locked) {
-    if (!m.paused) { inp.lookX += P.mouse.dx * 0.5; inp.lookY += P.mouse.dy * 0.5; }
+    if (!m.paused) { inp.lookX += P.mouse.dx * 0.5; inp.lookY += P.mouse.dy * 0.5; this.tut.looked += (Math.abs(P.mouse.dx) + Math.abs(P.mouse.dy)) * 0.5; }
     fireMouse = P.mouse.left; adsMouse = P.mouse.right;
+    if (fireMouse && !this.clicked && m.phase === 'roundEnd') m.skipRound();
+    this.clicked = fireMouse;
     this.wasLocked = true;
   } else if (this.wasLocked) {
     // pointer lock lost (Esc in a browser): open the pause menu instead of leaving the player helpless
@@ -188,23 +249,24 @@ HUD.prototype.readInput = function (dt) {
   P.mouse.dx = 0; P.mouse.dy = 0;
 
   inp.mx = mx; inp.my = my;
-  inp.fire = !m.paused && (this.fireHeld || fireMouse);
+  inp.fire = !m.paused && (this.fireHeld || this.fireTap || fireMouse);
+  this.fireTap = false;                   // a touch shorter than one frame shoots as well
   inp.ads = this.adsOn || adsMouse;
   inp.crouch = this.crouchOn || crouchKey;
-  this.tut.moved += (Math.abs(mx) + Math.abs(my)) * dt;
+  if (m.phase === 'live' && !m.paused) this.tut.moved += Math.sqrt(mx * mx + my * my) * dt;
 };
 
 /* ------------------------------------------------------------------ events */
 
 HUD.prototype.flash = function (col, a) { this.flashCol = col; this.flashA = Math.max(this.flashA, a); };
-HUD.prototype.hitMarker = function (head, kill) { this.hit.t = kill ? 0.45 : 0.22; this.hit.head = head; this.hit.kill = kill; };
+HUD.prototype.hitMarker = function (head, kill) { this.tut.done |= 4; this.hit.t = kill ? 0.45 : 0.24; this.hit.head = head; this.hit.kill = kill; };
 HUD.prototype.damageNumber = function (target, amount, head) {
   for (var i = 0; i < this.nums.length; i++) {
     var n = this.nums[i];
-    if (n.target === target && n.t < 0.55) { n.amount += amount; n.t = 0; n.head = n.head || head; n.y = target.y + target.h + 0.25; n.x = target.x; n.z = target.z; return; }
+    if (n.target === target && n.t < 0.55) { n.amount += amount; n.t = 0; n.fresh = true; n.head = n.head || head; n.y = target.y + target.h + 0.25; n.x = target.x; n.z = target.z; return; }
   }
   if (this.nums.length > 10) this.nums.shift();
-  this.nums.push({ target: target, x: target.x, y: target.y + target.h + 0.25, z: target.z, amount: amount, head: head, t: 0, ox: M.rand(-12, 12) });
+  this.nums.push({ target: target, x: target.x, y: target.y + target.h + 0.25, z: target.z, amount: amount, head: head, t: 0, ox: M.rand(-12, 12), fresh: true, side: false });
 };
 HUD.prototype.hurt = function (attacker, amount) {
   if (attacker && attacker !== this.m.player) {
@@ -214,29 +276,41 @@ HUD.prototype.hurt = function (attacker, amount) {
   this.hurtA = Math.min(0.7, this.hurtA + amount / 70);
 };
 HUD.prototype.killBanner = function (target, head) {
-  if (this.comboT > 0) this.combo++; else this.combo = 1;
-  this.comboT = 5;
-  this.banner = { name: target.name, head: head, t: 0, combo: this.combo };
+  // the same window as for the honours Double and Triple Fold (events.js), so that both always say the same
+  var k = this.folds, now = this.m.time;
+  k.push(now);
+  while (now - k[0] > 4.5) k.shift();
+  this.banner = { name: T.who(target.name), head: head, t: 0, combo: k.length };
+  if (k.length > 2) k.length = 0;
 };
 HUD.prototype.medal = function (def) {
   if (this.medalQ.length > 5) this.medalQ.shift();
   this.medalQ.push({ def: def, t: -0.18 * this.medalQ.length });
 };
-HUD.prototype.announce = function (kind, actor) { this.ann = { kind: kind, name: actor ? actor.name : '', t: 0 }; };
+/** kind: 'crane' (or 'shard') | 'over' | 'overAlly' | 'overEnemy' */
+HUD.prototype.announce = function (kind, actor) {
+  if (kind === 'shard') kind = 'crane';
+  var known = kind === 'crane' && this.cranes++ > 0;                // how to catch it is explained once per match
+  this.ann = { kind: kind, name: actor ? T.who(actor.name) : '', t: 0, len: known ? 1.5 : 2.3, brief: known };
+};
 HUD.prototype.onRoundStart = function () {
   this.nums.length = 0; this.hurts.length = 0; this.hurtA = 0; this.flashA = 0; this.ann = null;
   this.crouchOn = false; this.adsOn = false; this.death = null; this.roundMsg = null; this.banner = null;
-  this.combo = 0; this.comboT = 0;
+  this.folds.length = 0; this.wadeT = 0;
   this.releaseAll();
 };
 HUD.prototype.onGo = function () { this.goT = 0.9; };
 HUD.prototype.onRoundEnd = function (winner) {
-  var m = this.m;
-  this.roundMsg = { won: winner === 'a', draw: !winner, t: 0, final: !!m.matchWinner, point: !m.matchWinner && (m.score.a === m.mode.target - 1 || m.score.b === m.mode.target - 1) };
+  var m = this.m, by = m.byTime, line = '';
+  // under the verdict: what decided when time ran out, the own side first; otherwise what the next round can bring
+  if (by) line = by.na !== by.nb ? T("Time's up · still standing {n}", by.na + ' : ' + by.nb) : T("Time's up · health left {n}", by.a + ' : ' + by.b);
+  else if (!m.matchWinner && (m.score.a === m.mode.target - 1 || m.score.b === m.mode.target - 1)) line = T('The next round can decide it');
+  this.roundMsg = { won: winner === 'a', draw: !winner, t: 0, final: !!m.matchWinner, line: line };
   this.adsOn = false;
 };
 HUD.prototype.onDeath = function (killer) {
-  this.death = { killer: killer, hp: killer ? Math.max(1, Math.round(killer.hp)) : 0, t: 0 };
+  var f = this.m.feed[0];                         // the list of defeats already holds what did it
+  this.death = { killer: killer, hp: killer ? Math.max(1, Math.round(killer.hp)) : 0, weapon: f && f.victim === this.m.player ? f.weapon : '', t: 0 };
   this.releaseAll();
   this.adsOn = false; this.crouchOn = false;
 };
@@ -245,557 +319,485 @@ HUD.prototype.onVictory = function (won) { this.victory = { won: won, t: 0 }; th
 HUD.prototype.update = function (dt) {
   var m = this.m, p = m.player, i;
   this.time += dt;
+  if (this.showT > 0) this.showT -= dt;
   if (this.hit.t > 0) this.hit.t -= dt;
   this.flashA = Math.max(0, this.flashA - dt * (this.flashA > 0.5 ? 0.9 : 1.6));
   this.hurtA = Math.max(0, this.hurtA - dt * 1.4);
   if (this.goT > 0) this.goT -= dt;
-  if (this.comboT > 0) this.comboT -= dt;
   for (i = this.hurts.length - 1; i >= 0; i--) { this.hurts[i].t -= dt; if (this.hurts[i].t <= 0) this.hurts.splice(i, 1); }
   for (i = this.nums.length - 1; i >= 0; i--) { this.nums[i].t += dt; if (this.nums[i].t > 0.9) this.nums.splice(i, 1); }
   if (this.banner) { this.banner.t += dt; if (this.banner.t > 2.4) this.banner = null; }
   for (i = this.medalQ.length - 1; i >= 0; i--) { this.medalQ[i].t += dt; if (this.medalQ[i].t > 2.6) this.medalQ.splice(i, 1); }
-  if (this.ann) { this.ann.t += dt; if (this.ann.t > 2.3) this.ann = null; }
+  if (this.ann) { this.ann.t += dt; if (this.ann.t > this.ann.len) this.ann = null; }
   if (this.roundMsg) this.roundMsg.t += dt;
   if (this.death) this.death.t += dt;
   if (this.victory) this.victory.t += dt;
   for (var k in this.pressT) if (this.pressT[k] > 0) this.pressT[k] -= dt;
   this.hpShown = M.damp(this.hpShown, p.hp, 14, dt);
   this.hpLag = p.hp > this.hpLag ? p.hp : M.damp(this.hpLag, p.hp, 2.2, dt);
+  if (p.wade > 0.12 && p.alive) this.wadeT += dt; else this.wadeT = 0;
   // latches
   if (this.wasSliding && !p.sliding) this.crouchOn = false;
   this.wasSliding = p.sliding;
   if (p.slot !== this.lastSlot) { this.lastSlot = p.slot; this.adsOn = false; }
-  if (p.cur().def.kind === 'melee' || p.reloading) this.adsOn = false;
-  // tutorial progress
-  var tu = this.tut;
-  if (tu.step < 99 && m.phase === 'live') {
-    tu.t += dt;
-    if (tu.step === 0 && (tu.moved > 1.2 || tu.t > 7)) { tu.step = 1; tu.t = 0; }
-    else if (tu.step === 1 && (tu.looked > 260 || tu.t > 7)) { tu.step = 2; tu.t = 0; }
-    else if (tu.step === 2 && tu.t > 6) { tu.step = 3; tu.t = 0; }
-    else if (tu.step === 3 && tu.t > 6) { tu.step = 4; tu.t = 0; }
-    else if (tu.step === 4 && (tu.t > 7 || p.djumpT > 0)) { tu.step = 99; }
-  }
+  if (p.cur().def.kind === 'melee' || p.reloading || p.mantle) this.adsOn = false;
+  if (this.tut.step < 99 && m.phase === 'live' && p.alive && !m.paused) this._learn(dt);
 };
 
 /* -------------------------------------------------------------------- draw */
 
 function teamCol(a) { return a.friendly ? C.ally : C.enemy; }
+/** Soft dark ground under a readout. */
+function wash(ui, x, y, w, h, a) { _w.a = a; ui.rect(x, y, w, h, WASH, _w); }
 
 HUD.prototype.draw = function () {
   var ui = this.ui, m = this.m, p = m.player, W = ui.W, H = ui.H, cx = W / 2, cy = H / 2;
   var phase = m.phase, play = phase === 'countdown' || phase === 'live' || phase === 'roundEnd';
-  var fp = m.fpView && play;
-  var def = p.cur().def;
+  var fp = m.fpView && play, def = p.cur().def;
 
   if (play) this._worldTags();
 
-  // scope
-  var scoped = fp && def.scope && p.ads > 0.8;
-  if (scoped) {
-    var sr = H * 0.44;
-    ui.circle(cx, cy, sr + 900, 0x000000, 1, 900);
-    ui.circle(cx, cy, sr, 0x05080f, 0.9, 3);
-    ui.line(cx - sr, cy, cx - 14, cy, 1.2, 0x0a0f18, 0.9); ui.line(cx + 14, cy, cx + sr, cy, 1.2, 0x0a0f18, 0.9);
-    ui.line(cx, cy - sr, cx, cy - 14, 1.2, 0x0a0f18, 0.9); ui.line(cx, cy + 14, cx, cy + sr, 1.2, 0x0a0f18, 0.9);
-    ui.circle(cx, cy, 1.6, m.onTarget ? C.red : 0xffffff, 1);
-  }
+  var scoped = fp && m.view.scope > 0.5;                 // view.js draws the scope with its own hairlines: no second crosshair on top
 
-  // damage / low health / stun overlays
+  // hurt and nearly folded: ink creeps in from the edges
   if (play && p.alive) {
-    var low = p.hp < 50 ? (1 - p.hp / 50) * (0.28 + 0.1 * Math.sin(this.time * 6)) : 0;
-    var va = Math.min(0.75, this.hurtA + low);
-    if (va > 0.01) ui.vignette(0xff1f3a, va, 0.55, 1.25);
-    if (p.healLeft > 0) ui.vignette(0x39f59a, 0.22, 0.6, 1.3);
-    if (p.stun > 0) ui.rect(0, 0, W, H, 0xe6f2ff, { a: Math.min(0.55, p.stun * 0.3) });
+    var low = p.hp < 50 ? (1 - p.hp / 50) * (0.56 + 0.08 * Math.sin(this.time * 5)) : 0, va = Math.min(0.80, this.hurtA * 0.8 + low);
+    if (va > 0.01) ui.vignette(0x0a0506, va, 0.78 - low * 0.16, 1.26 - low * 0.10, 0.55);
+    if (p.healLeft > 0) ui.vignette(0xbfe3c4, 0.26, 0.74, 1.35, 0.4);
+    if (p.stun > 0) { _a.a = Math.min(0.6, p.stun * 0.32); ui.rect(0, 0, W, H, 0xf6ecd6, _a); }
   }
-  if (this.flashA > 0.01) ui.rect(0, 0, W, H, this.flashCol, { a: Math.min(0.9, this.flashA) });
+  if (this.flashA > 0.01) { _a.a = Math.min(0.9, this.flashA); ui.rect(0, 0, W, H, this.flashCol, _a); }
 
-  if (fp && p.alive) this._crosshair(scoped);
-  if (play) this._hurtArcs();
-
+  if (fp && p.alive && phase !== 'countdown') this._crosshair(scoped, def);
   if (play) {
     this._scoreboard();
     this._events();
+    if (p.alive) this._hurtArcs();
     this._feed();
     if (p.alive) { this._status(); if (!P.mouse.locked) this._controls(); }
     else this._deathPanel();
-    // pause button
-    var pr = this.pauseR;
-    ui.rect(pr.x, pr.y, pr.w, pr.h, 0x0a1020, { r: 8, a: 0.5 });
-    ui.rect(pr.x, pr.y, pr.w, pr.h, 0xffffff, { r: 8, a: 0.25, stroke: 1 });
-    ui.icon('pause', pr.x + pr.w / 2, pr.y + pr.h / 2, 15, 0xffffff, 0.9);
+    var pr = this.pauseR, px = pr.x + pr.w / 2, py = pr.y + pr.h / 2;
+    ui.circle(px, py, 17, WASH, 0.42, 0, 1); ui.circle(px, py, 16, GOLD, 0.55, 1);
+    ui.icon('pause', px, py, 16, WHITE, 0.95);
   }
 
   this._banners();
   if (phase === 'intro') this._intro();
   if (phase === 'victory') this._victory();
-  if (phase === 'live' && p.alive && this.tut.step < 99) this._tutorial();
+  this.hintR.w = 0;
+  if (this.tut.step < 99 && phase === 'live' && p.alive && !m.paused) this._tutorial();
   if (m.paused) this._pause();
 };
 
-/** Name tags, enemy health bars and floating damage numbers projected from world space. */
+/** Name tags, health lines and floating damage numbers projected from world space. */
 HUD.prototype._worldTags = function () {
   var ui = this.ui, m = this.m, p = m.player, cam = m.cam, W = ui.W, H = ui.H, i;
   for (i = 0; i < m.actors.length; i++) {
     var a = m.actors[i];
     if (!a.alive || (a === p && m.fpView)) continue;
-    var showAlly = a.friendly;
     var showEnemy = !a.friendly && a.lastHurtBy === p && a.lastHurtT < 2.5;
-    // rivals in plain sight get a small red marker, so friend and foe read at a glance on a phone
-    var showMark = !a.friendly && !showEnemy && m.world.clear(cam.pos[0], cam.pos[1], cam.pos[2], a.x, a.y + a.h * 0.85, a.z);
-    if (!showAlly && !showEnemy && !showMark) continue;
+    // rivals in plain sight get a small marker, so friend and foe read at a glance on a phone
+    var mark = !a.friendly && !showEnemy && m.world.clear(cam.pos[0], cam.pos[1], cam.pos[2], a.x, a.y + a.h * 0.85, a.z);
+    if (!a.friendly && !showEnemy && !mark) continue;
+    if (!a.friendly && this.tut.step < 99) this._standsIn(a);
     if (!cam.project(_p, a.x, a.y + a.h + 0.32, a.z)) continue;
-    var x = _p[0] * W, y = _p[1] * H, dist = _p[2];
+    var x = _p[0] * W, y = _p[1] * H, k = M.clamp(9 / _p[2], 0.6, 1.1), col = teamCol(a);
     if (x < -40 || x > W + 40 || y < -20 || y > H + 20) continue;
-    var k = M.clamp(9 / dist, 0.55, 1.1), col = teamCol(a);
-    if (showMark) { ui.icon('tri', x, y + 2 * k, 8 * k, col, 0.9); continue; }
-    var bw = 44 * k;
-    ui.rect(x - bw / 2, y - 3 * k, bw, 4.5 * k, 0x05080f, { r: 2, a: 0.7 });
-    ui.rect(x - bw / 2, y - 3 * k, Math.max(1, bw * a.hp / D.MAX_HP), 4.5 * k, col, { r: 2 });
-    if (showAlly) {
-      ui.text(a.name, x, y - 11 * k, 10, col, { al: 'c', sh: 0.7, sc: k });
-      ui.icon('tri', x, y + 6 * k, 7 * k, col, 0.9);
+    if (mark) { ui.icon('tri', x, y + 2 * k, 9 * k, col, 0.95, 0, OL); continue; }
+    var bw = 42 * k, f = a.hp / D.MAX_HP, dx = x - W / 2, dy = y - H / 2;
+    if (a.friendly) ui.alpha = 0.25 + 0.75 * M.clamp01((Math.sqrt(dx * dx + dy * dy) - 18) / 30);      // a partner in the sights: keep them clear
+    ui.rect(x - bw / 2 - 1, y - 2.6 * k, bw + 2, 4.4 * k, WASH, LINE);
+    ui.rect(x - bw / 2, y - 1.7 * k, Math.max(1, bw * f), 2.6 * k, col);
+    if (a.friendly) {
+      ui.text(T.who(a.name), x, y - 11 * k, 10.5, col, tx('c', 1, 0.6, 1, k));
+      ui.icon('tri', x, y + 6 * k, 8 * k, col, 0.95, 0, OL);
+      ui.alpha = 1;
     }
   }
-  for (i = 0; i < this.nums.length; i++) {
+  var stage = this.roundMsg ? 1 - this.roundMsg.t / 0.25 : 1;                              // the verdict of the round takes over
+  if (stage > 0) for (i = 0; i < this.nums.length; i++) {
     var n = this.nums[i];
     if (!cam.project(_p, n.x, n.y + n.t * 0.9, n.z)) continue;
-    var t = n.t, sc = t < 0.12 ? M.lerp(1.7, 1, t / 0.12) : 1, al = t > 0.55 ? 1 - (t - 0.55) / 0.35 : 1;
-    ui.text(String(n.amount), _p[0] * W + n.ox, _p[1] * H, n.head ? 18 : 14, n.head ? C.gold : 0xffffff, { al: 'c', st: 2, sh: 0.8, a: al, sc: sc });
+    var t = n.t, sc = t < 0.12 ? M.lerp(1.6, 1, t / 0.12) : 1, al = t > 0.55 ? 1 - (t - 0.55) / 0.35 : 1, nx = _p[0] * W + n.ox, ny = Math.max(56, _p[1] * H - 13);      // above the health line, below the score
+    if (n.fresh) { n.fresh = false; n.side = n.side || (Math.abs(nx - W / 2) < 40 && Math.abs(ny - H / 2) < 30); }
+    if (n.side) { nx = W / 2 + 41 + n.ox * 0.4; ny = H / 2 - 12 - t * 16; }                   // never on the crosshair, but beside it
+    ui.text(String(n.amount), nx, ny, n.head ? 19 : 15, n.head ? GOLD : WHITE, tx('c', 2, 0.65, al * stage, sc));
+  }
+  // the place Paper Echo would take the player back to
+  var ec = p.echo;
+  if (ec && p.alive && m.fpView && cam.project(_p, ec.x, ec.y + 2.1, ec.z)) {
+    var ex = M.clamp(_p[0] * W, ui.safeL + 60, W - ui.safeR - 60), ey = M.clamp(_p[1] * H, 60, H - 130);
+    ui.icon('echo', ex, ey, 21, GOLD, ec.live ? 0.95 : 0.5, 0, OL);
   }
 };
 
-HUD.prototype._crosshair = function (scoped) {
-  var ui = this.ui, m = this.m, p = m.player, cx = ui.W / 2, cy = ui.H / 2, def = p.cur().def;
-  var col = m.onTarget ? 0xff5a5a : 0xffffff, a = 0.95;
-  if (!scoped) {
-    if (def.kind === 'melee') {
-      ui.circle(cx, cy, 9, col, 0.8, 1.6);
-      ui.circle(cx, cy, 1.5, col, 0.9);
+/** Angle by which a shot lands below the sights (zeroed at 15 m) at the far end of the weapon's range. */
+HUD.prototype._drop = function (def) {
+  var hit = this.drops[def.id];
+  if (hit !== undefined) return hit;
+  var far = def.range ? Math.min(40, def.range[1]) : 0, x = 0, y = 0, vx = def.v0 || 0, vy = 0, t = 0, dt = 0.004, y15 = 0;
+  if (!far || !vx || def.scope) return (this.drops[def.id] = 0);
+  while (x < far && t < 6) {
+    var v = Math.sqrt(vx * vx + vy * vy), a = (def.thrust && t < def.burn ? def.thrust : 0) / v - (def.k || 0) * v;
+    vx += vx * a * dt; vy += (vy * a - 9.81) * dt; x += vx * dt; y += vy * dt; t += dt;
+    if (x <= 15) y15 = y;
+  }
+  return (this.drops[def.id] = Math.max(0, Math.atan2(-(y - y15 / 15 * far), far)));
+};
+
+function tick(ui, x, y, w, h, col, a) {
+  ui.rect(x - 0.9, y - 0.9, w + 1.8, h + 1.8, 0x0c0807, INK1);
+  ui.rect(x, y, w, h, col, a);
+}
+var INK1 = { a: 0.45, r: 1 }, FULL = { a: 0.96, r: 0.6 };
+/** The lines of the crosshair, 0 .. 1. */
+function lines(k) { INK1.a = 0.45 * k; FULL.a = 0.96 * k; }
+
+HUD.prototype._crosshair = function (scoped, def) {
+  var ui = this.ui, m = this.m, p = m.player, cx = ui.W / 2, cy = ui.H / 2, col = m.onTarget ? HOT : WHITE, kind = def.kind, i;
+  var climb = p.mantle && p.mantle.y1 - p.mantle.y0 > 0.46;      // anything lower is just a high step
+  if (!scoped && !climb) {
+    var px = 1 / Math.tan(m.cam.fovY / 2) * ui.H / 2, gap = M.clamp(Math.tan(p.spread() * M.DEG) * px, 3, 70) + 2;
+    if (kind === 'melee') {
+      // the arc of a stroke; closed when a rival is within reach
+      ui.arc(cx, cy, 13, 3.4, -0.95, 0.95, 0x0c0807, 0.4); ui.arc(cx, cy, 13, 1.7, -0.95, 0.95, col, 0.95);
+      if (m.onTarget) ui.arc(cx, cy, 13, 1.7, Math.PI - 0.95, Math.PI + 0.95, col, 0.95);
+      ui.circle(cx, cy, 2.3, 0x0c0807, 0.4); ui.circle(cx, cy, 1.4, col, 0.95);
+    } else if (kind === 'shotgun') {
+      for (i = 0; i < 4; i++) { var a0 = i * Math.PI / 2 + 0.42, a1 = a0 + Math.PI / 2 - 0.84; ui.arc(cx, cy, gap + 2, 3.4, a0, a1, 0x0c0807, 0.38); ui.arc(cx, cy, gap + 2, 1.7, a0, a1, col, 0.95); }
+      ui.circle(cx, cy, 2.3, 0x0c0807, 0.4); ui.circle(cx, cy, 1.4, col, 0.95);
+    } else if (kind === 'sniper') {
+      ui.circle(cx, cy, gap + 1, 0x0c0807, 0.35, 3); ui.circle(cx, cy, gap, col, 0.8, 1.3);
     } else {
-      var gap = Math.tan(p.spread() * M.DEG) / Math.tan(m.cam.fovY / 2) * ui.H / 2;
-      gap = M.clamp(gap, 3, 70) + 2;
-      var len = def.kind === 'shotgun' ? 5 : 7, w = 2;
-      if (def.scope) { ui.circle(cx, cy, gap, col, 0.55, 1.4); }
-      else {
-        ui.rect(cx - gap - len - 0.8, cy - w / 2 - 0.8, len + 1.6, w + 1.6, 0x000000, { a: 0.35, r: 1 });
-        ui.rect(cx + gap - 0.8, cy - w / 2 - 0.8, len + 1.6, w + 1.6, 0x000000, { a: 0.35, r: 1 });
-        ui.rect(cx - w / 2 - 0.8, cy - gap - len - 0.8, w + 1.6, len + 1.6, 0x000000, { a: 0.35, r: 1 });
-        ui.rect(cx - w / 2 - 0.8, cy + gap - 0.8, w + 1.6, len + 1.6, 0x000000, { a: 0.35, r: 1 });
-        ui.rect(cx - gap - len, cy - w / 2, len, w, col, { a: a, r: 1 });
-        ui.rect(cx + gap, cy - w / 2, len, w, col, { a: a, r: 1 });
-        ui.rect(cx - w / 2, cy - gap - len, w, len, col, { a: a, r: 1 });
-        ui.rect(cx - w / 2, cy + gap, w, len, col, { a: a, r: 1 });
+      // these weapons have sights of their own: at the eye the drawn lines give way to them, only the dot stays
+      var len = kind === 'burst' ? 5 : 7;
+      lines(kind === 'launcher' ? 1 : 1 - M.clamp01((p.ads - 0.5) / 0.4));
+      if (FULL.a > 0.01) {
+        tick(ui, cx - gap - len, cy - 0.9, len, 1.8, col, FULL);
+        tick(ui, cx + gap, cy - 0.9, len, 1.8, col, FULL);
+        if (kind === 'auto') tick(ui, cx - 0.9, cy - gap - len, 1.8, len, col, FULL);
+        if (kind === 'burst') for (i = -1; i < 2; i++) tick(ui, cx + i * 4.4 - 0.9, cy + gap + 1, 1.8, 5, col, FULL);        // three barrels
+        else if (kind === 'launcher') { tick(ui, cx - 5, cy + gap + 5, 10, 1.6, col, FULL); tick(ui, cx - 3.2, cy + gap + 12, 6.4, 1.6, col, FULL); }
+        else tick(ui, cx - 0.9, cy + gap, 1.8, len, col, FULL);
       }
-      ui.circle(cx, cy, 1.4, col, a);
+      lines(1);
+      ui.circle(cx, cy, 2.4, 0x0c0807, 0.4); ui.circle(cx, cy, 1.4, col, 0.96);
+      // gravity is real: with slow projectiles a gold dot shows where a shot lands at long range
+      var d = Math.tan(this._drop(def)) * px;
+      if (d > gap + len + 3) { ui.circle(cx, cy + d, 2, 0x0c0807, 0.35); ui.circle(cx, cy + d, 1.15, GOLD, 0.95); }
     }
   }
-  // reload ring
-  if (p.reloading && def.reload) {
-    var t = 1 - p.reloadT / def.reload;
-    ui.arc(cx, cy, 22, 2.5, 0, M.TAU, 0x000000, 0.3);
-    ui.arc(cx, cy, 22, 2.5, 0, M.TAU * t, C.cyan, 0.95);
-    ui.text(T('RELOADING'), cx, cy + 36, 9, 0xffffff, { al: 'c', a: 0.8, sh: 0.6, ls: 1 });
-  } else if (def.mag && p.cur().ammo === 0) {
-    ui.text(T('EMPTY'), cx, cy + 36, 9, C.red, { al: 'c', sh: 0.6, ls: 1 });
-  }
-  // hit marker
+  if (climb) {
+    var mt = M.clamp01(p.mantle.t / (p.mantle.dur || 0.45));
+    ui.icon('climb', cx, cy, 24, WHITE, 0.9, 0, OL); ui.arc(cx, cy, 20, 2, 0, M.TAU * mt, GOLD, 0.9);
+  } else if (p.drinkT > 0 || (p.reloading && def.reload)) {
+    // both hands are busy: with the gourd or with the magazine
+    var tea = p.drinkT > 0, t = M.clamp01(1 - (tea ? p.drinkT / (p.util.def.drink || 1.2) : p.reloadT / def.reload));
+    ui.arc(cx, cy, 24, 4, 0, M.TAU, 0x0c0807, 0.28);
+    ui.arc(cx, cy, 24, 2, 0, M.TAU * t, GOLD, 0.95);
+    ui.text(T(tea ? 'Drinking' : 'Reloading'), cx, cy + 39, 11, WHITE, tx('c', 1, 0.6, 0.9));
+  } else if (def.mag && p.cur().ammo === 0) ui.text(T('Empty'), cx, cy + 39, 12, HOT, tx('c', 1, 0.65));
+
+  // hit confirm: four slips of paper flick outwards; gold for the mask, vermilion for the last one
   var h = this.hit;
-  if (h.t > 0) {
-    var dur = h.kill ? 0.45 : 0.22, k = 1 - h.t / dur, r0 = 6 + k * 5, r1 = r0 + (h.kill ? 9 : 6), ha = 1 - k * k;
-    var hc = h.kill ? C.red : (h.head ? C.gold : 0xffffff), lw = h.kill ? 2.6 : 2;
-    for (var i = 0; i < 4; i++) {
-      var sx = i < 2 ? 1 : -1, sy = i % 2 ? 1 : -1;
-      ui.line(cx + sx * r0, cy + sy * r0, cx + sx * r1, cy + sy * r1, lw, hc, ha);
-    }
+  if (h.t <= 0) return;
+  var dur = h.kill ? 0.45 : 0.24, k = 1 - h.t / dur, r0 = 6.5 + M.easeOut(k) * (h.kill ? 9 : 5), r1 = r0 + (h.kill ? 8 : 5.5), ha = 1 - k * k, hc = h.kill ? HOT : (h.head ? GOLD : WHITE), lw = h.head || h.kill ? 2.7 : 2.1;
+  for (i = 0; i < 4; i++) {
+    var sx = i < 2 ? 1 : -1, sy = i % 2 ? 1 : -1;
+    ui.line(cx + sx * r0, cy + sy * r0, cx + sx * r1, cy + sy * r1, lw + 1.8, 0x0c0807, ha * 0.5);
+    ui.line(cx + sx * r0, cy + sy * r0, cx + sx * r1, cy + sy * r1, lw, hc, ha);
+    // the folded corner of the slip
+    if (h.head || h.kill) ui.line(cx + sx * r1, cy + sy * r1, cx + sx * (r1 - 3.6), cy + sy * (r1 + 0.6), 1.5, hc, ha);
   }
 };
 
+/** Strokes of ink and vermilion on the side the hit came from. */
 HUD.prototype._hurtArcs = function () {
-  var ui = this.ui, p = this.m.player, cx = ui.W / 2, cy = ui.H / 2;
-  var yaw = this.m.fpView ? p.yaw : this.m.cam.yaw;
+  var ui = this.ui, p = this.m.player, cx = ui.W / 2, cy = ui.H / 2, yaw = this.m.fpView ? p.yaw : this.m.cam.yaw;
   for (var i = 0; i < this.hurts.length; i++) {
-    var h = this.hurts[i];
-    var rel = M.angleDiff(yaw, M.yawTo(h.x - p.x, h.z - p.z));
-    var a = -rel, al = Math.min(1, h.t / 0.5) * 0.85;
-    ui.arc(cx, cy, 74, 5, a - 0.3, a + 0.3, 0xff3040, al);
-    ui.arc(cx, cy, 80, 2, a - 0.2, a + 0.2, 0xff8a94, al * 0.8);
+    var h = this.hurts[i], a = -M.angleDiff(yaw, M.yawTo(h.x - p.x, h.z - p.z)), al = Math.min(1, h.t / 0.5);
+    ui.arc(cx, cy, 60, 8.5, a - 0.33, a + 0.33, 0x0c0506, al * 0.45);
+    ui.arc(cx, cy, 60, 4.4, a - 0.31, a + 0.31, 0xd8432c, al * 0.95);
+    ui.arc(cx, cy, 64.6, 1.5, a - 0.19, a + 0.19, 0xffb59c, al * 0.8);
   }
 };
 
 HUD.prototype._scoreboard = function () {
-  var ui = this.ui, m = this.m, W = ui.W, cx = W / 2, y = 6, i;
-  var w = 196, h = 30;
-  ui.rect(cx - w / 2, y, w, h, 0x0a1020, { r: 8, a: 0.62, skew: -6 });
-  ui.rect(cx - w / 2, y + h - 2.5, w / 2 - 28, 2.5, C.ally, { a: 0.9, skew: -0.5 });
-  ui.rect(cx + 28, y + h - 2.5, w / 2 - 28, 2.5, C.enemy, { a: 0.9, skew: -0.5 });
-  ui.text(String(m.score.a), cx - 44, y + 14, 20, C.ally, { al: 'c', st: 2, sh: 0.5 });
-  ui.text(String(m.score.b), cx + 44, y + 14, 20, C.enemy, { al: 'c', st: 2, sh: 0.5 });
-  var sec = Math.max(0, Math.ceil(m.roundTime)), ts = Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + (sec % 60);
-  ui.text(m.phase === 'countdown' ? '--:--' : ts, cx, y + 12, 14, sec <= 10 && m.phase === 'live' ? C.red : 0xffffff, { al: 'c', st: 1 });
-  ui.text(T('FIRST TO {n}', m.mode.target), cx, y + 24, 7, C.dim, { al: 'c', st: 1, ls: 0.5 });
-  // alive pips for each side
-  var na = m.teams.a.length;
+  var ui = this.ui, m = this.m, cx = ui.W / 2, y = 5, i, n = m.mode.target, na = m.teams.a.length, w = 118 + na * 34;
+  wash(ui, cx - w / 2, y, w, 35, 0.44);
+  var sec = Math.max(0, Math.ceil(m.roundTime)), late = sec <= 10 && m.phase === 'live';
+  if (sec !== this._sec) { this._sec = sec; this._clock = Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + (sec % 60); }
+  ui.text(m.phase === 'countdown' ? '–:––' : this._clock, cx, y + 13, 16, late ? HOT : WHITE, tx('c', 2, 0.35));
+  ui.text(String(m.score.a), cx - 40, y + 13, 21, C.ally, tx('c', 2, 0.35));
+  ui.text(String(m.score.b), cx + 40, y + 13, 21, C.enemy, tx('c', 2, 0.35));
+  // rounds won out of the rounds needed
+  for (i = 0; i < n; i++) {
+    ui.rect(cx - 9 - i * 9 - 6.5, y + 27.5, 6.5, 2.6, i < m.score.a ? C.ally : WHITE, i < m.score.a ? P1 : P0);
+    ui.rect(cx + 9 + i * 9, y + 27.5, 6.5, 2.6, i < m.score.b ? C.enemy : WHITE, i < m.score.b ? P1 : P0);
+  }
+  // a mask for everyone still standing, a folded sheet for everyone who is not
   for (i = 0; i < na; i++) {
     var a = m.teams.a[i], b = m.teams.b[i];
-    ui.circle(cx - 70 - i * 11, y + 14, 3.6, a.alive ? C.ally : 0x30384f, a.alive ? 1 : 0.8);
-    ui.circle(cx + 70 + i * 11, y + 14, 3.6, b.alive ? C.enemy : 0x30384f, b.alive ? 1 : 0.8);
+    ui.icon(a.alive ? (a.courier || 'ibis') : 'fold', cx - 67 - i * 17, y + 14, a.alive ? 18 : 14, a.alive ? C.ally : WHITE, a.alive ? 1 : 0.4);
+    ui.icon(b.alive ? (b.courier || 'hart') : 'fold', cx + 67 + i * 17, y + 14, b.alive ? 18 : 14, b.alive ? C.enemy : WHITE, b.alive ? 1 : 0.4);
   }
-  ui.text(T('YOU'), cx - w / 2 - 6, y + 14, 8, C.ally, { al: 'r', st: 1, sh: 0.6, a: 0.9 });
-  ui.text(T('AI'), cx + w / 2 + 6, y + 14, 8, C.enemy, { al: 'l', st: 1, sh: 0.6, a: 0.9 });
+};
+var P1 = { a: 1 }, P0 = { a: 0.28 };
+
+/** How far down a list may reach at the left (-1) or right (1) edge: the buttons may lie on either side, and be large, and a hint may stand above them. */
+HUD.prototype._floor = function (side) {
+  var y = side === this.side ? this.btn.jump.y - this.btn.jump.r : this.ui.H, r = this.hintR;
+  if (r.w && (side < 0 ? r.x < this.ui.safeL + 60 : r.x + r.w > this.ui.W - this.ui.safeR - 60)) y = Math.min(y, r.y);
+  return y - 4;
 };
 
-/** Medal pills, event call-outs, the shard marker, the Overdrive timer and the active rule twist. */
+/** The lowest place at x for the sign of the crane, which reaches from 14 above to 28 below it: clear of every button and of a hint above them. */
+HUD.prototype._above = function (x) {
+  var y = this.ui.H - 130, r = this.hintR, k, b;
+  for (k in this.btn) { b = this.btn[k]; if (Math.abs(x - b.x) < b.r + 22) y = Math.min(y, b.y - b.r - 36); }
+  if (r.w && r.y > 110 && x > r.x - 22 && x < r.x + r.w + 22) y = Math.min(y, r.y - 36);
+  return y;
+};
+
+/** Honours, event call-outs, the crane marker, the crane's favour, wading, and the twist that is in force. */
 HUD.prototype._events = function () {
-  var ui = this.ui, m = this.m, p = m.player, W = ui.W, H = ui.H, cx = W / 2, i;
-  // medals stack up under the pause button, clear of the banners in the middle
-  var y = 52, mx = ui.safeL + 10;
-  for (i = 0; i < this.medalQ.length && i < 4; i++) {
+  var ui = this.ui, m = this.m, p = m.player, W = ui.W, H = ui.H, cx = W / 2, i, y = 54, mx = ui.safeL + 10, floor = this._floor(-1);
+  // honours stack up under the pause button, clear of the banners in the middle
+  for (i = 0; i < this.medalQ.length && i < 4 && y + 24 <= floor; i++) {
     var q = this.medalQ[i], d = q.def, t = q.t;
     if (t < 0) continue;
-    var al = t < 0.15 ? t / 0.15 : (t > 2.2 ? 1 - (t - 2.2) / 0.4 : 1), sc = t < 0.2 ? M.lerp(1.6, 1, t / 0.2) : 1;
-    var label = T(d.name).toUpperCase(), tw = ui.measure(label, 11, 2) + 62, ox = (1 - M.easeOut(M.clamp01(t / 0.2))) * -40;
-    ui.alpha = M.clamp01(al);
-    ui.rect(mx + ox, y, tw, 20, 0x0a1020, { r: 10, a: 0.74 });
-    ui.rect(mx + ox, y, tw, 20, d.col, { r: 10, a: 0.95, stroke: 1.4 });
-    ui.icon(d.icon, mx + ox + 14, y + 10, 12 * sc, d.col);
-    ui.text(label, mx + ox + 26, y + 10, 11, 0xffffff, { st: 2, ls: 0.5 });
-    ui.text('+' + d.xp, mx + ox + tw - 9, y + 10, 10, C.gold, { al: 'r', st: 2 });
+    var label = T(d.name), tw = ui.measure(label, 13, 2) + 72, ox = (1 - M.easeOut(M.clamp01(t / 0.2))) * -40, k = M.clamp01(t / 0.18);
+    ui.alpha = M.clamp01(t < 0.15 ? t / 0.15 : (t > 2.2 ? 1 - (t - 2.2) / 0.4 : 1));
+    wash(ui, mx + ox, y, tw, 24, 0.52);
+    ui.mark('sealr', mx + ox - 1 - (1 - k) * 5, y - 1 - (1 - k) * 5, 26 + (1 - k) * 10, 26 + (1 - k) * 10, d.tier > 2 ? 0xc08a2c : (d.tier > 1 ? C.red : 0x4a3a30), 1);
+    ui.icon(d.icon, mx + ox + 12, y + 12, 15, 0xfbeed6);
+    ui.text(label, mx + ox + 31, y + 12, 13, WHITE, tx('l', 2, 0.3));
+    ui.text('+' + d.xp, mx + ox + tw - 8, y + 12, 11, GOLD, tx('r', 1, 0.3));
     ui.alpha = 1;
-    y += 24;
+    y += 28;
   }
 
-  var an = this.ann;
+  var an = this.ann, ay = Math.max(86, H * 0.232);
   if (an && m.phase === 'live') {
-    var e = M.easeOut(M.clamp01(an.t / 0.3)), out = an.t > 1.9 ? 1 - (an.t - 1.9) / 0.4 : 1, title, sub, col;
-    if (an.kind === 'shard') { title = T('SHARD INCOMING'); sub = T('Grab it for Overdrive'); col = 0x9ff4ff; }
-    else if (an.kind === 'over') { title = T('OVERDRIVE'); sub = T('More damage, more speed'); col = C.gold; }
-    else if (an.kind === 'overEnemy') { title = T('RIVAL OVERDRIVE'); sub = an.name; col = C.red; }
-    else { title = T('ALLY OVERDRIVE'); sub = an.name; col = C.ally; }
-    var yy = H * 0.3;
-    ui.alpha = M.clamp01(out) * M.clamp01(an.t / 0.12);
-    ui.rect(cx - 150 * e, yy - 15, 300 * e, 30, 0x05080f, { a: 0.5, skew: -12 });
-    ui.rect(cx - 150 * e, yy - 15, 300 * e, 2, col, { skew: -1 });
-    var tw2 = ui.measure(title, 17, 2) + title.length * 2;
-    ui.icon(an.kind === 'shard' ? 'shard' : 'star', cx - tw2 / 2 - 4, yy - 1, 15, col);
-    ui.text(title, cx + 12, yy - 1, 17, col, { al: 'c', st: 2, sh: 0.8, ls: 2, sc: M.lerp(1.25, 1, e) });
-    ui.text(sub, cx, yy + 25, 9.5, 0xffffff, { al: 'c', st: 1, sh: 0.8, a: 0.9 });
+    var e = M.easeOut(M.clamp01(an.t / 0.3)), title, sub, col;
+    if (an.kind === 'crane') { title = T('A Golden Crane'); sub = an.brief ? '' : T('Touch it, or bring it down'); col = GOLD; }
+    else if (an.kind === 'over') { title = T("The crane's favour"); sub = T('Hit harder and run faster'); col = GOLD; }
+    else if (an.kind === 'overEnemy') { title = T('A rival has the crane'); sub = an.name; col = HOT; }
+    else { title = T('Your partner has the crane'); sub = an.name; col = C.ally; }
+    ui.alpha = M.clamp01((an.len - an.t) / 0.4) * M.clamp01(an.t / 0.12);
+    var tw2 = ui.measure(title, 20, 2) + 40, bw = Math.max(220, tw2 + 60) * e;
+    ui.brush('plate', cx - bw / 2, ay - 19, bw, 38, WASH, 0.62);
+    ui.icon('crane', cx - tw2 / 2 + 10, ay, 25, col);
+    ui.text(title, cx + 15, ay, 20, col, tx('c', 2, 0.3, 1, 0, T.lang === 'zh' ? 2 : 0));
+    if (sub) {
+      tw2 = ui.measure(sub, 11.5, 1);
+      wash(ui, cx - tw2 / 2 - 9, ay + 18, tw2 + 18, 18, 0.4);
+      ui.text(sub, cx, ay + 27, 11.5, WHITE, tx('c', 1, 0.5));
+    }
     ui.alpha = 1;
   }
 
-  // where is the shard? a marker that sticks to the screen edge when it is out of view
-  var sh = m.shard;
-  var ddx = sh ? sh.x - p.x : 0, ddz = sh ? sh.z - p.z : 0, dist = Math.sqrt(ddx * ddx + ddz * ddz);
-  if (sh && sh.state !== 'taken' && m.phase === 'live' && p.alive && m.fpView && dist > 5) {
-    var vis = m.cam.project(_p, sh.x, sh.y + 2.4, sh.z), sx = _p[0] * W, sy = _p[1] * H;
-    if (!vis) { sx = M.angleDiff(p.yaw, M.yawTo(ddx, ddz)) > 0 ? 0 : W; sy = H * 0.45; }
-    sx = M.clamp(sx, ui.safeL + 70, W - ui.safeR - 70); sy = M.clamp(sy, 70, H - 120);
-    // keep clear of the event banner while it is up
-    if (an && m.phase === 'live' && Math.abs(sx - cx) < 172 && sy > H * 0.3 - 36 && sy < H * 0.3 + 50) sy = H * 0.3 + 62;
-    var pl = 0.75 + 0.25 * Math.sin(this.time * 7);
-    ui.circle(sx, sy, 13, 0x05080f, 0.55);
-    ui.circle(sx, sy, 13, 0x9ff4ff, 0.9 * pl, 1.6);
-    ui.icon('shard', sx, sy, 13, 0x9ff4ff, 1);
-    ui.text(Math.round(dist) + 'm', sx, sy + 21, 9, 0xffffff, { al: 'c', st: 2, sh: 0.8 });
+  // where is the crane? the marker sticks to the edge of the screen when it is out of view
+  var cr = m.crane || m.shard;
+  if (cr && cr.state !== 'taken' && m.phase === 'live' && p.alive && m.fpView) {
+    var ddx = cr.x - p.x, ddz = cr.z - p.z, dist = Math.sqrt(ddx * ddx + ddz * ddz);
+    if (dist > 4) {
+      // the sign hovers just above the crane at any distance and never covers it
+      var vis = m.cam.project(_p, cr.x, cr.y + (m.crane ? 0.4 : 1.9), cr.z), sx = _p[0] * W, sy = _p[1] * H - 35, side = 0, rise = 0;
+      if (!vis) { side = M.angleDiff(p.yaw, M.yawTo(ddx, ddz)) > 0 ? -1 : 1; sx = side < 0 ? 0 : W; sy = H * 0.45; }
+      var lx = ui.safeL + 66, rx = W - ui.safeR - 66;
+      if (sx < lx) { sx = lx; side = -1; } else if (sx > rx) { sx = rx; side = 1; }
+      if (!side) rise = sy < 40 ? -1 : (sy > H - 85 ? 1 : 0);              // overhead, or at the player's feet
+      if (y > 54 && sx < mx + 190) { if (y + 22 <= this._above(sx)) sy = Math.max(sy, y + 22); else sx = mx + 204; }      // below the honours, or beside them where the buttons leave no room
+      sy = M.clamp(sy, 74, this._above(sx));
+      if (an && Math.abs(sx - cx) < 170 && sy > ay - 40 && sy < ay + 54) sy = ay + 66;      // clear of the call-out
+      if (this.hintR.w && this.hintR.y <= 110 && sx > this.hintR.x - 20 && sx < this.hintR.x + this.hintR.w + 20) sy = Math.max(sy, this.hintR.y + this.hintR.h + (rise < 0 ? 28 : 19));      // below a hint at the top
+      // whoever aims at the crane sees the crane, not its sign (the sign reaches from sy - 14 to sy + 28)
+      var ox0 = sx - cx, oy0 = M.clamp(H / 2, sy, sy + 22) - H / 2, near = M.clamp01((Math.sqrt(ox0 * ox0 + oy0 * oy0) - 24) / 26);
+      if (near > 0) {
+        ui.alpha = near;
+        ui.circle(sx, sy, 14, WASH, 0.5, 0, 1.5);
+        ui.circle(sx, sy, 14, GOLD, 0.7 + 0.25 * Math.sin(this.time * 6), 1.3);
+        ui.icon('crane', sx, sy, 19, GOLD);
+        if (side) ui.icon('next', sx + side * 21, sy, 10, GOLD, 0.9, side < 0 ? Math.PI : 0, OL);
+        else if (rise) ui.icon('next', sx, rise < 0 ? sy - 21 : sy + 36, 10, GOLD, 0.9, rise * Math.PI / 2, OL);
+        ui.text(Math.round(dist) + ' m', sx, sy + 22, 10.5, WHITE, tx('c', 1, 0.6));
+        ui.alpha = 1;
+      }
+    }
   }
 
+  var s0 = this.slotR[0], s2 = this.slotR[2], sxx = s0.x, sw = s2.x + s2.w - s0.x, oy = s0.y - 47;
   if (p.alive && p.overT > 0) {
-    var s0 = this.slotR[0], s2 = this.slotR[2], ox = s0.x, ow = s2.x + s2.w - s0.x, oy = s0.y - 36;
-    var k = M.clamp01(p.overT / D.OVERDRIVE.time);
-    ui.rect(ox, oy, ow, 12, 0x05080f, { r: 3, a: 0.55, skew: -3 });
-    ui.rect(ox, oy, ow * k, 12, C.gold, { r: 3, c2: 0xff8a2b, skew: -3 });
-    ui.icon('star', ox + 9, oy + 6, 9, 0x241400, 1);
-    ui.text(T('OVERDRIVE'), ox + 18, oy + 6.5, 8, 0x241400, { st: 2, ls: 1 });
-    ui.text(p.overT.toFixed(1), ox + ow - 6, oy + 6.5, 8, 0xffffff, { al: 'r', st: 2, sh: 0.7 });
+    var ok = M.clamp01(p.overT / D.OVERDRIVE.time);
+    ui.icon('crane', sxx + 8, oy + 5, 19, GOLD, 1, 0, OL);
+    ui.rect(sxx + 20, oy + 5, sw - 46, 1, GOLD, P0);
+    ui.brush('line', sxx + 18, oy + 0.5, (sw - 46) * ok + 4, 10, GOLD, 1, 0xd9822f);
+    ui.text(p.overT.toFixed(1), sxx + sw, oy + 5, 13, GOLD, tx('r', 2, 0.55));
+    oy -= 19;
+  }
+  if (p.wade > 0.12 && p.alive) {
+    // spelled out for a moment, then only the sign stays
+    var wa = M.clamp01(3 - this.wadeT);
+    ui.icon('water', sxx + 8, oy + 5, 17, 0xb9d6e2, 0.95, 0, OL);
+    if (wa > 0) ui.text(T('Wading: slow and loud'), sxx + 21, oy + 5, 11, 0xd8e8ee, tx('l', 1, 0.6, wa));
   }
 
   if (m.mutId) {
-    var md = D.MUTATORS[m.mutId], pr = this.pauseR, name = T(md.name).toUpperCase(), cw = ui.measure(name, 8.5, 2) + 30;
-    ui.rect(pr.x + pr.w + 8, pr.y + 7, cw, 20, 0x0a1020, { r: 10, a: 0.55 });
-    ui.icon(md.icon, pr.x + pr.w + 21, pr.y + 17, 10, C.gold, 0.95);
-    ui.text(name, pr.x + pr.w + 31, pr.y + 17, 8.5, C.gold, { st: 2, ls: 0.5 });
+    var md = D.MUTATORS[m.mutId], pr = this.pauseR, name = T(md.name), cw = ui.measure(name, 12, 2) + 34;
+    wash(ui, pr.x + pr.w + 8, pr.y + 6, cw, 22, 0.52);
+    ui.icon(md.icon, pr.x + pr.w + 21, pr.y + 17, 16, GOLD);
+    ui.text(name, pr.x + pr.w + 33, pr.y + 17, 12, GOLD, tx('l', 2, 0.35));
   }
+  if (m.shots && (m.shots.windX || m.shots.windZ)) this._wind(m.shots.windX, m.shots.windZ);
+};
+
+/** Mountain Wind: a vane under the clock shows where the wind blows as seen by the player, and how hard. */
+HUD.prototype._wind = function (wx, wz) {
+  var ui = this.ui, cam = this.m.cam, cx = ui.W / 2, y = 56, v = Math.round(Math.sqrt(wx * wx + wz * wz)), F = cam.fwd, fl = Math.sqrt(F[0] * F[0] + F[2] * F[2]) || 1;
+  // on the dial up is ahead and right is right
+  var a = Math.atan2((wx * cam.right[0] + wz * cam.right[2]), (wx * F[0] + wz * F[2]) / fl), s = Math.sin(a), c = -Math.cos(a), x = cx - 17;
+  if (v !== this._wv) { this._wv = v; this._ws = v + ' m/s'; }
+  wash(ui, cx - 34, y - 11, 72, 22, 0.42);
+  ui.line(x - s * 8, y - c * 8, x + s * 8, y + c * 8, 1.8, GOLD, 1);
+  ui.line(x + s * 8, y + c * 8, x + s * 2.5 - c * 4, y + c * 2.5 + s * 4, 1.8, GOLD, 1);
+  ui.line(x + s * 8, y + c * 8, x + s * 2.5 + c * 4, y + c * 2.5 - s * 4, 1.8, GOLD, 1);
+  ui.text(this._ws, cx - 1, y, 11.5, WHITE, tx('l', 1, 0.4));
 };
 
 HUD.prototype._feed = function () {
-  var ui = this.ui, m = this.m, W = ui.W, x1 = W - ui.safeR - 10;
-  var y = ui.capsule ? Math.max(46, ui.capsule.b + 8) : 46;
-  for (var i = 0; i < m.feed.length && i < 4; i++) {
+  var ui = this.ui, m = this.m, x1 = ui.W - ui.safeR - 10, y = ui.capsule ? Math.max(46, ui.capsule.b + 8) : 46;
+  for (var i = 0, floor = this._floor(1); i < m.feed.length && i < 4 && y + 20 <= floor; i++) {
     var f = m.feed[i], al = f.t > 5 ? 6 - f.t : Math.min(1, f.t / 0.15);
-    var vn = f.victim.name, kn = f.killer ? f.killer.name : '';
-    var vw = ui.measure(vn, 10, 1), kw = kn ? ui.measure(kn, 10, 1) : 0;
-    var iw = 26 + (f.head ? 13 : 0), tw = vw + kw + iw + 16;
-    ui.rect(x1 - tw, y, tw, 17, 0x0a1020, { r: 5, a: 0.55 * al });
-    ui.text(vn, x1 - 6, y + 8.5, 10, teamCol(f.victim), { al: 'r', a: al });
-    var ix = x1 - 6 - vw - iw;
-    if (D.WEAPONS[f.weapon] && D.WEAPONS[f.weapon].slot !== 'utility') Assets.drawIcon(ui, f.weapon, ix + 1, y + 2.5, 24, 0xffffff, al);
-    else ui.icon('orb', ix + 13, y + 8.5, 11, 0xffffff, al);
-    if (f.head) ui.icon('head', ix + 32, y + 8.5, 10, C.gold, al);
-    if (kn) ui.text(kn, ix - 4, y + 8.5, 10, teamCol(f.killer), { al: 'r', a: al });
-    else ui.icon('skull', ix - 8, y + 8.5, 10, 0xffffff, al);
-    y += 20;
+    var vn = T.who(f.victim.name), kn = f.killer ? T.who(f.killer.name) : '', vw = ui.measure(vn, 11, 1), kw = kn ? ui.measure(kn, 11, 1) : 0;
+    var iw = 34 + (f.head ? 14 : 0), tw = vw + (kn ? kw : 12) + iw + 18, ix = x1 - 8 - vw - iw;
+    wash(ui, x1 - tw, y, tw, 20, 0.46 * al);
+    ui.text(vn, x1 - 8, y + 10, 11, teamCol(f.victim), tx('r', 1, 0.35, al));
+    if (kn) ui.text(kn, ix - 2, y + 10, 11, teamCol(f.killer), tx('r', 1, 0.35, al)); else ui.icon('fold', ix - 6, y + 10, 13, WHITE, al);
+    if (f.head) ui.icon('head', x1 - 8 - vw - 11, y + 10, 13, GOLD, al);
+    this._weaponSign(f.weapon, ix + 17.5, y + 10, 31, WHITE, al);
+    y += 23;
   }
 };
 
-/** Health, ammo and the three weapon cards at the bottom centre. */
+/** Picture of a weapon, w wide, or the sign of a tool, around cx, cy. */
+HUD.prototype._weaponSign = function (id, cx, cy, w, col, a) {
+  var def = D.WEAPONS[id];
+  if (def && def.slot !== 'utility') Assets.drawIcon(this.ui, id, cx - w / 2, cy - w / 4, w, 0xffffff, a);
+  else this.ui.icon(ICON_OF[id] || 'orb', cx, cy, w * 0.48, col, a);
+};
+
+/** Health, ammunition and the three weapon slips at the bottom centre. */
 HUD.prototype._status = function () {
-  var ui = this.ui, m = this.m, p = m.player, i;
-  var s0 = this.slotR[0], s2 = this.slotR[2], x0 = s0.x, x1 = s2.x + s2.w, y = s0.y - 19;
-  var hp = Math.max(0, this.hpShown), col = hp > 75 ? 0xffffff : (hp > 40 ? C.gold : C.red);
-  ui.icon('plus', x0 + 6, y + 6, 10, col, 0.95);
-  ui.text(String(Math.ceil(hp)), x0 + 14, y + 6, 14, col, { st: 2, sh: 0.6 });
-  var bx = x0 + 46, bw = x1 - bx - 54;
-  ui.rect(bx, y + 1, bw, 10, 0x05080f, { r: 3, a: 0.6, skew: -3 });
-  ui.rect(bx, y + 1, bw * M.clamp01(this.hpLag / D.MAX_HP), 10, 0xff6b6b, { r: 3, a: 0.75, skew: -3 });
-  ui.rect(bx, y + 1, bw * M.clamp01(hp / D.MAX_HP), 10, hp > 40 ? 0x5df2a6 : C.red, { r: 3, c2: hp > 40 ? 0x2bbf8a : 0xc22a3c, skew: -3 });
-  ui.rect(bx, y + 1, bw, 10, 0xffffff, { r: 3, a: 0.3, stroke: 1, skew: -3 });
-  var cur = p.cur();
+  var ui = this.ui, p = this.m.player, i, s0 = this.slotR[0], s2 = this.slotR[2], x0 = s0.x, x1 = s2.x + s2.w, y = s0.y - 17, r, sl, on;
+  var hp = Math.max(0, this.hpShown), cur = p.cur(), col = hp > 75 ? WHITE : (hp > 40 ? GOLD : HOT);
+  wash(ui, x0 - 6, y - 11, x1 - x0 + 12, 24, 0.50);
+  if (hp !== this._hpv) { this._hpv = hp; this._hps = String(Math.ceil(hp)); }
+  ui.text(this._hps, x0 + 28, y + 1, 18, col, tx('r', 2, 0.45));
+  var bx = x0 + 35, bw = x1 - bx - (cur.def.mag ? 56 : 30);
+  ui.rect(bx, y - 2.5, bw, 7, 0x0c0807, BED);
+  if (this.hpLag > hp + 0.5) ui.brush('plate', bx - 2, y - 5, (bw + 4) * M.clamp01(this.hpLag / D.MAX_HP), 12, 0x9a2c1c, 0.8);
+  if (hp > 0.5) ui.brush(hp > 60 ? 'stroke' : 'plate', bx - 3, y - 6, (bw + 6) * M.clamp01(hp / D.MAX_HP), 14, col, 1);
   if (cur.def.mag) {
-    var lowAmmo = cur.ammo <= cur.def.mag * 0.25;
-    ui.text('/' + cur.def.mag, x1, y + 7, 9, C.dim, { al: 'r', st: 1, sh: 0.6 });
-    ui.text(String(cur.ammo), x1 - ui.measure('/' + cur.def.mag, 9, 1) - 2, y + 6, 16, lowAmmo ? C.red : 0xffffff, { al: 'r', st: 2, sh: 0.6 });
-  } else {
-    ui.icon('blade', x1 - 8, y + 6, 13, 0xffffff, 0.9);
-  }
+    if (cur.ammo !== this._am) { this._am = cur.ammo; this._ams = String(cur.ammo); }
+    var ms = this._mag === cur.def.mag ? this._mags : (this._mag = cur.def.mag, this._mags = '/ ' + cur.def.mag), mw = ui.measure(ms, 10.5, 1);
+    ui.text(ms, x1, y + 2, 10.5, SPARE, tx('r', 1, 0.6));
+    ui.text(this._ams, x1 - mw - 4, y + 1, 18, cur.ammo <= cur.def.mag * 0.25 ? HOT : WHITE, tx('r', 2, 0.45));
+  } else ui.icon('blade', x1 - 9, y + 1, 17, WHITE, 0.95, 0, OL);
+
   for (i = 0; i < 3; i++) {
-    var r = this.slotR[i], sl = p.slots[i], on = p.slot === i;
-    ui.rect(r.x, r.y, r.w, r.h, on ? 0x16305a : 0x0a1020, { r: 6, a: on ? 0.8 : 0.5 });
-    ui.rect(r.x, r.y, r.w, r.h, on ? C.cyan : 0xffffff, { r: 6, a: on ? 1 : 0.22, stroke: on ? 1.6 : 1 });
-    Assets.drawIcon(ui, sl.id, r.x + 3, r.y + 5, r.w - 6, 0xffffff, on ? 1 : 0.7);
-    ui.text(String(i + 1), r.x + 5, r.y + 7, 8, on ? C.cyan : C.dim, { st: 1 });
-    if (sl.def.mag) ui.text(String(sl.ammo), r.x + r.w - 4, r.y + r.h - 6, 8, sl.ammo === 0 ? C.red : (on ? 0xffffff : C.dim), { al: 'r', st: 1 });
+    r = this.slotR[i]; on = p.slot === i;
+    _w.a = on ? 0.62 : 0.48; ui.rect(r.x, r.y, r.w, r.h, this.pressT[SLOT[i]] > 0 ? 0x6a2a1c : WASH, _w);
+    ui.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, on ? GOLD : WHITE, on ? CARD1 : CARD0);
+  }
+  for (i = 0; i < 3; i++) { r = this.slotR[i]; Assets.drawIcon(ui, p.slots[i].id, r.x + 4, r.y + 3, r.w - 8, 0xffffff, p.slot === i ? 1 : 0.72); }
+  for (i = 0; i < 3; i++) {
+    r = this.slotR[i]; sl = p.slots[i]; on = p.slot === i;
+    if (P.hasKeyboard) ui.text(KEYS[i], r.x + 6, r.y + 8, 9.5, on ? GOLD : C.dim, tx('l', 1, 0.5));
+    if (sl.def.mag && !on) ui.text(String(sl.ammo), r.x + r.w - 5, r.y + r.h - 7, 10, sl.ammo === 0 ? HOT : SPARE, tx('r', 1, 0.6));
+    if (on) ui.brush('line', r.x + 5, r.y + r.h - 6, r.w - 8, 7, C.redHi, 1);
   }
 };
+var CARD1 = { a: 0.95, stroke: 1.2, r: 3 }, CARD0 = { a: 0.22, stroke: 0.9, r: 3 }, KEYS = ['1', '2', '3'], SLOT = ['slot0', 'slot1', 'slot2'], SPARE = 0xe9dcc2;
 
-HUD.prototype._button = function (key, col, active) {
-  var ui = this.ui, b = this.btn[key], down = this.pressT[key] > 0 || active;
-  var r = b.r * (down ? 0.94 : 1);
-  ui.circle(b.x, b.y, r, down ? col : 0x0a1020, down ? 0.5 : 0.36);
-  ui.circle(b.x, b.y, r, active ? col : 0xffffff, active ? 1 : 0.5, 1.6);
-  ui.icon(b.icon, b.x, b.y, b.r * 0.95, active ? col : 0xffffff, 0.92);
+/** Round control: ink wash, gold hairline, brush sign. */
+HUD.prototype._button = function (key, active) {
+  var ui = this.ui, b = this.btn[key], down = this.pressT[key] > 0 || active, r = b.r * (down ? 0.95 : 1);
+  ui.circle(b.x, b.y, r, down ? 0x6a2a1c : WASH, down ? 0.62 : 0.42, 0, 1);
+  ui.circle(b.x, b.y, r - 0.5, down ? GOLD : WHITE, down ? 0.95 : 0.42, 1.1);
+  ui.icon(b.icon, b.x, b.y, b.r * 1.12, down ? 0xffe9bd : WHITE, 0.95, 0, OL);
 };
 
 HUD.prototype._controls = function () {
-  var ui = this.ui, m = this.m, p = m.player, st = this.stick, def = p.cur().def;
-  // move stick: faint home ring when idle, live ring + knob while held
+  var ui = this.ui, p = this.m.player, st = this.stick, def = p.cur().def;
+  // move stick: a faint home ring when idle, ring and knob under the thumb while held
   if (st.id !== -1) {
-    ui.circle(st.ox, st.oy, STICK_R + 6, 0xffffff, 0.08);
-    ui.circle(st.ox, st.oy, STICK_R + 6, 0xffffff, 0.35, 1.5);
-    var full = Math.sqrt(st.dx * st.dx + st.dy * st.dy) > STICK_R * 0.86;
-    ui.circle(st.ox + st.dx, st.oy + st.dy, 21, full ? C.cyan : 0xffffff, 0.55);
-    ui.circle(st.ox + st.dx, st.oy + st.dy, 21, 0xffffff, 0.8, 1.5);
+    var full = st.dx * st.dx + st.dy * st.dy > STICK_R * STICK_R * 0.74;
+    ui.circle(st.ox, st.oy, STICK_R + 6, WASH, 0.24, 0, 2);
+    ui.circle(st.ox, st.oy, STICK_R + 5, WHITE, 0.42, 1.1);
+    ui.circle(st.ox + st.dx, st.oy + st.dy, 21, full ? 0xe7c072 : 0xe9dcc2, 0.62, 0, 1);
+    ui.circle(st.ox + st.dx, st.oy + st.dy, 20, WHITE, 0.85, 1.1);
   } else {
-    var hx = ui.safeL + 92, hy = ui.H - 96;
-    ui.circle(hx, hy, STICK_R, 0xffffff, 0.05);
-    ui.circle(hx, hy, STICK_R, 0xffffff, 0.2, 1.5);
-    ui.circle(hx, hy, 18, 0xffffff, 0.16);
+    var hx = this.homeX, hy = this.homeY;
+    ui.circle(hx, hy, STICK_R, WASH, 0.16, 0, 2); ui.circle(hx, hy, STICK_R, WHITE, 0.26, 1.1);
+    ui.circle(hx, hy, 17, WHITE, 0.17, 0, 1);
   }
-  // fire
-  var f = this.btn.fire, fd = this.fireHeld;
-  ui.circle(f.x, f.y, f.r * (fd ? 0.94 : 1), fd ? 0xff5a5a : 0x1a0f18, fd ? 0.6 : 0.42);
-  ui.circle(f.x, f.y, f.r * (fd ? 0.94 : 1), 0xff7a7a, 0.9, 2);
-  ui.icon(def.kind === 'melee' ? 'blade' : 'fire', f.x, f.y, 30, 0xffffff, 0.95);
-  this._button('jump', C.cyan, false);
-  this._button('crouch', C.cyan, this.crouchOn || p.sliding);
-  if (def.kind !== 'melee') {
-    this._button('ads', C.gold, this.adsOn);
-    this._button('reload', C.cyan, p.reloading);
-  }
-  // utility with cooldown ring
-  var u = this.btn.util, ud = p.util.def, cd = p.util.cd, ready = cd <= 0;
-  u.icon = ud.kind === 'heal' ? 'plus' : (ud.kind === 'dash' ? 'bolt' : (ud.id === 'stun' ? 'stun' : 'orb'));
-  ui.circle(u.x, u.y, u.r, ready ? 0x143a2e : 0x0a1020, 0.5);
-  ui.circle(u.x, u.y, u.r, ready ? C.green : 0xffffff, ready ? 0.95 : 0.3, 1.6);
-  ui.icon(u.icon, u.x, u.y, u.r * 0.95, ready ? C.green : 0xffffff, ready ? 1 : 0.35);
-  if (!ready) {
-    ui.arc(u.x, u.y, u.r, 2.6, 0, M.TAU * (1 - cd / ud.cd), C.green, 0.9);
-    ui.text(String(Math.ceil(cd)), u.x, u.y, 13, 0xffffff, { al: 'c', st: 2, sh: 0.8 });
-  }
+  // fire: the vermilion seal under the right thumb
+  var f = this.btn.fire, fd = this.fireHeld || this.pressT.fire > 0, fr = f.r * (fd ? 0.95 : 1);
+  ui.circle(f.x, f.y, fr, fd ? 0xc23c26 : 0x7a2115, fd ? 0.78 : 0.58, 0, 1);
+  ui.circle(f.x, f.y, fr - 0.8, 0xffb99a, fd ? 1 : 0.8, 1.5); ui.circle(f.x, f.y, fr - 4.5, 0xffb99a, 0.32, 0.8);
+  ui.icon(def.kind === 'melee' ? 'blade' : 'fire', f.x, f.y, f.r * 1.026, WHITE, 1, 0, OL);
+  this._button('jump', false);
+  this._button('crouch', this.crouchOn || p.sliding);
+  if (def.kind !== 'melee') { this._button('ads', this.adsOn); this._button('reload', p.reloading); }
+  this._utility(p);
 };
 
-HUD.prototype._deathPanel = function () {
-  var ui = this.ui, m = this.m, d = this.death, W = ui.W, H = ui.H;
-  if (!d) return;
-  var a = M.clamp01(d.t / 0.3), w = 250, x = W / 2 - w / 2, y = H - 78;
-  ui.alpha = a;
-  ui.rect(x, y, w, 44, 0x1a0a12, { r: 8, a: 0.75, skew: -6 });
-  ui.rect(x, y, w, 44, C.red, { r: 8, a: 0.8, stroke: 1.2, skew: -6 });
-  ui.icon('skull', x + 24, y + 22, 20, C.red);
-  if (d.killer) {
-    ui.text(T('ELIMINATED BY'), x + 44, y + 14, 9, C.dim, { st: 1, ls: 1 });
-    ui.text(d.killer.name, x + 44, y + 29, 15, 0xffffff, { st: 2, maxW: 120 });
-    ui.text(d.hp + ' HP', x + w - 16, y + 29, 13, C.enemy, { al: 'r', st: 2 });
-    ui.text(T('LEFT'), x + w - 16, y + 14, 8, C.dim, { al: 'r', st: 1, ls: 1 });
-  } else {
-    ui.text(T('ELIMINATED'), x + 44, y + 22, 15, 0xffffff, { st: 2 });
+/** The tool: ready, on its way back, or, with a Paper Echo in the court, the time left to trade places with it. */
+HUD.prototype._utility = function (p) {
+  var ui = this.ui, u = this.btn.util, ud = p.util.def, cd = p.util.cd, ec = p.echo, down = this.pressT.util > 0;
+  u.icon = ICON_OF[ud.id] || 'orb';
+  if (ec) {
+    if (ec.t > this.echoMax) this.echoMax = ec.t;
+    var pl = ec.live ? 0.8 + 0.2 * Math.sin(this.time * 9) : 0.55;
+    ui.circle(u.x, u.y, u.r, down ? 0x6a2a1c : 0x7a5314, 0.62, 0, 1);
+    ui.arc(u.x, u.y, u.r, 2.6, 0, M.TAU * M.clamp01(ec.t / this.echoMax), GOLD, pl);
+    ui.icon('swap', u.x, u.y, u.r * 1.12, 0xffe9bd, ec.live ? 1 : 0.6, 0, OL);
+    ui.text(T('Swap'), u.x, u.y - u.r - 9, 11.5, GOLD, tx('c', 1, 0.6, pl));
+    return;
   }
-  var spec = m.specTarget;
-  if (spec && spec.friendly && m.phase === 'live') ui.text(T('SPECTATING') + '  ' + spec.name, W / 2, y - 12, 10, C.ally, { al: 'c', st: 1, sh: 0.7, ls: 1 });
-  ui.alpha = 1;
+  var ready = cd <= 0;
+  ui.circle(u.x, u.y, u.r, down ? 0x6a2a1c : WASH, down ? 0.62 : 0.42, 0, 1);
+  ui.circle(u.x, u.y, u.r - 0.5, ready ? GOLD : WHITE, ready ? 0.95 : 0.24, 1.1);
+  ui.icon(u.icon, u.x, u.y, u.r * 1.12, ready ? 0xffe9bd : WHITE, ready ? 1 : 0.34, 0, OL);
+  if (ready) return;
+  ui.arc(u.x, u.y, u.r, 2.4, 0, M.TAU * M.clamp01(1 - cd / ud.cd), GOLD, 0.9);
+  var c = Math.ceil(cd);
+  if (c !== this._cd) { this._cd = c; this._cds = String(c); }
+  ui.text(this._cds, u.x, u.y, 16, WHITE, tx('c', 2, 0.65));
 };
 
-/** Kill banner, countdown, GO, round result. */
-HUD.prototype._banners = function () {
-  var ui = this.ui, m = this.m, W = ui.W, H = ui.H, cx = W / 2;
-  var b = this.banner;
-  if (b && m.phase !== 'victory') {
-    var t = b.t, al = t < 0.12 ? t / 0.12 : (t > 2 ? 1 - (t - 2) / 0.4 : 1), sc = t < 0.15 ? M.lerp(1.35, 1, t / 0.15) : 1;
-    var y = H * 0.68;
-    ui.alpha = M.clamp01(al);
-    var label = b.combo >= 3 ? T('TRIPLE DOWN') : (b.combo === 2 ? T('DOUBLE DOWN') : T('ELIMINATED'));
-    ui.rect(cx - 110, y - 13, 220, 26, 0x000000, { a: 0.4, a2: 0.4, r: 4, skew: -8, soft: 6 });
-    ui.icon(b.head ? 'head' : 'skull', cx - ui.measure(label, 13, 2) * sc / 2 - 14, y - 4, 14, b.head ? C.gold : C.red);
-    ui.text(label, cx, y - 4, 13, b.head ? C.gold : 0xffffff, { al: 'c', st: 2, sh: 0.8, sc: sc, ls: 1 });
-    ui.text(b.name + (b.head ? '  ·  ' + T('HEADSHOT') : ''), cx, y + 11, 10, C.enemy, { al: 'c', st: 1, sh: 0.8 });
-    ui.alpha = 1;
+/** The controls in their places, for the settings and the pause sheet: seen for a moment after their side or size has changed. */
+HUD.sample = function (ui, settings, a) {
+  var h = SAMPLE, k, b;
+  h.ui = ui; h.m.settings = settings; h._layout();
+  for (k in h.btn) {
+    b = h.btn[k];
+    ui.circle(b.x, b.y, b.r, k === 'fire' ? 0x7a2115 : WASH, 0.8 * a, 0, 1); ui.circle(b.x, b.y, b.r - 0.5, GOLD, a, 1.1);
+    ui.icon(b.icon, b.x, b.y, b.r * 1.1, WHITE, a);
   }
-  if (m.phase === 'countdown') {
-    var n = Math.ceil(m.phaseT), fr = n - m.phaseT;
-    ui.text(T('ROUND {n}', m.round), cx, H * 0.24, 18, 0xffffff, { al: 'c', st: 2, sh: 0.8, ls: 3 });
-    if (m.score.a === m.mode.target - 1 || m.score.b === m.mode.target - 1) ui.text(T('MATCH POINT'), cx, H * 0.24 + 20, 10, C.gold, { al: 'c', st: 1, sh: 0.8, ls: 2 });
-    if (n >= 1 && n <= 3) ui.text(String(n), cx, H * 0.42, 60, C.cyan, { al: 'c', st: 2, sh: 0.6, sc: M.lerp(1.5, 0.9, M.easeOut(fr)), a: 1 - fr * fr * 0.8 });
-  }
-  if (this.goT > 0) {
-    var g = 1 - this.goT / 0.9;
-    ui.text(T('FIGHT!'), cx, H * 0.42, 44, C.gold, { al: 'c', st: 2, sh: 0.6, sc: M.lerp(0.8, 1.5, M.easeOut(g)), a: 1 - g * g, ls: 2 });
-  }
-  var rm = this.roundMsg;
-  if (rm && m.phase === 'roundEnd') {
-    var e = M.easeOut(rm.t / 0.35), col = rm.draw ? 0xffffff : (rm.won ? C.cyan : C.red);
-    var title = rm.final ? (rm.won ? T('VICTORY') : T('DEFEAT')) : (rm.draw ? T('DRAW') : (rm.won ? T('ROUND WON') : T('ROUND LOST')));
-    var yy = H * 0.3;
-    ui.alpha = M.clamp01(rm.t / 0.2);
-    ui.rect(cx - 190 * e, yy - 24, 380 * e, 48, 0x05080f, { a: 0.6, skew: -14 });
-    ui.rect(cx - 190 * e, yy - 24, 380 * e, 2, col, { skew: -1 });
-    ui.rect(cx - 190 * e - 13, yy + 22, 380 * e, 2, col, { skew: -1 });
-    ui.text(title, cx, yy - 3, rm.final ? 34 : 28, col, { al: 'c', st: 2, sh: 0.7, ls: 3, sc: M.lerp(1.3, 1, e), maxW: 340 });
-    ui.text(m.score.a + '  –  ' + m.score.b, cx, yy + 16, 11, 0xffffff, { al: 'c', st: 1, a: 0.9 });
-    if (rm.point) ui.text(T('MATCH POINT'), cx, yy + 38, 10, C.gold, { al: 'c', st: 1, sh: 0.8, ls: 2 });
-    ui.alpha = 1;
-  }
+  ui.circle(h.homeX, h.homeY, STICK_R, WASH, 0.6 * a, 0, 1); ui.circle(h.homeX, h.homeY, STICK_R, GOLD, a, 1.1); ui.circle(h.homeX, h.homeY, 17, WHITE, 0.6 * a, 0, 1);
+};
+HUD.STICK_R = STICK_R;
+var SAMPLE = Object.create(HUD.prototype);
+SAMPLE.m = { settings: null }; SAMPLE.btn = {}; SAMPLE.slotR = []; SAMPLE.pauseR = { x: 0, y: 0, w: 34, h: 34 };
+
+/** Slider for the size of the buttons, 85 to 120 %, with its value in front. */
+HUD.sizeSlider = function (ui, settings, x, y, w) {
+  settings.btnScale = Math.round(85 + 35 * ui.slider('btn', x, y, w, (settings.btnScale - 0.85) / 0.35)) / 100;
+  ui.text(Math.round(settings.btnScale * 100) + '%', x - 17, y + 11, 11, C.soft, { al: 'r', st: 1 });
 };
 
-HUD.prototype._letterbox = function (k) {
-  var ui = this.ui, h = 30 * k;
-  ui.rect(0, 0, ui.W, h, 0x000000, { a: 1 });
-  ui.rect(0, ui.H - h, ui.W, h, 0x000000, { a: 1 });
-};
-
-HUD.prototype._teamCard = function (x, y, w, list, right, k) {
-  var ui = this.ui, col = right ? C.enemy : C.ally, rh = 30;
-  for (var i = 0; i < list.length; i++) {
-    var a = list[i], yy = y + i * (rh + 5), off = (1 - M.easeOut(M.clamp01(k * 1.6 - i * 0.15))) * (right ? 260 : -260), xx = x + off;
-    ui.rect(xx, yy, w, rh, 0x0a1020, { r: 6, a: 0.8, skew: right ? 6 : -6 });
-    ui.rect(right ? xx + w - 4 : xx, yy, 4, rh, col, { skew: right ? 6 : -6 });
-    var tier = D.tierOf(a.rating);
-    var tx = right ? xx + w - 14 : xx + 14, al = right ? 'r' : 'l';
-    ui.text(a.name, tx, yy + 11, 13, 0xffffff, { al: al, st: 2, maxW: w - 80 });
-    ui.text(a.isPlayer ? T('YOU') : (a.title ? T(a.title).toUpperCase() : T('AI')), tx, yy + 23, 8, col, { al: al, st: 1, ls: 1 });
-    ui.text(T(tier.name) + tier.roman, right ? xx + 14 : xx + w - 14, yy + 15, 9, tier.col, { al: right ? 'l' : 'r', st: 1 });
-  }
-};
-
-HUD.prototype._intro = function () {
-  var ui = this.ui, m = this.m, W = ui.W, H = ui.H, t = m.introT, vs = t - (m.introLen - m.vsLen);
-  var mut = m.mutId ? D.MUTATORS[m.mutId] : null, st = m.story;
-  var modeLine = st ? T('THE ASCENT') + '  ·  ' + T('CHAPTER {n}', st.index + 1) + '  ·  ' + T(st.chapter.name).toUpperCase()
-    : (m.modeId === 'arcade' ? T('ARCADE') + '  ·  ' + m.mode.tag : T(m.ranked ? 'RANKED' : 'CASUAL') + ' ' + T(m.mode.name).toUpperCase() + '  ·  ' + m.mode.tag);
-  this._letterbox(M.easeOut(t / 0.5));
-  var map = D.MAPS[m.mapId];
-  if (vs < 0) {
-    var a = M.clamp01(t / 0.5) * M.clamp01(-vs / 0.3), x = ui.safeL + 28 + (1 - M.easeOut(t / 0.7)) * -40;
-    ui.alpha = a;
-    ui.rect(x, H - 104, 3, 46, C.cyan);
-    ui.text(modeLine, x + 12, H - 98, 10, C.cyan, { st: 1, ls: 2, sh: 0.7 });
-    ui.text(T(map.name).toUpperCase(), x + 12, H - 78, 28, 0xffffff, { st: 2, sh: 0.7, ls: 1 });
-    ui.text(T(map.desc), x + 12, H - 60, 10, C.dim, { st: 0, sh: 0.7 });
-    ui.alpha = 1;
-  } else {
-    var k = M.clamp01(vs / 0.8), cw = Math.min(240, W * 0.34), n = m.teams.a.length;
-    var y0 = H / 2 - (n * 35 - 5) / 2;
-    ui.rect(0, 0, W, H, 0x05080f, { a: (st ? 0.55 : 0.28) * M.clamp01(vs / 0.3) });
-    this._teamCard(W / 2 - 36 - cw, y0, cw, m.teams.a, false, k);
-    this._teamCard(W / 2 + 36, y0, cw, m.teams.b, true, k);
-    var s = M.easeOutBack(M.clamp01(vs / 0.45));
-    ui.text('VS', W / 2, H / 2, 34, C.gold, { al: 'c', st: 2, sh: 0.8, sc: s });
-    var ly = y0 + n * 35 + 16;
-    if (st) {
-      // the Warden has something to say
-      var qa = M.clamp01((vs - 0.7) / 0.5);
-      ui.text(T(st.chapter.warden).toUpperCase() + '  ·  ' + T(st.chapter.title).toUpperCase(), W / 2, ly, 9, C.enemy, { al: 'c', st: 1, ls: 1.5, a: qa });
-      ui.textWrap('\u201c' + T(st.chapter.intro) + '\u201d', W / 2, ly + 17, 12, 0xffffff, Math.min(430, W - 120), 15, { al: 'c', st: 1, sh: 0.8, a: qa });
-      ly += 52;
-    }
-    if (mut) {
-      ui.icon(mut.icon, W / 2 - ui.measure(T(mut.name).toUpperCase(), 11, 2) / 2 - 20, ly, 12, C.gold, k);
-      ui.text(T(mut.name).toUpperCase(), W / 2, ly, 11, C.gold, { al: 'c', st: 2, ls: 1.5, a: k });
-      ui.text(T(mut.desc), W / 2, ly + 14, 9, 0xffffff, { al: 'c', st: 0, a: k * 0.85, sh: 0.7 });
-      ly += 30;
-    }
-    ui.text(T('FIRST TO {n}', m.mode.target) + '  ·  ' + T('Opponents are AI rivals'), W / 2, ly, 9, C.dim, { al: 'c', st: 1, a: k });
-  }
-  ui.text(T('TAP TO SKIP'), W - ui.safeR - 20, H - 15, 8, 0xffffff, { al: 'r', st: 1, a: 0.5 + 0.3 * Math.sin(this.time * 4), ls: 1 });
-};
-
-HUD.prototype._victory = function () {
-  var ui = this.ui, v = this.victory, W = ui.W, H = ui.H, m = this.m;
-  if (!v) return;
-  this._letterbox(M.easeOut(v.t / 0.5));
-  var col = v.won ? C.gold : C.red, e = M.easeOutBack(M.clamp01(v.t / 0.5));
-  ui.alpha = M.clamp01(v.t / 0.25);
-  ui.text(v.won ? T('VICTORY') : T('DEFEAT'), W / 2, 66, 44, col, { al: 'c', st: 2, sh: 0.8, ls: 5, sc: e, c2: v.won ? 0xff9a3d : 0x9a1f3a });
-  ui.text(m.score.a + '  –  ' + m.score.b, W / 2, 96, 14, 0xffffff, { al: 'c', st: 1, sh: 0.8, ls: 2 });
-  var names = [], l = m.teams[m.matchWinner];
-  for (var i = 0; i < l.length; i++) names.push(l[i].name);
-  ui.text(names.join('   ·   '), W / 2, H - 52, 12, v.won ? C.ally : C.enemy, { al: 'c', st: 2, sh: 0.8 });
-  ui.alpha = 1;
-  if (v.t > 2) ui.text(T('TAP TO CONTINUE'), W / 2, H - 15, 8, 0xffffff, { al: 'c', st: 1, a: 0.5 + 0.3 * Math.sin(this.time * 4), ls: 1 });
-};
-
-HUD.prototype._tutorial = function () {
-  var ui = this.ui, tu = this.tut, W = ui.W, msg;
-  var kb = P.hasKeyboard;
-  if (tu.step === 4) msg = T('Tap JUMP again in mid-air for a second hop');
-  else if (tu.step === 0) msg = kb ? T('Move with W A S D') : T('Drag the LEFT side of the screen to move');
-  else if (tu.step === 1) msg = kb ? T('Click the game to aim with the mouse') : T('Drag the RIGHT side to look around');
-  else if (tu.step === 2) msg = this.m.settings.autoFire && !P.mouse.locked ? T('Auto-fire is on: rest the crosshair on a rival') : T('Hold FIRE to shoot. Headshots hit harder');
-  else msg = T('Slide while sprinting, and ride launch pads to high ground');
-  var a = M.clamp01(tu.t / 0.3), w = ui.measure(msg, 11, 1) + 44;
-  ui.alpha = a;
-  ui.rect(W / 2 - w / 2, 52, w, 24, 0x0a1020, { r: 12, a: 0.8 });
-  ui.rect(W / 2 - w / 2, 52, w, 24, C.cyan, { r: 12, a: 0.9, stroke: 1.2 });
-  ui.icon('info', W / 2 - w / 2 + 15, 64, 12, C.cyan);
-  ui.text(msg, W / 2 + 9, 64, 11, 0xffffff, { al: 'c', st: 1 });
-  ui.alpha = 1;
-};
-
-HUD.prototype._pause = function () {
-  var ui = this.ui, m = this.m, W = ui.W, H = ui.H, s = m.settings;
-  ui.rect(0, 0, W, H, 0x05080f, { a: 0.72 });
-  var w = 320, h = 252, x = W / 2 - w / 2, y = H / 2 - h / 2;
-  ui.panel(x, y, w, h);
-  ui.text(T('PAUSED'), W / 2, y + 22, 18, 0xffffff, { al: 'c', st: 2, ls: 3 });
-  ui.text(T('The match waits for you: every rival here is AI.'), W / 2, y + 40, 8.5, C.dim, { al: 'c', st: 0 });
-  var ry = y + 62;
-  ui.text(T('Look sensitivity'), x + 22, ry + 11, 11, 0xffffff, { st: 1 });
-  s.sens = ui.slider('sens', x + 170, ry, 124, s.sens);
-  ry += 34;
-  ui.text(T('Auto-fire'), x + 22, ry + 11, 11, 0xffffff, { st: 1 });
-  s.autoFire = ui.toggle(x + w - 66, ry, s.autoFire);
-  ry += 32;
-  ui.text(T('Aim assist'), x + 22, ry + 11, 11, 0xffffff, { st: 1 });
-  s.aimAssist = ui.toggle(x + w - 66, ry, s.aimAssist);
-  ry += 40;
-  if (ui.button(x + 22, ry, w - 44, 38, { label: T('RESUME'), icon: 'play', col: C.cyan, glow: true })) {
-    this.confirmLeave = false;
-    m.g.saveSettings();
-    m.setPaused(false);
-  }
-  ry += 46;
-  if (ui.ghost(x + 22, ry, w - 44, 28, { label: this.confirmLeave ? T('Tap again: leaving counts as a loss') : T('Leave match'), icon: 'exit', col: C.red, sel: this.confirmLeave, size: 11 })) {
-    if (this.confirmLeave) { m.g.saveSettings(); m.paused = false; m.finish(true); } else this.confirmLeave = true;
-  }
-};
+require('./hud2')(HUD);
 
 module.exports = HUD;

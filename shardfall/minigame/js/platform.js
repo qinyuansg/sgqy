@@ -13,7 +13,7 @@ var P = {
   scale: 1,                // backing pixels per logical px (set by setResolution)
   safe: { l: 0, r: 0, t: 0, b: 0 },   // safe-area insets, logical px
   capsule: null,           // WeChat menu capsule rect {left,top,right,bottom}
-  events: [],              // queued touch events {t:'s'|'m'|'e', id, x, y}
+  events: [],              // queued touch events {t:'s'|'m'|'e'|'c', id, x, y}: start, move, end, cancelled by the system
   keys: {},                // keyboard state by KeyboardEvent.code
   keyPresses: [],          // key codes pressed since last frame
   mouse: { dx: 0, dy: 0, left: false, right: false, locked: false },
@@ -72,22 +72,27 @@ function pushTouches(list, t) {
   }
 }
 
-P.init = function () {
+/** o.antialias: let the canvas smooth edges itself. Only worth its price when the 3D picture is drawn straight into it. */
+P.init = function (o) {
   P.isShim = !!wx.__isShim;
   // newer base libraries split getSystemInfoSync into smaller calls; fall back for older clients
   var info = (wx.getAppBaseInfo && tryCall(function () { return wx.getAppBaseInfo(); }, null)) || {};
   if (!info.language) info = tryCall(function () { return wx.getSystemInfoSync(); }, null) || {};
   P.language = String(info.language || 'en').toLowerCase();
+  var os = (wx.getDeviceInfo && tryCall(function () { return wx.getDeviceInfo().platform; }, '')) || info.platform || tryCall(function () { return wx.getSystemInfoSync().platform; }, '');
+  P.hasKeyboard = os === 'windows' || os === 'mac';            // the WeChat PC client: the first hint names keys. Elsewhere the first key pressed tells
   readWindow();
 
   P.canvas = wx.createCanvas();
-  var opts = { antialias: true, alpha: false, depth: true, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false };
+  var opts = { antialias: !!(o && o.antialias), alpha: false, depth: true, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false };
   P.gl = P.canvas.getContext('webgl', opts) || P.canvas.getContext('experimental-webgl', opts);
+  // where clients report a lost context, saying "handled" is what makes the system give a new one
+  if (P.canvas.addEventListener) tryCall(function () { P.canvas.addEventListener('webglcontextlost', function (e) { if (e && e.preventDefault) e.preventDefault(); }); });
 
   wx.onTouchStart(function (e) { pushTouches(e.changedTouches, 's'); });
   wx.onTouchMove(function (e) { pushTouches(e.changedTouches, 'm'); });
   wx.onTouchEnd(function (e) { pushTouches(e.changedTouches, 'e'); });
-  wx.onTouchCancel(function (e) { pushTouches(e.changedTouches, 'e'); });
+  wx.onTouchCancel(function (e) { pushTouches(e.changedTouches, 'c'); });      // taken away by the system (a call, a gesture of the phone): that is no tap
 
   // Keyboard + mouse exist on the WeChat PC client (and in the browser preview).
   if (wx.onKeyDown) {
@@ -135,7 +140,8 @@ P.init = function () {
   if (wx.showShareMenu) tryCall(function () { wx.showShareMenu({ withShareTicket: false }); });
   if (wx.onShareAppMessage) {
     tryCall(function () {
-      wx.onShareAppMessage(function () { return { title: P.shareTitle || 'SHARDFALL' }; });
+      // the card needs a picture of its own: WeChat would photograph the canvas, which may be black. It shows 5:4, cut from the middle
+      wx.onShareAppMessage(function () { return { title: P.shareTitle || 'SHARDFALL', imageUrl: 'art/key5_duo.jpg' }; });
     });
   }
   return !!P.gl;
@@ -153,6 +159,20 @@ P.setResolution = function (maxScale) {
   if (P.canvas.height !== h) P.canvas.height = h;
 };
 
+/** The system took the graphics memory back (long stay in the background, driver reset). */
+P.contextLost = function () { return !!(P.gl && P.gl.isContextLost && P.gl.isContextLost()); };
+
+/** Message with a single button; cb runs when it is pressed. */
+P.message = function (title, content, cb) {
+  if (wx.showModal) tryCall(function () { wx.showModal({ title: title, content: content, showCancel: false, success: function () { if (cb) cb(); } }); });
+};
+
+/** Start the game over; clients that cannot do that close it. */
+P.restart = function () {
+  if (wx.restartMiniProgram) tryCall(function () { wx.restartMiniProgram({}); });
+  else if (wx.exitMiniProgram) tryCall(function () { wx.exitMiniProgram({}); });
+};
+
 P.createOffscreenCanvas = function (w, h) {
   var c = wx.createCanvas();
   c.width = w; c.height = h;
@@ -168,6 +188,12 @@ P.storageSet = function (key, str) {
   tryCall(function () { wx.setStorageSync(key, str); });
 };
 
+/** The privacy policy as a page of the app around the game (iOS); WeChat shows the one of its console by itself. */
+P.hasPolicy = function () { return !!wx.openPolicy; };
+/** China's age mark. In the iOS app the App Store shows an age rating of its own, with other steps. */
+P.ageMark = function () { return !P.hasPolicy(); };
+P.openPolicy = function (lang) { tryCall(function () { wx.openPolicy(lang); }); };
+
 P.vibrate = function (kind) {
   if (!wx.vibrateShort) return;
   tryCall(function () { wx.vibrateShort({ type: kind || 'light', fail: function () {} }); });
@@ -175,6 +201,11 @@ P.vibrate = function (kind) {
 
 P.onShow = function (cb) { P._showCbs.push(cb); };
 P.onHide = function (cb) { P._hideCbs.push(cb); };
+/** A phone call or an alarm takes the sound away: fn(true) when it starts, fn(false) when it is over. */
+P.onInterrupt = function (fn) {
+  if (wx.onAudioInterruptionBegin) tryCall(function () { wx.onAudioInterruptionBegin(function () { fn(true); }); });
+  if (wx.onAudioInterruptionEnd) tryCall(function () { wx.onAudioInterruptionEnd(function () { fn(false); }); });
+};
 
 P.requestPointerLock = function () {
   if (wx.requestPointerLock) tryCall(function () { wx.requestPointerLock(); });
@@ -246,6 +277,17 @@ P.loadImage = function (path, cb) {
   img.onload = function () { cb(img); };
   img.onerror = function () { cb(null); };
   img.src = path;
+};
+
+/**
+ * Register a font file of the package. cb(family name | null). WeChat answers at once with the family name stored
+ * in the file; the preview needs a moment and answers through the second argument.
+ */
+P.loadFont = function (path, cb) {
+  var done = false;
+  function answer(fam) { if (!done) { done = true; cb(typeof fam === 'string' && fam ? fam : null); } }
+  var fam = wx.loadFont ? tryCall(function () { return wx.loadFont(path, answer); }, null) : null;
+  if (fam || !P.isShim) answer(fam);
 };
 
 /** Decode compressed audio. ok(audioBuffer), fail(). */

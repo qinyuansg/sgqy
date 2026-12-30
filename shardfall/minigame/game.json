@@ -1,6 +1,7 @@
 {
   "deviceOrientation": "landscape",
   "showStatusBar": false,
+  "iOSHighPerformance": true,
   "networkTimeout": {
     "request": 10000,
     "connectSocket": 10000,
@@ -11,6 +12,10 @@
     {
       "name": "core",
       "root": "sub/core/"
+    },
+    {
+      "name": "arms",
+      "root": "sub/arms/"
     },
     {
       "name": "court",

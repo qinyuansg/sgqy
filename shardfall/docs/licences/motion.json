@@ -1,0 +1,9 @@
+[
+  {
+    "asset": "100STYLE locomotion data set, takes Swat_ID, Swat_FW, Swat_FR, Swat_BW, Swat_BR, Swat_SW, Swat_SR (BVH)",
+    "author": "Ian Mason and others",
+    "licence": "CC BY 4.0",
+    "url": "https://zenodo.org/records/8127870",
+    "used_for": "minigame/sub/core/clips.bin: idle, walk_* and trot_* clips; retargeted, cut into loops, averaged and adjusted by tools/art/clips.py"
+  }
+]

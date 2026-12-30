@@ -11,6 +11,20 @@
   var audioCtxs = [];
   var qs = location.search || '';
 
+  /** The bytes of an asset file. Web hosts that refuse .bin and .ttf files get a copy made with
+   *  `node tools/pack-preview.js <folder> --json`, where each of them is a file <name>.json: {"base64": "..."} */
+  function bytes(path) {
+    var json = window.__assetJson && /\.(bin|ttf)$/.test(path);
+    return fetch(json ? path + '.json' : path).then(function (r) {
+      if (!r.ok) throw new Error(String(r.status));
+      return json ? r.json() : r.arrayBuffer();
+    }).then(function (d) {
+      if (!json) return d;
+      var s = atob(d.base64), a = new Uint8Array(s.length);
+      for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+      return a.buffer;
+    });
+  }
   function fire(list, arg) { for (var i = 0; i < list.length; i++) { try { list[i](arg); } catch (e) { console.error(e); } } }
   // The game is landscape-only. On a phone held (or locked) in portrait the canvas is turned 90 degrees,
   // so the game still fills the screen when the phone is tilted sideways.
@@ -42,7 +56,7 @@
   main.addEventListener('touchstart', function (e) { e.preventDefault(); unlockAudio(); fire(cbs.ts, { touches: conv(e.touches), changedTouches: conv(e.changedTouches) }); }, { passive: false });
   main.addEventListener('touchmove', function (e) { e.preventDefault(); fire(cbs.tm, { touches: conv(e.touches), changedTouches: conv(e.changedTouches) }); }, { passive: false });
   main.addEventListener('touchend', function (e) { e.preventDefault(); fire(cbs.te, { touches: conv(e.touches), changedTouches: conv(e.changedTouches) }); }, { passive: false });
-  main.addEventListener('touchcancel', function (e) { e.preventDefault(); fire(cbs.tc, { touches: conv(e.touches), changedTouches: conv(e.changedTouches) }); }, { passive: false });
+  main.addEventListener('touchcancel', function (e) { fire(cbs.tc, { touches: conv(e.touches), changedTouches: conv(e.changedTouches) }); }, { passive: false });
 
   // mouse -> single touch (when the pointer is not locked) + raw mouse callbacks
   var mouseDown = false, lockArmed = false;
@@ -77,7 +91,7 @@
   function sysInfo() {
     return {
       windowWidth: vw(), windowHeight: vh(), screenWidth: vw(), screenHeight: vh(),
-      pixelRatio: window.devicePixelRatio || 1, language: navigator.language || 'en', platform: 'devtools',
+      pixelRatio: window.devicePixelRatio || 1, language: navigator.language || 'en', platform: touchDevice ? 'devtools' : /Mac/.test(navigator.platform) ? 'mac' : 'windows',
       safeArea: { left: 0, top: 0, right: vw(), bottom: vh(), width: vw(), height: vh() }
     };
   }
@@ -118,12 +132,27 @@
     setKeepScreenOn: function () {},
     showShareMenu: function () {},
     onShareAppMessage: function () {},
+    // notices of the game (no WebGL, graphics lost) use the note of the page; a click answers them
+    showModal: function (o) {
+      var n = document.getElementById('note'), text = document.createElement('div');
+      if (!n || !window.__note) { console.warn(o.title + ': ' + o.content); return; }
+      text.textContent = o.content;
+      window.__note(text.innerHTML + '<br><button>确定 OK</button>');
+      n.onclick = function () { n.onclick = null; window.__note(''); if (o.success) o.success({ confirm: true }); };
+    },
+    restartMiniProgram: function () { location.reload(); },
     createImage: function () { return new Image(); },
+    // WeChat returns the family name at once; browsers load fonts in the background, so the answer comes through a callback
+    loadFont: function (path, answer) {
+      var name = 'Pkg_' + path.replace(/^.*\//, '').replace(/\W+/g, '_');
+      bytes(path).then(function (b) { return new FontFace(name, b).load(); })
+        .then(function (f) { document.fonts.add(f); answer(name); }, function () { answer(null); });
+      return null;
+    },
     getFileSystemManager: function () {
       return {
         readFile: function (o) {
-          fetch(o.filePath).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
-            .then(function (b) { if (o.success) o.success({ data: b }); }, function (e) { if (o.fail) o.fail({ errMsg: String(e) }); });
+          bytes(o.filePath).then(function (b) { if (o.success) o.success({ data: b }); }, function (e) { if (o.fail) o.fail({ errMsg: String(e) }); });
         }
       };
     },
@@ -137,6 +166,8 @@
       if (!AC) return null;
       var c = new AC();
       audioCtxs.push(c);
+      // ?noconv=1: only what phones have, no convolution and no stereo panner
+      if (qs.indexOf('noconv=1') >= 0) c.createConvolver = c.createStereoPanner = undefined;
       return c;
     }
   };
@@ -148,7 +179,7 @@
     window.wx.env.USER_DATA_PATH = 'wxfile://usr';
     var fsm = window.wx.getFileSystemManager();
     window.wx.getFileSystemManager = function () {
-      return { readFile: fsm.readFile, writeFileSync: function (path, data) { files[path] = URL.createObjectURL(new Blob([data], { type: 'audio/wav' })); } };
+      return { readFile: fsm.readFile, writeFileSync: function (path, data) { files[path] = URL.createObjectURL(new Blob([data], { type: /\.mp3$/.test(path) ? 'audio/mpeg' : 'audio/wav' })); } };
     };
     window.wx.createInnerAudioContext = function () {
       var el = new Audio(), o = { loop: false, volume: 1 };

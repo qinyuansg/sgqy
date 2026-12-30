@@ -1,0 +1,65 @@
+[
+ {
+  "asset": "Ash Veneer (Poly Haven texture)",
+  "author": "Jenelle van Heerden",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/ash_veneer",
+  "used_for": "grain of the ash shaft of Toll (recoloured, baked)"
+ },
+ {
+  "asset": "Bamboo Veneer (Poly Haven texture)",
+  "author": "Jenelle van Heerden",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/bamboo_veneer",
+  "used_for": "fibres of bamboo culms, spars and bolt shafts (recoloured, baked)"
+ },
+ {
+  "asset": "Brown Photostudio 02 (Poly Haven HDRI)",
+  "author": "Sergej Majboroda",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/brown_photostudio_02",
+  "used_for": "light for preview pictures only, not part of the game files"
+ },
+ {
+  "asset": "Goegap (Poly Haven HDRI)",
+  "author": "Greg Zaal",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/goegap",
+  "used_for": "light for preview pictures only, not part of the game files"
+ },
+ {
+  "asset": "Moonlit Golf (Poly Haven HDRI)",
+  "author": "Greg Zaal",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/moonlit_golf",
+  "used_for": "light for preview pictures only, not part of the game files"
+ },
+ {
+  "asset": "Rosewood Veneer1 (Poly Haven texture)",
+  "author": "Jenelle van Heerden",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/rosewood_veneer1",
+  "used_for": "grain of the rosewood parts of Sparrow and Gavel (recoloured, baked)"
+ },
+ {
+  "asset": "Rough Wood (Poly Haven texture)",
+  "author": "Rob Tuytel",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/rough_wood",
+  "used_for": "grain of the mallet head of Toll (recoloured, baked)"
+ },
+ {
+  "asset": "Smoke Speckled Veneer (Poly Haven texture)",
+  "author": "Jenelle van Heerden",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/smoke_speckled_veneer",
+  "used_for": "streaks of the ebony grips and stocks (recoloured, baked)"
+ },
+ {
+  "asset": "Snowy Hillside 02 (Poly Haven HDRI)",
+  "author": "Andreas Mischok",
+  "licence": "CC0 1.0",
+  "url": "https://polyhaven.com/a/snowy_hillside_02",
+  "used_for": "light for preview pictures only, not part of the game files"
+ }
+]

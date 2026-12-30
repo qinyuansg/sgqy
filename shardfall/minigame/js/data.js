@@ -1,150 +1,125 @@
 'use strict';
 /**
- * Static game data for SHARDFALL: weapons, finishes, ranks, missions, modes.
- * Everything here is original to this game.
+ * Static game data for SHARDFALL: weapons, finishes, robe dyes, ranks, missions, modes, story and season.
+ * Everything here is original to this game. Names are English keys; i18n.js holds the Chinese. Longer texts
+ * (what a weapon does, its lore, the story) are in texts.js; the gameplay numbers of the weapons are in arms.js.
  */
 
 var ARMS = require('./arms');
+var TX = require('./texts');
 
 var MAX_HP = 150;
 
-/** What players read about each weapon; stats = display bars [damage, fire rate, range, mobility]. Numbers are in arms.js. */
+/**
+ * cost = Maker's Seals to unlock; stats = display bars [damage, fire rate, range, mobility], mobility comes from arms.js below;
+ * v0 (muzzle or throwing speed, m/s), kg and long (m, as the model measures) describe the whole weapon. Every field of arms.js is laid over
+ * these, so the armoury shows what the simulation uses (there `mass` and `len` belong to the projectile, `arm` to the weapon).
+ */
 var WEAPONS = {
   // ---------------- primaries ----------------
-  pulsar: {
-    slot: 'primary', name: 'Pulsar', cost: 0, stats: [48, 62, 68, 60],
-    desc: 'Balanced pulse rifle. Reliable at every range and easy to control.'
-  },
-  hornet: {
-    slot: 'primary', name: 'Hornet', cost: 2, stats: [36, 86, 40, 78],
-    desc: 'Compact SMG with a furious fire rate. Shreds up close, fades at range.'
-  },
-  breaker: {
-    slot: 'primary', name: 'Breaker', cost: 2, stats: [88, 22, 24, 56],
-    desc: 'Pump scattergun. Nine pellets of bad news for anyone within arm\'s reach.'
-  },
-  tricore: {
-    slot: 'primary', name: 'Tricore', cost: 3, stats: [58, 55, 76, 58],
-    desc: 'Three-round burst rifle. Land the whole burst and the duel is nearly over.'
-  },
-  farsight: {
-    slot: 'primary', name: 'Farsight', cost: 4, stats: [96, 12, 100, 44],
-    desc: 'Scoped rail rifle. One clean headshot ends the round. Miss and you are exposed.'
-  },
-  comet: {
-    slot: 'primary', name: 'Comet', cost: 5, stats: [92, 16, 60, 42],
-    desc: 'Plasma launcher. Slow shots, big splash. Aim at their feet.'
-  },
+  pulsar: { slot: 'primary', name: 'Sunspindle', cost: 0, stats: [48, 62, 68, 60], v0: 95, kg: 3.6, long: 0.75 },
+  hornet: { slot: 'primary', name: 'Swallowtail', cost: 2, stats: [36, 86, 40, 78], v0: 80, kg: 2.4, long: 0.63 },
+  breaker: { slot: 'primary', name: 'Bellmouth', cost: 2, stats: [88, 22, 24, 56], v0: 120, kg: 4.2, long: 0.66 },
+  tricore: { slot: 'primary', name: 'Three-Eye', cost: 3, stats: [58, 55, 76, 58], v0: 150, kg: 3.9, long: 0.67 },
+  farsight: { slot: 'primary', name: 'Inkneedle', cost: 4, stats: [98, 14, 100, 44], v0: 420, kg: 5.1, long: 1.33 },
+  comet: { slot: 'primary', name: 'Firecrow', cost: 5, stats: [100, 16, 60, 42], v0: 45, kg: 6.2, long: 0.82 },
   // ---------------- secondaries ----------------
-  sidekick: {
-    slot: 'secondary', name: 'Sidekick', cost: 0, stats: [52, 44, 50, 84],
-    desc: 'Trusty sidearm. Quick to draw and accurate when you pace your shots.'
-  },
-  zip: {
-    slot: 'secondary', name: 'Zip', cost: 2, stats: [32, 94, 30, 88],
-    desc: 'Pocket machine pistol. Empties its mag in a blink — make it count.'
-  },
-  verdict: {
-    slot: 'secondary', name: 'Verdict', cost: 3, stats: [82, 26, 70, 70],
-    desc: 'Heavy hand cannon. Slow, loud and final.'
-  },
+  sidekick: { slot: 'secondary', name: 'Sparrow', cost: 0, stats: [52, 44, 50, 84], v0: 85, kg: 0.9, long: 0.32 },
+  zip: { slot: 'secondary', name: 'Cicada', cost: 2, stats: [32, 94, 30, 88], v0: 75, kg: 0.8, long: 0.30 },
+  verdict: { slot: 'secondary', name: 'Gavel', cost: 3, stats: [82, 26, 70, 70], v0: 180, kg: 1.7, long: 0.37 },
   // ---------------- melee ----------------
-  shiv: {
-    slot: 'melee', name: 'Shiv', cost: 0, stats: [40, 90, 8, 100],
-    desc: 'Light combat knife. Fast slashes, and you sprint faster with it drawn.'
-  },
-  arcblade: {
-    slot: 'melee', name: 'Arcblade', cost: 3, stats: [66, 58, 12, 86],
-    desc: 'Energy sabre that lunges at your target. Two cuts decide most fights.'
-  },
-  quake: {
-    slot: 'melee', name: 'Quake Hammer', cost: 4, stats: [96, 22, 14, 60],
-    desc: 'Two-handed hammer. Slow wind-up, shockwave finish that hits everything in front.'
-  },
+  shiv: { slot: 'melee', name: 'Papercut', cost: 0, stats: [40, 90, 8, 100], kg: 0.25, long: 0.39 },
+  arcblade: { slot: 'melee', name: 'Gale Fan', cost: 3, stats: [66, 58, 12, 86], kg: 0.7, long: 0.37 },
+  quake: { slot: 'melee', name: 'Toll', cost: 4, stats: [96, 22, 14, 60], kg: 7.5, long: 1.36 },
   // ---------------- utility ----------------
-  frag: {
-    slot: 'utility', name: 'Frag Orb', cost: 0, stats: [90, 20, 50, 0],
-    desc: 'Bouncing explosive. Flush enemies out of cover.'
-  },
-  stun: {
-    slot: 'utility', name: 'Stun Orb', cost: 2, stats: [12, 20, 60, 0],
-    desc: 'Dazzles and slows everyone caught in the pulse. Follow up fast.'
-  },
-  medi: {
-    slot: 'utility', name: 'Medi-Cell', cost: 3, stats: [0, 15, 0, 0],
-    desc: 'Restores 60 health over two seconds. Break line of sight first.'
-  },
-  dash: {
-    slot: 'utility', name: 'Dash Core', cost: 3, stats: [0, 60, 0, 100],
-    desc: 'Instant burst of speed in the direction you are moving.'
-  }
+  frag: { slot: 'utility', name: 'Firecracker', cost: 0, stats: [90, 20, 50, 0], v0: 13, kg: 0.45, long: 0.16 },
+  stun: { slot: 'utility', name: 'Soul Bell', cost: 2, stats: [12, 20, 60, 0], v0: 13, kg: 0.55, long: 0.15 },
+  medi: { slot: 'utility', name: 'Tea Gourd', cost: 3, stats: [0, 15, 0, 0], kg: 0.6, long: 0.2 },
+  dash: { slot: 'utility', name: 'Paper Echo', cost: 3, stats: [0, 60, 0, 100] }
 };
 
 var SLOTS = ['primary', 'secondary', 'melee', 'utility'];
 var WEAPON_IDS = Object.keys(WEAPONS);
-for (var wi = 0; wi < WEAPON_IDS.length; wi++) {
-  var ww = WEAPONS[WEAPON_IDS[wi]], arm = ARMS[WEAPON_IDS[wi]];
+var slowest = 9, fastest = 0, wi, ww, arm;
+for (wi = 0; wi < WEAPON_IDS.length; wi++) {
+  ww = WEAPONS[WEAPON_IDS[wi]]; arm = ARMS[WEAPON_IDS[wi]];
   ww.id = WEAPON_IDS[wi];
+  ww.desc = TX.WEAPONS[ww.id].desc; ww.lore = TX.WEAPONS[ww.id].lore;      // [Chinese, English], see T.of
   for (var ak in arm) ww[ak] = arm[ak];
+  if (ww.mob) { slowest = Math.min(slowest, ww.mob); fastest = Math.max(fastest, ww.mob); }
 }
+// how fast one runs with it in hand
+for (wi = 0; wi < WEAPON_IDS.length; wi++) { ww = WEAPONS[WEAPON_IDS[wi]]; if (ww.mob) ww.stats[3] = Math.round(22 + 78 * (ww.mob - slowest) / (fastest - slowest)); }
 
-/** Finishes recolour any weapon. rarity: 0 common, 1 rare, 2 epic, 3 legendary. */
+/**
+ * Finishes: real surface techniques for the lacquered parts of a weapon. rarity 0 plain .. 3 masterpiece.
+ * body = lacquered parts, accent = metal fittings, glow = inlay and painted pattern (only the masterpieces give off a
+ * faint light of their own). own = keep the colours its maker gave it.
+ */
 var FINISHES = {
-  stock: { name: 'Factory', rarity: 0, body: 0x2c3242, accent: 0x8f9bb8, glow: 0x3fd8ff },
-  slate: { name: 'Slate', rarity: 0, body: 0x4a5266, accent: 0xc9d1e6, glow: 0xdfe8ff },
-  dune: { name: 'Dune', rarity: 0, body: 0x8a7350, accent: 0xe3cfa0, glow: 0xfff0b8 },
-  moss: { name: 'Moss', rarity: 0, body: 0x3d5238, accent: 0x9cc27a, glow: 0xc8ff7a },
-  rust: { name: 'Rust', rarity: 0, body: 0x5c3a2c, accent: 0xd98a52, glow: 0xffb45a },
-  frost: { name: 'Frost', rarity: 0, body: 0xdfe8f4, accent: 0x8ec5ef, glow: 0x8ff0ff },
-  ember: { name: 'Ember', rarity: 1, body: 0x1d1a1c, accent: 0xff6a2b, glow: 0xffb300 },
-  tide: { name: 'Tide', rarity: 1, body: 0x12305a, accent: 0x2fd3c4, glow: 0x66fff0 },
-  bloom: { name: 'Bloom', rarity: 1, body: 0xf6e9f0, accent: 0xff6fae, glow: 0xff9fd0 },
-  volt: { name: 'Volt', rarity: 1, body: 0x1b1b1f, accent: 0xffe033, glow: 0xfff566 },
-  nebula: { name: 'Nebula', rarity: 2, body: 0x2a1458, accent: 0x9b5cff, glow: 0x4ff0ff },
-  magma: { name: 'Magma', rarity: 2, body: 0x2a0d0d, accent: 0xff3b2b, glow: 0xffa21f },
-  aurora: { name: 'Aurora', rarity: 2, body: 0x0e3340, accent: 0x38f5a2, glow: 0xc38bff },
-  solaris: { name: 'Solaris', rarity: 3, body: 0xfff6e0, accent: 0xffc531, glow: 0xfff1a8 },
-  voidstar: { name: 'Voidstar', rarity: 3, body: 0x08080e, accent: 0xff2fb0, glow: 0xff6bff },
-  // earned, never found in Capsules
-  warden: { name: 'Warden', rarity: 2, body: 0x1c2236, accent: 0xe8eefc, glow: 0x7cc4ff, excl: 'story' },
-  prism: { name: 'Prism', rarity: 2, body: 0xf2f6ff, accent: 0x7af0e0, glow: 0xff8ad8, excl: 'season' },
-  starforged: { name: 'Starforged', rarity: 3, body: 0x10142c, accent: 0xffd76a, glow: 0x9ff4ff, excl: 'season' }
+  stock: { name: "Maker's Own", rarity: 0, body: 0x8f2a1e, accent: 0xb48a46, glow: 0xd9b46a, own: 1 },
+  slate: { name: 'Black Lacquer', rarity: 0, body: 0x1d1a1a, accent: 0x8a857c, glow: 0x5f5950 },
+  dune: { name: 'Bamboo Skin', rarity: 0, body: 0xb3975a, accent: 0x7d6236, glow: 0xdcc88e },
+  moss: { name: 'Old Verdigris', rarity: 0, body: 0x4f7466, accent: 0x8a6a3e, glow: 0x9dc4b1 },
+  rust: { name: 'Vermilion Lacquer', rarity: 0, body: 0xa82b1c, accent: 0xb98f47, glow: 0xd8ae62 },
+  frost: { name: 'Frosted Silver', rarity: 0, body: 0xb4b8ba, accent: 0xd9dcdd, glow: 0xeef0ef },
+  ember: { name: 'Gilt Black', rarity: 1, body: 0x171314, accent: 0xc2933e, glow: 0xe0b45c },
+  tide: { name: 'Blue Calico', rarity: 1, body: 0x24416c, accent: 0xa9a79b, glow: 0xdde3e4 },
+  bloom: { name: 'Fallen Plum', rarity: 1, body: 0xcf9d95, accent: 0xb28552, glow: 0xf4ddd4 },
+  volt: { name: 'Amber Lacquer', rarity: 1, body: 0xbd7a22, accent: 0x7f5730, glow: 0xf0c469 },
+  nebula: { name: 'Mother-of-Pearl', rarity: 2, body: 0x1a1820, accent: 0xb3aebb, glow: 0xa9d0cb },
+  magma: { name: 'Carved Cinnabar', rarity: 2, body: 0x97201a, accent: 0xb2873a, glow: 0xd2604a },
+  aurora: { name: 'Celadon', rarity: 2, body: 0x8bb09c, accent: 0xb1965c, glow: 0xd6e4d2 },
+  solaris: { name: 'Gold Leaf', rarity: 3, body: 0xc99a3b, accent: 0xe3c680, glow: 0xffe3a0 },
+  voidstar: { name: 'Star Glaze', rarity: 3, body: 0x10131f, accent: 0x857446, glow: 0x6f9fd8 },
+  // earned, never found in cases
+  warden: { name: 'Gold-Mended', rarity: 2, body: 0x3b3431, accent: 0xd3a850, glow: 0xf0cd80, excl: 'story' },
+  prism: { name: 'Blue & White', rarity: 2, body: 0xe9ebe6, accent: 0x9aa2a8, glow: 0x33579c, excl: 'season' },
+  starforged: { name: 'Foldfire', rarity: 3, body: 0x1c1213, accent: 0xdcab4e, glow: 0xff7f3a, excl: 'season' }
 };
 var FINISH_IDS = Object.keys(FINISHES);
 for (var fi = 0; fi < FINISH_IDS.length; fi++) FINISHES[FINISH_IDS[fi]].id = FINISH_IDS[fi];
 
+/** col reads on paper, hi on dark ground */
 var RARITY = [
-  { name: 'Common', col: 0x9fb0d4, odds: 0.60, dupe: 50 },
-  { name: 'Rare', col: 0x3fb0ff, odds: 0.28, dupe: 120 },
-  { name: 'Epic', col: 0xb46bff, odds: 0.10, dupe: 300 },
-  { name: 'Legendary', col: 0xffc531, odds: 0.02, dupe: 800 }
+  { name: 'Plain', col: 0x75644f, hi: 0xcdbd9f, odds: 0.60, dupe: 50 },
+  { name: 'Fine', col: 0x2f5d7e, hi: 0x8fbcd6, odds: 0.28, dupe: 120 },
+  { name: 'Rare', col: 0x733f7a, hi: 0xc79ad0, odds: 0.10, dupe: 300 },
+  { name: 'Masterpiece', col: 0x9a6a12, hi: 0xf0c869, odds: 0.02, dupe: 800 }
 ];
 
 var CAPSULE_COST = 400;
 
-/** Striker (avatar) colour schemes. */
+/** Robe dyes: body = robe, trim = lining and paper scraps (the scarf keeps the colours of the house). own = the colours of the courier's own house. */
 var PALETTES = {
-  glacier: { name: 'Glacier', body: 0xe6ecf5, trim: 0x55617f, cost: 0 },
-  onyx: { name: 'Onyx', body: 0x2a2e3c, trim: 0x8892ad, cost: 300 },
-  citrus: { name: 'Citrus', body: 0xffd23f, trim: 0x3b3320, cost: 300 },
-  rose: { name: 'Rose', body: 0xff8fb5, trim: 0x5a2a45, cost: 450 },
-  jade: { name: 'Jade', body: 0x4fd6a0, trim: 0x1f4a44, cost: 450 },
-  royal: { name: 'Royal', body: 0x6b4fd8, trim: 0xf2c94c, cost: 600 },
+  glacier: { name: 'House Colours', body: 0x37302e, trim: 0xb3301f, cost: 0, own: 1 },
+  onyx: { name: 'Pine Soot', body: 0x222025, trim: 0x8b8175, cost: 300 },
+  citrus: { name: 'Gardenia', body: 0xc9922a, trim: 0x54361f, cost: 300 },
+  rose: { name: 'Madder', body: 0x8c2f32, trim: 0xdcb48a, cost: 450 },
+  jade: { name: 'Young Bamboo', body: 0x56745a, trim: 0xd8cca2, cost: 450 },
+  royal: { name: 'Gromwell', body: 0x54406c, trim: 0xc49d49, cost: 600 },
   // earned, not for sale
-  dawn: { name: 'Dawn', body: 0xffb27a, trim: 0x3a2a5c, cost: 0, excl: 'season' },
-  zenith: { name: 'Zenith', body: 0x14182e, trim: 0xffd76a, cost: 0, excl: 'story' }
+  dawn: { name: 'Morning Glow', body: 0xcf8264, trim: 0x3c3a63, cost: 0, excl: 'season' },
+  zenith: { name: 'One Robe', body: 0xece1cf, trim: 0xa03038, cost: 0, excl: 'story' }
 };
 var PALETTE_IDS = Object.keys(PALETTES);
 
-/** Rating tiers. */
+/** The two houses of couriers. Team a wears the player's choice, team b the other one. */
+var COURIERS = {
+  ibis: { id: 'ibis', name: 'Ibis', body: 0x37302e, trim: 0xb3301f, desc: TX.COURIERS.ibis.desc },
+  hart: { id: 'hart', name: 'Hart', body: 0x2c3150, trim: 0x7d5a98, desc: TX.COURIERS.hart.desc }
+};
+var COURIER_IDS = ['ibis', 'hart'];
+
+/** Rating tiers: the tally a courier is trusted with. col reads on paper, hi on dark ground. */
 var TIERS = [
-  { name: 'Spark', min: 0, col: 0x9fb0d4 },
-  { name: 'Ember', min: 300, col: 0xff9a3d },
-  { name: 'Blaze', min: 600, col: 0xff5263 },
-  { name: 'Storm', min: 900, col: 0x3fb0ff },
-  { name: 'Nova', min: 1200, col: 0xb46bff },
-  { name: 'Zenith', min: 1500, col: 0x51f5a1 },
-  { name: 'Apex', min: 1800, col: 0xffc531 }
+  { name: 'Bamboo Tally', min: 0, col: 0x5f7038, hi: 0xb9c98a },
+  { name: 'Iron Tally', min: 300, col: 0x5b5a58, hi: 0xb8b7b3 },
+  { name: 'Bronze Tally', min: 600, col: 0x8a5526, hi: 0xe0a873 },
+  { name: 'Silver Tally', min: 900, col: 0x5d6b74, hi: 0xd3dde2 },
+  { name: 'Gold Tally', min: 1200, col: 0x94690f, hi: 0xf0cb70 },
+  { name: 'Jade Tally', min: 1500, col: 0x2f7257, hi: 0x9fdcbd },
+  { name: 'Crane Tally', min: 1800, col: 0xa92b1d, hi: 0xff9a7c }
 ];
 
 function tierOf(rating) {
@@ -158,12 +133,12 @@ function tierOf(rating) {
     next = tier.min + (div + 1) * span;
     prog = (rating - (tier.min + div * span)) / span;
   }
-  return { index: t, name: tier.name, col: tier.col, div: div, label: tier.name + (t < TIERS.length - 1 ? ' ' + ['I', 'II', 'III'][div] : ''), roman: t < TIERS.length - 1 ? ' ' + ['I', 'II', 'III'][div] : '', next: next, prog: prog };
+  return { index: t, name: tier.name, col: tier.col, hi: tier.hi, div: div, label: tier.name + (t < TIERS.length - 1 ? ' ' + ['I', 'II', 'III'][div] : ''), roman: t < TIERS.length - 1 ? ' ' + ['I', 'II', 'III'][div] : '', next: next, prog: prog };
 }
 
 function xpForLevel(lvl) { return Math.min(2400, 260 + (lvl - 1) * 110); }
 
-/** Reward granted when reaching `lvl`. */
+/** Reward granted when reaching `lvl` (shards = Stardust, cores = Maker's Seals, capsules = lacquer cases). */
 function levelReward(lvl) {
   var r = { shards: 100 + Math.min(300, lvl * 10), cores: 1, capsules: 0 };
   if (lvl % 3 === 0) r.capsules = 1;
@@ -172,109 +147,84 @@ function levelReward(lvl) {
 }
 
 var MODES = {
-  duel: { name: 'Duel', tag: '1v1', team: 1, target: 5, desc: 'One on one. First to 5 rounds.' },
-  doubles: { name: 'Doubles', tag: '2v2', team: 2, target: 4, desc: 'You and an AI wingmate. First to 4 rounds.' },
-  trios: { name: 'Trios', tag: '3v3', team: 3, target: 4, desc: 'Full squad brawl. First to 4 rounds.' }
+  duel: { name: 'Duel', tag: '1v1', team: 1, target: 5 },
+  doubles: { name: 'Doubles', tag: '2v2', team: 2, target: 4 },
+  trios: { name: 'Trios', tag: '3v3', team: 3, target: 4 }
 };
 var MODE_IDS = ['duel', 'doubles', 'trios'];
 // special playlists (not part of the ranked rotation)
-MODES.arcade = { name: 'Arcade', tag: '2v2', team: 2, target: 3, desc: 'Today\'s twist on the rules. First to 3 rounds.', special: true };
-MODES.story = { name: 'Ascent', tag: '1v1', team: 1, target: 3, desc: 'Duel a Warden. First to 3 rounds.', special: true };
+MODES.arcade = { name: "Today's Twist", tag: '2v2', team: 2, target: 3, special: true };
+MODES.story = { name: 'The Letter of Eight Folds', tag: '1v1', team: 1, target: 3, special: true };
 
 /**
- * Medals: feats that pay bonus XP during a match. tier 1..3 picks the fanfare.
+ * Honours: feats that pay bonus XP during a match. tier 1..3 picks the fanfare and the ink: black, cinnabar, gold.
+ * desc = what it is given for, just as _killMedals and _roundMedals in events.js decide it.
  */
 var MEDALS = {
-  first: { name: 'First Strike', tier: 1, xp: 10, icon: 'bolt', col: 0x3fe0ff },
-  head: { name: 'Sharpshooter', tier: 1, xp: 8, icon: 'head', col: 0xffc531 },
-  boom: { name: 'Blast Radius', tier: 1, xp: 10, icon: 'orb', col: 0xff9a3d },
-  shard: { name: 'Shard Taker', tier: 1, xp: 10, icon: 'shard', col: 0x9ff4ff },
-  sky: { name: 'Skyshot', tier: 2, xp: 15, icon: 'jump', col: 0x7cc4ff },
-  long: { name: 'Longshot', tier: 2, xp: 15, icon: 'aim', col: 0x7cc4ff },
-  close: { name: 'Close Call', tier: 2, xp: 15, icon: 'plus', col: 0x51f5a1 },
-  blade: { name: 'Up Close', tier: 2, xp: 15, icon: 'blade', col: 0xff8ad8 },
-  surge: { name: 'Supercharged', tier: 2, xp: 15, icon: 'star', col: 0xffd76a },
-  payback: { name: 'Payback', tier: 2, xp: 15, icon: 'swap', col: 0xff5263 },
-  flawless: { name: 'Flawless', tier: 2, xp: 20, icon: 'check', col: 0x51f5a1 },
-  double: { name: 'Double Down', tier: 2, xp: 20, icon: 'fire', col: 0xff9a3d },
-  fire: { name: 'On Fire', tier: 2, xp: 20, icon: 'flame', col: 0xff9a3d },
-  triple: { name: 'Triple Threat', tier: 3, xp: 40, icon: 'fire', col: 0xff5263 },
-  unstop: { name: 'Unstoppable', tier: 3, xp: 40, icon: 'flame', col: 0xff5263 },
-  clutch: { name: 'Clutch', tier: 3, xp: 35, icon: 'crown', col: 0xffc531 },
-  ace: { name: 'Ace', tier: 3, xp: 40, icon: 'crown', col: 0xffc531 },
-  comeback: { name: 'Comeback', tier: 3, xp: 40, icon: 'up', col: 0xb46bff }
+  first: { name: 'First Strike', desc: 'In teams, make the first fold of a round', tier: 1, xp: 10, icon: 'bolt' },
+  head: { name: 'Bullseye', desc: 'Fold a rival with a hit to the mask', tier: 1, xp: 8, icon: 'head' },
+  boom: { name: 'Thunderclap', desc: 'Fold a rival with a blast', tier: 1, xp: 10, icon: 'orb' },
+  shard: { name: 'Crane Catcher', desc: 'Touch a Golden Crane, or bring it down', tier: 1, xp: 10, icon: 'crane' },
+  sky: { name: 'Mid-Air', desc: 'Fold a rival while in the air', tier: 2, xp: 15, icon: 'jump' },
+  long: { name: 'A Hundred Paces', desc: 'Fold a rival over 20 metres away', tier: 2, xp: 15, icon: 'aim' },
+  close: { name: 'By a Thread', desc: 'Fold a rival with a fifth of your health or less', tier: 2, xp: 15, icon: 'plus' },
+  blade: { name: 'Up Close', desc: 'Fold a rival with a melee weapon', tier: 2, xp: 15, icon: 'blade' },
+  surge: { name: 'On the Wing', desc: "Fold a rival while you have the crane's favour", tier: 2, xp: 15, icon: 'crane' },
+  payback: { name: 'Return to Sender', desc: 'In teams, fold the rival who last folded you', tier: 2, xp: 15, icon: 'letter' },
+  flawless: { name: 'Not a Crease', desc: 'Win a round without a scratch', tier: 2, xp: 20, icon: 'fold' },
+  double: { name: 'Double Fold', desc: 'Fold two rivals within 4.5 seconds', tier: 2, xp: 20, icon: 'fire' },
+  fire: { name: 'On Fire', desc: 'Fold three rivals without being folded', tier: 2, xp: 20, icon: 'flame' },
+  triple: { name: 'Triple Fold', desc: 'Fold three rivals within 4.5 seconds', tier: 3, xp: 40, icon: 'fire' },
+  unstop: { name: 'Unstoppable', desc: 'Fold five rivals without being folded', tier: 3, xp: 40, icon: 'flame' },
+  clutch: { name: 'Against the Odds', desc: 'Win a round as the last of your side', tier: 3, xp: 35, icon: 'water' },
+  ace: { name: 'Clean Sweep', desc: 'In teams, fold every rival of a round yourself', tier: 3, xp: 40, icon: 'crown' },
+  comeback: { name: 'Turned Tide', desc: 'Come back from far behind and win', tier: 3, xp: 40, icon: 'up' }
 };
 var MEDAL_IDS = Object.keys(MEDALS);
 for (var mi = 0; mi < MEDAL_IDS.length; mi++) MEDALS[MEDAL_IDS[mi]].id = MEDAL_IDS[mi];
 
-/** Overdrive: the buff a fallen star shard gives to whoever grabs it. */
+/** Overdrive ("the crane's favour"): the buff the Golden Crane gives to whoever catches it. */
 var OVERDRIVE = { time: 8, dmg: 1.25, speed: 1.12, heal: 30 };
 
 /**
- * Mutators bend the rules of a match. Arcade plays one per day; some story chapters use them too.
- * gravity / speed / dmg / reload are multipliers, leech heals a share of damage dealt,
- * shardEvery (s) makes star shards rain, primary forces everyone's primary weapon, hs scales headshots.
+ * Twists on the rules: name, text and icon. "Today's Twist" plays one per day, some story chapters use them too.
+ * What each of them changes is set in RULES in events.js under the same (old) ids.
  */
 var MUTATORS = {
-  lowgrav: { name: 'Low Gravity', desc: 'Jumps carry you across the arena.', icon: 'jump', gravity: 0.45 },
-  glass: { name: 'Glass Cannon', desc: 'Every hit deals double damage.', icon: 'fire', dmg: 2 },
-  storm: { name: 'Shard Storm', desc: 'Star shards rain down all round long.', icon: 'shard', shardEvery: 6 },
-  turbo: { name: 'Turbo', desc: 'Everyone moves and reloads faster.', icon: 'bolt', speed: 1.28, reload: 0.6 },
-  leech: { name: 'Leech', desc: 'Dealing damage heals you.', icon: 'plus', leech: 0.35 },
-  rockets: { name: 'Rocket Rumble', desc: 'Launchers for everyone, in low gravity.', icon: 'orb', gravity: 0.6, primary: 'comet' },
-  hunter: { name: 'Headhunter', desc: 'Headshots hit much harder.', icon: 'head', hs: 1.8 }
+  lowgrav: { name: 'Mountain Wind', desc: 'A gale sweeps the court. Darts drift, so aim upwind.', icon: 'wind' },
+  glass: { name: 'Thin Paper', desc: 'Everyone is folded from thin paper. Every hit counts double.', icon: 'fold' },
+  storm: { name: 'Flight of Cranes', desc: 'One Golden Crane after another, all round long.', icon: 'crane' },
+  turbo: { name: 'Light Packs', desc: 'No luggage today. Everyone moves and reloads faster.', icon: 'bolt' },
+  leech: { name: 'Second Wind', desc: 'Every hit you land gives you back some of your strength.', icon: 'gourd' },
+  rockets: { name: 'Night of Firecrows', desc: 'A Firecrow for everyone. Keep off the walls.', icon: 'orb' },
+  hunter: { name: 'Between the Eyes', desc: 'Hits to the mask count for far more.', icon: 'head' }
 };
 var ARCADE = ['lowgrav', 'glass', 'storm', 'turbo', 'leech', 'rockets', 'hunter'];
 function arcadeOf(dayNumber) { return ARCADE[((dayNumber % ARCADE.length) + ARCADE.length) % ARCADE.length]; }
 
-/** Story: opening lines, then eight Warden duels. */
-var EPILOGUE = [
-  'The Heartshard is home. Driftwood climbs back into the light.',
-  'The Wardens saved a ninth seat for you. The Aerie is watching what you do next.'
-];
-var PROLOGUE = [
-  'High above the clouds drifts the Aerie: a ring of islands held up by shards of a fallen star.',
-  'Each season the star sheds new shards. Wherever they land, Strikers duel to claim them.',
-  'Your home island, Driftwood, is sinking. Its last shard is fading.',
-  'Climb the Ascent. Beat the eight Wardens. Bring a Heartshard home.'
-];
+/** Story: eight duels, one fold of the letter each. The lines are in texts.js. */
 var STORY = [
-  { name: 'The Gate', warden: 'Pip', title: 'Gatekeeper', map: 'court', skill: 0.07, palette: 'citrus', mut: '',
-    loadout: { primary: 'pulsar', secondary: 'sidekick', melee: 'shiv', utility: 'frag' },
-    intro: 'A rookie from Driftwood? Nobody gets past the gate on the first try.',
-    win: 'Huh. The gate is open. Do not make me regret it.', reward: { shards: 200, cores: 1 } },
-  { name: 'Hot Metal', warden: 'Brasa', title: 'Forge Warden', map: 'foundry', skill: 0.2, palette: 'onyx', mut: '',
-    loadout: { primary: 'breaker', secondary: 'zip', melee: 'quake', utility: 'frag' },
-    intro: 'The Foundry forges Strikers or breaks them. Let us see which you are.',
-    win: 'Tempered, not broken. Go on, then.', reward: { shards: 250, capsules: 1 } },
-  { name: 'Weightless', warden: 'Lumen', title: 'Keeper of the Hollow', map: 'hollow', skill: 0.3, palette: 'jade', mut: 'lowgrav',
-    loadout: { primary: 'hornet', secondary: 'sidekick', melee: 'arcblade', utility: 'dash' },
-    intro: 'In the Hollow even gravity lets go. Try to keep up.',
-    win: 'You dance well in the dark.', reward: { shards: 300, cores: 1 } },
-  { name: 'Starfall', warden: 'Tessel', title: 'The Tactician', map: 'court', skill: 0.42, palette: 'royal', mut: 'storm',
-    loadout: { primary: 'tricore', secondary: 'verdict', melee: 'shiv', utility: 'stun' },
-    intro: 'Shards fall where I say they fall. Adapt, or lose.',
-    win: 'You adapted. That is all the Ascent asks.', reward: { shards: 300, finish: 'warden' } },
-  { name: 'Redline', warden: 'Vex', title: 'The Blur', map: 'foundry', skill: 0.52, palette: 'rose', mut: 'turbo',
-    loadout: { primary: 'hornet', secondary: 'zip', melee: 'arcblade', utility: 'dash' },
-    intro: 'Blink and you will miss me. You will miss me anyway.',
-    win: 'Fine. You are fast. I will say it once.', reward: { shards: 350, cores: 2 } },
-  { name: 'Long Shadows', warden: 'Orrin', title: 'The Long Eye', map: 'hollow', skill: 0.62, palette: 'onyx', mut: 'hunter',
-    loadout: { primary: 'farsight', secondary: 'verdict', melee: 'shiv', utility: 'medi' },
-    intro: 'I saw you coming three islands away.',
-    win: 'A clean shot ends every story. Yours is not over.', reward: { shards: 400, capsules: 1 } },
-  { name: 'Thunderhead', warden: 'Kaida', title: 'Stormcaller', map: 'court', skill: 0.74, palette: 'glacier', mut: 'glass',
-    loadout: { primary: 'comet', secondary: 'verdict', melee: 'quake', utility: 'frag' },
-    intro: 'One mistake. That is all the storm needs.',
-    win: 'The sky bows to you today, Striker.', reward: { shards: 450, cores: 2 } },
-  { name: 'Zenith', warden: 'Zenith', title: 'First of the Aerie', map: 'hollow', skill: 0.88, palette: 'zenith', mut: 'storm',
-    loadout: { primary: 'tricore', secondary: 'verdict', melee: 'arcblade', utility: 'medi' },
-    intro: 'I climbed from Driftwood once, too. Show me our island still breeds Strikers.',
-    win: 'Take the Heartshard home. Then come back: the Aerie needs a ninth Warden.', reward: { shards: 800, cores: 3, capsules: 2, palette: 'zenith' } }
+  { name: 'At the Gate', warden: 'Xiaoman', title: 'Gate Apprentice', map: 'court', skill: -0.45, palette: 'citrus', mut: '',
+    loadout: { primary: 'pulsar', secondary: 'sidekick', melee: 'shiv', utility: 'frag' }, reward: { shards: 200, cores: 1 } },
+  { name: 'An Old Dye', warden: 'Madam Qian', title: 'Master Dyer', map: 'foundry', skill: -0.35, palette: 'rose', mut: '',
+    loadout: { primary: 'breaker', secondary: 'zip', melee: 'quake', utility: 'frag' }, reward: { shards: 250, capsules: 1 } },
+  { name: 'A Lantern Left Lit', warden: 'Tingxue', title: 'Lantern Keeper', map: 'hollow', skill: -0.1, palette: 'jade', mut: 'lowgrav',
+    loadout: { primary: 'hornet', secondary: 'sidekick', melee: 'arcblade', utility: 'dash' }, reward: { shards: 300, cores: 1 } },
+  { name: 'The Unfinished Game', warden: 'Luozi', title: 'Go Player', map: 'court', skill: 0.15, palette: 'royal', mut: 'storm',
+    loadout: { primary: 'tricore', secondary: 'verdict', melee: 'shiv', utility: 'stun' }, reward: { shards: 300, finish: 'warden' } },
+  { name: 'Outrunning the Wind', warden: 'Chiyu', title: 'Fastest in Saffron', map: 'foundry', skill: 0.35, palette: 'dawn', mut: 'turbo',
+    loadout: { primary: 'hornet', secondary: 'zip', melee: 'arcblade', utility: 'dash' }, reward: { shards: 350, cores: 2 } },
+  { name: 'The Wrong Drawer', warden: 'Mo Shou', title: 'Keeper of Letters', map: 'hollow', skill: 0.5, palette: 'onyx', mut: 'hunter',
+    loadout: { primary: 'farsight', secondary: 'verdict', melee: 'shiv', utility: 'medi' }, reward: { shards: 400, capsules: 1 } },
+  { name: 'The Silent Bell', warden: 'Zhenyue', title: 'Bell Striker', map: 'court', skill: 0.7, palette: 'citrus', mut: 'glass',
+    loadout: { primary: 'comet', secondary: 'verdict', melee: 'quake', utility: 'frag' }, reward: { shards: 450, cores: 2 } },
+  { name: 'Plum Blossom Night', warden: 'Wenren Ji', title: 'Master of the Bell', map: 'hollow', skill: 0.88, palette: 'zenith', mut: 'storm',
+    loadout: { primary: 'tricore', secondary: 'verdict', melee: 'arcblade', utility: 'medi' }, reward: { shards: 800, cores: 3, capsules: 2, palette: 'zenith' } }
 ];
+for (var si = 0; si < STORY.length; si++) for (var tk in TX.CHAPTERS[si]) STORY[si][tk] = TX.CHAPTERS[si][tk];
 
-/** Season road: free rewards for XP earned in any mode. It never expires. */
-var SEASON = { id: 's1', name: 'First Light', per: 420, tiers: [] };
+/** The Foldfire Book: free rewards for XP earned in any mode. It never expires. */
+var SEASON = { id: 's1', name: 'Foldfire', per: 420, tiers: [] };
 (function () {
   for (var i = 1; i <= 30; i++) {
     var r;
@@ -294,34 +244,37 @@ var MISSIONS = [
   { id: 'win1', type: 'wins', goal: 1, text: 'Win {n} match', shards: 140, xp: 200 },
   { id: 'play3', type: 'matches', goal: 3, text: 'Play {n} matches', shards: 150, xp: 220 },
   { id: 'rounds6', type: 'rounds', goal: 6, text: 'Win {n} rounds', shards: 150, xp: 220 },
-  { id: 'elim10', type: 'kills', goal: 10, text: 'Get {n} eliminations', shards: 160, xp: 240 },
-  { id: 'elim18', type: 'kills', goal: 18, text: 'Get {n} eliminations', shards: 240, xp: 340 },
-  { id: 'head4', type: 'headshots', goal: 4, text: 'Get {n} headshot eliminations', shards: 220, xp: 320 },
+  { id: 'elim10', type: 'kills', goal: 10, text: 'Beat {n} rivals', shards: 160, xp: 240 },
+  { id: 'elim18', type: 'kills', goal: 18, text: 'Beat {n} rivals', shards: 240, xp: 340 },
+  { id: 'head4', type: 'headshots', goal: 4, text: 'Beat {n} rivals with a hit to the mask', shards: 220, xp: 320 },
   { id: 'dmg2k', type: 'damage', goal: 2000, text: 'Deal {n} damage', shards: 170, xp: 240 },
-  { id: 'prim6', type: 'kills_primary', goal: 6, text: 'Get {n} eliminations with a primary', shards: 150, xp: 220 },
-  { id: 'sec4', type: 'kills_secondary', goal: 4, text: 'Get {n} eliminations with a secondary', shards: 200, xp: 280 },
-  { id: 'melee2', type: 'kills_melee', goal: 2, text: 'Get {n} melee eliminations', shards: 240, xp: 320 },
-  { id: 'util3', type: 'utility', goal: 3, text: 'Use your utility {n} times', shards: 120, xp: 180 },
-  { id: 'flawless', type: 'flawless', goal: 1, text: 'Win a round without taking damage', shards: 200, xp: 260 },
+  { id: 'prim6', type: 'kills_primary', goal: 6, text: 'Beat {n} rivals with your primary weapon', shards: 150, xp: 220 },
+  { id: 'sec4', type: 'kills_secondary', goal: 4, text: 'Beat {n} rivals with your secondary weapon', shards: 200, xp: 280 },
+  { id: 'melee2', type: 'kills_melee', goal: 2, text: 'Beat {n} rivals up close', shards: 240, xp: 320 },
+  { id: 'util3', type: 'utility', goal: 3, text: 'Use your tool {n} times', shards: 120, xp: 180 },
+  { id: 'flawless', type: 'flawless', goal: 1, text: 'Win a round without a scratch', shards: 200, xp: 260 },
   { id: 'streak2', type: 'wins', goal: 3, text: 'Win {n} matches', shards: 320, xp: 420 },
-  { id: 'shard2', type: 'shards', goal: 2, text: 'Grab {n} star shards', shards: 180, xp: 260 },
-  { id: 'medal6', type: 'medals', goal: 6, text: 'Earn {n} medals', shards: 200, xp: 280 }
+  { id: 'shard2', type: 'shards', goal: 2, text: 'Catch {n} Golden Cranes', shards: 180, xp: 260 },
+  { id: 'medal6', type: 'medals', goal: 6, text: 'Earn {n} honours', shards: 200, xp: 280 }
 ];
 
 var DAILY_LOGIN = [
   { shards: 100 }, { cores: 1 }, { shards: 200 }, { capsules: 1 }, { shards: 300 }, { cores: 2 }, { capsules: 1, shards: 500 }
 ];
 
-var BOT_NAMES = ['Kestrel', 'Vanta', 'Juno', 'Orbit', 'Pixel', 'Mako', 'Nyx', 'Rook', 'Echo', 'Zephyr', 'Tango', 'Onyx', 'Halo', 'Quill',
-  'Bramble', 'Cinder', 'Dax', 'Fable', 'Glint', 'Havoc', 'Iris', 'Jinx', 'Koda', 'Lumen', 'Moxie', 'Nova', 'Opal', 'Pike', 'Riven', 'Sable',
-  'Talon', 'Umbra', 'Vex', 'Wren', 'Xeno', 'Yara', 'Zed', 'Astra', 'Bolt', 'Comet', 'Drift', 'Ember', 'Flux', 'Ghost', 'Hex'];
+/** Road names of the AI couriers; shown through T() */
+var BOT_NAMES = ['Kestrel', 'Thrush', 'Magpie', 'Heron', 'Oriole', 'Skylark', 'Old Crow', 'White Egret', 'Night Heron', 'Swift',
+  'Juniper', 'Old Pine', 'Sweet Olive', 'Wild Ginger', 'Reed Flute', 'Water Chestnut', 'Lotus Root', 'Maple', 'Bitter Tea', 'Persimmon',
+  'First Snow', 'Late Frost', 'Drizzle', 'Thaw', 'South Wind', 'Morning Star', 'Thin Mist', 'Harvest Moon', 'Dew', 'Long Night',
+  'Paper Kite', 'Inkstone', 'Straw Hat', 'Oil Lamp', 'Bamboo Raft', 'Copper Coin', 'Wax Seal', 'Clay Whistle', 'Tea Smoke', 'Stone Lion'];
 
 var MAPS = {
-  court: { name: 'Crystal Court', desc: 'A sunlit sky plaza around a singing shard.' },
-  foundry: { name: 'Sunset Foundry', desc: 'Cargo stacks and catwalks above the clouds.' },
-  hollow: { name: 'Neon Hollow', desc: 'A midnight arena lit by glowing rails.' }
+  court: { name: 'Whitebell Pass' }, foundry: { name: 'Saffron Works' }, hollow: { name: 'Moonfall Orchard' }
 };
+for (var mk in MAPS) { MAPS[mk].desc = TX.COURTS[mk].desc; MAPS[mk].lore = TX.COURTS[mk].lore; MAPS[mk].tip = TX.COURTS[mk].tip; }
 var MAP_IDS = ['court', 'foundry', 'hollow'];
+/** The stamp of each court; a picture, so it is the same in both languages */
+var COURT_SEAL = { court: '白钟', foundry: '番红', hollow: '月落' };
 
 /** Age rating mark shown on the title screen (China's 适龄提示). Keep in step with the rating chosen in the WeChat console. */
 var AGE_RATING = '12+';
@@ -329,11 +282,11 @@ var AGE_RATING = '12+';
 module.exports = {
   AGE_RATING: AGE_RATING,
   MEDALS: MEDALS, MEDAL_IDS: MEDAL_IDS, OVERDRIVE: OVERDRIVE, MUTATORS: MUTATORS, ARCADE: ARCADE, arcadeOf: arcadeOf,
-  PROLOGUE: PROLOGUE, EPILOGUE: EPILOGUE, STORY: STORY, SEASON: SEASON,
+  PROLOGUE: TX.PROLOGUE, EPILOGUE: TX.EPILOGUE, TIPS: TX.TIPS, STORY: STORY, SEASON: SEASON,
   MAX_HP: MAX_HP, WEAPONS: WEAPONS, WEAPON_IDS: WEAPON_IDS, SLOTS: SLOTS,
   FINISHES: FINISHES, FINISH_IDS: FINISH_IDS, RARITY: RARITY, CAPSULE_COST: CAPSULE_COST,
-  PALETTES: PALETTES, PALETTE_IDS: PALETTE_IDS,
+  PALETTES: PALETTES, PALETTE_IDS: PALETTE_IDS, COURIERS: COURIERS, COURIER_IDS: COURIER_IDS,
   TIERS: TIERS, tierOf: tierOf, xpForLevel: xpForLevel, levelReward: levelReward,
   MODES: MODES, MODE_IDS: MODE_IDS, MISSIONS: MISSIONS, DAILY_LOGIN: DAILY_LOGIN,
-  BOT_NAMES: BOT_NAMES, MAPS: MAPS, MAP_IDS: MAP_IDS
+  BOT_NAMES: BOT_NAMES, MAPS: MAPS, MAP_IDS: MAP_IDS, COURT_SEAL: COURT_SEAL
 };

@@ -1,0 +1,76 @@
+# Builds the iOS app of shardfall/ios on a Mac of GitHub and lets it play by itself in an iPhone simulator.
+# A tag ios-<anything> also signs it and uploads it to App Store Connect; that needs the secrets and variables named in
+# shardfall/docs/appstore-publish-sop.md. Without them only the first job runs.
+name: SHARDFALL iOS
+on:
+  push:
+    branches: ['claude/busy-thompson-7ei4yr']
+    paths: ['shardfall/ios/**', 'shardfall/minigame/**', 'shardfall/preview/**', '.github/workflows/shardfall-ios.yml']
+    tags: ['ios-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shardfall-ios-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PROJECT: shardfall/ios/SHARDFALL.xcodeproj
+jobs:
+  try:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: shardfall }
+      - name: Newest Xcode 26 or later
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app | grep -vi beta | sort -V | tail -1)"
+          echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ')"
+      - name: Build for the store without signing it, to see that a release compiles
+        run: |
+          set -o pipefail
+          xcodebuild build -project $PROJECT -scheme SHARDFALL -configuration Release -destination 'generic/platform=iOS' -derivedDataPath out/device CODE_SIGNING_ALLOWED=NO 2>&1 | tee device.log | grep -E "error:|warning:|BUILD" || { tail -40 device.log; exit 1; }
+          A=out/device/Build/Products/Release-iphoneos/SHARDFALL.app
+          ls "$A" "$A/www"
+          test -f "$A/PrivacyInfo.xcprivacy" && test -f "$A/www/sub/arms/arms.bin" && test -f "$A/Assets.car"
+          echo "::notice title=App::$(du -sh "$A" | cut -f1), $(/usr/libexec/PlistBuddy -c 'Print DTPlatformName' -c 'Print DTSDKName' -c 'Print MinimumOSVersion' "$A/Info.plist" | tr '\n' ' ')"
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild build -project $PROJECT -scheme SHARDFALL -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath out/sim CODE_SIGNING_ALLOWED=NO 2>&1 | tee sim.log | grep -E "error:|warning:|BUILD" || { tail -40 sim.log; exit 1; }
+      - name: Play
+        run: sh shardfall/ios/rehearse.sh out/sim/Build/Products/Debug-iphonesimulator/SHARDFALL.app out/pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: out/pictures, if-no-files-found: ignore }
+
+  store:
+    if: startsWith(github.ref, 'refs/tags/ios-')
+    needs: try
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      TEAM: ${{ vars.APPLE_TEAM_ID }}
+      BUNDLE: ${{ vars.APP_BUNDLE_ID }}
+      KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+      ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: shardfall }
+      - name: Archive, sign and upload
+        env:
+          KEY: ${{ secrets.APPSTORE_KEY_P8 }}
+        run: |
+          set -eo pipefail
+          for v in TEAM BUNDLE KEY_ID ISSUER KEY; do [ -n "$(printenv $v)" ] || { echo "::error::$v is not set, see shardfall/docs/appstore-publish-sop.md"; exit 1; }; done
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app | grep -vi beta | sort -V | tail -1)"
+          K="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"; trap 'rm -f "$K"' EXIT; (umask 077; printenv KEY > "$K")
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $K -authenticationKeyID $KEY_ID -authenticationKeyIssuerID $ISSUER"
+          xcodebuild archive -project $PROJECT -scheme SHARDFALL -destination 'generic/platform=iOS' -archivePath out/SHARDFALL.xcarchive CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" | tail -5
+          cat > out/options.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>$TEAM</string><key>signingStyle</key><string>automatic</string></dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath out/SHARDFALL.xcarchive -exportOptionsPlist out/options.plist -exportPath out/store $AUTH | tail -20

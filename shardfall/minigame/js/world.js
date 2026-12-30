@@ -1,662 +1,350 @@
 'use strict';
 /**
- * World: static arena geometry made of axis-aligned boxes. The same boxes are used for rendering,
- * character collision, bullet ray casts and the AI navigation grid.
+ * World: the solid geometry of a court (blueprints in maps.js) and every question asked about it.
+ * Solids are boxes and upright cylinders with a surface code and a role. Some only stop people (the edge
+ * of the court), some only block sight (hanging cloth). A 2 m grid keeps ray casts and body moves cheap.
  */
-var M = require('./math');
-var G = require('./geom');
+var MAPS = require('./maps');
+var Greybox = require('./greybox');
 
-var TILE = G.MAT_TILE, GLOW = G.MAT_GLOW;
+/* solid flags; the `ignore` argument of raycast is a mask of the first two */
+var PLAYER = 1;     // stops people only
+var SOFT = 2;       // blocks sight only
+var SLIP = 4;       // nobody can climb or stand on it
+var SLIPPERY = { vat: 1, lid: 1, lantern: 1, trunk: 1, pole: 1, column: 1, burner: 1, stele: 1, gate: 1, wall: 1, wheel: 1, frame: 1, bounds: 1 };
 
-function World() {
-  this.cols = [];        // flat list while building: minx,miny,minz,maxx,maxy,maxz
-  this.c = null;         // Float32Array after finish()
-  this.n = 0;
-  this.b = new G.MeshBuilder(true);
-  this.vis = [];         // visible boxes waiting for the lighting bake: x0,y0,z0,x1,y1,z1,col,top,mat
-  this.lights = [];      // static local lights {x,y,z,r,g,b,rad,inner}: baked into the arena, sampled for characters
-  this.meshes = [];
-  this.pads = [];
+var CELL = 2, GX = 16, GZ = 18, X0 = -16, Z0 = -18, X1 = X0 + GX * CELL, Z1 = Z0 + GZ * CELL;
+var EPS = 1e-6, NONE = -1000;
+
+function World(name, spec) {
+  var list = spec.solids, n = list.length, i, s, c, x, z;
+  this.name = name;
+  this.spec = spec;
+  this.half = spec.half;
+  this.n = n;
+  this.x0 = new Float64Array(n); this.y0 = new Float64Array(n); this.z0 = new Float64Array(n);
+  this.x1 = new Float64Array(n); this.y1 = new Float64Array(n); this.z1 = new Float64Array(n);
+  this.r = new Float64Array(n);              // radius of a cylinder, 0 for a box
+  this.cx = new Float64Array(n); this.cz = new Float64Array(n);
+  this.flag = new Uint8Array(n);
+  this.surf = []; this.role = []; this.id = [];
+  this.cells = [];
+  for (i = 0; i < GX * GZ; i++) this.cells.push([]);
+  for (i = 0; i < n; i++) {
+    s = list[i];
+    if (s.k === 'cyl') {
+      this.r[i] = s.r; this.cx[i] = s.x; this.cz[i] = s.z;
+      this.x0[i] = s.x - s.r; this.x1[i] = s.x + s.r; this.z0[i] = s.z - s.r; this.z1[i] = s.z + s.r;
+      this.y0[i] = s.y0; this.y1[i] = s.y1;
+    } else {
+      this.x0[i] = s.min[0]; this.y0[i] = s.min[1]; this.z0[i] = s.min[2];
+      this.x1[i] = s.max[0]; this.y1[i] = s.max[1]; this.z1[i] = s.max[2];
+      this.cx[i] = (s.min[0] + s.max[0]) / 2; this.cz[i] = (s.min[2] + s.max[2]) / 2;
+    }
+    this.flag[i] = (s.player ? PLAYER : 0) | (s.soft ? SOFT : 0) | (SLIPPERY[s.role] ? SLIP : 0);
+    this.surf.push(s.surf); this.role.push(s.role); this.id.push(s.id || '');
+    for (z = cellZ(this.z0[i]); z <= cellZ(this.z1[i]); z++) for (x = cellX(this.x0[i]); x <= cellX(this.x1[i]); x++) this.cells[z * GX + x].push(i);
+  }
+  this.mark = new Int32Array(n); this.stamp = 0;
+  this.tmp = new Int32Array(n);
+  this.water = spec.water || [];
+  this.sounds = spec.sounds || [];
+  this.perches = spec.perches || [];
+  this.dyn = spec.dyn || [];
   this.spawns = { a: [], b: [] };
-  this.half = 22;
-  this.env = null;
-  this.shots = [];
-  this.center = [0, 2, 0];
-  this.radius = 36;
-  this.tmp = [];
-  this.hitN = [0, 1, 0];
-  this.name = '';
-  this.glowLights = [];  // {x,y,z,col,size} soft halo sprites
+  for (var t in this.spawns) {
+    c = spec.spawns[t];
+    for (i = 0; i < c.length; i++) this.spawns[t].push({ x: c[i][0], y: c[i][1], z: c[i][2], yaw: c[i][3] });
+  }
+  var look = Greybox.LOOK[name] || Greybox.LOOK.court;
+  this.env = look.env();
+  this.shots = look.shots;                   // camera moves of the intro
+  this.meshes = Greybox.court(this);         // plain shapes for the fallback renderer
+  this.center = [0, 1, 0];
+  this.radius = spec.radius || 22;
+  this.lights = []; this.glowLights = []; this.pads = [];
+  /* results of the last query */
+  this.hitN = [0, 1, 0]; this.hitI = -1;     // raycast: normal and index of the solid
+  this.supI = -1;                            // support: index of the solid underfoot
+  this.wall = -1; this.wx = 0; this.wz = 0;  // moveBody: the wall that stopped the body most, and its normal
+  this._nx = 0; this._nz = 0;
 }
 
-/* ----------------------------------------------------------- authoring kit */
+/* written so that even a coordinate that is not a number ends up in some cell */
+function cellX(x) { var c = Math.floor((x - X0) / CELL); return c > 0 ? (c < GX ? c : GX - 1) : 0; }
+function cellZ(z) { var c = Math.floor((z - Z0) / CELL); return c > 0 ? (c < GZ ? c : GZ - 1) : 0; }
 
-function hx(c) { return typeof c === 'number' ? M.hex(c) : c; }
+World.PLAYER = PLAYER; World.SOFT = SOFT; World.SLIP = SLIP; World.NONE = NONE;
 
-World.prototype._col = function (x, y0, z, sx, sy, sz) {
-  this.cols.push(x - sx / 2, y0, z - sz / 2, x + sx / 2, y0 + sy, z + sz / 2);
-};
-
-World.prototype._vis = function (x, y0, z, sx, sy, sz, col, top, mat) {
-  if (mat === GLOW) { this.b.box(x, y0 + sy / 2, z, sx, sy, sz, col, { mat: GLOW }); return; }
-  this.vis.push({ mn: [x - sx / 2, y0, z - sz / 2], mx: [x + sx / 2, y0 + sy, z + sz / 2], col: col, top: top || col, mat: mat });
-};
-
-/** A static local light. It is baked into the arena surfaces and sampled as ambient light for characters. */
-World.prototype.light = function (x, y, z, col, rad, inner, k) {
-  var c = hx(col); k = k === undefined ? 1 : k;
-  this.lights.push({ x: x, y: y, z: z, r: c[0] * k, g: c[1] * k, b: c[2] * k, rad: rad, inner: inner || 0 });
-  return this;
-};
-
-/** Visible, solid box standing on y0. */
-World.prototype.solid = function (x, y0, z, sx, sy, sz, col, o) {
-  o = o || {};
-  var mat = o.mat === undefined ? TILE : o.mat;
-  this._vis(x, y0, z, sx, sy, sz, hx(col), o.top !== undefined ? hx(o.top) : null, mat);
-  this._col(x, y0, z, sx, sy, sz);
-  if (o.trim !== undefined) {
-    // glowing strip around the top edge
-    var t = o.trimH || 0.07, c = hx(o.trim), n, q;
-    // the strip lights the surfaces around it
-    n = Math.max(1, Math.round(sx / 2.6));
-    for (q = 0; q < n; q++) {
-      var lx = x - sx / 2 + sx * (q + 0.5) / n;
-      this.light(lx, y0 + sy + 0.2, z + sz / 2 + 0.18, c, 2.7, 0, 0.3);
-      this.light(lx, y0 + sy + 0.2, z - sz / 2 - 0.18, c, 2.7, 0, 0.3);
-    }
-    n = Math.max(1, Math.round(sz / 2.6));
-    for (q = 0; q < n; q++) {
-      var lz = z - sz / 2 + sz * (q + 0.5) / n;
-      this.light(x + sx / 2 + 0.18, y0 + sy + 0.2, lz, c, 2.7, 0, 0.3);
-      this.light(x - sx / 2 - 0.18, y0 + sy + 0.2, lz, c, 2.7, 0, 0.3);
-    }
-    this.b.box(x, y0 + sy + t / 2, z + sz / 2 - 0.05, sx, t, 0.1, c, { mat: GLOW });
-    this.b.box(x, y0 + sy + t / 2, z - sz / 2 + 0.05, sx, t, 0.1, c, { mat: GLOW });
-    this.b.box(x + sx / 2 - 0.05, y0 + sy + t / 2, z, 0.1, t, sz - 0.2, c, { mat: GLOW });
-    this.b.box(x - sx / 2 + 0.05, y0 + sy + t / 2, z, 0.1, t, sz - 0.2, c, { mat: GLOW });
-  }
-  return this;
-};
-
-/** Visible only. */
-World.prototype.deco = function (x, y0, z, sx, sy, sz, col, o) {
-  o = o || {};
-  this._vis(x, y0, z, sx, sy, sz, hx(col), o.top !== undefined ? hx(o.top) : null, o.mat === undefined ? 0 : o.mat);
-  return this;
-};
-
-World.prototype.glow = function (x, y0, z, sx, sy, sz, col) {
-  this.b.box(x, y0 + sy / 2, z, sx, sy, sz, hx(col), { mat: GLOW });
-  // long strips cast a soft band of their colour
-  var len = Math.max(sx, sz), n = Math.max(1, Math.round(len / 2.4));
-  if (len > 1.5 && sy < 0.6) {
-    for (var q = 0; q < n; q++) {
-      var f = (q + 0.5) / n - 0.5;
-      this.light(x + (sx >= sz ? sx * f : 0), y0 + sy + 0.35, z + (sx >= sz ? 0 : sz * f), col, 2.6, 0, 0.32);
-    }
-  }
-  return this;
-};
-
-/** Invisible collider. */
-World.prototype.block = function (x, y0, z, sx, sy, sz) { this._col(x, y0, z, sx, sy, sz); return this; };
+/* ---------------------------------------------------------------- rays */
 
 /**
- * Stairs: (x,z) is the centre of the bottom edge, ascending along dir ('x+','x-','z+','z-').
- * Steps rise 0.25 and run 0.5, so a 2.5 m climb is 5 m long.
+ * First solid along a normalised direction within maxT: returns the distance or -1, leaves the surface normal in
+ * hitN and the solid in hitI. Solids that contain the origin are skipped.
+ * ignore: flags that do not count. Default PLAYER | SOFT = what stops a projectile; PLAYER = what blocks sight;
+ * SOFT = what stops a person or the camera.
  */
-World.prototype.stairs = function (x, y0, z, dir, width, height, col, o) {
-  o = o || {};
-  var steps = Math.round(height / 0.25);
-  var dx = dir === 'x+' ? 1 : (dir === 'x-' ? -1 : 0), dz = dir === 'z+' ? 1 : (dir === 'z-' ? -1 : 0);
-  var c = hx(col), top = o.top !== undefined ? hx(o.top) : M.scaleColor(c, 1.12);
-  for (var i = 0; i < steps; i++) {
-    var d = (i + 0.5) * 0.5, h = 0.25 * (i + 1);
-    var sx = dx ? 0.5 : width, sz = dz ? 0.5 : width;
-    this._vis(x + dx * d, y0, z + dz * d, sx, h, sz, c, top, 0);
-    this._col(x + dx * d, y0, z + dz * d, sx, h, sz);
+World.prototype.raycast = function (ox, oy, oz, dx, dy, dz, maxT, ignore) {
+  if (ignore === undefined) ignore = PLAYER | SOFT;
+  var best = maxT, hit = -1, nx = 0, ny = 0, nz = 0, t0 = 0, t1 = maxT, a, b, s, i, k;
+  var ix = Math.abs(dx) > 1e-9 ? 1 / dx : 0, iy = Math.abs(dy) > 1e-9 ? 1 / dy : 0, iz = Math.abs(dz) > 1e-9 ? 1 / dz : 0;
+  // the stretch of the ray that lies over the grid
+  if (ix) { a = (X0 - ox) * ix; b = (X1 - ox) * ix; if (a > b) { s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; } else if (ox < X0 || ox > X1) return -1;
+  if (iz) { a = (Z0 - oz) * iz; b = (Z1 - oz) * iz; if (a > b) { s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; } else if (oz < Z0 || oz > Z1) return -1;
+  if (t0 > t1) return -1;
+  var gx = cellX(ox + dx * t0), gz = cellZ(oz + dz * t0), sx = ix > 0 ? 1 : -1, sz = iz > 0 ? 1 : -1;
+  var tx = ix ? (X0 + (gx + (ix > 0 ? 1 : 0)) * CELL - ox) * ix : 1e9, tz = iz ? (Z0 + (gz + (iz > 0 ? 1 : 0)) * CELL - oz) * iz : 1e9;
+  var stepX = ix ? CELL * Math.abs(ix) : 1e9, stepZ = iz ? CELL * Math.abs(iz) : 1e9;
+  var id = ++this.stamp, mark = this.mark, flag = this.flag, X = this.x0, Y = this.y0, Z = this.z0, XX = this.x1, YY = this.y1, ZZ = this.z1, R = this.r;
+  for (;;) {
+    var cell = this.cells[gz * GX + gx];
+    for (k = 0; k < cell.length; k++) {
+      i = cell[k];
+      if (mark[i] === id || (flag[i] & ignore)) continue;
+      mark[i] = id;
+      var tmin = 0, tmax = best, ax = 0, p, q;
+      if (iy) {
+        p = (Y[i] - oy) * iy; q = (YY[i] - oy) * iy; if (p > q) { s = p; p = q; q = s; }
+        if (p > tmin) { tmin = p; ax = 2; } if (q < tmax) tmax = q;
+        if (tmin > tmax) continue;
+      } else if (oy < Y[i] || oy > YY[i]) continue;
+      if (R[i] > 0) {                                      // upright cylinder: a circle seen from above
+        var ex = ox - this.cx[i], ez = oz - this.cz[i], A = dx * dx + dz * dz, C = ex * ex + ez * ez - R[i] * R[i];
+        if (A > 1e-12) {
+          var B = ex * dx + ez * dz, D = B * B - A * C;
+          if (D <= 0) continue;
+          D = Math.sqrt(D); p = (-B - D) / A; q = (-B + D) / A;
+          if (p > tmin) { tmin = p; ax = 4; } if (q < tmax) tmax = q;
+          if (tmin > tmax) continue;
+        } else if (C > 0) continue;
+      } else {
+        if (ix) {
+          p = (X[i] - ox) * ix; q = (XX[i] - ox) * ix; if (p > q) { s = p; p = q; q = s; }
+          if (p > tmin) { tmin = p; ax = 1; } if (q < tmax) tmax = q;
+          if (tmin > tmax) continue;
+        } else if (ox < X[i] || ox > XX[i]) continue;
+        if (iz) {
+          p = (Z[i] - oz) * iz; q = (ZZ[i] - oz) * iz; if (p > q) { s = p; p = q; q = s; }
+          if (p > tmin) { tmin = p; ax = 3; } if (q < tmax) tmax = q;
+          if (tmin > tmax) continue;
+        } else if (oz < Z[i] || oz > ZZ[i]) continue;
+      }
+      if (!ax || tmin >= best) continue;
+      best = tmin; hit = i; nx = 0; ny = 0; nz = 0;
+      if (ax === 1) nx = -sx; else if (ax === 2) ny = dy > 0 ? -1 : 1; else if (ax === 3) nz = -sz;
+      else { nx = (ox + dx * tmin - this.cx[i]) / R[i]; nz = (oz + dz * tmin - this.cz[i]) / R[i]; }
+    }
+    s = tx < tz ? tx : tz;
+    if (s >= best || s > t1) break;
+    if (tx < tz) { gx += sx; tx += stepX; if (gx < 0 || gx >= GX) break; } else { gz += sz; tz += stepZ; if (gz < 0 || gz >= GZ) break; }
   }
-  return this;
+  this.hitI = hit;
+  if (hit < 0) return -1;
+  var n = this.hitN; n[0] = nx; n[1] = ny; n[2] = nz;
+  return best;
 };
 
-/** Jump pad that launches actors with the given velocity. */
-World.prototype.pad = function (x, y, z, vx, vy, vz) {
-  this.pads.push({ x: x, y: y, z: z, vx: vx, vy: vy, vz: vz, t: 0 });
-  this.light(x, y + 0.7, z, [0.3, 1, 0.75], 3.6, 0, 0.55);
-  return this;
+/** Can a point be seen from another? Cloth hides, the invisible edge of the court does not. */
+World.prototype.clear = function (ax, ay, az, bx, by, bz) { return this._line(ax, ay, az, bx, by, bz, PLAYER); };
+/** Can a projectile or a blast get from one point to the other? Cloth does not stop them. */
+World.prototype.open = function (ax, ay, az, bx, by, bz) { return this._line(ax, ay, az, bx, by, bz, PLAYER | SOFT); };
+
+World.prototype._line = function (ax, ay, az, bx, by, bz, ignore) {
+  var dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  return l < 0.001 || this.raycast(ax, ay, az, dx / l, dy / l, dz / l, l, ignore) < 0;
 };
 
-World.prototype.crystal = function (x, y, z, r, h, col, o) {
-  o = o || {};
-  this.b.crystal(x, y, z, r, h, hx(col), { seg: o.seg || 6, twist: o.twist || 0, base: o.base || 0, tip: o.tip });
-  if (o.solid) this._col(x, y, z, r * 1.5, h * 0.75, r * 1.5);
-  if (o.light !== false) {
-    this.glowLights.push({ x: x, y: y + h * 0.55, z: z, col: hx(col), size: Math.max(r * 4, h * 0.9) });
-    this.light(x, y + Math.min(h * 0.5, 2.6), z, col, Math.max(5.5, h * 1.5 + r * 2), r * 1.5 + 0.8, 0.5 + Math.min(0.5, h * 0.07));
+/* -------------------------------------------------------------- bodies */
+
+/** Depth of an upright cylinder (x, z, r) inside solid i seen from above, 0 when apart. Normal in _nx, _nz. */
+World.prototype._pen = function (i, x, z, r) {
+  var dx, dz, d, d2;
+  if (this.r[i] > 0) {
+    dx = x - this.cx[i]; dz = z - this.cz[i]; d = r + this.r[i]; d2 = dx * dx + dz * dz;
+    if (d2 >= d * d) return 0;
+    d2 = Math.sqrt(d2);
+    if (d2 < EPS) { this._nx = 1; this._nz = 0; } else { this._nx = dx / d2; this._nz = dz / d2; }
+    return d - d2;
   }
-  return this;
+  var qx = x < this.x0[i] ? this.x0[i] : (x > this.x1[i] ? this.x1[i] : x), qz = z < this.z0[i] ? this.z0[i] : (z > this.z1[i] ? this.z1[i] : z);
+  dx = x - qx; dz = z - qz; d2 = dx * dx + dz * dz;
+  if (d2 >= r * r) return 0;
+  if (d2 > EPS * EPS) { d = Math.sqrt(d2); this._nx = dx / d; this._nz = dz / d; return r - d; }
+  // the centre is inside: leave through the nearest side
+  var a = x - this.x0[i], b = this.x1[i] - x, c = z - this.z0[i], e = this.z1[i] - z;
+  this._nx = 0; this._nz = 0;
+  d = Math.min(a, b, c, e);
+  if (d === a) this._nx = -1; else if (d === b) this._nx = 1; else if (d === c) this._nz = -1; else this._nz = 1;
+  return d + r;
 };
 
-World.prototype.spawn = function (team, x, z, yaw, y) {
-  this.spawns[team].push({ x: x, y: y || 0, z: z, yaw: yaw });
-  return this;
-};
-
-/** Standard arena shell: floor slab, boundary walls, floating-island underside. */
-World.prototype.shell = function (half, floorCol, wallCol, rockCol, o) {
-  o = o || {};
-  this.half = half;
-  var s = half * 2;
-  this.solid(0, -1, 0, s, 1, s, floorCol, { mat: TILE });
-  var wh = o.wallH || 3.4, wt = 1.2;
-  this.solid(0, 0, half + wt / 2, s + wt * 2, wh, wt, wallCol, { trim: o.trim });
-  this.solid(0, 0, -half - wt / 2, s + wt * 2, wh, wt, wallCol, { trim: o.trim });
-  this.solid(half + wt / 2, 0, 0, wt, wh, s, wallCol, { trim: o.trim });
-  this.solid(-half - wt / 2, 0, 0, wt, wh, s, wallCol, { trim: o.trim });
-  // invisible ceiling-high barriers so nobody leaves the arena
-  this.block(0, wh, half + wt / 2, s + wt * 2, 40, wt);
-  this.block(0, wh, -half - wt / 2, s + wt * 2, 40, wt);
-  this.block(half + wt / 2, wh, 0, wt, 40, s);
-  this.block(-half - wt / 2, wh, 0, wt, 40, s);
-  // rim + rocky underside
-  var rc = hx(rockCol);
-  this.b.box(0, -1.6, 0, s + wt * 2 + 1.2, 1.2, s + wt * 2 + 1.2, M.scaleColor(rc, 1.15), { ao: 0.8 });
-  this.b.cyl(0, -10.2, 0, 3, 16, 9, M.scaleColor(rc, 0.75), { r1: half * 1.42, flat: true, ao: 0.55 });
-  return this;
-};
-
-/** A drifting islet far outside the play area (pure scenery). */
-World.prototype.islet = function (x, y, z, r, rockCol, crystalCol) {
-  var rc = hx(rockCol);
-  this.b.cyl(x, y, z, r, 0.8, 7, M.scaleColor(rc, 1.2), { flat: true });
-  this.b.cyl(x, y - r * 0.9, z, r * 0.15, r * 1.6, 7, M.scaleColor(rc, 0.7), { r1: r * 0.95, flat: true, ao: 0.5 });
-  if (crystalCol !== undefined) {
-    this.b.crystal(x, y + 0.4, z, r * 0.22, r * 1.3, hx(crystalCol), { seg: 5 });
-    this.b.crystal(x + r * 0.35, y + 0.4, z + r * 0.2, r * 0.13, r * 0.7, hx(crystalCol), { seg: 5, twist: 0.5 });
-    this.glowLights.push({ x: x, y: y + r * 0.8, z: z, col: hx(crystalCol), size: r * 2.4 });
-  }
-  return this;
-};
-
-World.prototype.finish = function () {
-  this.c = new Float32Array(this.cols);
-  this.n = this.cols.length / 6;
-  this.cols = null;
-  this._bake();
-  if (this.b.n) this.meshes.push(this.b.finish());
-  this.b = null;
-  this.vis = null;
-  return this;
-};
-
-/* ---------------------------------------------------------- lighting bake */
-
-// hemisphere sample directions in face space (u, v, normal) with a reach in metres
-var AO_S = (function () {
-  var out = [], i, a;
-  for (i = 0; i < 4; i++) { a = i * Math.PI / 2 + 0.4; out.push(Math.cos(a) * 0.94, Math.sin(a) * 0.94, 0.34, 0.24); }
-  for (i = 0; i < 6; i++) { a = i * Math.PI / 3; out.push(Math.cos(a) * 0.9, Math.sin(a) * 0.9, 0.43, 0.56); }
-  for (i = 0; i < 4; i++) { a = i * Math.PI / 2 + 0.9; out.push(Math.cos(a) * 0.57, Math.sin(a) * 0.57, 0.82, 0.88); }
-  out.push(0, 0, 1, 1.1);
-  return out;
-})();
-var AO_N = AO_S.length / 4;
-var CUT_OFF = [-0.62, -0.22, 0, 0, 0.22, 0.62];
-
-function cutList(lo, hi, near, occ, axis, fine) {
-  var c = [lo, hi], i, k, v;
-  for (i = 0; i < near.length; i++) {
-    var o = near[i] * 6;
-    for (k = fine ? 0 : 2; k < (fine ? 6 : 4); k++) {
-      v = (k < 3 ? occ[o + axis] : occ[o + 3 + axis]) + CUT_OFF[k];
-      if (v > lo + 0.06 && v < hi - 0.06) c.push(v);
+/** Collect the solids over a rectangle into tmp (cloth left out); returns how many. */
+World.prototype._gather = function (x0, z0, x1, z1) {
+  var id = ++this.stamp, n = 0, t = this.tmp, mark = this.mark, gx0 = cellX(x0), gx1 = cellX(x1), gz1 = cellZ(z1);
+  for (var gz = cellZ(z0); gz <= gz1; gz++) {
+    for (var gx = gx0; gx <= gx1; gx++) {
+      var c = this.cells[gz * GX + gx];
+      for (var k = 0; k < c.length; k++) {
+        var i = c[k];
+        if (mark[i] === id) continue;
+        mark[i] = id;
+        if (!(this.flag[i] & SOFT) && x0 < this.x1[i] && x1 > this.x0[i] && z0 < this.z1[i] && z1 > this.z0[i]) t[n++] = i;
+      }
     }
   }
-  c.sort(function (a, b) { return a - b; });
-  var out = [c[0]];
-  for (i = 1; i < c.length; i++) {
-    var prev = out[out.length - 1], gap = c[i] - prev;
-    if (gap < 0.07 && i < c.length - 1) continue;
-    if (gap < 0.07) { out[out.length - 1] = c[i]; continue; }
-    var n = Math.ceil(gap / 2.4);
-    for (k = 1; k < n; k++) out.push(prev + gap * k / n);
-    out.push(c[i]);
+  return n;
+};
+
+/** Height of the highest solid under a round footprint that is not above `lim`; NONE if there is nothing. Sets supI. */
+World.prototype.support = function (x, z, r, lim) { return this._support(x, z, r, lim, this._gather(x - r, z - r, x + r, z + r)); };
+
+/** slip: slippery solids count only up to this height; nobody steps up onto them. */
+World.prototype._support = function (x, z, r, lim, n, slip) {
+  var best = NONE, t = this.tmp;
+  this.supI = -1;
+  for (var k = 0; k < n; k++) {
+    var i = t[k], top = this.y1[i];
+    if (top <= lim + EPS && top > best && !(top > slip + EPS && (this.flag[i] & SLIP)) && this._pen(i, x, z, r) > 0) { best = top; this.supI = i; }
   }
-  return out;
-}
+  return best;
+};
 
 /**
- * Turn the visible boxes into lit geometry. Every face is cut into a grid whose lines follow the boxes
- * that touch it, and each grid point gets ambient occlusion (how much nearby geometry hides the sky)
- * and the light of nearby crystals and pads, shadowed by the arena. Faces hidden inside other boxes are dropped.
+ * The way down for a body of radius r on the slippery top of solid i: out[0], out[1] = direction. Neighbours of the same
+ * height push as well, so that nobody is handed to and fro between two vats.
  */
-World.prototype._bake = function () {
-  var vis = this.vis, nb = vis.length, occ = new Float32Array(nb * 6), i, j, k, f;
-  for (i = 0; i < nb; i++) { for (k = 0; k < 3; k++) { occ[i * 6 + k] = vis[i].mn[k]; occ[i * 6 + 3 + k] = vis[i].mx[k]; } }
-  var L = this.lights, nl = L.length, lk = (this.env && this.env.bakeK) || 0.6;
-  var P3 = [0, 0, 0], N3 = [0, 0, 0], S3 = [0, 0, 0], REACH = 1.15;
-  var near = [], b = this.b, self = this;
-
-  function inside(px, py, pz) {
-    for (var q = 0; q < near.length; q++) {
-      var o = near[q] * 6;
-      if (px > occ[o] + 0.004 && px < occ[o + 3] - 0.004 && py > occ[o + 1] + 0.004 && py < occ[o + 4] - 0.004 && pz > occ[o + 2] + 0.004 && pz < occ[o + 5] - 0.004) return true;
-    }
-    return false;
+World.prototype.off = function (i, x, z, r, out) {
+  var n = this._gather(x - r, z - r, x + r, z + r), t = this.tmp, dx = x - this.cx[i], dz = z - this.cz[i], l = Math.sqrt(dx * dx + dz * dz);
+  // exactly between two of them, or on the middle of one: go across
+  var ax = l > 0.001 ? -dz / l : 1, az = l > 0.001 ? dx / l : 0;
+  out[0] = out[1] = 0;
+  for (var k = 0; k < n; k++) {
+    var s = t[k];
+    if (!(this.flag[s] & SLIP) || Math.abs(this.y1[s] - this.y1[i]) > 0.05 || !(this._pen(s, x, z, r) > 0)) continue;
+    dx = x - this.cx[s]; dz = z - this.cz[s];
+    if (!this.r[s]) { if (this.x1[s] - this.cx[s] - Math.abs(dx) < this.z1[s] - this.cz[s] - Math.abs(dz)) dz = 0; else dx = 0; }       // over the nearest side of a box
+    l = Math.sqrt(dx * dx + dz * dz);
+    if (l > 0.001) { out[0] += dx / l; out[1] += dz / l; }
   }
-
-  for (i = 0; i < nb; i++) {
-    var box = vis[i];
-    for (f = 0; f < 6; f++) {
-      var a = f >> 1, sg = (f & 1) ? -1 : 1, u = (a + 1) % 3, v = (a + 2) % 3;
-      var pc = sg > 0 ? box.mx[a] : box.mn[a];
-      var u0 = box.mn[u], u1 = box.mx[u], v0 = box.mn[v], v1 = box.mx[v];
-      // boxes with volume just in front of this face
-      near.length = 0;
-      for (j = 0; j < nb; j++) {
-        if (j === i) continue;
-        var o = j * 6;
-        if (sg > 0) { if (!(occ[o + 3 + a] > pc + 0.002 && occ[o + a] < pc + REACH)) continue; }
-        else if (!(occ[o + a] < pc - 0.002 && occ[o + 3 + a] > pc - REACH)) continue;
-        if (occ[o + 3 + u] < u0 - REACH || occ[o + u] > u1 + REACH || occ[o + 3 + v] < v0 - REACH || occ[o + v] > v1 + REACH) continue;
-        near.push(j);
-      }
-      var fine = (u1 - u0) * (v1 - v0) < 400 || near.length < 24;
-      var cu = cutList(u0, u1, near, occ, u, fine), cv = cutList(v0, v1, near, occ, v, fine);
-      var nu = cu.length, nv = cv.length;
-      var isTop = a === 1 && sg > 0, col = isTop ? box.top : box.col, shade = (a === 1 && sg < 0) ? 0.72 : 1;
-      N3[0] = 0; N3[1] = 0; N3[2] = 0; N3[a] = sg;
-      var map = new Int32Array(nu * nv), gi, gj;
-      for (k = 0; k < map.length; k++) map[k] = -1;
-      for (gj = 0; gj < nv - 1; gj++) {
-        for (gi = 0; gi < nu - 1; gi++) {
-          // skip cells buried inside a neighbour
-          P3[a] = pc + sg * 0.012; P3[u] = (cu[gi] + cu[gi + 1]) * 0.5; P3[v] = (cv[gj] + cv[gj + 1]) * 0.5;
-          if (near.length && inside(P3[0], P3[1], P3[2])) continue;
-          var id = [0, 0, 0, 0];
-          for (k = 0; k < 4; k++) {
-            var ci = gi + ((k === 1 || k === 2) ? 1 : 0), cj = gj + (k >= 2 ? 1 : 0), key = cj * nu + ci;
-            if (map[key] < 0) {
-              P3[a] = pc; P3[u] = cu[ci]; P3[v] = cv[cj];
-              // ambient occlusion
-              var hit = 0, s;
-              if (near.length) {
-                for (s = 0; s < AO_N; s++) {
-                  var so = s * 4, rr = AO_S[so + 3];
-                  S3[a] = pc + sg * (0.04 + AO_S[so + 2] * rr); S3[u] = cu[ci] + AO_S[so] * rr; S3[v] = cv[cj] + AO_S[so + 1] * rr;
-                  if (inside(S3[0], S3[1], S3[2])) hit++;
-                }
-              }
-              var ao = Math.max(0.36, 1 - 0.95 * Math.pow(hit / AO_N, 0.85));
-              // local lights
-              var lr = 0, lg = 0, lb = 0, ox = P3[0] + N3[0] * 0.06, oy = P3[1] + N3[1] * 0.06, oz = P3[2] + N3[2] * 0.06;
-              for (s = 0; s < nl; s++) {
-                var li = L[s], dx = li.x - ox, dy = li.y - oy, dz = li.z - oz, d2 = dx * dx + dy * dy + dz * dz;
-                if (d2 >= li.rad * li.rad) continue;
-                var d = Math.sqrt(d2) || 0.001, att = 1 - d2 / (li.rad * li.rad);
-                var w = (dx * N3[0] + dy * N3[1] + dz * N3[2]) / d * 0.8 + 0.2;
-                att = att * att * (w > 1 ? 1 : w);
-                if (att < 0.012) continue;
-                var reach = d - li.inner;
-                if (reach > 0.05 && self.raycast(ox, oy, oz, dx / d, dy / d, dz / d, reach) >= 0) continue;
-                lr += li.r * att; lg += li.g * att; lb += li.b * att;
-              }
-              map[key] = b.vb(P3[0], P3[1], P3[2], N3[0], N3[1], N3[2], col, isTop && box.topMat !== undefined ? box.topMat : box.mat, shade, lr * lk, lg * lk, lb * lk, ao);
-            }
-            id[k] = map[key];
-          }
-          if (sg > 0) b.idx.push(id[0], id[1], id[2], id[0], id[2], id[3]);
-          else b.idx.push(id[0], id[2], id[1], id[0], id[3], id[2]);
-        }
-      }
-      if (b.n > 52000) { this.meshes.push(b.finish()); b = this.b = new G.MeshBuilder(true); }
-    }
-  }
+  l = Math.sqrt(out[0] * out[0] + out[1] * out[1]);
+  if (l > 0.02) { out[0] /= l; out[1] /= l; } else { out[0] = ax; out[1] = az; }
 };
 
-/** Local light arriving at a point (no shadowing): used as ambient light for characters and props. */
-World.prototype.probe = function (out, x, y, z) {
-  var L = this.lights, r = 0, g = 0, b = 0, k = (this.env && this.env.bakeK) || 0.6;
-  for (var i = 0; i < L.length; i++) {
-    var l = L[i], dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, rr = l.rad * l.rad;
-    if (d2 >= rr) continue;
-    var a = 1 - d2 / rr; a = a * a * 0.6 * k;
-    r += l.r * a; g += l.g * a; b += l.b * a;
+/** Is there room for an upright cylinder between the heights y0 and y1? */
+World.prototype.free = function (x, z, r, y0, y1) { return this._free(x, z, r, y0, y1, this._gather(x - r, z - r, x + r, z + r)); };
+
+World.prototype._free = function (x, z, r, y0, y1, n) {
+  for (var k = 0; k < n; k++) {
+    var i = this.tmp[k];
+    if (this.y1[i] > y0 + EPS && this.y0[i] < y1 - EPS && this._pen(i, x, z, r) > EPS) return false;
   }
-  out[0] = r; out[1] = g; out[2] = b;
-  return out;
+  return true;
 };
 
-/* ------------------------------------------------------------- collisions */
+/** Height of the lowest thing above a body that starts below y + h; big number when the sky is open. */
+World.prototype.ceiling = function (x, z, r, y) {
+  var n = this._gather(x - r, z - r, x + r, z + r), best = 1e9;
+  for (var k = 0; k < n; k++) {
+    var i = this.tmp[k];
+    if (this.y0[i] >= y - EPS && this.y0[i] < best && this._pen(i, x, z, r) > EPS) best = this.y0[i];
+  }
+  return best;
+};
 
+/**
+ * Move a body {x, y, z, h, vx, vz} of radius r sideways. It slides along walls and round columns, loses the speed
+ * that went into them, and climbs whatever is not higher than `step`, slippery things excepted. Returns the height climbed.
+ */
+World.prototype.moveBody = function (b, r, dx, dz, step) {
+  var len = Math.sqrt(dx * dx + dz * dz), n = Math.ceil(len / 0.1) || 1, pad = r + 0.02, y = b.y, k, i, it, s, pen;
+  var m = this._gather(Math.min(b.x, b.x + dx) - pad, Math.min(b.z, b.z + dz) - pad, Math.max(b.x, b.x + dx) + pad, Math.max(b.z, b.z + dz) + pad);
+  var t = this.tmp, worst = -EPS, x, z;
+  this.wall = -1;
+  dx /= n; dz /= n;
+  for (k = 0; k < n; k++) {
+    var gx = dx, gz = dz;
+    x = b.x; z = b.z;
+    b.x += dx; b.z += dz;
+    for (it = 0; it < 6; it++) {
+      // the deepest wall first: seams between neighbouring boxes can never catch the body
+      var deep = EPS, wall = -1, nx = 0, nz = 0;
+      for (i = 0; i < m; i++) {
+        s = t[i];
+        if (this.y1[s] <= b.y + (this.flag[s] & SLIP ? 0 : step) + EPS || this.y0[s] >= b.y + b.h - EPS) continue;
+        pen = this._pen(s, b.x, b.z, r);
+        if (pen > deep) { deep = pen; wall = s; nx = this._nx; nz = this._nz; }
+      }
+      if (wall < 0) break;
+      b.x += nx * deep; b.z += nz * deep;
+      var vn = b.vx * nx + b.vz * nz, dn = dx * nx + dz * nz;
+      if (vn < 0) { b.vx -= vn * nx; b.vz -= vn * nz; }
+      if (dn < 0) {
+        if (dn < worst) { worst = dn; this.wall = wall; this.wx = nx; this.wz = nz; }
+        dx -= dn * nx; dz -= dn * nz;
+      }
+    }
+    // wedged between walls: it stays where it is instead of being thrown back
+    if (it === 6 || (it > 1 && (b.x - x) * gx + (b.z - z) * gz < 0 && this._free(x, z, r, b.y, b.y + b.h, m))) { b.x = x; b.z = z; b.vx = 0; b.vz = 0; break; }
+    if (step > 0) {
+      var g = this._support(b.x, b.z, r - 0.01, b.y + step, m, b.y);
+      if (g > b.y + EPS) {
+        if (this._free(b.x, b.z, r - 0.01, g + 0.01, g + b.h, m)) b.y = g;
+        else { b.x = x; b.z = z; b.vx = 0; b.vz = 0; break; }           // no head room up there
+      }
+    }
+  }
+  return b.y - y;
+};
+
+/** Box overlap test (cylinders included), cloth ignored. */
 World.prototype.hits = function (x0, y0, z0, x1, y1, z1) {
-  var c = this.c, e = this.n * 6;
-  for (var i = 0; i < e; i += 6) {
-    if (x0 < c[i + 3] && x1 > c[i] && y0 < c[i + 4] && y1 > c[i + 1] && z0 < c[i + 5] && z1 > c[i + 2]) return true;
+  var n = this._gather(x0, z0, x1, z1);
+  for (var k = 0; k < n; k++) {
+    var i = this.tmp[k];
+    if (y0 >= this.y1[i] || y1 <= this.y0[i]) continue;
+    if (!this.r[i]) return true;
+    var dx = this.cx[i] < x0 ? x0 - this.cx[i] : (this.cx[i] > x1 ? this.cx[i] - x1 : 0), dz = this.cz[i] < z0 ? z0 - this.cz[i] : (this.cz[i] > z1 ? this.cz[i] - z1 : 0);
+    if (dx * dx + dz * dz < this.r[i] * this.r[i]) return true;
   }
   return false;
 };
 
-/** Fills this.tmp with collider offsets overlapping the box; returns how many. */
-World.prototype.overlaps = function (x0, y0, z0, x1, y1, z1) {
-  var c = this.c, e = this.n * 6, k = 0, t = this.tmp;
-  for (var i = 0; i < e; i += 6) {
-    if (x0 < c[i + 3] && x1 > c[i] && y0 < c[i + 4] && y1 > c[i + 1] && z0 < c[i + 5] && z1 > c[i + 2]) t[k++] = i;
+/* --------------------------------------------------------------- water */
+
+/** The water volume under (x, z), or null. Bridges do not matter here: compare heights. */
+World.prototype.waterAt = function (x, z) {
+  for (var i = 0; i < this.water.length; i++) {
+    var w = this.water[i];
+    if (x > w.min[0] && x < w.max[0] && z > w.min[1] && z < w.max[1]) return w;
   }
-  return k;
+  return null;
 };
 
-/**
- * Ray cast against all colliders. Direction must be normalised.
- * Returns the hit distance, or -1 when nothing is hit within maxT. The surface normal is left in hitN.
- */
-World.prototype.raycast = function (ox, oy, oz, dx, dy, dz, maxT) {
-  var c = this.c, e = this.n * 6, best = maxT, bestAxis = -1;
-  var ix = Math.abs(dx) > 1e-9 ? 1 / dx : 0, iy = Math.abs(dy) > 1e-9 ? 1 / dy : 0, iz = Math.abs(dz) > 1e-9 ? 1 / dz : 0;
-  for (var i = 0; i < e; i += 6) {
-    var tmin = 0, tmax = best, axis = -1, t1, t2, tt;
-    if (ix) {
-      t1 = (c[i] - ox) * ix; t2 = (c[i + 3] - ox) * ix;
-      if (t1 > t2) { tt = t1; t1 = t2; t2 = tt; }
-      if (t1 > tmin) { tmin = t1; axis = 0; }
-      if (t2 < tmax) tmax = t2;
-      if (tmin > tmax) continue;
-    } else if (ox < c[i] || ox > c[i + 3]) continue;
-    if (iy) {
-      t1 = (c[i + 1] - oy) * iy; t2 = (c[i + 4] - oy) * iy;
-      if (t1 > t2) { tt = t1; t1 = t2; t2 = tt; }
-      if (t1 > tmin) { tmin = t1; axis = 1; }
-      if (t2 < tmax) tmax = t2;
-      if (tmin > tmax) continue;
-    } else if (oy < c[i + 1] || oy > c[i + 4]) continue;
-    if (iz) {
-      t1 = (c[i + 2] - oz) * iz; t2 = (c[i + 5] - oz) * iz;
-      if (t1 > t2) { tt = t1; t1 = t2; t2 = tt; }
-      if (t1 > tmin) { tmin = t1; axis = 2; }
-      if (t2 < tmax) tmax = t2;
-      if (tmin > tmax) continue;
-    } else if (oz < c[i + 2] || oz > c[i + 5]) continue;
-    if (axis >= 0 && tmin < best) { best = tmin; bestAxis = axis; }
-  }
-  if (bestAxis < 0) return -1;
-  var n = this.hitN;
-  n[0] = 0; n[1] = 0; n[2] = 0;
-  if (bestAxis === 0) n[0] = dx > 0 ? -1 : 1; else if (bestAxis === 1) n[1] = dy > 0 ? -1 : 1; else n[2] = dz > 0 ? -1 : 1;
-  return best;
+/** How deep a point is under water, in metres (0 = dry). */
+World.prototype.depth = function (x, y, z) {
+  var w = this.waterAt(x, z);
+  return w && y < w.y ? w.y - y : 0;
 };
 
-/** True when nothing blocks the segment between the two points. */
-World.prototype.clear = function (ax, ay, az, bx, by, bz) {
-  var dx = bx - ax, dy = by - ay, dz = bz - az;
-  var l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  if (l < 0.001) return true;
-  return this.raycast(ax, ay, az, dx / l, dy / l, dz / l, l) < 0;
+/** Local light for characters in the fallback renderer: none, the environment light is enough. */
+World.prototype.probe = function (out) { out[0] = 0; out[1] = 0; out[2] = 0; return out; };
+
+/* -------------------------------------------------------------- lobby */
+
+/** The stage behind the menus: a lacquered floor between two posts and a folding screen. */
+var LOBBY = {
+  half: [9, 9], radius: 12, spawns: { a: [[0, 0, 0, 0]], b: [] },
+  solids: [
+    { k: 'box', min: [-9, -0.6, -9], max: [9, 0, 9], surf: 'wood', role: 'floor' },
+    { k: 'box', min: [-3.4, 0, -4.3], max: [3.4, 2.3, -4.2], surf: 'paper', role: 'wall' },
+    { k: 'box', min: [-3.6, 2.3, -4.36], max: [3.6, 2.46, -4.14], surf: 'wood', role: 'wall' },
+    { k: 'cyl', x: -3.5, z: -4.25, r: 0.14, y0: 0, y1: 3.2, surf: 'wood', role: 'column' },
+    { k: 'cyl', x: 3.5, z: -4.25, r: 0.14, y0: 0, y1: 3.2, surf: 'wood', role: 'column' },
+    { k: 'cyl', x: -5.4, z: -2.6, r: 0.32, y0: 0, y1: 1.9, surf: 'stone', role: 'lantern' },
+    { k: 'cyl', x: 5.4, z: -2.6, r: 0.32, y0: 0, y1: 1.9, surf: 'stone', role: 'lantern' }
+  ]
 };
 
-/** Height of the highest surface under a footprint that is not above `y + tol`; -1000 if none. */
-World.prototype.groundY = function (x, y, z, r, tol) {
-  var c = this.c, e = this.n * 6, best = -1000;
-  var x0 = x - r, x1 = x + r, z0 = z - r, z1 = z + r, lim = y + (tol === undefined ? 0.05 : tol);
-  for (var i = 0; i < e; i += 6) {
-    if (x0 < c[i + 3] && x1 > c[i] && z0 < c[i + 5] && z1 > c[i + 2]) {
-      var top = c[i + 4];
-      if (top <= lim && top > best) best = top;
-    }
-  }
-  return best;
-};
-
-/* ------------------------------------------------------------------- maps */
-
-function envDay() {
-  return {
-    sunDir: [0.42, 0.8, 0.36], sunCol: [1.0, 0.92, 0.78], skyCol: [0.52, 0.6, 0.76], groundCol: [0.34, 0.32, 0.36],
-    fogCol: [0.74, 0.85, 0.97], fogSun: [1.0, 0.95, 0.84], fogDensity: 0.00005, fogHeight: 0.12, fogMax: 0.9,
-    zenith: [0.17, 0.4, 0.86], horizon: [0.76, 0.88, 0.98], below: [0.6, 0.72, 0.9],
-    sunDisc: [1.0, 0.93, 0.76], cloudCol: [1, 1, 1], clouds: 0.9, stars: 0,
-    bakeK: 0.5, grade: { sat: 1.12, contrast: 1.08, tint: [1.0, 0.995, 0.985], vignette: 0.26, grain: 0.018, bloom: 0.55 }
-  };
-}
-
-function envSunset() {
-  return {
-    sunDir: [-0.62, 0.34, 0.5], sunCol: [1.15, 0.62, 0.34], skyCol: [0.5, 0.44, 0.62], groundCol: [0.36, 0.26, 0.26],
-    fogCol: [0.98, 0.66, 0.5], fogSun: [1.0, 0.78, 0.46], fogDensity: 0.00009, fogHeight: 0.16, fogMax: 0.9,
-    zenith: [0.2, 0.2, 0.52], horizon: [1.0, 0.62, 0.42], below: [0.72, 0.44, 0.46],
-    sunDisc: [1.0, 0.72, 0.4], cloudCol: [1.0, 0.72, 0.62], clouds: 0.8, stars: 0.25,
-    bakeK: 0.9, grade: { sat: 1.12, contrast: 1.08, tint: [1.03, 0.985, 0.95], vignette: 0.34, grain: 0.022, bloom: 1.0 }
-  };
-}
-
-function envNight() {
-  return {
-    sunDir: [0.3, 0.74, -0.52], sunCol: [0.42, 0.5, 0.82], skyCol: [0.4, 0.42, 0.66], groundCol: [0.3, 0.24, 0.42],
-    fogCol: [0.09, 0.08, 0.2], fogSun: [0.2, 0.2, 0.42], fogDensity: 0.00012, fogHeight: 0.2, fogMax: 0.88,
-    zenith: [0.02, 0.02, 0.07], horizon: [0.16, 0.1, 0.32], below: [0.06, 0.05, 0.16],
-    sunDisc: [0.75, 0.82, 1.0], cloudCol: [0.24, 0.2, 0.42], clouds: 0.5, stars: 1,
-    bakeK: 2.2, grade: { sat: 1.16, contrast: 1.1, tint: [0.97, 0.99, 1.05], vignette: 0.4, grain: 0.026, bloom: 1.25 }
-  };
-}
-
-var PI = Math.PI;
-
-var BUILDERS = {
-  /* -------- Crystal Court: bright plaza, side terraces, a singing shard in the middle -------- */
-  court: function (w) {
-    var FLOOR = 0xcfd5e1, WALL = 0xaab6cf, STONE = 0x9fadc8, DARK = 0x566791, ROCK = 0x7b849f;
-    var CY = 0x6ff2ff, VI = 0xb69cff, A = 0x58a6ff, B = 0xff8163;
-    w.env = envDay();
-    w.shell(22, FLOOR, WALL, ROCK, { trim: 0x8fdcff });
-
-    // centre: pedestal + shard monolith
-    w.solid(0, 0, 0, 5.4, 0.5, 5.4, STONE, { top: 0xd8deea });
-    w.block(0, 0.5, 0, 2.2, 7.5, 2.2);
-    w.crystal(0, 0.5, 0, 1.25, 8.2, CY, { seg: 6 });
-    w.crystal(0.95, 0.5, 0.75, 0.5, 3.4, VI, { seg: 5, twist: 0.4, light: false });
-    w.crystal(-0.85, 0.5, -0.8, 0.55, 4.2, CY, { seg: 5, twist: 1.1, light: false });
-    w.crystal(-0.9, 0.5, 0.9, 0.4, 2.4, VI, { seg: 5, twist: 2, light: false });
-    w.crystal(0.9, 0.5, -0.9, 0.36, 2.0, CY, { seg: 5, twist: 2.6, light: false });
-
-    for (var s = -1; s <= 1; s += 2) {
-      // low cover around the centre
-      w.solid(7.5 * s, 0, 0, 1, 1.2, 5, DARK, { top: 0x93a3c7 });
-      w.solid(0, 0, 8.5 * s, 6, 1.2, 1, DARK, { top: 0x93a3c7 });
-      // side terrace with stairs at both ends
-      w.solid(15.5 * s, 0, 0, 7, 2.5, 13, STONE, { top: 0xdfe5f0, trim: s > 0 ? A : B });
-      w.stairs(15.5 * s, 0, 11.5, 'z-', 4, 2.5, STONE);
-      w.stairs(15.5 * s, 0, -11.5, 'z+', 4, 2.5, STONE);
-      w.solid(12.6 * s, 2.5, 0, 0.6, 1.1, 5, DARK, { top: 0x93a3c7 });
-      w.solid(18.4 * s, 2.5, 3.5 * s, 1.2, 1.3, 1.2, 0x8fa0c4);
-      // jump pad up to the terrace
-      w.pad(9.4 * s, 0, 5 * s, 5.6 * s, 12.2, 0);
-      // lane pillars
-      w.solid(7 * s, 0, -13 * s, 2, 4, 2, STONE, { trim: CY });
-      w.solid(-7.5 * s, 0, -16 * s, 1.6, 1.4, 1.6, 0x9aa9c9);
-      w.solid(-5.9 * s, 0, -16 * s, 1.4, 0.9, 1.4, 0xa9b6d2);
-      // spawn cover wall
-      w.solid(0, 0, 14.5 * s, 7, 1.3, 1, s > 0 ? 0x6f96d6 : 0xd98b78, { trim: s > 0 ? A : B });
-      // corner crystal gardens
-      w.solid(19.5 * s, 0, 19.5 * s, 3, 0.6, 3, STONE);
-      w.crystal(19.5 * s, 0.6, 19.5 * s, 0.55, 3.6, s > 0 ? CY : VI, { solid: true });
-      w.solid(-19.5 * s, 0, 19.5 * s, 3, 0.6, 3, STONE);
-      w.crystal(-19.5 * s, 0.6, 19.5 * s, 0.5, 3.0, s > 0 ? VI : CY, { solid: true });
-      // team floor stripes
-      w.glow(0, 0.001, 21 * s, 14, 0.03, 0.25, s > 0 ? A : B);
-    }
-    w.spawn('a', 0, 19, 0).spawn('a', -3.2, 19.4, 0).spawn('a', 3.2, 19.4, 0);
-    w.spawn('b', 0, -19, PI).spawn('b', 3.2, -19.4, PI).spawn('b', -3.2, -19.4, PI);
-
-    // scenery outside the walls
-    w.islet(-46, 6, -30, 6, ROCK, CY);
-    w.islet(50, -4, 14, 8, ROCK, VI);
-    w.islet(18, 12, -58, 7, ROCK, CY);
-    w.islet(-38, -2, 44, 5, ROCK, VI);
-    w.islet(60, 9, -44, 5, ROCK);
-    for (var i = 0; i < 10; i++) {
-      var a = i / 10 * PI * 2 + 0.3;
-      w.crystal(Math.cos(a) * 31, -1.2, Math.sin(a) * 31, 0.7 + (i % 3) * 0.25, 3.5 + (i % 4), i % 2 ? CY : VI, { twist: i, light: i % 2 === 0 });
-    }
-    w.shots = [
-      { p0: [30, 19, 30], p1: [16, 11, 34], t0: [0, 3, 0], t1: [0, 3, 0], dur: 2.6 },
-      { p0: [-9, 1.6, 6], p1: [-5, 2.6, 13], t0: [0, 4.5, 0], t1: [0, 3.2, 0], dur: 2.2 }
-    ];
-  },
-
-  /* -------- Sunset Foundry: cargo yard with a catwalk across the middle -------- */
-  foundry: function (w) {
-    var FLOOR = 0x7b7f8e, WALL = 0x5d6274, STEEL = 0x8e94a6, ROCK = 0x6b5f6c;
-    var OR = 0xe2733c, TE = 0x2fa39b, YE = 0xe8b83f, NA = 0x3b5b8f, A = 0x58a6ff, B = 0xff8163, HAZ = 0xffc93f;
-    w.env = envSunset();
-    w.shell(22, FLOOR, WALL, ROCK, { trim: 0xffb066 });
-
-    // central catwalk along X, reached by stairs at each end or the two launch pads
-    w.solid(0, 2.7, 0, 22, 0.3, 3.4, STEEL, { top: 0xa9aebf });
-    w.glow(0, 2.68, 1.72, 22, 0.06, 0.06, HAZ);
-    w.glow(0, 2.68, -1.72, 22, 0.06, 0.06, HAZ);
-    for (var s = -1; s <= 1; s += 2) {
-      w.solid(6 * s, 0, 1.4, 0.45, 2.7, 0.45, 0x4c5163);
-      w.solid(6 * s, 0, -1.4, 0.45, 2.7, 0.45, 0x4c5163);
-      w.solid(12.5 * s, 0, 0, 3, 3, 3.4, STEEL, { top: 0xa9aebf });
-      w.stairs(12.5 * s, 0, 7.7 * s, s > 0 ? 'z-' : 'z+', 3, 3, STEEL);
-      // rails with a landing gap in the middle
-      w.solid(7.2 * s, 3, 1.64, 7.6, 0.9, 0.12, 0x4c5163);
-      w.solid(7.2 * s, 3, -1.64, 7.6, 0.9, 0.12, 0x4c5163);
-      w.pad(0, 0, 7.2 * s, 0, 13.2, -7 * s);
-
-      // containers
-      w.solid(6 * s, 0, 12.4 * s, 6, 2.6, 2.6, OR, { top: 0xf08a55 });
-      w.solid(-8 * s, 0, 9.5 * s, 2.6, 2.6, 6, TE, { top: 0x47bdb4 });
-      w.solid(17.2 * s, 0, 11 * s, 2.6, 2.6, 6, YE, { top: 0xf5cc62 });
-      w.solid(17.2 * s, 2.6, 12 * s, 2.6, 2.6, 4, NA, { top: 0x4d71ab });
-      w.solid(-17.3 * s, 0, 3.6 * s, 6, 2.6, 2.6, NA, { top: 0x4d71ab });
-      // crate steps up to the teal container
-      w.solid(-8 * s, 0, 14.8 * s, 1.5, 1, 1.5, 0xb88a52, { top: 0xd3a468 });
-      w.solid(-8 * s, 0, 13.3 * s, 1.5, 2, 1.5, 0xa97c47, { top: 0xc6975c });
-      // loose crates and barrels for cover
-      w.solid(3.2 * s, 0, 4.6 * s, 1.5, 1.2, 1.5, 0xb88a52, { top: 0xd3a468 });
-      w.solid(-3.4 * s, 0, 5.2 * s, 1.2, 1.2, 1.2, 0xa97c47, { top: 0xc6975c });
-      w.solid(-13 * s, 0, 16.5 * s, 1.5, 1.4, 1.5, 0xb88a52, { top: 0xd3a468 });
-      w.block(11.5 * s, 0, 17 * s, 0.9, 1.3, 0.9);
-      w.b.cyl(11.5 * s, 0.65, 17 * s, 0.45, 1.3, 10, M.hex(OR), { top: M.hex(0xf08a55) });
-      w.block(12.5 * s, 0, 16.2 * s, 0.9, 1.3, 0.9);
-      w.b.cyl(12.5 * s, 0.65, 16.2 * s, 0.45, 1.3, 10, M.hex(TE), { top: M.hex(0x47bdb4) });
-      // spawn cover
-      w.solid(0, 0, 15.6 * s, 3.4, 1.3, 0.8, s > 0 ? 0x6e8fc4 : 0xc48a7c, { trim: s > 0 ? A : B });
-      // hazard floor markings + team stripe
-      w.glow(0, 0.001, 21 * s, 14, 0.03, 0.25, s > 0 ? A : B);
-      w.glow(0, 0.001, 9.2 * s, 2.6, 0.02, 0.12, HAZ);
-      // light masts
-      w.solid(20.6 * s, 0, -20.6 * s, 0.5, 6.5, 0.5, 0x4c5163);
-      w.glow(20.6 * s, 6.5, -20.6 * s, 0.9, 0.3, 0.9, 0xffd9a0);
-      w.glowLights.push({ x: 20.6 * s, y: 6.6, z: -20.6 * s, col: [1, 0.8, 0.5], size: 5 });
-    }
-    w.spawn('a', 0, 19.2, 0).spawn('a', -3.4, 19.4, 0).spawn('a', 3.4, 19.4, 0);
-    w.spawn('b', 0, -19.2, PI).spawn('b', 3.4, -19.4, PI).spawn('b', -3.4, -19.4, PI);
-
-    w.islet(-52, 2, -20, 7, ROCK, 0xffb066);
-    w.islet(44, -5, 40, 9, ROCK, 0xff8fb5);
-    w.islet(30, 10, -56, 6, ROCK);
-    w.islet(-40, 8, 50, 6, ROCK, 0xffb066);
-    // distant crane silhouettes
-    w.deco(-34, -2, -34, 1.2, 22, 1.2, 0x3d3550);
-    w.deco(-28, 18.5, -34, 14, 1, 1.2, 0x3d3550);
-    w.deco(36, -2, -30, 1.2, 18, 1.2, 0x3d3550);
-    w.deco(31, 14.5, -30, 12, 1, 1.2, 0x3d3550);
-    w.shots = [
-      { p0: [-32, 14, 26], p1: [-22, 9, 34], t0: [0, 2.5, 0], t1: [2, 2.5, 0], dur: 2.6 },
-      { p0: [9, 4.6, 2.5], p1: [2, 4.2, 4.5], t0: [-6, 2.2, -4], t1: [-10, 2, -8], dur: 2.2 }
-    ];
-  },
-
-  /* -------- Neon Hollow: midnight arena around a tower you can only reach by launch pad -------- */
-  hollow: function (w) {
-    var FLOOR = 0x2a2f4d, WALL = 0x343a60, SLAB = 0x3d446e, ROCK = 0x2a2540;
-    var CY = 0x35f0ff, MG = 0xff3fa4, LI = 0xb6ff3f, A = 0x58a6ff, B = 0xff8163;
-    w.env = envNight();
-    w.shell(22, FLOOR, WALL, ROCK, { trim: CY });
-
-    // central tower
-    w.solid(0, 0, 0, 7, 3.2, 7, SLAB, { top: 0x4c5488, trim: MG });
-    w.crystal(0, 3.2, 0, 0.5, 3.0, MG, { seg: 6, solid: true });
-    for (var q = 0; q < 4; q++) {
-      var qx = q < 2 ? 1 : -1, qz = q % 2 ? 1 : -1;
-      w.solid(2.95 * qx, 3.2, 2.95 * qz, 1.1, 1.0, 1.1, 0x4c5488, { trim: CY });
-    }
-    w.pad(6.3, 0, 0, -4.7, 13.4, 0).pad(-6.3, 0, 0, 4.7, 13.4, 0).pad(0, 0, 6.3, 0, 13.4, -4.7).pad(0, 0, -6.3, 0, 13.4, 4.7);
-
-    for (var s = -1; s <= 1; s += 2) {
-      // L-shaped walls in each quadrant
-      w.solid(11 * s, 0, 10.5 * s, 6, 3, 1, SLAB, { trim: CY });
-      w.solid(13.5 * s, 0, 12.5 * s, 1, 3, 3, SLAB, { trim: CY });
-      w.solid(-11 * s, 0, 10.5 * s, 6, 3, 1, SLAB, { trim: MG });
-      w.solid(-13.5 * s, 0, 8.5 * s, 1, 3, 3, SLAB, { trim: MG });
-      // lane cover
-      w.solid(13.5 * s, 0, 0, 1, 1.2, 6, 0x4c5488, { trim: LI, trimH: 0.05 });
-      w.solid(0, 0, 14 * s, 6, 1.2, 1, 0x4c5488, { trim: LI, trimH: 0.05 });
-      w.solid(5.5 * s, 0, -17.5 * s, 1.6, 1.6, 1.6, 0x444b7a, { trim: s > 0 ? B : A, trimH: 0.05 });
-      w.solid(-18 * s, 0, 4 * s, 1.6, 2.4, 1.6, 0x444b7a, { trim: CY, trimH: 0.05 });
-      // glow pylons in the corners
-      w.solid(18.5 * s, 0, 18.5 * s, 1.1, 5, 1.1, 0x23284a);
-      w.glow(18.5 * s, 5, 18.5 * s, 1.3, 0.5, 1.3, CY);
-      w.solid(-18.5 * s, 0, 18.5 * s, 1.1, 5, 1.1, 0x23284a);
-      w.glow(-18.5 * s, 5, 18.5 * s, 1.3, 0.5, 1.3, MG);
-      w.glowLights.push({ x: 18.5 * s, y: 5.3, z: 18.5 * s, col: M.hex(CY), size: 6 });
-      w.glowLights.push({ x: -18.5 * s, y: 5.3, z: 18.5 * s, col: M.hex(MG), size: 6 });
-      // floor light rails
-      w.glow(0, 0.001, 21 * s, 14, 0.03, 0.25, s > 0 ? A : B);
-      w.glow(9.5 * s, 0.001, 0, 0.14, 0.02, 12, CY);
-      w.glow(0, 0.001, 9.8 * s, 12, 0.02, 0.14, MG);
-    }
-    w.spawn('a', 0, 19.2, 0).spawn('a', -3.4, 19.4, 0).spawn('a', 3.4, 19.4, 0);
-    w.spawn('b', 0, -19.2, PI).spawn('b', 3.4, -19.4, PI).spawn('b', -3.4, -19.4, PI);
-
-    w.islet(-48, 4, -26, 7, ROCK, CY);
-    w.islet(46, -6, 30, 9, ROCK, MG);
-    w.islet(10, 14, -60, 7, ROCK, LI);
-    w.islet(-36, 10, 48, 6, ROCK, MG);
-    w.islet(62, 12, -30, 5, ROCK, CY);
-    for (var i = 0; i < 12; i++) {
-      var a = i / 12 * PI * 2;
-      w.crystal(Math.cos(a) * 31, -1.2, Math.sin(a) * 31, 0.6 + (i % 3) * 0.2, 3 + (i % 4), [CY, MG, LI][i % 3], { twist: i, light: i % 3 === 0 });
-    }
-    w.shots = [
-      { p0: [28, 16, -28], p1: [32, 10, -12], t0: [0, 3, 0], t1: [0, 3, 0], dur: 2.6 },
-      { p0: [-4, 5.4, 12], p1: [4, 4.6, 10], t0: [0, 3.6, 0], t1: [0, 3.6, 0], dur: 2.2 }
-    ];
-  },
-
-  /* -------- Lobby: a small floating stage for the menu scene -------- */
-  lobby: function (w) {
-    var ROCK = 0x7f88a6, CY = 0x6ff2ff, VI = 0xb69cff;
-    w.env = envDay();
-    w.env.fogDensity = 0.00028;
-    w.half = 9;
-    w.solid(0, -1, 0, 18, 1, 18, 0xd9dfea, { mat: TILE });
-    w.b.cyl(0, -8, 0, 1.5, 13, 9, M.scaleColor(M.hex(ROCK), 0.72), { r1: 12.4, flat: true, ao: 0.55 });
-    w.b.box(0, -1.5, 0, 19.4, 1, 19.4, M.scaleColor(M.hex(ROCK), 1.15));
-    w.crystal(-5.2, 0, -4.6, 0.7, 4.6, CY, { seg: 6 });
-    w.crystal(-6.2, 0, -3.2, 0.4, 2.4, VI, { seg: 5, twist: 1, light: false });
-    w.crystal(5.6, 0, -5.2, 0.55, 3.6, VI, { seg: 6, twist: 0.6 });
-    w.crystal(6.5, 0, -3.9, 0.34, 1.9, CY, { seg: 5, twist: 2, light: false });
-    w.crystal(-3.6, 0, -6.6, 0.4, 2.8, CY, { seg: 5, twist: 2.4, light: false });
-    w.solid(-6, 0, 3, 1.4, 1.1, 1.4, 0xb4bfd4);
-    w.solid(6.4, 0, 2, 1.8, 0.7, 1.8, 0xb4bfd4);
-    w.islet(-30, 3, -34, 6, ROCK, CY);
-    w.islet(28, -3, -40, 8, ROCK, VI);
-    w.islet(44, 8, -12, 5, ROCK, CY);
-    w.islet(-46, -4, -8, 6, ROCK);
-    w.spawn('a', 0, 0, 0);
-    w.center = [0, 1, 0];
-    w.radius = 15;
-  }
-};
-
-function buildMap(id) {
-  var w = new World();
-  w.name = id;
-  (BUILDERS[id] || BUILDERS.court)(w);
-  return w.finish();
-}
+function buildMap(id) { return new World(id, id === 'lobby' ? LOBBY : (MAPS[id] || MAPS.court)); }
 
 module.exports = { World: World, buildMap: buildMap };
