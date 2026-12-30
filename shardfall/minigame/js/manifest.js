@@ -199,7 +199,8 @@ module.exports = {
     ['sub/keys/key3_foundry.jpg', 179664],
     ['sub/keys/key4_hollow.jpg', 167203],
     ['sub/keys/key7_echo.jpg', 118411],
-    ['sub/keys/key8_fan.jpg', 156450]
+    ['sub/keys/key8_fan.jpg', 156450],
+    ['sub/keys/key9_sunken.jpg', 147561]
   ] },
   score: { files: [
     ['sub/score/blaze.mp3', 241580],
