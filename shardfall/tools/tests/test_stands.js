@@ -24,4 +24,13 @@ module.exports = function (T) {
     var r = renderer(1), s = Stands.hollow(r), b = s.sand.bounds;
     T.ok(!r.bad, r.bad + ' broken corners'); T.less(b[4], 0.08, 'height'); T.less(r.tris, 3200, 'triangles'); T.ok(b[1] < 0 && b[3] > 1, 'the rim ends in the ground');
   });
+  T.test('the hollow lies on the floor that is there: whole on a plain, leaning on a slope, small on a ledge', function () {
+    function on(h) { return Stands.lie({ ground: function (x, y, z) { var g = h(x, z); return g < y ? g : -1000; } }, 2, 1, -3, 2.5); }
+    var a = on(function () { return 1; }), b = on(function (x, z) { return 1 + (x - 2) * 0.2 - (z + 3) * 0.1; }), c = on(function (x) { return x > 3.2 ? 0 : 1; });
+    T.near(a.r, 2.5, 1e-9); T.near(a.ax, 0, 1e-9); T.near(a.az, 0, 1e-9);
+    T.near(b.r, 2.5, 1e-9); T.near(b.az, Math.atan(0.2), 1e-6); T.near(b.ax, Math.atan(0.1), 1e-6);
+    T.ok(c.r <= 1.2 && c.r > 0.8, 'on a ledge ' + c.r);
+    var M4 = require('../../minigame/js/math').m4, t = M4.create(), o = [0, 0, 0]; M4.fromTranslation(t, 2, 1, -3); M4.rotateX(t, t, b.ax); M4.rotateZ(t, t, b.az); M4.transformPoint(o, t, 2, 0, 1);
+    T.near(o[1], 1 + (o[0] - 2) * 0.2 - (o[2] + 3) * 0.1, 0.01, 'it touches the slope');
+  });
 };

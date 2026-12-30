@@ -227,6 +227,7 @@ Renderer.prototype._mask = function (m) {
 };
 
 Renderer.prototype._twoSided = function (two) {
+  if (this.both) two = true;                                  // the still shadow map: a wall of which one only made the inner side has to stop the sun as well
   if (this._cull === two) return;
   this._cull = two;
   if (two) this.gl.disable(this.gl.CULL_FACE); else this.gl.enable(this.gl.CULL_FACE);

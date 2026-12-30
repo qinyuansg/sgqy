@@ -62,7 +62,8 @@ module.exports = function (FX) {
     h = this.pit; if (!h || h.r !== r) h = this.pit = Stands.hollow(r);
     for (i = 0; i < this.pits.length; i++) {
       q = this.pits[i]; k = Math.min(1, (q.len - q.t) * 3.2 + 0.02) * Math.min(1, q.t * 2.2); k = k * (2 - k);
-      m4.fromTranslation(T, q.x, q.y + 0.03 - 0.10 * (1 - k), q.z); m4.rotateY(T, T, q.t * -2.8 + q.x); m4.scale(T, T, q.r * (0.5 + 0.5 * k), q.r * k + 0.02, q.r * (0.5 + 0.5 * k));
+      m4.fromTranslation(T, q.x, q.y + 0.03 - 0.10 * (1 - k), q.z); m4.rotateX(T, T, q.lie.ax); m4.rotateZ(T, T, q.lie.az);
+      m4.rotateY(T, T, q.t * -2.8 + q.x); m4.scale(T, T, q.lie.r * (0.5 + 0.5 * k), q.lie.r * k + 0.02, q.lie.r * (0.5 + 0.5 * k));
       r.draw(h.sand, T, 0, null, 0);
     }
   };
@@ -126,7 +127,7 @@ module.exports = function (FX) {
     // sand that turns inwards and is gone in the middle
     q.seen = this.time;
     if (!this.pits) this.pits = [];
-    if (this.pits.indexOf(q) < 0) this.pits.push(q);
+    if (this.pits.indexOf(q) < 0) { if (!q.lie) q.lie = Stands.lie(this.P, q.x, q.y, q.z, q.r); this.pits.push(q); }
     for (n = often(20 * this.many * k, dt); n > 0; n--) {
       a = Math.random() * TAU; r = q.r * rand(0.45, 1.05); v = rand(1.6, 2.6);
       this._sandy(q.x + Math.cos(a) * r, q.y + 0.32, q.z + Math.sin(a) * r, -Math.cos(a) * v * 1.3 - Math.sin(a) * v * 1.6, rand(0, 0.25), -Math.sin(a) * v * 1.3 + Math.cos(a) * v * 1.6, rand(0.5, 0.9), 0.18, 0.5, 0.55);

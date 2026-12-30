@@ -6245,7 +6245,9 @@ Scene.prototype._shadowMap = function () {
   gl.viewport(0, 0, n, n);
   gl.clearColor(1, 1, 1, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  r.both = true; r._cull = null;
   r.depthPass(list, m);
+  r.both = false; r._cull = null;
   r.settle(T);
   this.still = { t: T, lv: m4.multiply(m4.create(), r._bias, m), texel: Math.max(x1 - x0, y1 - y0) / n, range: d1 - d0 };
 };
@@ -6757,6 +6759,7 @@ Renderer.prototype._mask = function (m) {
 };
 
 Renderer.prototype._twoSided = function (two) {
+  if (this.both) two = true;                                  // the still shadow map: a wall of which one only made the inner side has to stop the sun as well
   if (this._cull === two) return;
   this._cull = two;
   if (two) this.gl.disable(this.gl.CULL_FACE); else this.gl.enable(this.gl.CULL_FACE);
@@ -14241,6 +14244,23 @@ exports.hollow = function (r) {
   return set;
 };
 
+/**
+ * How something flat and round lies at x y z: as large as the floor around it allows, up to R, and leaning with a slope.
+ * pool.ground(x, y, z) = height of what lies under a point. Turn about X by ax, then about Z by az.
+ */
+exports.lie = function (pool, x, y, z, R) {
+  var h = [], i, a, r, k, gx, gz, off, N = 10;
+  for (k = 1; ; k *= 0.8) {
+    r = R * k; gx = gz = off = 0;
+    for (i = 0; i < N; i++) { a = i / N * TAU; h[i] = pool.ground(x + Math.cos(a) * r, y + 0.1 + r * 0.45, z + Math.sin(a) * r) - y; gx += h[i] * Math.cos(a); gz += h[i] * Math.sin(a); }
+    gx *= 2 / (N * r); gz *= 2 / (N * r);                                              // the slope that fits the ring best
+    if (!(Math.abs(gx) < 0.5 && Math.abs(gz) < 0.5)) gx = gz = 0;
+    for (i = 0; i < N; i++) { a = i / N * TAU; off = Math.max(off, Math.abs(h[i] - (gx * Math.cos(a) + gz * Math.sin(a)) * r)); }
+    if (off < 0.14) return { r: r, ax: -Math.atan(gz), az: Math.atan(gx) };
+    if (k < 0.4) return { r: r, ax: 0, az: 0 };
+  }
+};
+
 exports.drop = function (r, set) { for (var k in set) if (set[k] && set[k].vbo && set.r === r) { r.deleteMesh(set[k]); set[k] = null; } };
 
 }, {"./math":"js/math.js","./geom":"js/geom.js"}];
@@ -14309,7 +14329,8 @@ module.exports = function (FX) {
     h = this.pit; if (!h || h.r !== r) h = this.pit = Stands.hollow(r);
     for (i = 0; i < this.pits.length; i++) {
       q = this.pits[i]; k = Math.min(1, (q.len - q.t) * 3.2 + 0.02) * Math.min(1, q.t * 2.2); k = k * (2 - k);
-      m4.fromTranslation(T, q.x, q.y + 0.03 - 0.10 * (1 - k), q.z); m4.rotateY(T, T, q.t * -2.8 + q.x); m4.scale(T, T, q.r * (0.5 + 0.5 * k), q.r * k + 0.02, q.r * (0.5 + 0.5 * k));
+      m4.fromTranslation(T, q.x, q.y + 0.03 - 0.10 * (1 - k), q.z); m4.rotateX(T, T, q.lie.ax); m4.rotateZ(T, T, q.lie.az);
+      m4.rotateY(T, T, q.t * -2.8 + q.x); m4.scale(T, T, q.lie.r * (0.5 + 0.5 * k), q.lie.r * k + 0.02, q.lie.r * (0.5 + 0.5 * k));
       r.draw(h.sand, T, 0, null, 0);
     }
   };
@@ -14373,7 +14394,7 @@ module.exports = function (FX) {
     // sand that turns inwards and is gone in the middle
     q.seen = this.time;
     if (!this.pits) this.pits = [];
-    if (this.pits.indexOf(q) < 0) this.pits.push(q);
+    if (this.pits.indexOf(q) < 0) { if (!q.lie) q.lie = Stands.lie(this.P, q.x, q.y, q.z, q.r); this.pits.push(q); }
     for (n = often(20 * this.many * k, dt); n > 0; n--) {
       a = Math.random() * TAU; r = q.r * rand(0.45, 1.05); v = rand(1.6, 2.6);
       this._sandy(q.x + Math.cos(a) * r, q.y + 0.32, q.z + Math.sin(a) * r, -Math.cos(a) * v * 1.3 - Math.sin(a) * v * 1.6, rand(0, 0.25), -Math.sin(a) * v * 1.3 + Math.cos(a) * v * 1.6, rand(0.5, 0.9), 0.18, 0.5, 0.55);

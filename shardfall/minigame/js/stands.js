@@ -91,4 +91,21 @@ exports.hollow = function (r) {
   return set;
 };
 
+/**
+ * How something flat and round lies at x y z: as large as the floor around it allows, up to R, and leaning with a slope.
+ * pool.ground(x, y, z) = height of what lies under a point. Turn about X by ax, then about Z by az.
+ */
+exports.lie = function (pool, x, y, z, R) {
+  var h = [], i, a, r, k, gx, gz, off, N = 10;
+  for (k = 1; ; k *= 0.8) {
+    r = R * k; gx = gz = off = 0;
+    for (i = 0; i < N; i++) { a = i / N * TAU; h[i] = pool.ground(x + Math.cos(a) * r, y + 0.1 + r * 0.45, z + Math.sin(a) * r) - y; gx += h[i] * Math.cos(a); gz += h[i] * Math.sin(a); }
+    gx *= 2 / (N * r); gz *= 2 / (N * r);                                              // the slope that fits the ring best
+    if (!(Math.abs(gx) < 0.5 && Math.abs(gz) < 0.5)) gx = gz = 0;
+    for (i = 0; i < N; i++) { a = i / N * TAU; off = Math.max(off, Math.abs(h[i] - (gx * Math.cos(a) + gz * Math.sin(a)) * r)); }
+    if (off < 0.14) return { r: r, ax: -Math.atan(gz), az: Math.atan(gx) };
+    if (k < 0.4) return { r: r, ax: 0, az: 0 };
+  }
+};
+
 exports.drop = function (r, set) { for (var k in set) if (set[k] && set[k].vbo && set.r === r) { r.deleteMesh(set[k]); set[k] = null; } };

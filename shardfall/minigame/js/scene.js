@@ -910,7 +910,9 @@ Scene.prototype._shadowMap = function () {
   gl.viewport(0, 0, n, n);
   gl.clearColor(1, 1, 1, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  r.both = true; r._cull = null;
   r.depthPass(list, m);
+  r.both = false; r._cull = null;
   r.settle(T);
   this.still = { t: T, lv: m4.multiply(m4.create(), r._bias, m), texel: Math.max(x1 - x0, y1 - y0) / n, range: d1 - d0 };
 };
