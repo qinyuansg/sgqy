@@ -269,12 +269,12 @@ var BOT_NAMES = ['Kestrel', 'Thrush', 'Magpie', 'Heron', 'Oriole', 'Skylark', 'O
   'Paper Kite', 'Inkstone', 'Straw Hat', 'Oil Lamp', 'Bamboo Raft', 'Copper Coin', 'Wax Seal', 'Clay Whistle', 'Tea Smoke', 'Stone Lion'];
 
 var MAPS = {
-  court: { name: 'Whitebell Pass' }, foundry: { name: 'Saffron Works' }, hollow: { name: 'Moonfall Orchard' }
+  court: { name: 'Whitebell Pass' }, foundry: { name: 'Saffron Works' }, hollow: { name: 'Moonfall Orchard' }, sunken: { name: 'Sunken Bell' }
 };
 for (var mk in MAPS) { MAPS[mk].desc = TX.COURTS[mk].desc; MAPS[mk].lore = TX.COURTS[mk].lore; MAPS[mk].tip = TX.COURTS[mk].tip; }
-var MAP_IDS = ['court', 'foundry', 'hollow'];
+var MAP_IDS = ['court', 'foundry', 'hollow', 'sunken'];
 /** The stamp of each court; a picture, so it is the same in both languages */
-var COURT_SEAL = { court: '白钟', foundry: '番红', hollow: '月落' };
+var COURT_SEAL = { court: '白钟', foundry: '番红', hollow: '月落', sunken: '沉钟' };
 
 /** Age rating mark shown on the title screen (China's 适龄提示). Keep in step with the rating chosen in the WeChat console. */
 var AGE_RATING = '12+';

@@ -212,5 +212,6 @@ module.exports = {
     ['sub/score/foot.mp3', 241580],
     ['sub/score/thread.mp3', 210285],
     ['sub/score/veil.mp3', 422765]
-  ] }
+  ] },
+  sunken: { files: [] }
 };

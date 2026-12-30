@@ -30,6 +30,10 @@
       "root": "sub/hollow/"
     },
     {
+      "name": "sunken",
+      "root": "sub/sunken/"
+    },
+    {
       "name": "score",
       "root": "sub/score/"
     }

@@ -286,7 +286,7 @@ module.exports = function (T, H) {
 
   T.test('Golden Crane: a flight that a bird can fly, from beyond the court down to the perch', function () {
     var free = 0, n = 0, dur = 0;
-    ['court', 'foundry', 'hollow'].forEach(function (map) {
+    ['court', 'foundry', 'hollow', 'sunken'].forEach(function (map) {
       var m = G.match({ mode: 'duel', map: map }), air = m._airspace(), k, i, P, b;
       for (k = 0; k < 60; k++) {
         m._callCrane(); b = m.crane; P = b.path; b.state = 'glide'; n++;
@@ -356,7 +356,7 @@ module.exports = function (T, H) {
 
   T.test('Paper Echo: trading places never ends inside a wall or in the air, and a double does not outlive its owner', function () {
     var n = 0, bad = 0, L = { loadout: { utility: 'dash' } };
-    ['court', 'foundry', 'hollow'].forEach(function (map) {
+    ['court', 'foundry', 'hollow', 'sunken'].forEach(function (map) {
       var m = G.match({ mode: 'duel', map: map, random: false, loadout: L.loadout }), p = m.player, w = m.world, k, i, a, e, x, y; m._playerInput = function () {}; m._updateEvents = function () {}; m.actors[1].bot.update = function () {};
       for (k = 0; k < 40; k++) {
         m.startRound(); m.phaseT = 0; m.update(1 / 60); p.util.cd = 0; p.swapT = 0; p.x = p.px = M.rand(-13, 13); p.z = p.pz = M.rand(-15, 15); if (!w.free(p.x, p.z, 0.3, 0.02, 1.8)) continue;
@@ -407,7 +407,7 @@ module.exports = function (T, H) {
 
   T.test('frames of 0 and 0.1 seconds, mixed: matches run to their end with the same pace', function () {
     var sum = 0, n = 0;
-    ['court', 'foundry', 'hollow'].forEach(function (map, i) {
+    ['court', 'foundry', 'hollow', 'sunken'].forEach(function (map, i) {
       var m = G.match({ mode: ['duel', 'doubles', 'trios'][i], map: map, skill: 0.6, player: 0.6, mates: 0.6 }), k = 0, up = m.update, deep = 0; m.update = function () { k++; up.call(m, 0); up.call(m, 0.1); m.actors.forEach(function (a) { if (a.alive && !a.mantle && !m.world.free(a.x, a.z, 0.28, a.y + 0.33, a.y + a.h - 0.02)) deep++; }); };
       var s = G.play(m, { dt: 0.1 }); T.ok(!s.err && !s.nan && !deep && s.minY > -0.6, map + ': ' + s.err + ', not a number ' + s.nan + ', inside something ' + deep + ', lowest ' + s.minY); s.rounds.forEach(function (r) { sum += r; n++; });
     });
@@ -429,7 +429,7 @@ module.exports = function (T, H) {
       }).length / BODY.length;
     }
     var worst = 1;
-    ['court', 'foundry', 'hollow'].forEach(function (map) { ['duel', 'doubles', 'trios'].forEach(function (mode) { ['a', 'b'].forEach(function (win) {
+    ['court', 'foundry', 'hollow', 'sunken'].forEach(function (map) { ['duel', 'doubles', 'trios'].forEach(function (mode) { ['a', 'b'].forEach(function (win) {
       var m = G.match({ mode: mode, map: map }), w = m.world, L = m.teams[win], O = m.teams[win === 'a' ? 'b' : 'a'], seen = 0, name = map + ' ' + mode + ' ' + win; m.matchWinner = win; m._startVictory();
       L.forEach(function (a) { T.ok(a.alive && a.emote === 1 && w.free(a.x, a.z, 0.3, a.y + 0.02, a.y + 1.8), name + ': winner'); });
       O.forEach(function (a) {
@@ -473,7 +473,7 @@ module.exports = function (T, H) {
     m.at(m.me, 0, 20, 0); m.at(mate, 2.2, 12, 0); m.damage(m.me, 999, m.foe);
     for (i = 0; i < 300; i++) { mate.x = mate.px = 2.2 + Math.max(0, i - 60) * 0.01; m.update(1 / 60); m._setupCamera(); d = M.len(m.cam.pos[0] - mate.x, m.cam.pos[1] - mate.y - 1.45, m.cam.pos[2] - mate.z); if (i) jump = Math.max(jump, Math.abs(d - was)); was = d; least = Math.min(least, d); }
     // at the edge of the court it stays inside: banners hang right behind the bounds
-    ['court', 'foundry', 'hollow'].forEach(function (map) {
+    ['court', 'foundry', 'hollow', 'sunken'].forEach(function (map) {
       var e = G.match({ mode: 'doubles', map: map }), a = e.teams.a[1], half = e.world.half, n = -99; e.startRound(); e.phaseT = 0; e._playerInput = function () {}; e.actors.forEach(function (x) { if (x.bot) x.bot.update = function () {}; }); e.update(1 / 60); e.damage(e.player, 999, e.teams.b[0]);
       for (i = 0; i < 90; i++) { e.update(1 / 60); e._setupCamera(); n = Math.max(n, Math.abs(e.cam.pos[0]) - half[0], Math.abs(e.cam.pos[2]) - half[1]); }
       T.ok(e.specTarget === a && n < 0, map + ': the camera is ' + n.toFixed(2) + ' m outside the court');
@@ -492,7 +492,7 @@ module.exports = function (T, H) {
   });
 
   T.test('every mode, court and rule plays to the end', function () {
-    var modes = Object.keys(D.MODES), maps = ['court', 'foundry', 'hollow'], muts = [''].concat(Object.keys(D.MUTATORS)), n = 0, sum = 0, c = 0;
+    var modes = Object.keys(D.MODES), maps = ['court', 'foundry', 'hollow', 'sunken'], muts = [''].concat(Object.keys(D.MUTATORS)), n = 0, sum = 0, c = 0;
     muts.forEach(function (mut, i) { modes.forEach(function (mode, j) {
       var s = G.play(G.match({ mode: mode, map: maps[(i + j) % 3], mut: mut, skill: 0.4, player: 0.5, mates: 0.5 })); n++;
       T.ok(!s.err, mode + ' ' + mut + ': ' + s.err); T.ok(!s.nan, 'NaN'); T.less(s.still, 14, 'seconds on one spot'); s.rounds.forEach(function (x) { sum += x; c++; });

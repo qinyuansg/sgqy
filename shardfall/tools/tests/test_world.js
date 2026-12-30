@@ -1,7 +1,7 @@
 'use strict';
 /** Court geometry: ray casts, sight, supports and sideways movement. */
 module.exports = function (T, H) {
-  var G = H.load(), W = G.World, M = G.M, MAPS = ['court', 'foundry', 'hollow'];
+  var G = H.load(), W = G.World, M = G.M, MAPS = ['court', 'foundry', 'hollow', 'sunken'];
 
   /** Slow, independent ray cast used as the reference. */
   function brute(w, o, d, max, ignore) {

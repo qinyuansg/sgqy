@@ -11,9 +11,9 @@ var Greybox = require('./greybox');
 var PLAYER = 1;     // stops people only
 var SOFT = 2;       // blocks sight only
 var SLIP = 4;       // nobody can climb or stand on it
-var SLIPPERY = { vat: 1, lid: 1, lantern: 1, trunk: 1, pole: 1, column: 1, burner: 1, stele: 1, gate: 1, wall: 1, wheel: 1, frame: 1, bounds: 1 };
+var SLIPPERY = { vat: 1, lid: 1, lantern: 1, trunk: 1, pole: 1, column: 1, burner: 1, stele: 1, gate: 1, wall: 1, bell: 1, wheel: 1, frame: 1, bounds: 1 };
 
-var CELL = 2, GX = 16, GZ = 18, X0 = -16, Z0 = -18, X1 = X0 + GX * CELL, Z1 = Z0 + GZ * CELL;
+var CELL = 2, GX = 18, GZ = 20, X0 = -18, Z0 = -20, X1 = X0 + GX * CELL, Z1 = Z0 + GZ * CELL;
 var EPS = 1e-6, NONE = -1000;
 
 function World(name, spec) {

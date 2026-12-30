@@ -1,7 +1,7 @@
 'use strict';
 /** Which sounds the game asks for, where and when. The machine that plays them is tested in test_audio.js. */
 module.exports = function (T, H) {
-  var COURTS = ['court', 'foundry', 'hollow'];
+  var COURTS = ['court', 'foundry', 'hollow', 'sunken'];
 
   /** A running match with a record of all placed sounds. */
   function live(map, o) {
@@ -67,7 +67,7 @@ module.exports = function (T, H) {
   });
 
   T.test('steps, landings, slides and blows sound of what lies on the floor there', function () {
-    var kinds = { court: ['', 'snow'], foundry: ['', 'sand'], hollow: ['', 'moss', 'gravel'] };
+    var kinds = { court: ['', 'snow'], foundry: ['', 'sand'], hollow: ['', 'moss', 'gravel'], sunken: [''] };
     COURTS.forEach(function (map) {
       var G = live(map), m = G.m, w = m.world, a = m.actors[1], S = stands(w, 0.31), K = require('../../minigame/js/fx_ground'), n = {}, wrong = {}, said, i, j, x, y, z, c, t;
       /** The same thing all around, deep enough to be more than a film. */
