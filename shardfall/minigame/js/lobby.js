@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The scene behind the menus: the player's courier on the terrace, the weapon on show, and the camera. Menu code uses only this:
+ * The scene behind the menus: the player's courier on the crest of a dune, the weapon on show, and the camera. Menu code uses only this:
  *
  *   enter()              the menu becomes visible (also after every match)
  *   update(dt, screen)   'lobby', 'style', 'results' have a view of their own, all other screens share the first one
@@ -27,7 +27,7 @@ var m4 = M.m4;
 
 /** Camera, the point it looks at, and how the courier stands: a third turned towards the lantern light, so that weapon, robe and scarf all show.
     He is seen in the middle of what the panels leave free: between them in the lobby, left of the sheet with the robes. */
-var VIEW = { lobby: [0.77, 1.5, 4.0, 0.14, 1.03, 0, Math.PI - 0.34], style: [1.65, 1.6, 3.7, 1.45, 1.0, 0, Math.PI + 0.1], results: [0.2, 1.6, 4.2, 0, 1.1, 0, Math.PI - 0.1] };
+var VIEW = { lobby: [0.3, 1.0, 4.5, 0.05, 1.12, 0, Math.PI - 0.34], style: [1.65, 1.35, 3.8, 1.45, 1.08, 0, Math.PI + 0.1], results: [0.2, 1.2, 4.4, 0, 1.12, 0, Math.PI - 0.1] };
 var FACE = Math.PI + 0.2;                                   // straight towards the camera: for a greeting
 var GREET = ['salute', 'wave', 'letter'], IDEAS = ['lobby_glove', 'lobby_look'];
 /** Do the eyes stay on the viewer while a gesture is played? */
@@ -189,9 +189,9 @@ Lobby.prototype.render = function (o) {
   r.begin();
   this.opt.emote = o.won ? 1 : (end && o.won === false ? 2 : 0);
   if (o.avatar || end) {                                     // (results: a painting covers the scene as soon as it is loaded)
-    // the lanterns are far away: a warm lamp from the front, a cold one from behind that lifts the dark robe off the dark lake
-    r.addLight(-1.0, 1.7, 2.5, 4.4, 2.2, 1.5, 0.95);
-    r.addLight(1.4, 1.7, -1.5, 3.4, 0.8, 1.1, 1.9);
+    // the sun stands behind him: light thrown back by the sand lets mask and robe be read from the front, a second one draws the edge that the sun sees
+    r.addLight(-0.85, 1.75, 1.75, 2.5, 1.5, 1.14, 0.76);
+    r.addLight(0.95, 2.1, -1.15, 2.3, 2.6, 1.95, 1.2);
     this.avatar.view.draw(r, this.time, this.opt);
     this.seen = this.time;
     if (this.clip === 'letter' && this.busy > 0) this._letter(r, 5 - this.busy);
