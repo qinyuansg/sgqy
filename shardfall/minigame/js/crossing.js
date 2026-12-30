@@ -298,7 +298,7 @@ function foes(run) {
     case 'elite': rival({ type: 'elite', title: '', hp: 185 + 70 * g, skill: sk + 0.06, lv: knows(me, 2 + (w >= 3 ? 1 : 0), g > 0.6 ? 2 : 1) }); break;
     case 'warden':
       var c = D.STORY[a.who], k = WARDEN[a.who], act = run.stage / ACT | 0;
-      rival({ type: 'warden', name: c.warden, title: c.title, palette: c.palette, loadout: c.loadout, skill: Math.max(-0.1, sk), hp: [0, 300, 400, 540][act], hit: [0, 0.9, 0.76, 0.8][act] * (k.k || 1), lv: knows(me, k.folds.length - (act < 2 ? 1 : 0) + (w >= 3 ? 1 : 0), 1, k.folds) });
+      rival({ type: 'warden', name: c.warden, title: c.title, palette: c.palette, loadout: c.loadout, skill: Math.max(-0.1, sk), hp: [0, 300, 370, 450][act], hit: [0, 0.9, 0.7, 0.66][act] * (k.k || 1), lv: knows(me, k.folds.length - (act < 2 ? 1 : 0) + (w >= 3 ? 1 : 0), 1, k.folds) });
       out.chapters = (act < 2 ? 2 : 3) + (w >= 8 ? 1 : 0); out.calls = k.calls; out.sky = k.omen;
       out.host = k.calls ? host(0.35, 3) : null;
       break;
