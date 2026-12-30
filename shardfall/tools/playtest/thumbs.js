@@ -170,7 +170,7 @@ function duel(G, o, seed) {
   try {
     prof = G.profile({ matches: o.first ? 0 : 6, rating: o.rating === undefined ? 0 : o.rating });
     m = new G.Match(G.game, { mode: 'duel', ranked: false, map: o.map || 'court', mut: '', roster: G.Match.makeRoster(prof, 'duel', false, {}),
-      settings: { sens: 0.5, autoFire: o.auto !== false, aimAssist: o.assist !== false, haptics: false, motion: true, mirror: false, btnScale: 1, sfx: 0.8, music: 0.5,
+      settings: { sens: o.sens === undefined ? 0.5 : o.sens, autoFire: o.auto !== false, aimAssist: o.assist !== false, haptics: false, motion: true, mirror: false, btnScale: 1, sfx: 0.8, music: 0.5,
         mouseAuto: !!o.mauto, mouseAssist: true, ears: o.classic !== true, classic: !!o.classic }, firstMatch: !!o.first, learner: !!o.first });
     G.P.keys = {}; G.P.hasKeyboard = G.P.mouse.locked = G.P.mouse.left = false;
     m.hud.saveSettings = null; m.introT = 999;

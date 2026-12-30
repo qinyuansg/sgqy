@@ -28873,7 +28873,8 @@ module.exports = function (Match) {
     }
     if (target.bot) target.bot.onHurt(attacker);
     if (isP) this.hud.damageNumber(target, amount, isHead, soft);
-    if (this.coach) { if (isP) this.coach.hit(target, amount, isHead, def.pellets); else if (target === this.player && !self) this.coach.hurt(attacker, amount + Math.min(0, target.hp)); }
+    if (this.coach) { if (isP) this.coach.hit(target, amount + Math.min(0, target.hp), isHead, def.pellets);   // only what was really taken
+      else if (target === this.player && !self) this.coach.hurt(attacker, amount + Math.min(0, target.hp)); }
     if (this.yard && !self) { if (isP) this.yard.hit(); else this.yard.hurt(); }
     if (target === this.player) this._hurtMe(attacker, amount, quiet);
     if (target.hp <= 0) this.kill(target, attacker, info);
@@ -32379,7 +32380,7 @@ module.exports = function (Screens) {
   Screens.prototype._lobby = function () {
     var ui = this.ui, d = S.d, W = ui.W, H = ui.H, i, small = W < 740, z = zh();
     var L = ui.safeL + 24, R = W - ui.safeR - 24, lw = small ? 158 : 186, sw = small ? 204 : 236, login = S.loginState(), way = this._way();
-    ui.fade(0, 0, L + lw + 50, H, NIGHT, 0.84, 0); ui.fade(R - sw - 60, 0, W - R + sw + 61, H, NIGHT, 0, 0.88);
+    ui.fade(0, 0, L + lw + 50, H, NIGHT, 0.84, 0); ui.fade(R - sw - 90, 0, 104, H, NIGHT, 0, 0.62); ui.fade(R - sw + 14, 0, W - R + sw - 13, H, NIGHT, 0.62, 0.9);
     ui.rect(0, 0, W, 70, NIGHT, { a: 0.5, a2: 0 }); ui.rect(0, H - 90, W, 90, NIGHT, { a: 0, a2: 0.6 });
 
     // who one is
@@ -32414,7 +32415,7 @@ module.exports = function (Screens) {
     var x = R - sw, half = sw / 2, ids = ['crossing', 'duel'], ty = 78 + (tall ? (H - 420) * 0.2 : 0);
     for (i = 0; i < 2; i++) {
       var on = way === ids[i], lab = i ? of(['对决', 'Duel']) : of(['远行', 'Crossing']), hx = x + i * half + half / 2;
-      ui.text(lab, hx, ty, z ? 25 : 20, on ? BONE : C.mute, { al: 'c', st: 2, ls: z ? 8 : 0.6, sh: 0.7 });
+      ui.text(lab, hx, ty, z ? 25 : 20, on ? BONE : C.dim, { al: 'c', st: 2, ls: z ? 8 : 0.6, sh: 0.7 });
       if (on) ui.rect(hx - 13, ty + 22, 26, 2, C.red);
       if (ui.tapped(x + i * half, ty - 24, half, 50) && !on) { d.way = ids[i]; way = ids[i]; S.save(); this.wayT = this.time; Audio.play('tap', 0.6); }
     }
@@ -32529,11 +32530,11 @@ module.exports = function (Screens) {
     ui.text(T(tier.name) + (step ? '  ' + step : ''), x, y + 13, 15, tier.hi, { st: 2, sh: 0.6, maxW: w - fw - 14 });
     ui.bar(x, y + 28, w, 2.2, tier.prog, tier.hi, { dk: 1 });
     if (d.streak > 1) ui.text(T('{n} wins in a row', d.streak), x, y + 42, 10.5, C.rose, { st: 1, sh: 0.6 });
-    ui.text(tier.next ? T('Next step at {n}', fmt(Math.ceil(tier.next))) : T('The highest tally'), x + w, y + 42, 10.5, C.mute, { al: 'r', st: 1, sh: 0.6, maxW: w * 0.6 });
+    ui.text(tier.next ? T('Next step at {n}', fmt(Math.ceil(tier.next))) : T('The highest tally'), x + w, y + 42, 10.5, C.dim, { al: 'r', st: 1, sh: 0.6, maxW: w * 0.6 });
     y += 54 + gap;
     for (i = 0; i < D.MODE_IDS.length; i++) {
       id = D.MODE_IDS[i]; md = D.MODES[id]; on = d.mode === id;
-      ui.text(T(md.name), x + (i + 0.5) * mw, y + 18, z ? 16 : 14, on ? BONE : C.mute, { al: 'c', st: 2, ls: z ? 2 : 0, sh: 0.6, maxW: mw - 6 });
+      ui.text(T(md.name), x + (i + 0.5) * mw, y + 18, z ? 16 : 14, on ? BONE : C.dim, { al: 'c', st: 2, ls: z ? 2 : 0, sh: 0.6, maxW: mw - 6 });
       if (on) ui.rect(x + (i + 0.5) * mw - 9, y + 33, 18, 1.8, C.red);
       if (ui.tapped(x + i * mw, y - 2, mw, 44) && !on) { d.mode = id; S.save(); Audio.play('tap', 0.6); }
     }
@@ -32541,7 +32542,7 @@ module.exports = function (Screens) {
     hair(ui, x, y, w);
     // the very first duel is a warm-up, see makeRoster()
     ui.text(T(d.ranked ? 'Ranked' : 'Casual'), x, y + 13, 14, BONE, { st: 2, sh: 0.6 });
-    ui.text(T(!d.ranked ? 'Your renown stays as it is' : (d.matches < 1 ? 'The first duel is not ranked' : 'Results change your renown')), x, y + 28.5, 10, C.mute, { st: 1, sh: 0.6, maxW: w - 54 });
+    ui.text(T(!d.ranked ? 'Your renown stays as it is' : (d.matches < 1 ? 'The first duel is not ranked' : 'Results change your renown')), x, y + 28.5, 10, C.dim, { st: 1, sh: 0.6, maxW: w - 54 });
     var nr = ui.toggle(x + w - 40, y + 9, d.ranked);
     if (nr !== d.ranked) { d.ranked = nr; S.save(); }
     y += 40;

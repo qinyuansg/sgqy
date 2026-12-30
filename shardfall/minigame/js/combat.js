@@ -359,7 +359,8 @@ module.exports = function (Match) {
     }
     if (target.bot) target.bot.onHurt(attacker);
     if (isP) this.hud.damageNumber(target, amount, isHead, soft);
-    if (this.coach) { if (isP) this.coach.hit(target, amount, isHead, def.pellets); else if (target === this.player && !self) this.coach.hurt(attacker, amount + Math.min(0, target.hp)); }
+    if (this.coach) { if (isP) this.coach.hit(target, amount + Math.min(0, target.hp), isHead, def.pellets);   // only what was really taken
+      else if (target === this.player && !self) this.coach.hurt(attacker, amount + Math.min(0, target.hp)); }
     if (this.yard && !self) { if (isP) this.yard.hit(); else this.yard.hurt(); }
     if (target === this.player) this._hurtMe(attacker, amount, quiet);
     if (target.hp <= 0) this.kill(target, attacker, info);

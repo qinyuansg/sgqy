@@ -76,6 +76,7 @@ module.exports = function (T, H) {
     round(function () { m.at(m.me, 12, 5, 0); m.at(m.foe, 12, -5, 0); m.run(0.5); c.r.shots = 12; c.r.hits = 10; c.r.hit = 0.2; m.foe.hp = 20; }); T.ok(tip.id === 'close' && /20/.test(tip.text[0]), 'close: ' + tip.id + ' ' + tip.text[0]);
     m.startRound(); m.until('live'); m.still(); m.fold(m.foe, m.me); T.ok(c.tip === null, 'none after a round that was won');
     var s = c.sum(); T.ok(s.n === 6 && s.lost === 5 && s.won === 1 && s.tip && s.first, 'the sum of the duel: ' + JSON.stringify([s.n, s.lost, s.won]));
+    var k = court({}), full = k.foe.hp; k.fold(k.foe, k.me); T.ok(k.coach.rounds[0].dealt <= full && k.coach.rounds[0].dealt > 0, 'the last blow counts what was left, not more: ' + k.coach.rounds[0].dealt + ' of ' + full);
     var q = court({ settings: { classic: true } }); q.fold(q.me, q.foe); T.ok(!q.coach.tip, 'none as the version before');
     q = court({ settings: { mouseAuto: false } }); q.coach.update = function () {}; var said = [];
     for (i = 0; i < 4; i++) { if (q.phase !== 'live') { q.startRound(); q.until('live'); q.still(); } q.coach.desk = true; q.coach.auto = false; q.coach.r.shots = 12; q.coach.r.hits = 1; q.coach.r.sight = 2; q.fold(q.me, q.foe); said.push(q.coach.tip.id); }
