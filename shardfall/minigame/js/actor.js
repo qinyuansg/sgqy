@@ -610,7 +610,7 @@ Actor.prototype._handle = function (dt, game) {
   var busy = this.busy();
   if (this.reloading && !busy) {
     this.reloadT -= dt;
-    if (this.reloadT <= 0) { this.reloading = false; s.ammo = def.mag; }
+    if (this.reloadT <= 0) { this.reloading = false; s.ammo = def.mag; if (this.perk && this.perk.lv.tinder) this.perk.tinder = 4; }
   }
   if (inp.reload) { this.startReload(game); inp.reload = false; }
 

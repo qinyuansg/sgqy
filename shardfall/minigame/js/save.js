@@ -119,7 +119,7 @@ S.load = function () {
   m = d.crossing;
   for (i = 0; i < CROSS.length; i++) m[CROSS[i]] = whole(m[CROSS[i]], 0);
   m.wind = Math.min(m.wind, C.LEVELS); m.pick = Math.min(m.pick, m.wind); m.best = Math.min(m.best, C.STAGES);
-  if (m.run && !C.unpack(m.run)) m.run = '';
+  if (m.run && !C.unpack(m.run) && !C.unpack(m.run, true)) m.run = '';
   if (d.way !== 'crossing' && d.way !== 'duel') d.way = '';
   for (i = 0; i < d.daily.list.length; i++) {
     m = d.daily.list[i];
@@ -478,7 +478,7 @@ function errands(res, nMedals, wins, matches, rounds, out) {
 /** The run that waits, or null. */
 S.run = function () { return C.unpack(S.d.crossing.run); };
 
-/** Stores the run after every decision; a run that is over leaves nothing behind. */
+/** Stores the run after every decision and every outcome. */
 S.keepRun = function (run) { if (S.d) { S.d.crossing.run = C.pack(run); S.save(); } };
 
 /** A fold is in the player's hands: from now on it stands in the book of folds. */
@@ -500,14 +500,34 @@ S.beginRun = function (daily) {
   return run;
 };
 
-/** The player lays the stored run down for good: how far he came still counts. */
+/** Wages of the stages won since the last time they were paid. Returns how many wardens were among them. */
+function wages(run, out) {
+  for (var st = (run.paid || 0) + 1, gate = 0; st <= run.best; st++) {
+    out.xp += 40 + 12 * st + (st % C.ACT === 0 ? 60 : 0); out.shards += 8 + 3 * st;
+    if (st % C.ACT === 0) gate++;
+  }
+  run.paid = Math.max(run.paid || 0, run.best);
+  out.xp = Math.round(out.xp * (1 + 0.05 * run.wind));
+  return gate;
+}
+
+/** The player lays the stored run down for good: how far he came still counts and is paid. */
 S.dropRun = function () {
-  var c = S.d.crossing, run = S.run();
+  var c = S.d.crossing, run = S.run(), out = { xp: 0, shards: 0, ups: [] };
   if (run) {
+    wages(run, out); S.d.shards += out.shards; if (out.xp) out.ups = S.addXp(out.xp);
     c.best = Math.max(c.best, run.best); c.score = Math.max(c.score, run.score);
     if (run.day && run.day === c.day && run.score > c.dayScore) { c.dayScore = run.score; c.dayStage = run.best; }
   }
   c.run = ''; S.save();
+  return out;
+};
+
+/** A run that was over while the game was closed or broke off before its reward was booked: now it is. Returns what applyCrossing says, or null. */
+S.settleRun = function () {
+  var run = S.d && C.unpack(S.d.crossing.run, true);
+  if (!run) return null;
+  return S.applyCrossing({ kills: 0, headshots: 0, damage: 0, bySlot: {}, byWeapon: {}, medals: {}, medalXp: 0, crossing: { run: run, over: true, won: !!run.won, paper: 0 } });
 };
 
 /**
@@ -515,13 +535,8 @@ S.dropRun = function () {
  * over the records are kept. res as in applyMatch, res.crossing = { run, over, won, paper: soldiers among the defeats }.
  */
 S.applyCrossing = function (res) {
-  var d = S.d, c = d.crossing, k = res.crossing, run = k.run, out = { xp: 0, shards: 0, ups: [], missions: [], lvlBefore: d.lvl, xpBefore: d.xp, wind: 0, record: false, fastest: false, arm: false, day: false }, st, mid, n = 0, id, paper = k.paper || 0, gate = 0, paid = run.paid || 0, first = paid;
-  for (st = paid + 1; st <= run.best; st++) {
-    out.xp += 40 + 12 * st + (st % C.ACT === 0 ? 60 : 0); out.shards += 8 + 3 * st;
-    if (st % C.ACT === 0) gate++;
-  }
-  run.paid = Math.max(paid, run.best);
-  out.xp = Math.round(out.xp * (1 + 0.05 * run.wind)) + Math.min(120, res.medalXp || 0);
+  var d = S.d, c = d.crossing, k = res.crossing, run = k.run, out = { xp: 0, shards: 0, ups: [], missions: [], lvlBefore: d.lvl, xpBefore: d.xp, wind: 0, record: false, fastest: false, arm: false, day: false }, mid, n = 0, id, paper = k.paper || 0, first = run.paid || 0, gate = wages(run, out);
+  out.xp += Math.min(120, (k.medals === undefined ? res.medalXp : k.medals) || 0);          // only those of stages that are over: nobody earns the same ones twice
   if (k.won) { out.xp += 150; out.shards += 80 + 10 * run.wind; }
   for (mid in (res.medals || {})) if (D.MEDALS[mid]) { d.medals[mid] = (d.medals[mid] || 0) + res.medals[mid]; n += res.medals[mid]; }
   d.shardsTaken += res.shards || 0;
@@ -537,7 +552,7 @@ S.applyCrossing = function (res) {
     if (k.won && (!c.fast || run.time < c.fast)) { out.fastest = c.fast > 0; c.fast = Math.max(1, Math.round(run.time)); }
     if (k.won && run.primary && run.wind + 1 > (c.arms[run.primary] || 0)) { c.arms[run.primary] = run.wind + 1; out.arm = true; }
     if (run.day && run.day === c.day && run.score > c.dayScore) { out.day = c.dayScore > 0; c.dayScore = run.score; c.dayStage = run.best; }
-    c.run = '';
+    run.booked = 1; c.run = '';
   } else c.run = C.pack(run);
   d.shards += out.shards;
   out.ups = S.addXp(out.xp);

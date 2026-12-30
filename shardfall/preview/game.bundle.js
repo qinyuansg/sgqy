@@ -1446,7 +1446,7 @@ function duosFor(have) {
 }
 
 /**
- * Three cards out of one school, or out of all ('' = any). o: { deep: each card one deeper, n: how many }.
+ * Three cards out of one school, or out of all ('' = any). o: { deep: how many steps deeper each card is, n: how many }.
  * Each card { id, lv, was, gold }: lv the depth it would reach, gold = it came deeper than usual. rnd() = 0..1.
  */
 function offer(have, school, rnd, o) {
@@ -1467,7 +1467,7 @@ function offer(have, school, rnd, o) {
     r = rnd() * sum;
     for (i = 0; i < pool.length - 1 && (r -= pool[i][1]) > 0; i++);
     id = pool.splice(i, 1)[0][0];
-    var was = have[id] || 0, up = 1 + (o.deep ? 1 : 0), gold = rnd() < 0.12 + (o.luck || 0);
+    var was = have[id] || 0, up = 1 + (o.deep | 0), gold = rnd() < 0.12 + (o.luck || 0);
     if (gold) up++;
     out.push({ id: id, was: was, lv: Math.min(3, was + up), gold: gold || !!o.deep });
     taken[id] = 1;
@@ -1590,7 +1590,7 @@ function begin(o) {
     stage: 1,                                          // the stage that is next or being fought, 1 .. 9
     step: 'fold', maps: null, at: null, cards: null, roads: null, extra: 0,      // extra: cards still to be drawn after this one
     lv: {}, hp: -1, tea: 0, refolds: 2, arms: {}, primary: o.primary || '',
-    score: 0, time: 0, kills: 0, heads: 0, hurt: 0, spent: 0, best: 0, won: false, names: {}
+    score: 0, time: 0, kills: 0, heads: 0, hurt: 0, spent: 0, best: 0, paid: 0, won: false, names: {}
   };
   run.maps = shuffle(run, D.MAP_IDS.slice()).slice(0, STAGES / ACT);
   while (run.maps.length < STAGES / ACT) run.maps.push(run.maps[0]);
@@ -1611,7 +1611,7 @@ function limit(run) { return Math.round((D.MAX_HP + run.tea + F.val('crease', ru
 
 /** Three cards are laid out. deep: each one step deeper. */
 function draw(run, school, deep) {
-  run.cards = F.offer(run.lv, school, dice(run), { deep: deep || run.lv.fast ? 1 : 0, n: run.wind >= 9 ? 2 : 3, luck: run.wind * 0.004 });
+  run.cards = F.offer(run.lv, school, dice(run), { deep: (deep ? 1 : 0) + (run.lv.fast ? 1 : 0), n: run.wind >= 9 ? 2 : 3, luck: run.wind * 0.004 });
   run.step = 'fold';
 }
 
@@ -1802,24 +1802,27 @@ function foes(run) {
 
 /* ----------------------------------------------------------- save and resume */
 
-/** As text for the profile; '' when there is nothing left to go on with. */
-function pack(run) { return run && run.step !== 'end' ? JSON.stringify(run) : ''; }
+/** As text for the profile. A run that is over stays as well until its reward has been booked (S.settleRun); '' when nothing is left of it. */
+function pack(run) { return run && !(run.step === 'end' && run.booked) ? JSON.stringify(run) : ''; }
 
-/** Back from text. Anything that does not make sense is no run. */
-function unpack(text) {
+/** Back from text. Anything that does not make sense is no run, and one that is over only for whoever asks for it with `over`. */
+function unpack(text, over) {
   var r, id;
   if (!text) return null;
   try { r = JSON.parse(text); } catch (e) { return null; }
   if (!r || r.v !== 1 || !(r.stage >= 1 && r.stage <= STAGES) || !Array.isArray(r.maps) || !r.at || !KINDS[r.at.kind] || !r.lv || typeof r.lv !== 'object' || !r.arms) return null;
+  if (!r.maps.length || (r.step === 'end') !== !!over) return null;
+  for (id in COUNTS) if (typeof r[id] !== 'number' || !isFinite(r[id]) || r[id] < 0) { if (r[id] === undefined || r[id] === null) r[id] = 0; else return null; }
   for (id = 0; id < r.maps.length; id++) if (D.MAP_IDS.indexOf(r.maps[id]) < 0) return null;
   for (id in r.lv) if (!F.get(id) || !(r.lv[id] >= 1 && r.lv[id] <= 3)) return null;
   for (id in r.arms) if (!D.WEAPONS[r.arms[id]] || D.WEAPONS[r.arms[id]].slot !== id) return null;
   if (r.at.kind === 'warden' && !D.STORY[r.at.who]) return null;
-  if (r.step === 'fold' ? !Array.isArray(r.cards) || !r.cards.length || !r.cards.every(known) : (r.step === 'road' ? !Array.isArray(r.roads) || !r.roads.length || !r.roads.every(road) : r.step !== 'fight')) return null;
+  if (r.step === 'fold' ? !Array.isArray(r.cards) || !r.cards.length || !r.cards.every(known) : (r.step === 'road' ? !Array.isArray(r.roads) || !r.roads.length || !r.roads.every(road) : r.step !== 'fight' && r.step !== 'end')) return null;
   if (!(r.hp > 0)) r.hp = limit(r);
   if (!(r.wind >= 0 && r.wind <= LEVELS)) return null;
   return r;
 }
+var COUNTS = { refolds: 1, tea: 1, score: 1, time: 1, best: 1, paid: 1, kills: 1, heads: 1, extra: 1, spent: 1 };
 function known(c) { return !!c && (c.none || (c.arm && D.WEAPONS[c.arm]) || !!F.get(c.id)); }
 function road(r) { return !!r && !!KINDS[r.kind] && !!REWARDS[r.reward] && (!r.omen || !!OMENS[r.omen]) && (r.kind !== 'warden' || !!D.STORY[r.who]) && (r.reward !== 'fold' || !r.school || !!F.SCHOOLS[r.school]); }
 
@@ -1955,7 +1958,7 @@ S.load = function () {
   m = d.crossing;
   for (i = 0; i < CROSS.length; i++) m[CROSS[i]] = whole(m[CROSS[i]], 0);
   m.wind = Math.min(m.wind, C.LEVELS); m.pick = Math.min(m.pick, m.wind); m.best = Math.min(m.best, C.STAGES);
-  if (m.run && !C.unpack(m.run)) m.run = '';
+  if (m.run && !C.unpack(m.run) && !C.unpack(m.run, true)) m.run = '';
   if (d.way !== 'crossing' && d.way !== 'duel') d.way = '';
   for (i = 0; i < d.daily.list.length; i++) {
     m = d.daily.list[i];
@@ -2314,7 +2317,7 @@ function errands(res, nMedals, wins, matches, rounds, out) {
 /** The run that waits, or null. */
 S.run = function () { return C.unpack(S.d.crossing.run); };
 
-/** Stores the run after every decision; a run that is over leaves nothing behind. */
+/** Stores the run after every decision and every outcome. */
 S.keepRun = function (run) { if (S.d) { S.d.crossing.run = C.pack(run); S.save(); } };
 
 /** A fold is in the player's hands: from now on it stands in the book of folds. */
@@ -2336,14 +2339,34 @@ S.beginRun = function (daily) {
   return run;
 };
 
-/** The player lays the stored run down for good: how far he came still counts. */
+/** Wages of the stages won since the last time they were paid. Returns how many wardens were among them. */
+function wages(run, out) {
+  for (var st = (run.paid || 0) + 1, gate = 0; st <= run.best; st++) {
+    out.xp += 40 + 12 * st + (st % C.ACT === 0 ? 60 : 0); out.shards += 8 + 3 * st;
+    if (st % C.ACT === 0) gate++;
+  }
+  run.paid = Math.max(run.paid || 0, run.best);
+  out.xp = Math.round(out.xp * (1 + 0.05 * run.wind));
+  return gate;
+}
+
+/** The player lays the stored run down for good: how far he came still counts and is paid. */
 S.dropRun = function () {
-  var c = S.d.crossing, run = S.run();
+  var c = S.d.crossing, run = S.run(), out = { xp: 0, shards: 0, ups: [] };
   if (run) {
+    wages(run, out); S.d.shards += out.shards; if (out.xp) out.ups = S.addXp(out.xp);
     c.best = Math.max(c.best, run.best); c.score = Math.max(c.score, run.score);
     if (run.day && run.day === c.day && run.score > c.dayScore) { c.dayScore = run.score; c.dayStage = run.best; }
   }
   c.run = ''; S.save();
+  return out;
+};
+
+/** A run that was over while the game was closed or broke off before its reward was booked: now it is. Returns what applyCrossing says, or null. */
+S.settleRun = function () {
+  var run = S.d && C.unpack(S.d.crossing.run, true);
+  if (!run) return null;
+  return S.applyCrossing({ kills: 0, headshots: 0, damage: 0, bySlot: {}, byWeapon: {}, medals: {}, medalXp: 0, crossing: { run: run, over: true, won: !!run.won, paper: 0 } });
 };
 
 /**
@@ -2351,13 +2374,8 @@ S.dropRun = function () {
  * over the records are kept. res as in applyMatch, res.crossing = { run, over, won, paper: soldiers among the defeats }.
  */
 S.applyCrossing = function (res) {
-  var d = S.d, c = d.crossing, k = res.crossing, run = k.run, out = { xp: 0, shards: 0, ups: [], missions: [], lvlBefore: d.lvl, xpBefore: d.xp, wind: 0, record: false, fastest: false, arm: false, day: false }, st, mid, n = 0, id, paper = k.paper || 0, gate = 0, paid = run.paid || 0, first = paid;
-  for (st = paid + 1; st <= run.best; st++) {
-    out.xp += 40 + 12 * st + (st % C.ACT === 0 ? 60 : 0); out.shards += 8 + 3 * st;
-    if (st % C.ACT === 0) gate++;
-  }
-  run.paid = Math.max(paid, run.best);
-  out.xp = Math.round(out.xp * (1 + 0.05 * run.wind)) + Math.min(120, res.medalXp || 0);
+  var d = S.d, c = d.crossing, k = res.crossing, run = k.run, out = { xp: 0, shards: 0, ups: [], missions: [], lvlBefore: d.lvl, xpBefore: d.xp, wind: 0, record: false, fastest: false, arm: false, day: false }, mid, n = 0, id, paper = k.paper || 0, first = run.paid || 0, gate = wages(run, out);
+  out.xp += Math.min(120, (k.medals === undefined ? res.medalXp : k.medals) || 0);          // only those of stages that are over: nobody earns the same ones twice
   if (k.won) { out.xp += 150; out.shards += 80 + 10 * run.wind; }
   for (mid in (res.medals || {})) if (D.MEDALS[mid]) { d.medals[mid] = (d.medals[mid] || 0) + res.medals[mid]; n += res.medals[mid]; }
   d.shardsTaken += res.shards || 0;
@@ -2373,7 +2391,7 @@ S.applyCrossing = function (res) {
     if (k.won && (!c.fast || run.time < c.fast)) { out.fastest = c.fast > 0; c.fast = Math.max(1, Math.round(run.time)); }
     if (k.won && run.primary && run.wind + 1 > (c.arms[run.primary] || 0)) { c.arms[run.primary] = run.wind + 1; out.arm = true; }
     if (run.day && run.day === c.day && run.score > c.dayScore) { out.day = c.dayScore > 0; c.dayScore = run.score; c.dayStage = run.best; }
-    c.run = '';
+    run.booked = 1; c.run = '';
   } else c.run = C.pack(run);
   d.shards += out.shards;
   out.ups = S.addXp(out.xp);
@@ -2407,6 +2425,7 @@ var ZH = {
   'Tip': '小记',
   'Could not load the arena. Check your connection and try again.': '场地没有加载成功，请检查网络后再试。',
   'Something went wrong. Back to the lobby.': '出了点问题，已回到大厅。',
+  'The reward of your last run has been booked.': '上一趟远行的奖励已经记下。',
   'Duels of paper and fire, right inside WeChat': '折纸为信，一决先后。点开就能玩。',
 
   /* ---- lobby */
@@ -18558,7 +18577,7 @@ Actor.prototype._handle = function (dt, game) {
   var busy = this.busy();
   if (this.reloading && !busy) {
     this.reloadT -= dt;
-    if (this.reloadT <= 0) { this.reloading = false; s.ammo = def.mag; }
+    if (this.reloadT <= 0) { this.reloading = false; s.ammo = def.mag; if (this.perk && this.perk.lv.tinder) this.perk.tinder = 4; }
   }
   if (inp.reload) { this.startReload(game); inp.reload = false; }
 
@@ -22611,7 +22630,7 @@ Ballistics.prototype._fly = function (p, dt) {
     if (!this._hitWall(p, w.surf[wall], wall, nx, ny, nz, ux, uy, uz)) return false;
   }
   if (p.t > p.life || p.y < -4 || p.x > 60 || p.x < -60 || p.z > 60 || p.z < -60) {
-    if (p.type === ROCKET && p.y > -4) g.explode(p.x, p.y, p.z, p.def, p.owner);
+    if (p.type === ROCKET && p.y > -4) g.explode(p.x, p.y, p.z, p.def, p.owner, p.mul);
     return false;
   }
   return !(p.wet && p.vx * p.vx + p.vy * p.vy + p.vz * p.vz < 9);          // spent in the water
@@ -22753,7 +22772,7 @@ Ballistics.prototype._dive = function (p, y, ux, uy, uz, e) {
 Ballistics.prototype._hitWater = function (p, ux, uy, uz) {
   var g = this.m;
   this._dive(p, p.y, ux, uy, uz, kinetic(p));
-  if (p.type === ROCKET) { g.explode(p.x, p.y + 0.05, p.z, p.def, p.owner); return false; }
+  if (p.type === ROCKET) { g.explode(p.x, p.y + 0.05, p.z, p.def, p.owner, p.mul); return false; }
   if (-uy < 0.1 && p.glances < 2) return this._glance(p, 0, 1, 0);     // skips like a flat stone
   p.wet = true; p.k = p.def.k * WATER_DRAG; p.heard = true;
   p.y -= 0.002;
@@ -22764,7 +22783,7 @@ Ballistics.prototype._hitWater = function (p, ux, uy, uz) {
 Ballistics.prototype._hitProp = function (p, nx, ny, nz, ux, uy, uz) {
   var g = this.m, it = g.props.hitItem, m = p.def.mass, e = kinetic(p), thin = it.kind === 'lantern', q = thin ? 0.25 : 1;
   g.props.strike(it, p.x, p.y, p.z, p.vx * m * q, p.vy * m * q, p.vz * m * q);
-  if (p.type === ROCKET) { g.explode(p.x + nx * 0.08, p.y + ny * 0.08, p.z + nz * 0.08, p.def, p.owner); return false; }
+  if (p.type === ROCKET) { g.explode(p.x + nx * 0.08, p.y + ny * 0.08, p.z + nz * 0.08, p.def, p.owner, p.mul); return false; }
   g.fx.surfaceHit(it.surf, p.x, p.y, p.z, nx, ny, nz, ux, uy, uz, e);
   if (thin) {                                                                // a paper lantern does not stop a dart
     this._slow(p, 0.86);
@@ -22804,7 +22823,7 @@ Ballistics.prototype._hitBody = function (p, o, head, zone, ux, uy, uz) {
 Ballistics.prototype._hitEcho = function (p, o, ux, uz) {
   this.m.tearEcho(o, ux, uz);
   if (p.type !== ROCKET) { this._slow(p, 0.97); return false; }
-  this.m.explode(p.x, p.y, p.z, p.def, p.owner);
+  this.m.explode(p.x, p.y, p.z, p.def, p.owner, p.mul);
   return true;
 };
 
@@ -22814,7 +22833,7 @@ Ballistics.prototype._hitEcho = function (p, o, ux, uz) {
 Ballistics.prototype._tumble = function (p, dt) {
   var g = this.m, w = g.world, P = g.props, r = p.def.len, left = dt, e, t, n, v, B;
   p.t += dt;
-  if (p.t >= p.life) { g.explode(p.x, p.vat ? w.y1[p.vat.i] : p.y + 0.05, p.z, p.def, p.owner); return false; }            // out of a vat the blast goes upwards
+  if (p.t >= p.life) { g.explode(p.x, p.vat ? w.y1[p.vat.i] : p.y + 0.05, p.z, p.def, p.owner, p.mul); return false; }            // out of a vat the blast goes upwards
   // the hand that is seen lets go of it beside its true path; it has joined that after three metres
   n = Math.exp(-10 * dt); p.ox *= n; p.oy *= n; p.oz *= n;
   if (p.vat) return this._swim(p, dt);
@@ -27359,6 +27378,8 @@ function Trek(match, run) {
   this.chapter = 1; this.spec = null; this.camT = Math.random() * 40; this.fresh = '';
   this.mark = null; this.next = false; this.ids = 1;
   this.paper = 0;                                      // soldiers of paper the player has folded in this court
+  this.medals = 0;                                     // points for medals in stages that are over
+  this.dawnT = 0;                                      // the Morning Bell still rings in the ears of whoever rises
 }
 
 /** From the constructor of the match, when everything else exists. */
@@ -27453,6 +27474,7 @@ Trek.prototype.fight = function () {
   this.clock = 0; this.got = this.theirs = this.fallen = 0; this.chapter = 1; this.riseT = 0; this.backT = 0; this.held = 0; this.over = 0;
   m.round = run.stage;
   m.shots.clear(); m._clearPerks(); m.props.reset();
+  m.endow(p, run.lv, D.MAX_HP + run.tea);              // tea on the road may have raised the limit
   p.reset(sp.x, sp.y, sp.z, sp.yaw); m._hush(p);
   // whoever left in the middle of a stage begins it again, a little worn
   if (run.begun === run.stage) run.hp = Math.max(1, Math.round((run.hp > 0 ? run.hp : p.maxHp) * 0.75));
@@ -27489,6 +27511,7 @@ Trek.prototype.fight = function () {
 /** The countdown is over. The Morning Bell rings for whoever has learnt it. */
 Trek.prototype.go = function () {
   var m = this.m, p = m.player, lv = this.run.lv.dawn, i;
+  this.dawnT = lv ? 5 : 0;
   if (!lv) return;
   m.reveal('a', 5);
   for (i = 1; i < m.actors.length; i++) if (m.actors[i].alive) m.stagger(m.actors[i], F.val('dawn', lv), p);
@@ -27530,15 +27553,18 @@ Trek.prototype._rise = function (h) {
   a.slot = bow ? 1 : 2;
   a.bot.reset(); a.bot.archer = bow;
   m._hush(a);
+  if (this.dawnT > this.clock) { a.markT = Math.max(a.markT, this.dawnT - this.clock); m.stagger(a, F.val('dawn', this.run.lv.dawn), m.player); }
   at('paper_soldier_rise', a, 1, M.rand(0.94, 1.08), 'echo_make');
   return true;
 };
 
 /** A place on the floor for a soldier: some way off, better out of sight, never behind one's back at arm's length. */
 Trek.prototype._ground = function () {
-  var m = this.m, nav = m.nav, p = m.player, best = -1, bs = -1e9, i, n, d, s, o, from = nav.nearest(p.x, p.y, p.z);
-  nav.reach(from, 26, _reach);
-  for (i = 0; i < 14 && _reach.length; i++) {
+  var m = this.m, nav = m.nav, p = m.player, best = -1, bs = -1e9, i, n, d, s, o, sp = m.world.spawns[this.wall || 'b'][0];
+  nav.reach(nav.nearest(p.x, p.y, p.z), 26, _reach);
+  for (i = 0; i < 28; i++) {
+    if (i === 14) { if (best >= 0) break; nav.reach(nav.nearest(sp.x, sp.y, sp.z), 40, _reach); }        // he stands in the stream or on a ledge: then from the far side
+    if (!_reach.length) continue;
     n = _reach[Math.floor(Math.random() * _reach.length)];
     d = M.len(nav.px[n] - p.x, 0, nav.pz[n] - p.z);
     if (d < 7 || nav.wet[n] > 0.15 || !nav.open[n]) continue;
@@ -27680,6 +27706,7 @@ Trek.prototype.check = function () {
 
 Trek.prototype._sum = function () {
   var m = this.m, p = m.player, k = this.mark;
+  this.medals += Math.max(0, m.medalXp - k.medal);
   return { hp: p.hp, time: this.clock, kills: p.stats.kills - k.kills, heads: p.stats.headshots - k.heads, clean: !p.damagedThisRound, hurt: 0, medals: Math.min(400, m.medalXp - k.medal) };
 };
 
@@ -27692,7 +27719,7 @@ Trek.prototype.win = function () {
     if (a.alive) { a.alive = false; a.goneT = m.time; a.bot.drop(); m._paper(a.x, a.y, a.z, 0, 0, 14); m.fx.fold(a.x, a.y + 0.9, a.z, 0, 0, 10); }
   }
   for (i = 1; i < m.actors.length; i++) if (m.actors[i].alive) { m.actors[i].alive = false; m._paper(m.actors[i].x, m.actors[i].y, m.actors[i].z, 0, 0, 20); }
-  if (!m.player.damagedThisRound) m.medal('flawless');
+  if (!m.player.damagedThisRound) { m.medal('flawless'); m.flawless++; }
   m.phase = 'roundEnd'; m.phaseT = this.kind === 'warden' ? 2.4 : 1.5; m.roundWinner = 'a';
   m.slow(this.kind === 'warden' ? 0.18 : 0.25, this.kind === 'warden' ? 1.1 : 0.65);
   m.endOmen(false);
@@ -27700,6 +27727,7 @@ Trek.prototype.win = function () {
   snd(this.kind === 'warden' ? 'victory' : 'round_win', 0.8);
   if (Audio.sting) Audio.sting(this.kind === 'warden' ? 'win' : 'round');
   this.sum = this._sum();
+  C.clear(this.run, this.sum); this.save();            // at once: from here on nothing can take the stage away again
   if (m.hud.cleared) m.hud.cleared(this.sum);
 };
 
@@ -27708,13 +27736,15 @@ Trek.prototype.lose = function () {
   m.phase = 'roundEnd'; m.phaseT = 3; m.roundWinner = 'b'; m.matchWinner = 'b';
   m.slow(0.25, 1);
   this.won = false; this.sum = this._sum();
+  C.fall(this.run, this.sum); this.save();
   if (Audio.sting) Audio.sting('lose');
   if (m.hud.fallenHere) m.hud.fallenHere();
 };
 
 /** The player ends the run from the pause menu. What has been won stays won. */
 Trek.prototype.giveUp = function () {
-  var fighting = this.run.step === 'fight' && this.m.phase !== 'roundEnd';
+  var fighting = this.run.step === 'fight';
+  if (this.run.step === 'end') { this.m.matchWinner = this.run.won ? 'a' : 'b'; this.m.finish(false); return; }        // decided already
   this.won = false; this.m.matchWinner = 'b';
   C.fall(this.run, fighting ? this._sum() : { kills: 0, heads: 0, time: 0, medals: 0 });
   this.save();
@@ -27724,9 +27754,7 @@ Trek.prototype.giveUp = function () {
 /** The moment after a stage is over. */
 Trek.prototype.after = function () {
   var m = this.m, run = this.run;
-  if (!this.won) { C.fall(run, this.sum); this.save(); m.finish(false); return; }
-  C.clear(run, this.sum);
-  this.save();
+  if (!this.won) { m.finish(false); return; }
   if (run.step === 'end') { m.matchWinner = 'a'; m._startVictory(); return; }
   this.camp();
 };
@@ -27744,7 +27772,7 @@ Trek.prototype.camera = function (cam) {
 /** What the game needs to go on: the result of this match. */
 Trek.prototype.result = function (quit) {
   var run = this.run;
-  return { run: run, next: this.next, saved: !!quit && run.step !== 'end', over: run.step === 'end', won: run.won, paper: this.paper };
+  return { run: run, next: this.next, saved: !!quit && run.step !== 'end', over: run.step === 'end', won: run.won, paper: this.paper, medals: this.medals };
 };
 
 /** How much is left of the task of this stage: { n, of } or null, for the line at the top of the screen. */
@@ -29001,7 +29029,7 @@ module.exports = function (Match) {
       this._perkGuide(a, s, x, fy, z);
     }
     if (L.cranes) {
-      p.crane += Math.min(1.2, 60 / def.rpm * (def.burst || 1) / (def.burst || 1));
+      p.crane += Math.min(1.2, def.kind === 'burst' ? ((def.burst - 1) * 60 / def.rpm + def.burstGap) / def.burst : 60 / def.rpm);
       q = F.val('cranes', L.cranes) * (a === this.player ? 1 : 2);               // rivals fold more slowly
       for (i = 0; p.crane >= q && i < 3 && n > 1; i++) { p.crane -= q; this.sendCrane(a); }
     }
@@ -29017,7 +29045,7 @@ module.exports = function (Match) {
     u = a.yaw + M.rand(-0.9, 0.9); r = at ? M.rand(0, M.TAU) : u;
     c.x = at ? at.x : a.x + Math.cos(a.yaw) * 0.2; c.y = at ? at.y + 1.1 : a.eyeY() - 0.05; c.z = at ? at.z : a.z - Math.sin(a.yaw) * 0.2;
     c.vx = -Math.sin(r) * 6; c.vy = M.rand(2.4, 4.2); c.vz = -Math.cos(r) * 6;
-    c.t = 0; c.by = a; c.to = null; c.yaw = r; c.roll = 0; c.hot = !!(a.perk && a.perk.lv.phoenix); c.n = Math.random() * 6;
+    c.t = 0; c.look = 0.12; c.by = a; c.to = null; c.yaw = r; c.roll = 0; c.hot = !!(a.perk && a.perk.lv.phoenix); c.n = Math.random() * 6;
     this.flock.push(c);
     if (a === this.player) play('crane_dart', 'echo_make', 0.45, M.rand(0.95, 1.12)); else play3d('crane_dart', 'echo_make', c.x, c.y, c.z, 0.7, M.rand(0.95, 1.12));
   };
@@ -29039,7 +29067,8 @@ module.exports = function (Match) {
     this.flap += dt;
     for (i = L.length - 1; i >= 0; i--) {
       c = L[i]; c.t += dt; gone = c.t > 3 || this.phase !== 'live';
-      if (!c.to || !c.to.alive) c.to = c.t > 0.12 ? this._prey(c.by, c.x, c.y, c.z, 26) : null;
+      if (c.to && !c.to.alive) c.to = null;
+      if (!c.to && (c.look -= dt) <= 0) { c.look = 0.1; c.to = this._prey(c.by, c.x, c.y, c.z, 26); }        // looking around costs: ten times a second is enough
       o = c.to;
       if (o) {
         dx = o.x - c.x; dy = o.y + o.h * 0.68 - c.y; dz = o.z - c.z; d = M.len(dx, dy, dz) || 1;
@@ -29153,7 +29182,7 @@ module.exports = function (Match) {
     p.at = this.time; p.on = o;
     if (own(soft)) {
       if (o.alive && L.silt && (fresh || head)) this.sink(o, F.val('silt', L.silt) / 100);
-      if (o.alive && L.flash && head && o.burnT > 0) this._burst(x, y, z, 2.4, F.val('flash', L.flash), a);
+      if (o.alive && L.flash && head && o.burnT > 0) this._burst(x, y, z, 2.4, F.val('flash', L.flash), a, false, o);
       if (o.alive && L.ember) this.ignite(o, F.val('ember', L.ember), a);
     }
     if (L.fifth && fresh && (own(soft) || L.choir)) {
@@ -29229,7 +29258,7 @@ module.exports = function (Match) {
   };
 
   /** Fire bursts from somebody. */
-  Match.prototype._burst = function (x, y, z, R, dmg, a, spread) {
+  Match.prototype._burst = function (x, y, z, R, dmg, a, spread, mid) {
     var i, o, dx, dy, dz, d, L = a.perk ? a.perk.lv : {};
     if (this.fx.flare) this.fx.flare(x, y, z, R); else this.fx.blast('cracker', x, y, z, R);
     play3d('ignite', 'cracker', x, y, z, 1.2, 0.8);
@@ -29241,7 +29270,7 @@ module.exports = function (Match) {
       if (d > R || !this.world.open(x, y + 0.2, z, o.x, o.y + 1, o.z)) continue;
       if (spread && L.ember) this.ignite(o, F.val('ember', L.ember), a);
       o.shove(dx / d * 110, 40, dz / d * 110);
-      this.damage(o, dmg * (1 - 0.4 * d / R), a, this._hit(FLAME, false, o.x, o.y + 1, o.z, dx / d, 0.2, dz / d, true, 'burst'));
+      this.damage(o, dmg * (o === mid ? 1 : 1 - 0.4 * d / R), a, this._hit(FLAME, false, o.x, o.y + 1, o.z, dx / d, 0.2, dz / d, true, 'burst'));
     }
   };
 
@@ -29249,7 +29278,7 @@ module.exports = function (Match) {
   Match.prototype.zone = function (kind, x, y, z, r, t, dps, a) {
     var Z = this.zones, w = this.world, g = w.support(x, z, 0.2, y + 0.3);
     if (Z.length > 22) { if (Z[0].roar) Audio.loopStop(Z[0].roar); Z.shift(); }
-    Z.push({ kind: kind, x: x, y: g > y - 2 ? g : y, z: z, r: r, t: t, len: t, dps: dps, by: a, tick: 0.25 });
+    Z.push({ kind: kind, x: x, y: g > y - 2 ? g : y, z: z, r: r, t: t, len: t, dps: dps, by: a });
     if (kind === 'maw') play3d('sand_burst', 'land_sand', x, y, z, 1);
   };
 
@@ -29260,10 +29289,9 @@ module.exports = function (Match) {
   };
 
   Match.prototype._updateZones = function (dt) {
-    var Z = this.zones, i, j, q, o, dx, dz, d, hit;
+    var Z = this.zones, i, j, q, o, dx, dz, d, hit, due;
     for (i = Z.length - 1; i >= 0; i--) {
-      q = Z[i]; q.t -= dt; q.tick -= dt; hit = q.tick <= 0;
-      if (hit) q.tick += 0.25;
+      q = Z[i]; q.t -= dt;
       if (q.t <= 0 || this.phase !== 'live') { if (q.roar) Audio.loopStop(q.roar); Z.splice(i, 1); continue; }
       if (q.kind === 'fire' && Audio.loop) {
         // the three youngest fires are heard
@@ -29276,6 +29304,9 @@ module.exports = function (Match) {
         if (!o.alive || o.team === q.by.team || Math.abs(o.y - q.y) > 1.2) continue;
         dx = q.x - o.x; dz = q.z - o.z; d = M.len(dx, 0, dz);
         if (d > q.r) continue;
+        // where several fires or hollows lie over one another only one of them bites at a time
+        due = q.kind === 'maw' ? 'mawAt' : 'fireAt'; hit = !(this.time < o[due]);
+        if (hit) o[due] = Math.max((o[due] || 0) + 0.25, this.time + 0.2);
         if (q.kind === 'maw') { d = d || 1; o.vx += dx / d * 14 * dt; o.vz += dz / d * 14 * dt; if (hit) this.sink(o, 0.12); }
         else if (hit && q.by.perk && q.by.perk.lv.ember) this.ignite(o, F.val('ember', q.by.perk.lv.ember), q.by);
         if (hit) this.damage(o, q.dps * 0.25, q.by, this._hit(q.kind === 'maw' ? SAND : FLAME, false, o.x, o.y + 0.5, o.z, 0, 0, 0, true, q.kind === 'maw' ? 'sand' : 'burn'));
@@ -29323,8 +29354,6 @@ module.exports = function (Match) {
     if (p.gust > 0) p.gust -= dt;
     if (a.sliding || air) p.skim = 1;
     if (was !== p.gust > 0 || p.gust > 3.9) this._pacePerk(a);
-    if (L.tinder && p.wasLoading && !a.reloading && a.cur().ammo > 0) p.tinder = 4;
-    p.wasLoading = a.reloading;
     if (L.crust && a.ward <= 0 && a.lastHurtT > 4 && this.time - (p.crustAt || -9) > 1) {
       p.crustAt = this.time; a.ward = a.wardMax = F.val('crust', L.crust); a.wardBy = 'sand';
       if (this.fx.crust) this.fx.crust(a);
@@ -29619,6 +29648,8 @@ Match.prototype.dispose = function () {
   // sound first: after a broken frame or lost graphics the rest may fail
   Audio.duck(1);
   if (Audio.storm) Audio.storm(0);
+  if (this.r.omen) this.r.omen.sand = this.r.omen.ink = 0;                    // the next picture is of another place
+  if (this.r.screenFx) { this.r.screenFx.desat = this.r.screenFx.chroma = this.r.screenFx.blur = 0; if (this.r.screenFx.tint) this.r.screenFx.tint[3] = 0; }
   this._clearPerks();
   if (Audio.setOcclusion) Audio.setOcclusion(null);
   for (var i = 0; i < this.actors.length; i++) this._hush(this.actors[i]);
@@ -32766,6 +32797,14 @@ function travel(run) {
   if (Audio.space) Audio.space(map);
 }
 
+/** A run that was decided when the game broke off, but not yet rewarded: now it is. */
+function settle() {
+  var out = S.settleRun();
+  if (!out) return;
+  G.screens.kept = null; G.screens.pushLevelUps(out.ups);
+  G.screens.say(T('The reward of your last run has been booked.'));
+}
+
 /** A court of the Crossing is left behind: on to the next one, back to the lobby with the run in the bag, or the end of the road. */
 function endStage(res) {
   var k = res.crossing, out = S.applyCrossing(res);
@@ -32822,6 +32861,7 @@ function bootStep(dt) {
     G.nextMap = guessNext(false);
     G.screens = new Screens(G);
     G.screens.enter('lobby');
+    settle();
     G.state = 'menu';
     G.menuT = 0; G.retryAt = 0;
     G.fade = 1;
@@ -32910,7 +32950,7 @@ function recover(e) {
   try {
     if (G.match) { var m = G.match; G.match = null; m.dispose(); }
     G.pending = null;
-    if (G.screens) { G.state = 'menu'; G.screens.result = null; G.screens.popups.length = 0; G.screens.capAnim = null; G.screens.cards = null; G.screens.enter('lobby'); G.screens.say(T('Something went wrong. Back to the lobby.'), C.red); }
+    if (G.screens) { G.state = 'menu'; G.screens.result = null; G.screens.popups.length = 0; G.screens.capAnim = null; G.screens.cards = null; G.screens.enter('lobby'); settle(); G.screens.say(T('Something went wrong. Back to the lobby.'), C.red); }
   } catch (e2) { giveUp(e2); }
 }
 

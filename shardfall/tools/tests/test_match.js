@@ -53,11 +53,11 @@ module.exports = function (T, H) {
 
   T.test('the dearest weapons are worth their price: a rocket that meets a courier folds him, beside him it takes two; the long gun needs the mask or two hits', function () {
     var m = pair({ loadout: { primary: 'comet' } }), f = m.foe, c = D.WEAPONS.comet, n = D.WEAPONS.farsight, left = [], i;
-    for (i = 0; i < 12; i++) {
+    for (i = 0; i < 48; i++) {
       m.fresh(); m.at(m.me, 0, 6, 0); m.at(f, 0, -6, i * 0.5); m.shots.fire(m.me, c, 0, 1.2, 5, 0, 0, -1, null); for (var t = 0; t < 1.5 && m.shots.live.length; t += 1 / 60) { f.x = 0; f.z = -6; m.update(1 / 60); }
       left.push(f.hp);                                                            // now and then one flutters past
     }
-    T.ok(left.filter(function (h) { return h <= 0; }).length >= 9, 'health left after a rocket: ' + left);
+    T.ok(left.filter(function (h) { return h <= 0; }).length >= 34, 'health left after a rocket: ' + left);
     [0.8, 1.2, 1.6].forEach(function (d) { m.fresh(); m.at(m.me, 0, 9, 0); m.at(f, 0, -6, 0); m.explode(d, 0.05, -6, c, m.me); T.ok(f.hp > 25 && f.hp < 75, d + ' m beside him: ' + f.hp); m.explode(d, 0.05, -6, c, m.me); T.ok(!f.alive, 'the second at ' + d + ' m'); });
     m.fresh(); m.at(f, 0, -5, 0); m.explode(4, 0.05, -5, c, m.me); T.ok(f.hp > 135, '4 m beside him: ' + f.hp);
     m.fresh(); m.hitBody(f, m.me, n, 1, 0, 0, 1.2, 0, 0, 0, -1); T.ok(f.alive, 'needle in the body: ' + f.hp); m.hitBody(f, m.me, n, 1, 2, 0, 0.5, 0, 0, 0, -1); T.ok(!f.alive, 'and one in the leg');

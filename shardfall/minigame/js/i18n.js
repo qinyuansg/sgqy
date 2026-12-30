@@ -13,6 +13,7 @@ var ZH = {
   'Tip': '小记',
   'Could not load the arena. Check your connection and try again.': '场地没有加载成功，请检查网络后再试。',
   'Something went wrong. Back to the lobby.': '出了点问题，已回到大厅。',
+  'The reward of your last run has been booked.': '上一趟远行的奖励已经记下。',
   'Duels of paper and fire, right inside WeChat': '折纸为信，一决先后。点开就能玩。',
 
   /* ---- lobby */

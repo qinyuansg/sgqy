@@ -239,6 +239,8 @@ Match.prototype.dispose = function () {
   // sound first: after a broken frame or lost graphics the rest may fail
   Audio.duck(1);
   if (Audio.storm) Audio.storm(0);
+  if (this.r.omen) this.r.omen.sand = this.r.omen.ink = 0;                    // the next picture is of another place
+  if (this.r.screenFx) { this.r.screenFx.desat = this.r.screenFx.chroma = this.r.screenFx.blur = 0; if (this.r.screenFx.tint) this.r.screenFx.tint[3] = 0; }
   this._clearPerks();
   if (Audio.setOcclusion) Audio.setOcclusion(null);
   for (var i = 0; i < this.actors.length; i++) this._hush(this.actors[i]);

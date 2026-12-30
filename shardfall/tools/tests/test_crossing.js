@@ -127,7 +127,7 @@ module.exports = function (T) {
     var s = stage({ tail: 1 }); s.m.finish(true);
     T.ok(s.m.result.crossing.saved && !s.m.result.crossing.over && C.pack(s.run), 'resting keeps the run');
     s = stage({ tail: 1 }); s.m.trek.giveUp();
-    T.ok(s.m.done && s.m.result.crossing.over && !s.m.result.crossing.won && C.pack(s.run) === '', 'ending it leaves nothing behind');
+    T.ok(s.m.done && s.m.result.crossing.over && !s.m.result.crossing.won && !C.unpack(C.pack(s.run)), 'ending it leaves nothing one could go on with');
   });
 
   T.test('whole runs with every kind of stage, played by bots', function () {

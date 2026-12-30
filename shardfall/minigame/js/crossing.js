@@ -97,7 +97,7 @@ function begin(o) {
     stage: 1,                                          // the stage that is next or being fought, 1 .. 9
     step: 'fold', maps: null, at: null, cards: null, roads: null, extra: 0,      // extra: cards still to be drawn after this one
     lv: {}, hp: -1, tea: 0, refolds: 2, arms: {}, primary: o.primary || '',
-    score: 0, time: 0, kills: 0, heads: 0, hurt: 0, spent: 0, best: 0, won: false, names: {}
+    score: 0, time: 0, kills: 0, heads: 0, hurt: 0, spent: 0, best: 0, paid: 0, won: false, names: {}
   };
   run.maps = shuffle(run, D.MAP_IDS.slice()).slice(0, STAGES / ACT);
   while (run.maps.length < STAGES / ACT) run.maps.push(run.maps[0]);
@@ -118,7 +118,7 @@ function limit(run) { return Math.round((D.MAX_HP + run.tea + F.val('crease', ru
 
 /** Three cards are laid out. deep: each one step deeper. */
 function draw(run, school, deep) {
-  run.cards = F.offer(run.lv, school, dice(run), { deep: deep || run.lv.fast ? 1 : 0, n: run.wind >= 9 ? 2 : 3, luck: run.wind * 0.004 });
+  run.cards = F.offer(run.lv, school, dice(run), { deep: (deep ? 1 : 0) + (run.lv.fast ? 1 : 0), n: run.wind >= 9 ? 2 : 3, luck: run.wind * 0.004 });
   run.step = 'fold';
 }
 
@@ -309,24 +309,27 @@ function foes(run) {
 
 /* ----------------------------------------------------------- save and resume */
 
-/** As text for the profile; '' when there is nothing left to go on with. */
-function pack(run) { return run && run.step !== 'end' ? JSON.stringify(run) : ''; }
+/** As text for the profile. A run that is over stays as well until its reward has been booked (S.settleRun); '' when nothing is left of it. */
+function pack(run) { return run && !(run.step === 'end' && run.booked) ? JSON.stringify(run) : ''; }
 
-/** Back from text. Anything that does not make sense is no run. */
-function unpack(text) {
+/** Back from text. Anything that does not make sense is no run, and one that is over only for whoever asks for it with `over`. */
+function unpack(text, over) {
   var r, id;
   if (!text) return null;
   try { r = JSON.parse(text); } catch (e) { return null; }
   if (!r || r.v !== 1 || !(r.stage >= 1 && r.stage <= STAGES) || !Array.isArray(r.maps) || !r.at || !KINDS[r.at.kind] || !r.lv || typeof r.lv !== 'object' || !r.arms) return null;
+  if (!r.maps.length || (r.step === 'end') !== !!over) return null;
+  for (id in COUNTS) if (typeof r[id] !== 'number' || !isFinite(r[id]) || r[id] < 0) { if (r[id] === undefined || r[id] === null) r[id] = 0; else return null; }
   for (id = 0; id < r.maps.length; id++) if (D.MAP_IDS.indexOf(r.maps[id]) < 0) return null;
   for (id in r.lv) if (!F.get(id) || !(r.lv[id] >= 1 && r.lv[id] <= 3)) return null;
   for (id in r.arms) if (!D.WEAPONS[r.arms[id]] || D.WEAPONS[r.arms[id]].slot !== id) return null;
   if (r.at.kind === 'warden' && !D.STORY[r.at.who]) return null;
-  if (r.step === 'fold' ? !Array.isArray(r.cards) || !r.cards.length || !r.cards.every(known) : (r.step === 'road' ? !Array.isArray(r.roads) || !r.roads.length || !r.roads.every(road) : r.step !== 'fight')) return null;
+  if (r.step === 'fold' ? !Array.isArray(r.cards) || !r.cards.length || !r.cards.every(known) : (r.step === 'road' ? !Array.isArray(r.roads) || !r.roads.length || !r.roads.every(road) : r.step !== 'fight' && r.step !== 'end')) return null;
   if (!(r.hp > 0)) r.hp = limit(r);
   if (!(r.wind >= 0 && r.wind <= LEVELS)) return null;
   return r;
 }
+var COUNTS = { refolds: 1, tea: 1, score: 1, time: 1, best: 1, paid: 1, kills: 1, heads: 1, extra: 1, spent: 1 };
 function known(c) { return !!c && (c.none || (c.arm && D.WEAPONS[c.arm]) || !!F.get(c.id)); }
 function road(r) { return !!r && !!KINDS[r.kind] && !!REWARDS[r.reward] && (!r.omen || !!OMENS[r.omen]) && (r.kind !== 'warden' || !!D.STORY[r.who]) && (r.reward !== 'fold' || !r.school || !!F.SCHOOLS[r.school]); }
 

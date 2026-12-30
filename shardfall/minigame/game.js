@@ -227,6 +227,14 @@ function travel(run) {
   if (Audio.space) Audio.space(map);
 }
 
+/** A run that was decided when the game broke off, but not yet rewarded: now it is. */
+function settle() {
+  var out = S.settleRun();
+  if (!out) return;
+  G.screens.kept = null; G.screens.pushLevelUps(out.ups);
+  G.screens.say(T('The reward of your last run has been booked.'));
+}
+
 /** A court of the Crossing is left behind: on to the next one, back to the lobby with the run in the bag, or the end of the road. */
 function endStage(res) {
   var k = res.crossing, out = S.applyCrossing(res);
@@ -283,6 +291,7 @@ function bootStep(dt) {
     G.nextMap = guessNext(false);
     G.screens = new Screens(G);
     G.screens.enter('lobby');
+    settle();
     G.state = 'menu';
     G.menuT = 0; G.retryAt = 0;
     G.fade = 1;
@@ -371,7 +380,7 @@ function recover(e) {
   try {
     if (G.match) { var m = G.match; G.match = null; m.dispose(); }
     G.pending = null;
-    if (G.screens) { G.state = 'menu'; G.screens.result = null; G.screens.popups.length = 0; G.screens.capAnim = null; G.screens.cards = null; G.screens.enter('lobby'); G.screens.say(T('Something went wrong. Back to the lobby.'), C.red); }
+    if (G.screens) { G.state = 'menu'; G.screens.result = null; G.screens.popups.length = 0; G.screens.capAnim = null; G.screens.cards = null; G.screens.enter('lobby'); settle(); G.screens.say(T('Something went wrong. Back to the lobby.'), C.red); }
   } catch (e2) { giveUp(e2); }
 }
 

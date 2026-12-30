@@ -33,6 +33,8 @@ function Trek(match, run) {
   this.chapter = 1; this.spec = null; this.camT = Math.random() * 40; this.fresh = '';
   this.mark = null; this.next = false; this.ids = 1;
   this.paper = 0;                                      // soldiers of paper the player has folded in this court
+  this.medals = 0;                                     // points for medals in stages that are over
+  this.dawnT = 0;                                      // the Morning Bell still rings in the ears of whoever rises
 }
 
 /** From the constructor of the match, when everything else exists. */
@@ -127,6 +129,7 @@ Trek.prototype.fight = function () {
   this.clock = 0; this.got = this.theirs = this.fallen = 0; this.chapter = 1; this.riseT = 0; this.backT = 0; this.held = 0; this.over = 0;
   m.round = run.stage;
   m.shots.clear(); m._clearPerks(); m.props.reset();
+  m.endow(p, run.lv, D.MAX_HP + run.tea);              // tea on the road may have raised the limit
   p.reset(sp.x, sp.y, sp.z, sp.yaw); m._hush(p);
   // whoever left in the middle of a stage begins it again, a little worn
   if (run.begun === run.stage) run.hp = Math.max(1, Math.round((run.hp > 0 ? run.hp : p.maxHp) * 0.75));
@@ -163,6 +166,7 @@ Trek.prototype.fight = function () {
 /** The countdown is over. The Morning Bell rings for whoever has learnt it. */
 Trek.prototype.go = function () {
   var m = this.m, p = m.player, lv = this.run.lv.dawn, i;
+  this.dawnT = lv ? 5 : 0;
   if (!lv) return;
   m.reveal('a', 5);
   for (i = 1; i < m.actors.length; i++) if (m.actors[i].alive) m.stagger(m.actors[i], F.val('dawn', lv), p);
@@ -204,15 +208,18 @@ Trek.prototype._rise = function (h) {
   a.slot = bow ? 1 : 2;
   a.bot.reset(); a.bot.archer = bow;
   m._hush(a);
+  if (this.dawnT > this.clock) { a.markT = Math.max(a.markT, this.dawnT - this.clock); m.stagger(a, F.val('dawn', this.run.lv.dawn), m.player); }
   at('paper_soldier_rise', a, 1, M.rand(0.94, 1.08), 'echo_make');
   return true;
 };
 
 /** A place on the floor for a soldier: some way off, better out of sight, never behind one's back at arm's length. */
 Trek.prototype._ground = function () {
-  var m = this.m, nav = m.nav, p = m.player, best = -1, bs = -1e9, i, n, d, s, o, from = nav.nearest(p.x, p.y, p.z);
-  nav.reach(from, 26, _reach);
-  for (i = 0; i < 14 && _reach.length; i++) {
+  var m = this.m, nav = m.nav, p = m.player, best = -1, bs = -1e9, i, n, d, s, o, sp = m.world.spawns[this.wall || 'b'][0];
+  nav.reach(nav.nearest(p.x, p.y, p.z), 26, _reach);
+  for (i = 0; i < 28; i++) {
+    if (i === 14) { if (best >= 0) break; nav.reach(nav.nearest(sp.x, sp.y, sp.z), 40, _reach); }        // he stands in the stream or on a ledge: then from the far side
+    if (!_reach.length) continue;
     n = _reach[Math.floor(Math.random() * _reach.length)];
     d = M.len(nav.px[n] - p.x, 0, nav.pz[n] - p.z);
     if (d < 7 || nav.wet[n] > 0.15 || !nav.open[n]) continue;
@@ -354,6 +361,7 @@ Trek.prototype.check = function () {
 
 Trek.prototype._sum = function () {
   var m = this.m, p = m.player, k = this.mark;
+  this.medals += Math.max(0, m.medalXp - k.medal);
   return { hp: p.hp, time: this.clock, kills: p.stats.kills - k.kills, heads: p.stats.headshots - k.heads, clean: !p.damagedThisRound, hurt: 0, medals: Math.min(400, m.medalXp - k.medal) };
 };
 
@@ -366,7 +374,7 @@ Trek.prototype.win = function () {
     if (a.alive) { a.alive = false; a.goneT = m.time; a.bot.drop(); m._paper(a.x, a.y, a.z, 0, 0, 14); m.fx.fold(a.x, a.y + 0.9, a.z, 0, 0, 10); }
   }
   for (i = 1; i < m.actors.length; i++) if (m.actors[i].alive) { m.actors[i].alive = false; m._paper(m.actors[i].x, m.actors[i].y, m.actors[i].z, 0, 0, 20); }
-  if (!m.player.damagedThisRound) m.medal('flawless');
+  if (!m.player.damagedThisRound) { m.medal('flawless'); m.flawless++; }
   m.phase = 'roundEnd'; m.phaseT = this.kind === 'warden' ? 2.4 : 1.5; m.roundWinner = 'a';
   m.slow(this.kind === 'warden' ? 0.18 : 0.25, this.kind === 'warden' ? 1.1 : 0.65);
   m.endOmen(false);
@@ -374,6 +382,7 @@ Trek.prototype.win = function () {
   snd(this.kind === 'warden' ? 'victory' : 'round_win', 0.8);
   if (Audio.sting) Audio.sting(this.kind === 'warden' ? 'win' : 'round');
   this.sum = this._sum();
+  C.clear(this.run, this.sum); this.save();            // at once: from here on nothing can take the stage away again
   if (m.hud.cleared) m.hud.cleared(this.sum);
 };
 
@@ -382,13 +391,15 @@ Trek.prototype.lose = function () {
   m.phase = 'roundEnd'; m.phaseT = 3; m.roundWinner = 'b'; m.matchWinner = 'b';
   m.slow(0.25, 1);
   this.won = false; this.sum = this._sum();
+  C.fall(this.run, this.sum); this.save();
   if (Audio.sting) Audio.sting('lose');
   if (m.hud.fallenHere) m.hud.fallenHere();
 };
 
 /** The player ends the run from the pause menu. What has been won stays won. */
 Trek.prototype.giveUp = function () {
-  var fighting = this.run.step === 'fight' && this.m.phase !== 'roundEnd';
+  var fighting = this.run.step === 'fight';
+  if (this.run.step === 'end') { this.m.matchWinner = this.run.won ? 'a' : 'b'; this.m.finish(false); return; }        // decided already
   this.won = false; this.m.matchWinner = 'b';
   C.fall(this.run, fighting ? this._sum() : { kills: 0, heads: 0, time: 0, medals: 0 });
   this.save();
@@ -398,9 +409,7 @@ Trek.prototype.giveUp = function () {
 /** The moment after a stage is over. */
 Trek.prototype.after = function () {
   var m = this.m, run = this.run;
-  if (!this.won) { C.fall(run, this.sum); this.save(); m.finish(false); return; }
-  C.clear(run, this.sum);
-  this.save();
+  if (!this.won) { m.finish(false); return; }
   if (run.step === 'end') { m.matchWinner = 'a'; m._startVictory(); return; }
   this.camp();
 };
@@ -418,7 +427,7 @@ Trek.prototype.camera = function (cam) {
 /** What the game needs to go on: the result of this match. */
 Trek.prototype.result = function (quit) {
   var run = this.run;
-  return { run: run, next: this.next, saved: !!quit && run.step !== 'end', over: run.step === 'end', won: run.won, paper: this.paper };
+  return { run: run, next: this.next, saved: !!quit && run.step !== 'end', over: run.step === 'end', won: run.won, paper: this.paper, medals: this.medals };
 };
 
 /** How much is left of the task of this stage: { n, of } or null, for the line at the top of the screen. */

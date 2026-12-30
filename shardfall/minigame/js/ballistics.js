@@ -297,7 +297,7 @@ Ballistics.prototype._fly = function (p, dt) {
     if (!this._hitWall(p, w.surf[wall], wall, nx, ny, nz, ux, uy, uz)) return false;
   }
   if (p.t > p.life || p.y < -4 || p.x > 60 || p.x < -60 || p.z > 60 || p.z < -60) {
-    if (p.type === ROCKET && p.y > -4) g.explode(p.x, p.y, p.z, p.def, p.owner);
+    if (p.type === ROCKET && p.y > -4) g.explode(p.x, p.y, p.z, p.def, p.owner, p.mul);
     return false;
   }
   return !(p.wet && p.vx * p.vx + p.vy * p.vy + p.vz * p.vz < 9);          // spent in the water
@@ -439,7 +439,7 @@ Ballistics.prototype._dive = function (p, y, ux, uy, uz, e) {
 Ballistics.prototype._hitWater = function (p, ux, uy, uz) {
   var g = this.m;
   this._dive(p, p.y, ux, uy, uz, kinetic(p));
-  if (p.type === ROCKET) { g.explode(p.x, p.y + 0.05, p.z, p.def, p.owner); return false; }
+  if (p.type === ROCKET) { g.explode(p.x, p.y + 0.05, p.z, p.def, p.owner, p.mul); return false; }
   if (-uy < 0.1 && p.glances < 2) return this._glance(p, 0, 1, 0);     // skips like a flat stone
   p.wet = true; p.k = p.def.k * WATER_DRAG; p.heard = true;
   p.y -= 0.002;
@@ -450,7 +450,7 @@ Ballistics.prototype._hitWater = function (p, ux, uy, uz) {
 Ballistics.prototype._hitProp = function (p, nx, ny, nz, ux, uy, uz) {
   var g = this.m, it = g.props.hitItem, m = p.def.mass, e = kinetic(p), thin = it.kind === 'lantern', q = thin ? 0.25 : 1;
   g.props.strike(it, p.x, p.y, p.z, p.vx * m * q, p.vy * m * q, p.vz * m * q);
-  if (p.type === ROCKET) { g.explode(p.x + nx * 0.08, p.y + ny * 0.08, p.z + nz * 0.08, p.def, p.owner); return false; }
+  if (p.type === ROCKET) { g.explode(p.x + nx * 0.08, p.y + ny * 0.08, p.z + nz * 0.08, p.def, p.owner, p.mul); return false; }
   g.fx.surfaceHit(it.surf, p.x, p.y, p.z, nx, ny, nz, ux, uy, uz, e);
   if (thin) {                                                                // a paper lantern does not stop a dart
     this._slow(p, 0.86);
@@ -490,7 +490,7 @@ Ballistics.prototype._hitBody = function (p, o, head, zone, ux, uy, uz) {
 Ballistics.prototype._hitEcho = function (p, o, ux, uz) {
   this.m.tearEcho(o, ux, uz);
   if (p.type !== ROCKET) { this._slow(p, 0.97); return false; }
-  this.m.explode(p.x, p.y, p.z, p.def, p.owner);
+  this.m.explode(p.x, p.y, p.z, p.def, p.owner, p.mul);
   return true;
 };
 
@@ -500,7 +500,7 @@ Ballistics.prototype._hitEcho = function (p, o, ux, uz) {
 Ballistics.prototype._tumble = function (p, dt) {
   var g = this.m, w = g.world, P = g.props, r = p.def.len, left = dt, e, t, n, v, B;
   p.t += dt;
-  if (p.t >= p.life) { g.explode(p.x, p.vat ? w.y1[p.vat.i] : p.y + 0.05, p.z, p.def, p.owner); return false; }            // out of a vat the blast goes upwards
+  if (p.t >= p.life) { g.explode(p.x, p.vat ? w.y1[p.vat.i] : p.y + 0.05, p.z, p.def, p.owner, p.mul); return false; }            // out of a vat the blast goes upwards
   // the hand that is seen lets go of it beside its true path; it has joined that after three metres
   n = Math.exp(-10 * dt); p.ox *= n; p.oy *= n; p.oz *= n;
   if (p.vat) return this._swim(p, dt);

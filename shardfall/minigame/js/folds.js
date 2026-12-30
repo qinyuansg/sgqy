@@ -107,7 +107,7 @@ function duosFor(have) {
 }
 
 /**
- * Three cards out of one school, or out of all ('' = any). o: { deep: each card one deeper, n: how many }.
+ * Three cards out of one school, or out of all ('' = any). o: { deep: how many steps deeper each card is, n: how many }.
  * Each card { id, lv, was, gold }: lv the depth it would reach, gold = it came deeper than usual. rnd() = 0..1.
  */
 function offer(have, school, rnd, o) {
@@ -128,7 +128,7 @@ function offer(have, school, rnd, o) {
     r = rnd() * sum;
     for (i = 0; i < pool.length - 1 && (r -= pool[i][1]) > 0; i++);
     id = pool.splice(i, 1)[0][0];
-    var was = have[id] || 0, up = 1 + (o.deep ? 1 : 0), gold = rnd() < 0.12 + (o.luck || 0);
+    var was = have[id] || 0, up = 1 + (o.deep | 0), gold = rnd() < 0.12 + (o.luck || 0);
     if (gold) up++;
     out.push({ id: id, was: was, lv: Math.min(3, was + up), gold: gold || !!o.deep });
     taken[id] = 1;

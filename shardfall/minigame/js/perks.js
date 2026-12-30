@@ -123,7 +123,7 @@ module.exports = function (Match) {
       this._perkGuide(a, s, x, fy, z);
     }
     if (L.cranes) {
-      p.crane += Math.min(1.2, 60 / def.rpm * (def.burst || 1) / (def.burst || 1));
+      p.crane += Math.min(1.2, def.kind === 'burst' ? ((def.burst - 1) * 60 / def.rpm + def.burstGap) / def.burst : 60 / def.rpm);
       q = F.val('cranes', L.cranes) * (a === this.player ? 1 : 2);               // rivals fold more slowly
       for (i = 0; p.crane >= q && i < 3 && n > 1; i++) { p.crane -= q; this.sendCrane(a); }
     }
@@ -139,7 +139,7 @@ module.exports = function (Match) {
     u = a.yaw + M.rand(-0.9, 0.9); r = at ? M.rand(0, M.TAU) : u;
     c.x = at ? at.x : a.x + Math.cos(a.yaw) * 0.2; c.y = at ? at.y + 1.1 : a.eyeY() - 0.05; c.z = at ? at.z : a.z - Math.sin(a.yaw) * 0.2;
     c.vx = -Math.sin(r) * 6; c.vy = M.rand(2.4, 4.2); c.vz = -Math.cos(r) * 6;
-    c.t = 0; c.by = a; c.to = null; c.yaw = r; c.roll = 0; c.hot = !!(a.perk && a.perk.lv.phoenix); c.n = Math.random() * 6;
+    c.t = 0; c.look = 0.12; c.by = a; c.to = null; c.yaw = r; c.roll = 0; c.hot = !!(a.perk && a.perk.lv.phoenix); c.n = Math.random() * 6;
     this.flock.push(c);
     if (a === this.player) play('crane_dart', 'echo_make', 0.45, M.rand(0.95, 1.12)); else play3d('crane_dart', 'echo_make', c.x, c.y, c.z, 0.7, M.rand(0.95, 1.12));
   };
@@ -161,7 +161,8 @@ module.exports = function (Match) {
     this.flap += dt;
     for (i = L.length - 1; i >= 0; i--) {
       c = L[i]; c.t += dt; gone = c.t > 3 || this.phase !== 'live';
-      if (!c.to || !c.to.alive) c.to = c.t > 0.12 ? this._prey(c.by, c.x, c.y, c.z, 26) : null;
+      if (c.to && !c.to.alive) c.to = null;
+      if (!c.to && (c.look -= dt) <= 0) { c.look = 0.1; c.to = this._prey(c.by, c.x, c.y, c.z, 26); }        // looking around costs: ten times a second is enough
       o = c.to;
       if (o) {
         dx = o.x - c.x; dy = o.y + o.h * 0.68 - c.y; dz = o.z - c.z; d = M.len(dx, dy, dz) || 1;
@@ -275,7 +276,7 @@ module.exports = function (Match) {
     p.at = this.time; p.on = o;
     if (own(soft)) {
       if (o.alive && L.silt && (fresh || head)) this.sink(o, F.val('silt', L.silt) / 100);
-      if (o.alive && L.flash && head && o.burnT > 0) this._burst(x, y, z, 2.4, F.val('flash', L.flash), a);
+      if (o.alive && L.flash && head && o.burnT > 0) this._burst(x, y, z, 2.4, F.val('flash', L.flash), a, false, o);
       if (o.alive && L.ember) this.ignite(o, F.val('ember', L.ember), a);
     }
     if (L.fifth && fresh && (own(soft) || L.choir)) {
@@ -351,7 +352,7 @@ module.exports = function (Match) {
   };
 
   /** Fire bursts from somebody. */
-  Match.prototype._burst = function (x, y, z, R, dmg, a, spread) {
+  Match.prototype._burst = function (x, y, z, R, dmg, a, spread, mid) {
     var i, o, dx, dy, dz, d, L = a.perk ? a.perk.lv : {};
     if (this.fx.flare) this.fx.flare(x, y, z, R); else this.fx.blast('cracker', x, y, z, R);
     play3d('ignite', 'cracker', x, y, z, 1.2, 0.8);
@@ -363,7 +364,7 @@ module.exports = function (Match) {
       if (d > R || !this.world.open(x, y + 0.2, z, o.x, o.y + 1, o.z)) continue;
       if (spread && L.ember) this.ignite(o, F.val('ember', L.ember), a);
       o.shove(dx / d * 110, 40, dz / d * 110);
-      this.damage(o, dmg * (1 - 0.4 * d / R), a, this._hit(FLAME, false, o.x, o.y + 1, o.z, dx / d, 0.2, dz / d, true, 'burst'));
+      this.damage(o, dmg * (o === mid ? 1 : 1 - 0.4 * d / R), a, this._hit(FLAME, false, o.x, o.y + 1, o.z, dx / d, 0.2, dz / d, true, 'burst'));
     }
   };
 
@@ -371,7 +372,7 @@ module.exports = function (Match) {
   Match.prototype.zone = function (kind, x, y, z, r, t, dps, a) {
     var Z = this.zones, w = this.world, g = w.support(x, z, 0.2, y + 0.3);
     if (Z.length > 22) { if (Z[0].roar) Audio.loopStop(Z[0].roar); Z.shift(); }
-    Z.push({ kind: kind, x: x, y: g > y - 2 ? g : y, z: z, r: r, t: t, len: t, dps: dps, by: a, tick: 0.25 });
+    Z.push({ kind: kind, x: x, y: g > y - 2 ? g : y, z: z, r: r, t: t, len: t, dps: dps, by: a });
     if (kind === 'maw') play3d('sand_burst', 'land_sand', x, y, z, 1);
   };
 
@@ -382,10 +383,9 @@ module.exports = function (Match) {
   };
 
   Match.prototype._updateZones = function (dt) {
-    var Z = this.zones, i, j, q, o, dx, dz, d, hit;
+    var Z = this.zones, i, j, q, o, dx, dz, d, hit, due;
     for (i = Z.length - 1; i >= 0; i--) {
-      q = Z[i]; q.t -= dt; q.tick -= dt; hit = q.tick <= 0;
-      if (hit) q.tick += 0.25;
+      q = Z[i]; q.t -= dt;
       if (q.t <= 0 || this.phase !== 'live') { if (q.roar) Audio.loopStop(q.roar); Z.splice(i, 1); continue; }
       if (q.kind === 'fire' && Audio.loop) {
         // the three youngest fires are heard
@@ -398,6 +398,9 @@ module.exports = function (Match) {
         if (!o.alive || o.team === q.by.team || Math.abs(o.y - q.y) > 1.2) continue;
         dx = q.x - o.x; dz = q.z - o.z; d = M.len(dx, 0, dz);
         if (d > q.r) continue;
+        // where several fires or hollows lie over one another only one of them bites at a time
+        due = q.kind === 'maw' ? 'mawAt' : 'fireAt'; hit = !(this.time < o[due]);
+        if (hit) o[due] = Math.max((o[due] || 0) + 0.25, this.time + 0.2);
         if (q.kind === 'maw') { d = d || 1; o.vx += dx / d * 14 * dt; o.vz += dz / d * 14 * dt; if (hit) this.sink(o, 0.12); }
         else if (hit && q.by.perk && q.by.perk.lv.ember) this.ignite(o, F.val('ember', q.by.perk.lv.ember), q.by);
         if (hit) this.damage(o, q.dps * 0.25, q.by, this._hit(q.kind === 'maw' ? SAND : FLAME, false, o.x, o.y + 0.5, o.z, 0, 0, 0, true, q.kind === 'maw' ? 'sand' : 'burn'));
@@ -445,8 +448,6 @@ module.exports = function (Match) {
     if (p.gust > 0) p.gust -= dt;
     if (a.sliding || air) p.skim = 1;
     if (was !== p.gust > 0 || p.gust > 3.9) this._pacePerk(a);
-    if (L.tinder && p.wasLoading && !a.reloading && a.cur().ammo > 0) p.tinder = 4;
-    p.wasLoading = a.reloading;
     if (L.crust && a.ward <= 0 && a.lastHurtT > 4 && this.time - (p.crustAt || -9) > 1) {
       p.crustAt = this.time; a.ward = a.wardMax = F.val('crust', L.crust); a.wardBy = 'sand';
       if (this.fx.crust) this.fx.crust(a);
