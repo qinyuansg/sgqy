@@ -2,7 +2,7 @@
   "name": "shardfall",
   "version": "3.0.0",
   "private": true,
-  "description": "SHARDFALL / 碎星对决: first-person duels of paper and fire in three courtyards, a WeChat Mini Game.",
+  "description": "SHARDFALL / 碎星对决: first-person duels of paper and fire in four courtyards, a WeChat Mini Game.",
   "scripts": {
     "preflight": "node tools/preflight.js",
     "build:preview": "node tools/build-preview.js",

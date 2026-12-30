@@ -41,7 +41,7 @@ if (/^wx[0-9a-f]{16}$/.test(cfg.appid || '') && cfg.appid !== 'wx000000000000000
 else warn('AppID is still the placeholder. Run: node tools/set-appid.js <your Mini Game AppID>');
 
 // 3. package sizes: every sub-package folder is uploaded separately, the rest is the main package
-var MB = 1024 * 1024, MAIN_LIMIT = 4 * MB, TOTAL_LIMIT = 26 * MB;
+var MB = 1024 * 1024, MAIN_LIMIT = 4 * MB, TOTAL_LIMIT = 28 * MB;
 var files = walk(ROOT, []), subs = (game.subpackages || game.subPackages || []), sizes = {}, mainSize = 0, total = 0;
 subs.forEach(function (p) {
   sizes[p.name] = 0;

@@ -333,7 +333,7 @@ module.exports = function (T) {
     } finally { cover = null; }
   });
   T.test('the rays of the sun: whoever moves towards the sun does not get into the shade, in every court there are both, and the table has an end', function () {
-    ['court', 'foundry', 'hollow'].forEach(function (id) {
+    COURTS.forEach(function (id) {
       var t = TABLE.rays(id), i, x, y, z, a, b, k, sun = 0, shade = 0;
       T.ok(t[6].length === t[4] * t[5], id + ': ' + t[6].length + ' cells instead of ' + t[4] + ' x ' + t[5]);
       for (i = 0; i < 3000; i++) {

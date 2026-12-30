@@ -46,6 +46,7 @@ var OLD = {
   court: { stone: [0.092, 0.095, 0.10], rock: [0.157, 0.157, 0.14] },
   foundry: { stone: [0.32, 0.19, 0.135], sandstone: [0.32, 0.19, 0.135] },
   hollow: { stone: [0.13, 0.13, 0.135], plaster: [0.26, 0.245, 0.235] },
+  sunken: { stone: [0.38, 0.31, 0.24], sandstone: [0.38, 0.31, 0.24], bronze: [0.19, 0.145, 0.095], sand: [0.47, 0.385, 0.285] },
   any: { stone: [0.15, 0.15, 0.15], sandstone: [0.35, 0.22, 0.14], ceramic: [0.25, 0.25, 0.24], plaster: [0.45, 0.42, 0.37], snow: [0.80, 0.84, 0.89], sand: [0.51, 0.32, 0.19], moss: [0.06, 0.08, 0.018], gravel: [0.20, 0.20, 0.20], leaf: [0.06, 0.08, 0.02] }
 };
 /** Ground whose visible surface goes up and down around the flat top of its solid, and by how much, metres. */

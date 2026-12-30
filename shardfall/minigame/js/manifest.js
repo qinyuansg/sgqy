@@ -217,7 +217,28 @@ module.exports = {
   ] },
   sunken: { files: [
     ['sub/sunken/amb.mp3', 338233],
+    ['sub/sunken/bronze_a.jpg', 21774],
+    ['sub/sunken/bronze_n.jpg', 8275],
+    ['sub/sunken/cloth_a.jpg', 60258],
+    ['sub/sunken/cloth_n.jpg', 70232],
+    ['sub/sunken/earth_a.jpg', 140999],
+    ['sub/sunken/earth_n.jpg', 276663],
+    ['sub/sunken/fall_a.jpg', 287],
+    ['sub/sunken/fall_n.jpg', 7837],
+    ['sub/sunken/far_a.jpg', 26394],
     ['sub/sunken/ir.mp3', 42213],
-    ['sub/sunken/tail.bin', 120540]
+    ['sub/sunken/lm.jpg', 214465],
+    ['sub/sunken/macro.jpg', 123914],
+    ['sub/sunken/sand_a.jpg', 15679],
+    ['sub/sunken/sand_n.jpg', 35350],
+    ['sub/sunken/scene.bin', 969290],
+    ['sub/sunken/shaft_n.jpg', 5961],
+    ['sub/sunken/sky.jpg', 8856],
+    ['sub/sunken/stone_a.jpg', 49725],
+    ['sub/sunken/stone_n.jpg', 109068],
+    ['sub/sunken/sun.jpg', 139728],
+    ['sub/sunken/tail.bin', 120540],
+    ['sub/sunken/timber_a.jpg', 42859],
+    ['sub/sunken/timber_n.jpg', 50782]
   ] }
 };

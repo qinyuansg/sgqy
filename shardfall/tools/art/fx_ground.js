@@ -311,6 +311,7 @@ function rays(id) {
   var x0 = Math.floor(-17 - Math.max(0, kx) * SKY), z0 = Math.floor(-17 - Math.max(0, kz) * SKY), nx = Math.ceil((17 - Math.min(0, kx) * SKY - x0) / SUN), nz = Math.ceil((17 - Math.min(0, kz) * SKY - z0) / SUN), H = new Float32Array(nx * nz * n * n), s = '', i, j;
   F.forEach(function (f) { f.doc.meshes.forEach(function (m) {
     var a = f.doc.mats[m.mat], leaf = a.sh === 'leaf', g, u, st, q = m.q, t, k, o, X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0], det, i, j, i0, i1, j0, j1, x, y, z, l1, l2;
+    if (/^(far|shaft)$/.test(a.name)) return;                                                                                // a painted distance and lit dust are not things
     if (!(a.sh === 'std' || a.sh === 'cloth' || (leaf && !/fall|decal/.test(f.doc.tex[a.a])))) return;                       // light goes through water, paper and falls
     g = SFA.mesh(f, m); u = new Uint16Array(g.vb); st = g.layout.stride >> 1;
     for (t = 0; t < g.ib.length; t += 3) {
