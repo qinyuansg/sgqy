@@ -199,7 +199,9 @@ module.exports = {
     ['sub/keys/key3_foundry.jpg', 179664],
     ['sub/keys/key4_hollow.jpg', 167203],
     ['sub/keys/key7_echo.jpg', 118411],
-    ['sub/keys/key8_fan.jpg', 156450]
+    ['sub/keys/key8_fan.jpg', 156450],
+    ['sub/keys/key9_sunken.jpg', 147561],
+    ['sub/keys/keyA_crest.jpg', 118975]
   ] },
   score: { files: [
     ['sub/score/blaze.mp3', 241580],
@@ -227,16 +229,16 @@ module.exports = {
     ['sub/sunken/fall_n.jpg', 7837],
     ['sub/sunken/far_a.jpg', 26394],
     ['sub/sunken/ir.mp3', 42213],
-    ['sub/sunken/lm.jpg', 214465],
+    ['sub/sunken/lm.jpg', 151110],
     ['sub/sunken/macro.jpg', 123914],
     ['sub/sunken/sand_a.jpg', 15679],
     ['sub/sunken/sand_n.jpg', 35350],
-    ['sub/sunken/scene.bin', 969290],
+    ['sub/sunken/scene.bin', 916329],
     ['sub/sunken/shaft_n.jpg', 5961],
     ['sub/sunken/sky.jpg', 8856],
     ['sub/sunken/stone_a.jpg', 49725],
     ['sub/sunken/stone_n.jpg', 109068],
-    ['sub/sunken/sun.jpg', 139728],
+    ['sub/sunken/sun.jpg', 128639],
     ['sub/sunken/tail.bin', 120540],
     ['sub/sunken/timber_a.jpg', 42859],
     ['sub/sunken/timber_n.jpg', 50782]

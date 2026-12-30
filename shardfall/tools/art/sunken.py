@@ -40,6 +40,7 @@ EYE = np.array([1.0, 1.62, 0.0])
 MACRO = [-15.5, -17.5, 15.5, 17.5]
 FALLS = [(-9.4, 2.7, 22.3), (6.4, 13.8, 22.3)]                 # thin falls of sand: x, z, height
 SHAFT = (0.62, 0.515, 0.375)                                   # dust in the light, seen from the side
+HEM = -0.016                                                   # height of heap() at which the mesh of a drift ends and the painted film goes on
 ROOF = (22.4, 3.0)                                             # what is left of the roof: its lower side, and where it broke off
 VIEWS = {'spawnA': ((0, 1.62, 13.4), 0, 7), 'spawnB': ((0, 1.62, -13.2), 180, 6), 'slit': ((6.8, 1.62, 3.4), 52, 14), 'flank': ((-11.6, 1.62, 1.8), -8, 9),
          'plat': ((-11, 2.74, 8.2), -56, -2), 'dark': ((3, 1.62, -7.5), 172, 12), 'gate': ((7.6, 1.62, 2.2), 14, 9), 'east': ((-3.4, 1.62, 5.6), -78, 8), 'bell': ((-6.2, 1.62, -7.4), -140, 4), 'top': ((13, 24, 15), 42, -48)}
@@ -220,6 +221,11 @@ CRANE_AT = (1.2, 6.2)
 
 
 def crane(x, y):
+    """The relief with its edges rubbed round."""
+    return sum(folds(x + a, y + b) for a, b in ((0, 0), (0.22, 0.1), (-0.22, -0.1), (0.1, -0.22), (-0.1, 0.22))) / 5
+
+
+def folds(x, y):
     """How far the relief on the south wall stands out at (x, y): most of it is worn away."""
     u, v, out = x - CRANE_AT[0], y - CRANE_AT[1], np.zeros(np.shape(x))
     for a, b, c in CRANE:
@@ -290,7 +296,7 @@ def face(name, P, n, a, b, ys, step, m, wear=1.0, fine=None, relief=None, seed=0
         if relief is not None:
             e = 0.25
             gx, gy = ((relief(p[:, 0] + e * a, y + e * b) - relief(p[:, 0] - e * a, y - e * b)) / (2 * e) for a, b in ((1, 0), (0, 1)))
-            k = k * (1 + np.clip(-3.2 * gy + 2.0 * gx, -0.34, 0.34))
+            k = k * (1 + np.clip(-5.0 * gy + 3.0 * gx, -0.36, 0.42))
         w = 0.03 * nz(s, y, 0.02, 9)
         return np.stack([k * (1 + w), k, k * (1 - w), 0 * k], -1)
     geo.settint(o, tint)
@@ -321,7 +327,7 @@ def walls(m):
     T = lambda y: THICK - 2 * LEAN * y
     for i, (z, sg) in enumerate(((SZ - SW / 2, 1), (SZ + SW / 2, -1))):                 # the slit: its sides lie in the light of the hour
         n = np.array([-AZ, 0, 1]) * sg
-        O.append(face('slit%d' % i, lambda s, y, z=z: (-X_(y) - s * T(y), y, z - s * T(y) * AZ), n / np.linalg.norm(n), lambda y: 0, lambda y: 1, full, 0.17, m, wear=0.35, seed=8 + i))
+        O.append(face('slit%d' % i, lambda s, y, z=z: (-X_(y) - s * T(y), y, z - s * T(y) * AZ), n / np.linalg.norm(n), lambda y: 0, lambda y: 1, full, 0.17, m, wear=0.35, seed=8 + i, lmg='slit'))
     for i, (sg, out) in enumerate(((-1, 6.4), (1, 3.0))):                              # the gateway opens outwards
         n = np.array([-sg * THICK, 0, -out])
         O.append(face('jamb%d' % i, lambda s, y, sg=sg, out=out: (sg * (G_(y) + s * out), y, -Z_(y) - s * T(y)), n / np.linalg.norm(n), lambda y: 0, lambda y: 1, g, 0.12, m, wear=0.6, seed=10 + i))
@@ -403,14 +409,26 @@ def drifts(bp, m):
     x, z = np.meshgrid(np.arange(-15.6, 15.61, s), np.arange(-18.2, 17.61, s))
     x, z = x + 0, z + 0
     h = heap(x, z, bp)
-    ok = h > -0.02
+    ok = h > HEM
     q = ok[:-1, :-1] | ok[1:, :-1] | ok[1:, 1:] | ok[:-1, 1:]
     i = np.arange(x.size).reshape(x.shape)
     F = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)[q]
     use = np.unique(F)
     new = np.zeros(x.size, int)
     new[use] = np.arange(len(use))
-    V = np.stack([x, np.maximum(h, 0.007), z], -1).reshape(-1, 3)[use]       # the hem lies on the slabs, so that no edge shows
+    # the hem is drawn in to the line where the sand ends, and lies on the slabs, so that no edge shows
+    P, Q = np.stack([x, z], -1), np.stack([x, z], -1)
+    best = np.full(x.shape, HEM)
+    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)):
+        g = np.full(x.shape, -9.0)
+        a, b = slice(max(0, dz), x.shape[0] + min(0, dz)), slice(max(0, dx), x.shape[1] + min(0, dx))
+        c, d = slice(max(0, -dz), x.shape[0] + min(0, -dz)), slice(max(0, -dx), x.shape[1] + min(0, -dx))
+        g[c, d] = h[a, b]
+        k = ~ok & (g > best)
+        t = np.clip((HEM - h) / np.maximum(g - h, 1e-6), 0, 0.92)
+        Q[k] = (P + t[..., None] * np.array([dx, dz]) * s)[k]
+        best = np.where(k, g, best)
+    V = np.stack([Q[..., 0], np.maximum(h, 0.007), Q[..., 1]], -1).reshape(-1, 3)[use]
     F = new[F]
     o = geo.mesh('drift', V, F.tolist(), m, uv=D.lie(V, 0, 2.0)[F.ravel()], smooth=180, lm='top', lmg='drift', lms=1.1, fl=0, free=1)
     if geo.tris(o) > 9000:
@@ -451,7 +469,7 @@ def slabs(m, rng):
             w = rng.uniform(1.7, 3.3)
             a, b = max(x, -15.4), min(x + w, 15.4)
             if b - a > 0.25:
-                o = geo.box('slab', (-(b - a) / 2 + 0.014, -0.16, -d / 2 + 0.014), ((b - a) / 2 - 0.014, 0, d / 2 - 0.014), m, bev=0.018, m=2.4, off=tuple(rng.random(2)))
+                o = geo.box('slab', (-(b - a) / 2 + 0.009, -0.16, -d / 2 + 0.009), ((b - a) / 2 - 0.009, 0, d / 2 - 0.009), m, bev=0.013, m=2.4, off=tuple(rng.random(2)))
                 geo.xform(o, ((a + b) / 2, rng.normal(0, 0.005), z + d / 2), rng.normal(0, 0.12), 1, (rng.normal(0, 0.10), rng.normal(0, 0.10)))
                 geo.freeze(o)
                 k = rng.uniform(0.80, 1.16)
@@ -510,10 +528,8 @@ def stones(m, rng, turn):
                 g = 0.008
                 put('course', *(((w0, y0, u + g), (w1, y1 - g, u + l - g)) if ax == 'z' else ((u + g, y0, w0), (u + l - g, y1 - g, w1))), bev=0.03, wear=0.012, cut=1, cover=0)
                 u += l
-    xs, zs = [-15.2, -12.6, -10.6, -8.6], [4.6, 6.7, 8.5, 10.6]
-    for i in range(3):
-        for j in range(3):
-            put('deck', (xs[i] + 0.006, 0.86, zs[j] + 0.006), (xs[i + 1] - 0.006 * (i < 2), 1.12, zs[j + 1] - 0.006 * (j < 2)), bev=0.03, wear=0.010, cut=1, cover=0.62)
+    o = put('deck', (-15.2, 0.86, 4.6), (-8.6, 1.12, 10.6), bev=0.03, wear=0.012, cut=11, cover=0)
+    geo.cover(o, lambda p, n: np.clip(0.50 + 0.9 * nz(p[:, 0], p[:, 2], 0.05, 4) + 0.30 * img.smooth(11.5, 15.0, np.abs(p[:, 0])) - 0.30 * img.smooth(1.5, 0, np.minimum(np.abs(p[:, 0]) - 8.6, np.minimum(np.abs(p[:, 2]) - 4.6, 10.6 - np.abs(p[:, 2])))), 0, 1))
     for i in range(1, 6):
         y = 1.12 / 6 * i
         put('step', (-8.66, y - 0.30, 7.2), (-8.6 + 0.3 * (6 - i), y, 10.0), bev=0.022, wear=0.012, cut=2, cover=0.25)
@@ -547,9 +563,10 @@ def bell(m, dark):
     P = LV.BELL
     a = math.radians(P['tilt'])
     u = np.array(P['to']) / math.hypot(*P['to'])
-    at = lambda h: float(np.interp(h, [q[0] for q in P['shape']], [q[1] for q in P['shape']]))
+    from scipy.interpolate import PchipInterpolator
+    at = PchipInterpolator(*np.array(P['shape']).T)
     # a thick lip, and two plain bands: the only thing its makers allowed themselves
-    out = [(2.46, 0.0), (2.48, 0.10), (2.40, 0.24)] + [(at(h), h) for h in (0.35, 0.6, 0.9, 1.3, 1.7, 2.2, 2.7, 3.2, 3.6, 3.95, 4.15, 4.37, 4.55, 4.72, 4.85, 4.98, 5.08, 5.17)] + [(0.0, P['h'])]
+    out = [(2.46, 0.0), (2.48, 0.10), (2.40, 0.24)] + [(float(at(h)), h) for h in (0.35, 0.6, 0.9, 1.3, 1.7, 2.2, 2.7, 3.2, 3.6, 3.95, 4.12, 4.27, 4.41, 4.53, 4.64, 4.74, 4.83, 4.92, 5.0, 5.07, 5.13)] + [(0.0, P['h'])]
     for h in (0.76, 3.76):
         out += [(at(h) + 0.004, h - 0.075), (at(h) + 0.045, h - 0.05), (at(h) + 0.045, h + 0.05), (at(h) + 0.004, h + 0.075)]
     out = sorted(out, key=lambda q: q[1])
@@ -709,7 +726,7 @@ def build():
     top = (B + 'sand', 1.0, 1.0)
     mac = (B + 'macro.jpg', MACRO)
     slab = mat.make('slab', B + 'stone', top=top, wet=0.01, macro=mac)
-    rock = mat.make('rock', B + 'stone', top=top, tint=(1.22, 1.19, 1.15))
+    rock = mat.make('rock', B + 'stone', top=top, tint=(1.22, 1.20, 1.18))
     earth = mat.make('wall', B + 'earth')
     bron = mat.make('bronze', B + 'bronze', top=top, metal=0.4)
     plate = mat.make('plate', B + 'bronze', metal=0.6, tint=(1.15, 0.98, 0.72), rough=(0.5, 0.36))
@@ -725,10 +742,7 @@ def build():
     rng = np.random.default_rng(5)
     O = walls(earth)
     O.append(slabs(slab, rng))
-    O.append(geo.mesh('bed', [(-15.6, -0.011, -19.3), (-15.6, -0.011, 17.4), (15.6, -0.011, 17.4), (15.6, -0.011, -19.3)], [[0, 1, 2, 3]], sand, uv=[(-7.8, 9.65), (-7.8, -8.7), (7.8, -8.7), (7.8, 9.65)], lm='top', lmg='bed', lms=0.5, fl=0, free=1))
-    for q in (1, -1):                                          # sand between the slabs of the two platforms
-        V = [(-15.1 * q, 1.107, 4.7 * q), (-15.1 * q, 1.107, 10.5 * q), (-8.7 * q, 1.107, 10.5 * q), (-8.7 * q, 1.107, 4.7 * q)]
-        O.append(geo.mesh('bed', V, [[0, 1, 2, 3]], sand, uv=[(v[0] / 2, -v[2] / 2) for v in V], lm='top', lmg='bed%d' % q, lms=0.5, fl=0, free=1))
+    O.append(geo.mesh('bed', [(-15.6, -0.028, -19.3), (-15.6, -0.028, 17.4), (15.6, -0.028, 17.4), (15.6, -0.028, -19.3)], [[0, 1, 2, 3]], sand, uv=[(-7.8, 9.65), (-7.8, -8.7), (7.8, -8.7), (7.8, 9.65)], lm='top', lmg='bed', lms=0.5, fl=0, free=1))
     O += stones(rock, rng, 1) + stones(rock, rng, -1)
     O += bell(bron, dark)
     O.append(drifts(bp, sand))
@@ -762,6 +776,114 @@ def look(names, w=960, h=540, spp=20, fov=60, pre='court_'):
 
 # ------------------------------------------------------------------ bake
 
+def paint(A, part, v):
+    """Fill the charts of a part, and a seam around them, with one value. Charts of all parts lie mixed: never the box around them."""
+    from PIL import Image, ImageDraw
+    n = A.shape[0]
+    im = Image.new('1', (n, n))
+    d = ImageDraw.Draw(im)
+    q = part['luv'].reshape(-1, 3, 2) * n
+    for t in np.stack([q[..., 0] - 0.5, n - 0.5 - q[..., 1]], -1):
+        d.polygon([tuple(c) for c in t], fill=1, outline=1)
+    m = np.asarray(im)
+    m = m | np.roll(m, 1, 0) | np.roll(m, -1, 0) | np.roll(m, 1, 1) | np.roll(m, -1, 1)
+    A[m] = v
+
+
+def buried(lay, res, bp):
+    """The foot of a stone goes down into the sand and is black there. Filtering would draw that up into the light: such texels take the light
+    of the nearest one above the sand."""
+    from scipy.ndimage import distance_transform_edt
+    n = res['L'].shape[0]
+    below, open_ = np.zeros((n, n), bool), np.zeros((n, n), bool)
+    for p in lay.parts:
+        if p['mat'] not in ('rock', 'bronze', 'wall') or p['lm'] == 'point' or p['luv'] is None:
+            continue
+        T, P = p['luv'].reshape(-1, 3, 2) * n - 0.5, p['pos'].reshape(-1, 3, 3)
+        for t, q in zip(T, P):
+            (x0, y0), (x1, y1) = np.floor(t.min(0)).astype(int), np.ceil(t.max(0)).astype(int) + 1
+            d = (t[1, 0] - t[0, 0]) * (t[2, 1] - t[0, 1]) - (t[2, 0] - t[0, 0]) * (t[1, 1] - t[0, 1])
+            if abs(d) < 1e-9:
+                continue
+            X, Y = np.meshgrid(np.arange(max(x0, 0), min(x1, n)), np.arange(max(y0, 0), min(y1, n)))
+            b = ((X - t[0, 0]) * (t[2, 1] - t[0, 1]) - (t[2, 0] - t[0, 0]) * (Y - t[0, 1])) / d
+            c = ((t[1, 0] - t[0, 0]) * (Y - t[0, 1]) - (X - t[0, 0]) * (t[1, 1] - t[0, 1])) / d
+            k = (b > -0.02) & (c > -0.02) & (b + c < 1.02)
+            w = q[0] + b[k][:, None] * (q[1] - q[0]) + c[k][:, None] * (q[2] - q[0])
+            u = w[:, 1] < np.maximum(heap(w[:, 0], w[:, 2], bp), 0) + 0.03
+            i, j = n - 1 - Y[k], X[k]
+            below[i[u], j[u]] = True
+            open_[i[~u], j[~u]] = True
+    d, at = distance_transform_edt(~(open_ & ~below), return_indices=True)
+    k = below & (d < 24)
+    res['L'][k] = res['L'][tuple(a[k] for a in at)]
+    print('   buried: %.1f %% of the picture' % (100 * k.mean()))
+
+
+def under_sand(lay, res, bp):
+    """What lies below a heap, a block or behind the foot of a wall is baked black (or, outside, in full sun), and where the cover ends that
+    would show as a line: such spots take the light of the nearest open one. Joints keep a third of their darkness; the sand in them takes the
+    light of the slabs."""
+    from scipy.ndimage import distance_transform_edt, grey_closing, median_filter
+
+    def chart(g, n):
+        P = [p for p in lay.parts if p['g'] == g]
+        q, u = np.concatenate([p['pos'][:, [0, 2]] for p in P]), np.concatenate([p['luv'] for p in P])
+        M = np.linalg.lstsq(np.c_[q, np.ones(len(q))], u * n, rcond=None)[0]              # (x, z, 1) -> texels, counted from below
+        (x0, y0), (x1, y1) = np.floor(u.min(0) * n).astype(int) - 2, np.ceil(u.max(0) * n).astype(int) + 2
+        X, Y = np.meshgrid(np.arange(max(0, x0), min(n, x1)), np.arange(max(0, y0), min(n, y1)))
+        w = (np.stack([X, Y], -1) + 0.5 - M[2]) @ np.linalg.inv(M[:2])
+        return n - 1 - Y, X, w, M
+
+    def hidden(x, z, sand):
+        u = (np.abs(x) > FOOT[0] - 0.06) | (z > FOOT[1] - 0.06) | ((z < 0.06 - FOOT[1]) & (np.abs(x) > GX - 0.06))
+        if sand:
+            u |= heap(x, z, bp) > HEM - 0.012
+        for t, c, r, _ in obstacles(bp):
+            u |= (np.maximum(np.abs(x - c[0]) - r[0], np.abs(z - c[1]) - r[1]) if t == 'box' else np.hypot(x - c[0], z - c[1]) - r) < 0.05
+        return u
+    fill = lambda c, u: c[tuple(distance_transform_edt(u, return_distances=False, return_indices=True))]
+    L, S = res['L'], res['S']
+    n, m = L.shape[0], S.shape[0]
+    for g in ('floor', 'drift'):
+        i, j, w, M = chart(g, n)
+        u = hidden(w[..., 0], w[..., 1], g == 'floor')
+        c = fill(L[i, j], u)
+        y = c.mean(-1)
+        dark = y < 0.62 * median_filter(y, 31)                 # wedges where a tilted slab dips into the sand
+        u |= dark
+        c = fill(L[i, j], u)
+        if g == 'floor':
+            y = c.mean(-1)
+            c = c * (1 + 0.67 * (grey_closing(y, 5) / np.maximum(y, 1e-4) - 1))[..., None]
+        L[i, j] = c
+        i2, j2, w2, _ = chart(g, m)
+        q = np.c_[w2.reshape(-1, 2), np.ones(w2[..., 0].size)] @ M
+        a, b = np.floor(q[:, 1]).astype(int) - (n - 1 - i[0, 0]), np.floor(q[:, 0]).astype(int) - j[0, 0]
+        d = dark[np.clip(a, 0, dark.shape[0] - 1), np.clip(b, 0, dark.shape[1] - 1)].reshape(w2.shape[:2])
+        S[i2, j2] = fill(S[i2, j2], d | hidden(w2[..., 0], w2[..., 1], g == 'floor'))
+        print('   light of the %s: %.0f %% filled in' % (g, 100 * u.mean()))
+    for A in (L, S):
+        k = A.shape[0]
+        M = chart('floor', k)[3]
+        i, j, w, _ = chart('bed', k)
+        t = np.c_[w.reshape(-1, 2), np.ones(w[..., 0].size)] @ M
+        c = A[np.clip(k - 1 - np.floor(t[:, 1]).astype(int), 0, k - 1), np.clip(np.floor(t[:, 0]).astype(int), 0, k - 1)].reshape(A[i, j].shape)
+        A[i, j] = c * (0.78 + 0.22 * film(w[..., 0], w[..., 1], bp))[..., None] if A is L else c
+
+
+def mend(lay, res, bp):
+    """What the renderer cannot know of the baked light"""
+    for p in lay.parts:
+        if p['mat'] in ('far', 'shaft'):                       # finished pictures: even white light, no sun
+            paint(res['L'], p, 1.0)
+            paint(res['S'], p, 0.0)
+        if p['g'] == 'slit':                                   # the sun only grazes these: every grain would glitter
+            paint(res['S'], p, 0.0)
+    buried(lay, res, bp)
+    under_sand(lay, res, bp)
+
+
 def export(spp, size=1024, sun_mult=2):
     O, bp = build()
     world()
@@ -771,12 +893,7 @@ def export(spp, size=1024, sun_mult=2):
         if o.name.split('.')[0] in ('fall', 'shaft', 'far'):
             o.hide_render = True
     res = bake.light(lay, (SUN, SUNCOL), spp, 16, dict(o=[-13.5, 0.35, -15.5], d=[2.25, 1.55, 2.385], n=[13, 5, 14]), solid)
-    for p in lay.parts:
-        if p['mat'] in ('far', 'shaft'):                       # finished pictures: even white light, no sun
-            for k, v in (('L', 1.0), ('S', 0.0)):
-                n = res[k].shape[0]
-                (x0, y0), (x1, y1) = np.floor(p['luv'].min(0) * n).astype(int) - 2, np.ceil(p['luv'].max(0) * n).astype(int) + 2
-                res[k][max(0, n - y1):n - y0, max(0, x0):x1] = v
+    mend(lay, res, bp)
     r4 = lambda v: [round(float(x), 4) for x in v]
     env = {'sunDir': r4(SUN), 'sunCol': list(SUNCOL), 'sky': [0.36, 0.29, 0.205], 'ground': [0.17, 0.132, 0.09], 'fog': FOG, 'exposure': 1.0,
            'grade': {'sat': 1.0, 'con': 1.0, 'tint': [1, 1, 1], 'vig': 0.22}, 'wind': r4(WD * SPEED)}

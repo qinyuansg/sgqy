@@ -519,8 +519,8 @@ function surfaceFS(o, dev) {
         '  Nt = normalize(Nt + vec3(SUN.x, 0.0, SUN.z) * clamp((mc.g - g1) * 2.2, -0.7, 0.7) * (1.0 - cov * 0.5));');
       c.push('  N = normalize(mix(N, Nt, kt));', '  rough = mix(rough, 0.45 + n2.z * 0.5, kt);');
     } else c.push('  float kt = smoothstep(0.38, 0.62, cov + (0.5 - hb) * (1.0 - abs(cov * 2.0 - 1.0)));', '  rough = mix(rough, 0.8, kt);' + (o.nmap ? ' N = normalize(mix(N, Ng, kt));' : ''));
-    // melting edge: the stone right beside the snow is wet and shaded
-    c.push('  base *= 1.0 - 0.45 * smoothstep(0.12, 0.42, cov) * (1.0 - kt);', '  base = mix(base, t2, kt);', '  metal *= 1.0 - kt;');
+    // melting edge: the stone right beside the snow is wet and shaded. A floor that is never wet has dry sand on it: no such edge
+    c.push('  base *= 1.0 - ' + (o.macro ? 'mix(0.08, 0.45, smoothstep(0.05, 0.5, WET))' : '0.45') + ' * smoothstep(0.12, 0.42, cov) * (1.0 - kt);', '  base = mix(base, t2, kt);', '  metal *= 1.0 - kt;');
   }
   if (o.macro) {
     c.push('  float wet = mc.r * WET * smoothstep(0.55, 0.9, Ng.y)' + (o.top ? ' * (1.0 - kt)' : '') + ';',
