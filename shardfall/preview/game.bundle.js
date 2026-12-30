@@ -26074,6 +26074,7 @@ module.exports = function (HUD) {
     var show = tu.ok < 0.4 && tu.t < LONGEST[step] && !this.ann && !this.banner && this.goT <= 0 && (step < 2 || p.lastHurtT > 2) && now - tu.foe[tu.at] > 0.5;
     if ((step === 2 || step === 5) && !gun) show = false;                           // nothing of that with a blade in hand
     if (step === 6 && !tu.kind && full && tu.ok <= 0) show = false;                 // it has reloaded by itself
+    if (P.hasKeyboard && this.told) for (var i = 0; i < this.ears.length; i++) if (this.ears[i].kind !== 'step' && this.ears[i].kind !== 'shot') show = false;      // there the hint would lie on the words at the ring
     tu.a = M.clamp01(tu.a + (show ? dt / 0.18 : -dt / 0.12));
     if (show) tu.t += dt;
     if (tu.a > 0) return;
