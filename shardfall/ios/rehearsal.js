@@ -5,6 +5,7 @@
  *   __rehearse('storm' | 'eclipse')                       a duel in Whitebell Pass while that hangs over it
  *   __rehearse('run')                                     a Crossing at its fifth stage, the vigil at the lamp, played by the machine for a while
  *   __rehearse('lost')                                    the graphics memory is taken away in the lobby and given back: everything has to be there again
+ *   __rehearse('early')                                   the same, but it happened while the game was setting itself up (Rehearsal.swift)
  *   __rehearse('whole')                                   the machine plays duel after duel, court after court, through results and lobby
  *   __state()                                             JSON for the log. `pictures`: every picture of the loaded packages is read back from the
  *                                                         graphics memory and compared with its file; `wrong` must stay empty. `lost`: how often the system took that memory away; the look is taken again then.
@@ -22,7 +23,7 @@
     var game = window.__game, m = game && game.match, now = performance.now(), n = frames - f0, s = (now - t0) / 1000;
     f0 = frames; t0 = now;
     return JSON.stringify({ state: game ? game.state : 'loading', phase: m ? m.phase : '', court: game && game.court ? game.court.id : '', quality: game ? game.quality : -1, fps: Math.round(n / s), size: [innerWidth, innerHeight, devicePixelRatio], inset: app.inset(),
-      sound: app.sounds.map(function (c) { return c.state; }), saved: Object.keys(app.saved), gl: game && game.r && game.r.gl ? game.r.gl.getParameter(game.r.gl.RENDERER) : '', errors: app.errors.slice(0, 5), pictures: pictures, lost: lost, played: played });
+      sound: app.sounds.map(function (c) { return c.state; }), saved: Object.keys(app.saved), gl: game && game.r && game.r.gl ? game.r.gl.getParameter(game.r.gl.RENDERER) : '', errors: app.errors.slice(0, 5), pictures: pictures, lost: lost + (window.__early ? 1 : 0), played: played });
   };
 
   var plain = WebGLRenderingContext.prototype.texImage2D;
@@ -146,6 +147,7 @@
       if (!game || game.state !== 'menu' || !game.screens || game.r.gl.isContextLost()) return;
       clearInterval(timer);
       was = lost;
+      if (court === 'early') court = place = 'menu';
       if (court === 'lost') {
         x = game.r.gl.getExtension('WEBGL_lose_context'); court = place = 'menu';
         setTimeout(function () { x.loseContext(); }, 2000); setTimeout(function () { x.restoreContext(); }, 4000); setTimeout(again, 6000);

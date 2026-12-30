@@ -33546,6 +33546,7 @@ var G = {
   bootT: 0, loadT: 0, menuT: 0, fade: 0, lostT: 0, retryAt: 0, tries: 0, asked: false,
   hidden: false,
   step: FIRST, goal: FIRST, quality: 1,                       // quality = tier in use
+  made: false, again: 0, badly: 0,                            // the graphics are set up; seconds to the next try; tries that failed
   qLock: false, qT: 0, qFrames: 0, qSince: 0, qWas: 0, frugal: false,
   lobbyJob: null,
   court: { id: '', job: null, prog: 0, ready: false, error: false },
@@ -33887,6 +33888,7 @@ function step(dt) {
 }
 
 function recover(e) {
+  if (P.contextLost()) { P.events.length = 0; P.keyPresses.length = 0; return; }      // no wonder: waitForGraphics sees to it
   G.errors++;
   if (typeof console !== 'undefined' && console.error) console.error('[shardfall] frame error', e && e.stack ? e.stack : e);
   P.events.length = 0; P.keyPresses.length = 0;
@@ -33913,6 +33915,21 @@ function makeGraphics() {
   Assets.init(G.r);
 }
 
+/** The system can take the graphics memory away in the middle of that, too, at the very first start as well: then once more when it is back. */
+function tryGraphics() {
+  G.made = false; G.again = 0.5;
+  try { makeGraphics(); G.made = !P.contextLost(); } catch (e) {
+    if (!P.contextLost()) {
+      if (typeof console !== 'undefined' && console.error) console.error('[shardfall] graphics', e && e.stack ? e.stack : e);
+      if (++G.badly > 4) giveUp(e);
+    }
+  }
+  if (!G.made) return false;
+  G.badly = 0;
+  if (settingsQuality() === -1 && !G.r.highp) { applyQuality(0); G.qLock = true; }       // a graphics unit without full precision: Auto stays with the simple pictures
+  return true;
+}
+
 /** The graphics memory is gone for the moment. Returns true while there is nothing to draw with. */
 function waitForGraphics(dt) {
   if (P.contextLost()) {
@@ -33920,14 +33937,15 @@ function waitForGraphics(dt) {
     if (G.lostT > 6 && !G.asked) { G.asked = true; notice('lost', P.restart); }
     return true;
   }
-  if (G.lostT > 0) {
+  if (!G.made && G.lostT <= 0 && (G.again -= dt) > 0) return true;
+  if (G.lostT > 0 || !G.made) {
     // it came back empty: start over from the title picture; progress is saved and the sounds are still there
     var m = G.match;
     G.lostT = 0; G.asked = false; G.match = null; G.pending = null; G.screens = null; G.lobbyJob = null;
     G.court = { id: '', job: null, prog: 0, ready: false, error: false, gen: 0 };
     try { if (m) m.dispose(); } catch (e) { /* its buffers are gone anyway */ }
     Scene.forget(); Loader.lost(); Assets.lost();
-    makeGraphics();
+    if (!tryGraphics()) return true;
     G.fx.clear();
     G.state = 'boot'; G.bootT = 0; G.retryAt = 0;
   }
@@ -33961,16 +33979,15 @@ function boot() {
   if (!ok) { notice('webgl'); return; }
   P.shareTitle = T('SHARDFALL') + ' · ' + T('Duels of paper and fire, right inside WeChat');
   G.fx = new FX();
-  makeGraphics();
-  if (q === -1 && !G.r.highp) { applyQuality(0); G.qLock = true; }       // a graphics unit without full precision: Auto stays with the simple pictures
+  tryGraphics();
   Audio.init(s.sfx, s.music);
-  P.onResize = function () { applyQuality(G.step); };
+  P.onResize = function () { if (G.made) applyQuality(G.step); };
   // low memory: step the quality down once, stop Auto from raising it again and load courts only when they are needed
   P.onMemoryWarning = function () {
     G.qLock = true; G.frugal = true;
     if (Audio.trim) Audio.trim();                              // some 45 MB of decoded sounds
     if (G.state === 'menu' && G.court.id) { Scene.freeAll(''); Loader.free(G.court.id); G.court.id = ''; }
-    if (settingsQuality() === -1 && G.step > 0) applyQuality(G.quality === 2 ? 2 : (G.quality === 1 ? 1 : 0));
+    if (G.made && settingsQuality() === -1 && G.step > 0) applyQuality(G.quality === 2 ? 2 : (G.quality === 1 ? 1 : 0));
   };
   P.onHide(function () { G.hidden = true; if (G.match) G.match.setPaused(true); S.save(); });
   P.onShow(function () { G.hidden = false; last = P.now(); });

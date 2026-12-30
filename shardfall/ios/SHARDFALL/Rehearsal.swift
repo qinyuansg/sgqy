@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 
 /// Test builds only; nothing of this is in the app for the store. Launch arguments:
-///   -rehearse court|foundry|hollow|sunken|run|storm|eclipse|menu|lost|whole   plays by itself (rehearsal.js); its state goes to the log every three seconds
+///   -rehearse court|foundry|hollow|sunken|run|storm|eclipse|menu|lost|early|whole   plays by itself (rehearsal.js); its state goes to the log every three seconds
 ///   -probe              what is on the screen, readable for SHARDFALLUITests (probe.js)
 ///   -picture <name>     sets a scene and stores it as Documents/picture.jpg in the size of the screen (pictures.js)
 ///   -fresh              begins without the stored progress       -save <json>   begins with this progress
@@ -24,8 +24,24 @@ enum Rehearsal {
         Bundle.main.url(forResource: name, withExtension: "js", subdirectory: "www").flatMap { try? String(contentsOf: $0, encoding: .utf8) }
     }
 
+    /// The graphics memory goes away while the game sets itself up, and is back a second later. A cold simulator does that by itself now and then.
+    private static let early = """
+    (function () {
+      var P = WebGLRenderingContext.prototype, link = P.linkProgram, n = 0;
+      P.linkProgram = function (p) {
+        link.call(this, p);
+        if (++n !== 3) return;
+        var x = this.getExtension('WEBGL_lose_context');
+        window.__early = true; x.loseContext(); setTimeout(function () { x.restoreContext(); }, 1000);
+      };
+    })();
+    """
+
     /// Before the page is loaded: the probe has to be there first.
     static func prepare(_ configuration: WKWebViewConfiguration) {
+        if value("-rehearse") == "early" {
+            configuration.userContentController.addUserScript(WKUserScript(source: early, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         guard probing, let probe = script("probe") else { return }
         configuration.userContentController.addUserScript(WKUserScript(source: probe, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }

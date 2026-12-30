@@ -14,15 +14,15 @@ xcrun simctl boot "$ID" 2>/dev/null
 xcrun simctl bootstatus "$ID" -b >/dev/null
 xcrun simctl install "$ID" "$APP" || exit 1
 B=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
-for place in ${PLACES:-menu lost court foundry hollow sunken run storm eclipse}; do
+for place in ${PLACES:-menu lost early court foundry hollow sunken run storm eclipse}; do
   LOG=$OUT/$place.txt
   xcrun simctl launch --terminate-running-process --console-pty "$ID" "$B" -rehearse $place > "$LOG" 2>&1 &
   i=0; while [ $i -lt 90 ] && ! grep -q '"pictures":{' "$LOG"; do sleep 3; i=$((i + 1)); done
   xcrun simctl io "$ID" screenshot --type=jpeg "$OUT/$place.jpg" >/dev/null 2>&1
   LINE=$(grep '"state"' "$LOG" | tail -1 | tr -d '\r')
   say "$place: $LINE" "$place"
-  STATE=match; case $place in menu|lost) STATE=menu;; esac
-  [ $place != lost ] || echo "$LINE" | grep -q '"lost":[1-9]' || { say "lost: the graphics memory was not taken away" lost; BAD=1; }
+  STATE=match; case $place in menu|lost|early) STATE=menu;; esac
+  case $place in lost|early) echo "$LINE" | grep -q '"lost":[1-9]' || { say "$place: the graphics memory was not taken away" "$place"; BAD=1; };; esac
   echo "$LINE" | grep "\"state\":\"$STATE\"" | grep '"errors":\[\]' | grep -q '"wrong":\[\]' || { say "$place: NOT AS IT SHOULD BE" "$place"; BAD=1; }
 done
 xcrun simctl terminate "$ID" "$B" 2>/dev/null
