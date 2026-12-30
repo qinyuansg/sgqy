@@ -19,10 +19,15 @@ final class PlayTests: XCTestCase {
         var buttons: [(name: String, x: Double, y: Double)] {
             (all["buttons"] as? [[String: Any]] ?? []).map { ($0["t"] as? String ?? "", ($0["x"] as? NSNumber)?.doubleValue ?? 0, ($0["y"] as? NSNumber)?.doubleValue ?? 0) }
         }
-        /// The last one of that name: the big button at the end of a page.
-        func button(_ name: String) -> (name: String, x: Double, y: Double)? { buttons.last { $0.name == name } }
+        /// The last one of that name: the big button at the end of a page. On a sheet that lies over the duel, words from below come before the name.
+        func button(_ name: String) -> (name: String, x: Double, y: Double)? { buttons.last { $0.name == name } ?? buttons.last { $0.name.hasSuffix(" " + name) } }
+        /// In one line, for the notes.
+        func line(_ path: String) -> String {
+            guard let value = at(path), let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed]) else { return "-" }
+            return String(decoding: data, as: UTF8.self)
+        }
         var short: String {
-            "state \(text("state")) phase \(text("match.phase")) paused \(at("match.paused") ?? "-") hp \(number("match.hp")) did \(at("match.did") ?? at("did") ?? "-") buttons [\(buttons.map(\.name).joined(separator: "|").prefix(300))] errors \(names("errors"))"
+            "state \(text("state")) phase \(text("match.phase")) paused \(line("match.paused")) hp \(number("match.hp")) did \(line("did")) went \(line("went")) buttons [\(buttons.map(\.name).joined(separator: "|").prefix(300))] errors \(names("errors"))"
         }
     }
 
@@ -37,7 +42,7 @@ final class PlayTests: XCTestCase {
         XCTAssertEqual(end.names("errors"), [], "the page reported errors")
         XCTAssertEqual(end.number("broken"), 0, "a picture of the game broke off")
         XCTAssertEqual(end.names("foreign"), [], "the game asked for an address outside the app")
-        note("asked \(end.at("asked") ?? "-"), fingers \(end.at("touches") ?? "-")")
+        note("asked \(end.line("asked")), fingers \(end.line("touches")), page ready after \(end.number("ready")) s")
     }
 
     // MARK: tools
@@ -90,7 +95,7 @@ final class PlayTests: XCTestCase {
             let before = until("a live round", 60, isLive)
             touch(before)
             let end = Date().addingTimeInterval(3)
-            while Date() < end { let now = look(); if done(now) { note("\(what): ok, \(now.at("did") ?? "-")"); return }; usleep(120_000) }
+            while Date() < end { let now = look(); if done(now) { note("\(what): ok, \(now.line("did"))"); return }; usleep(120_000) }
         }
         keep("failed")
         XCTFail("\(what) did nothing. \(look().short)")
@@ -106,11 +111,13 @@ final class PlayTests: XCTestCase {
         spot(x, y).press(forDuration: 0.05, thenDragTo: spot(x + dx, y + dy), withVelocity: .default, thenHoldForDuration: hold)
     }
 
+    /// A simulator that has just been made needs minutes for its first picture.
+    private static let cold = 240.0
     private static let veteran = #"{"name":"Tester","settings":{"lang":"en"},"tutorial":2,"matches":5,"story":{"done":0,"seen":1}}"#
 
     /// From the first picture through whatever the lobby has to say into a duel.
     private func duel() -> State {
-        let end = Date().addingTimeInterval(120)
+        let end = Date().addingTimeInterval(Self.cold + 60)
         while Date() < end {
             let now = look()
             if ["load", "match"].contains(now.text("state")) { break }
@@ -126,8 +133,8 @@ final class PlayTests: XCTestCase {
     func testFirstDuelWithEveryControl() {
         let begin = Date()
         start(["-fresh"])
-        until("the first page", 90) { $0.button("Skip") != nil }
-        note("first page after \(Int(Date().timeIntervalSince(begin))) s")
+        let page = until("the first page", Self.cold) { $0.button("Skip") != nil }
+        note("first page \(Int(Date().timeIntervalSince(begin))) s after the test began, the page itself needed \(page.number("ready")) s")
         keep("1-letter")
         tap("Skip")
         let lobby = until("the lobby") { $0.button("Crossing") != nil }
@@ -172,13 +179,14 @@ final class PlayTests: XCTestCase {
         let after = until("the results", 60) { $0.text("state") == "menu" && $0.number("saved.matches") == 1 }
         sleep(2)
         keep("5-results")
-        note("after giving up: \(after.at("saved") ?? "-")")
+        note("after giving up: \(after.line("saved"))")
 
         app.terminate()
         start([])
-        let again = until("the lobby after a new start", 90) { $0.text("state") == "menu" && !$0.buttons.isEmpty }
+        let again = until("the lobby after a new start", Self.cold) { $0.text("state") == "menu" && !$0.buttons.isEmpty }
         XCTAssertEqual(again.number("saved.matches"), 1, "the progress is gone")
         XCTAssertNil(again.button("Skip"), "the letter came a second time")
+        note("closed and opened again: the progress is there, \(again.line("saved"))")
     }
 
     /// The phone is turned, the app goes to the background and comes back, thumbs slip over the edge.
@@ -198,10 +206,13 @@ final class PlayTests: XCTestCase {
 
         let before = until("a live round", 60, isLive)
         XCUIDevice.shared.press(.home)
-        sleep(4)
-        XCTAssertNotEqual(app.state, .runningForeground)
+        sleep(8)
+        keep("home")
+        note("eight seconds after the home button the system calls the app \(app.state == .runningForeground ? "in front" : "in the background")")
         app.activate()
-        let back = until("the pause sheet after coming back", 30) { $0.at("match.paused") as? Bool == true && $0.button("Back to the duel") != nil }
+        let back = until("the pause sheet after coming back", 30) { $0.at("match.paused") as? Bool == true && $0.button("Back to the duel") != nil && $0.number("went.show") > 0 }
+        note("the page was told: \(back.line("went"))")
+        XCTAssertGreaterThan(back.number("went.hide"), before.number("went.hide"), "the page was not told that the app left the screen")
         XCTAssertEqual(back.text("state"), "match", "the duel is gone")
         keep("back-from-home")
         tap("Back to the duel")
@@ -221,7 +232,7 @@ final class PlayTests: XCTestCase {
     /// A Chinese phone gets the Chinese game; the privacy policy opens and closes; the game goes on behind it.
     func testChineseAndPrivacyPolicy() {
         start(["-fresh", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"])
-        tap("跳过", 90)
+        tap("跳过", Self.cold)
         let lobby = until("the lobby") { $0.button("决斗") != nil || $0.button("对决") != nil }
         keep("lobby-zh")
         guard let gear = lobby.buttons.filter({ $0.name.isEmpty }).min(by: { $0.x < $1.x }) else { return XCTFail("no gear") }
@@ -235,6 +246,7 @@ final class PlayTests: XCTestCase {
         XCTAssertTrue(bar.waitForNonExistence(timeout: 10), "the policy did not close")
         let one = look()
         until("the game goes on") { $0.number("frames") > one.number("frames") + 10 }
+        note("Chinese lobby, the privacy policy opened and closed, the game goes on")
         until("the sound", 10) { $0.names("sound").contains("running") && $0.number("loud") > 0.002 }
     }
 }

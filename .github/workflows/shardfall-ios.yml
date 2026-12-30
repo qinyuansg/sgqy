@@ -21,18 +21,17 @@ jobs:
   try:
     name: ${{ matrix.what }} (${{ matrix.mac }})
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 45
+    timeout-minutes: 70
     strategy:
       fail-fast: false
+      max-parallel: 3                  # a job that waits too long for a Mac is dropped by GitHub, so the rest is asked for later
       matrix:
         include:
-          - { what: places, mac: macos-26 }
-          - { what: touch-large, mac: macos-26, phone: iPhone 17 Pro Max }
-          - { what: touch-small, mac: macos-26, phone: iPhone SE (3rd generation) }
+          - { what: touch, mac: macos-26, phones: 'iPhone 17 Pro Max;iPhone SE (3rd generation)' }
+          - { what: touch-next, mac: xcode-27, phones: 'Pro Max' }
           - { what: stress, mac: macos-26 }
-          - { what: pictures-zh, mac: macos-26, lang: zh }
-          - { what: pictures-en, mac: macos-26, lang: en }
-          - { what: touch-next, mac: xcode-27 }
+          - { what: places, mac: macos-26 }
+          - { what: pictures, mac: macos-26 }
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: shardfall }
@@ -62,16 +61,22 @@ jobs:
           mkdir -p out/result
       - name: Play
         run: |
+          CODE=0
+          tell() { echo "::notice title=$1::$(cut -c1-$3 "$2" | head -90 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; }
           case "${{ matrix.what }}" in
-            places) sh "$IOS/rehearse.sh" "$APP" out/result; CODE=$?;;
-            touch-*)
-              PHONE="${{ matrix.phone }}"; [ -n "$PHONE" ] || PHONE=$(xcrun simctl list devices available | grep -oE "iPhone [0-9]+ Pro Max" | sort -V | tail -1)
-              DERIVED=$PWD/out/sim sh "$IOS/check.sh" "$PHONE" out/result; CODE=$?
-              echo "::notice title=${{ matrix.what }}::$PHONE%0A$(grep -E '^NOTE|Test Case|error:' out/result/notes.txt | cut -c1-420 | head -90 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')";;
-            stress) sh "$IOS/stress.sh" "$APP" out/result; CODE=$?
-              echo "::notice title=stress::$(cut -c1-900 out/result/notes.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')";;
-            pictures-*) sh "$IOS/pictures.sh" "$APP" out/result ${{ matrix.lang }}; CODE=$?
-              echo "::notice title=${{ matrix.what }}::$(cut -c1-300 out/result/notes.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')";;
+            places) sh "$IOS/rehearse.sh" "$APP" out/result || CODE=1;;
+            touch*)
+              PHONES='${{ matrix.phones }}'; IFS=';'
+              for PHONE in $PHONES; do
+                unset IFS
+                [ "$PHONE" != 'Pro Max' ] || PHONE=$(xcrun simctl list devices available | grep -oE "iPhone [0-9]+ Pro Max" | sort -V | tail -1)
+                DIR="out/result/$(echo "$PHONE" | tr -c 'A-Za-z0-9\n' '-')"
+                DERIVED=$PWD/out/sim sh "$IOS/check.sh" "$PHONE" "$DIR" || CODE=1
+                grep -E '^NOTE|Test Case|error:' "$DIR/notes.txt" > "$DIR/short.txt" || true
+                tell "$PHONE" "$DIR/short.txt" 420
+              done;;
+            stress) sh "$IOS/stress.sh" "$APP" out/result || CODE=1; tell stress out/result/notes.txt 900;;
+            pictures) for LANG_ in zh en; do sh "$IOS/pictures.sh" "$APP" out/result/$LANG_ $LANG_ || CODE=1; tell "pictures $LANG_" out/result/$LANG_/notes.txt 300; done;;
           esac
           exit $CODE
       - name: Keep the app and the archive
@@ -82,7 +87,7 @@ jobs:
           ditto -c -k --keepParent out/SHARDFALL.xcarchive out/keep/SHARDFALL-unsigned.xcarchive.zip
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: '${{ matrix.what }}', path: "out/result/**\n!out/result/build/**\n!out/result/*.xcresult/**", if-no-files-found: ignore }
+        with: { name: '${{ matrix.what }}', path: "out/result/**\n!out/result/**/*.xcresult/**", if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         if: always() && matrix.what == 'places'
         with: { name: SHARDFALL-builds-unsigned, path: out/keep, if-no-files-found: ignore }

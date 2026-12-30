@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  var touches = { most: 0, begun: 0, ended: 0, taken: 0 }, asked = {}, foreign = [], ears = [], now = null, last = null, wrapped = null, frames = 0, peak = 0;
+  var touches = { most: 0, begun: 0, ended: 0, taken: 0 }, asked = {}, foreign = [], ears = [], now = null, last = null, wrapped = null, frames = 0, peak = 0, went = { hide: 0, show: 0 }, door = null, ready = 0;
 
   /* ---- fingers */
   function count(e) { touches.most = Math.max(touches.most, e.touches.length); }
@@ -75,6 +75,13 @@
     did.was = a;
   }
 
+  /* ---- the app tells the page when it leaves the screen and when it is back */
+  function listen() {
+    var tell = window.__native;
+    if (!tell || tell === door) return;
+    door = window.__native = function (what) { if (went[what] !== undefined) went[what]++; return tell.apply(this, arguments); };
+  }
+
   function near(v, k) { return Math.round(v * k) / k; }
   function buttons(s) {
     var seen = {}, out = [];
@@ -91,9 +98,11 @@
   window.__probe = function () {
     var g = window.__game, app = window.__app, m = g && g.match, p = m && m.player, o, k, s, d;
     if (g && g.ui && g.ui !== wrapped) wrap(g.ui);
+    listen();
+    if (!ready && g && g.state !== 'boot') ready = performance.now();
     s = g && g.ui ? g.ui.s : 1;
     o = { state: g ? g.state : 'loading', screen: g && g.screens ? g.screens.screen : '', frames: frames, size: [innerWidth, innerHeight], inset: app ? app.inset() : [], errors: app ? app.errors.slice(0, 3) : [], broken: g ? g.errors : 0,
-      touches: touches, asked: asked, foreign: foreign, sound: app ? app.sounds.map(function (c) { return c.state; }) : [], loud: near(peak, 1000), quality: g ? g.quality : -1, buttons: g && g.state !== 'match' ? buttons(s) : [] };
+      ready: near(ready / 1000, 10), went: went, touches: touches, asked: asked, foreign: foreign, sound: app ? app.sounds.map(function (c) { return c.state; }) : [], loud: near(peak, 1000), quality: g ? g.quality : -1, buttons: g && g.state !== 'match' ? buttons(s) : [] };
     peak = 0;
     d = window.__req && window.__req('js/save.js').d;
     if (d) o.saved = { matches: d.matches, tutorial: d.tutorial, xp: d.xp, lvl: d.lvl, seen: d.story && d.story.seen, music: near(d.settings.music, 100) };
