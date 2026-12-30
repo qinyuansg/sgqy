@@ -12,7 +12,7 @@ It belongs to the same genre as popular arena-duel shooters (short rounds, loado
 and copies no existing title's assets or content.
 
 - No engine and no dependencies: plain JavaScript on WebGL 1, written for WeChat's runtime.
-- Main package 3.4 MB, everything together 22 MB. All files ship inside the code packages; the game itself makes no network request.
+- Main package 3 MB, everything together 26.5 MB. All files ship inside the code packages; the game itself makes no network request.
 - English and 简体中文, picked from the system language (switchable in Settings).
 - Opponents and partners are computer-controlled and labelled as such in game.
 
@@ -173,8 +173,8 @@ with or without the DevTools ES6 transform.
 
 What has been checked, on a computer without a graphics card:
 
-- 260 automated tests of the simulation, the sound, the texts and the pictures (`node tools/tests/run.js`), all passing.
-- Whole matches in headless Chromium in all three courts and quality levels, with real multi-touch events, with files that fail
+- 300 automated tests of the simulation, the run, the sound, the texts and the pictures (`node tools/tests/run.js`), all passing.
+- Whole matches in headless Chromium in all four courts and quality levels, with real multi-touch events, with files that fail
   to load, with a lost graphics context, with both audio fallbacks, and three matches in a row; no errors and no growth of memory.
 - Layout in both languages at sizes from 640 x 360 to 1024 x 768, and against the notch, island and round corners of iPhones.
 - The listing screenshots are staged, but rendered by the game itself in the browser preview; they were not taken on a phone.

@@ -52,7 +52,7 @@
 | 联网 | 游戏代码**不发起任何网络请求**，只由微信下载代码包（备案时选"单机"） |
 | 付费 | 无内购、无广告、无虚拟支付 → 走官方的"情况二：当前及未来均不需要开通虚拟支付"通道，**不需要版号** |
 | 个人信息 | 不调用任何隐私接口（无登录、无头像昵称、无定位、无陀螺仪、无剪贴板）→ 后台勾选"承诺未处理用户任何信息" |
-| 代码包 | 主包约 3.4 MB（官方上限 4 MB）+ 6 个分包（公共资源、兵器、三座竞技场、配乐），合计约 22 MB（官方上限 30 MB）。素材全部在代码包里，运行时不从任何服务器下载 |
+| 代码包 | 主包约 3 MB（官方上限 4 MB）+ 8 个分包（公共资源、兵器、四座竞技场、配乐、画作，每个都不到 4.5 MB），合计约 26.5 MB（官方上限 30 MB）。素材全部在代码包里，运行时不从任何服务器下载 |
 | 代码位置 | GitHub 仓库 `qinyuansg/sgqy`，分支 `claude/busy-thompson-7ei4yr`，目录 `shardfall/minigame` |
 
 ### 1.2 流程地图
@@ -158,7 +158,7 @@ cd sgqy/shardfall
 
 记下 `shardfall/minigame` 文件夹的**完整路径**，后面叫它 `<项目目录>`。
 
-✅ 完成标志：`<项目目录>` 里能看到 `game.js`、`game.json`、`project.config.json`，以及 `js`、`art`、`sub` 三个文件夹；`sub` 里有 `core`、`arms`、`court`、`foundry`、`hollow`、`score` 六个子文件夹，每个里面都有一个 `game.js`。
+✅ 完成标志：`<项目目录>` 里能看到 `game.js`、`game.json`、`project.config.json`，以及 `js`、`art`、`sub` 三个文件夹；`sub` 里有 `core`、`arms`、`court`、`foundry`、`hollow`、`sunken`、`score`、`keys` 八个子文件夹，每个里面都有一个 `game.js`。
 
 **A-2 安装 Node.js（必需，后面的脚本都要用）**
 
@@ -305,7 +305,7 @@ node tools/preflight.js
 - 模拟器是竖屏 → 检查 `game.json` 里 `deviceOrientation` 是否为 `landscape`；在模拟器工具栏选一款手机并旋转为横屏。
 - 提示"不在以下 request 合法域名列表中"之类 → 不应出现，本游戏没有网络请求；出现就停下报告。
 - 白屏 → 点击「编译」重试；仍白屏则截图 Console 报告。
-- 停在加载画面并提示重试 → 分包没有载入。检查 `game.json` 里的 `subpackages` 有 6 项、`<项目目录>/sub/` 下 6 个文件夹齐全，然后点击「编译」。仍失败则截图 Console 报告。
+- 停在加载画面并提示重试 → 分包没有载入。检查 `game.json` 里的 `subpackages` 有 8 项、`<项目目录>/sub/` 下 8 个文件夹齐全，然后点击「编译」。仍失败则截图 Console 报告。
 
 **D-4 本地设置检查**
 
