@@ -117,7 +117,7 @@ var BIG = {
 
 /** What the entries of a blueprint's `sounds` stand for: [lasting sound, volume]. */
 var NATURE = { brazier: ['loop_embers', 1], wheel: ['loop_wheel', 1], water: ['loop_channel', 0.8], stream: ['loop_brook', 1],
-  sandfall: ['loop_sandfall', 1], wind: ['loop_gap', 1] };
+  sandfall: ['loop_sandfall', 1], 'sunken wind': ['loop_gap', 1] };       // the pass has wind enough without a slit
 /**
  * loops:  [sound, volume, radius, positions ...], besides the ones of the blueprint
  * events: [sound, shortest and longest pause in s, volume, force, positions ...]; a position is [x, y, z, scatter]
@@ -1245,7 +1245,7 @@ function enter(id) {
   gale.want = gale.v = 0;
   wind.want = Math.min(wind.want, 1.3 * CALM);             // no gale follows; a breeze may have been reported just before
   function mine(l, at, vol, radius) { A.loop('~' + n, l, at[0], at[1], at[2], vol, radius); loops['~' + n++].mine = true; }
-  for (i = 0; i < here.length; i++) if ((s = NATURE[here[i].id])) mine(s[0], here[i].p, s[1], here[i].r);
+  for (i = 0; i < here.length; i++) if ((s = NATURE[id + ' ' + here[i].id] || NATURE[here[i].id])) mine(s[0], here[i].p, s[1], here[i].r);
   for (i = 0; i < p.loops.length; i++) for (j = 3; j < p.loops[i].length; j++) mine(p.loops[i][0], p.loops[i][j], p.loops[i][1], p.loops[i][2]);
   for (i = 0; i < p.events.length; i++) events.push({ e: p.events[i], at: rnd(1.5, 2 + p.events[i][2] * 0.6) });
   waits.bed = 'sub/' + (id === HOME ? 'core' : id) + '/amb.mp3';
