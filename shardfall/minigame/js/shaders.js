@@ -49,6 +49,7 @@ var FRAME = J([
   '#define REFK uF[8].w',           // mirror strength, 0 = no mirror this frame
   '#define RECT uF[9]',             // macro map: x0, z0, 1 / width, 1 / depth
   '#define GRADE uF[10]',           // saturation, contrast (used here only without post-processing), mirror lod scale
+  '#define OMEN uF[10].w',          // sand in the air 0 .. 1, or the ink of an eclipse 0 .. -1
   '#define GTINT uF[11].rgb',
   '#define NOCC uF[11].w',
   '#define BOXA uF[12]',            // room around the cube's capture point, for reflections that stay in place
@@ -109,7 +110,9 @@ var COLOR = J([
   '  float mask = clamp((over - 1.35) * 0.22 + glow, 0.0, 1.0);',
   '  vec3 s = tone(c);',
   '#ifdef GRADING',
-  '  s = mix(vec3(dot(s, vec3(0.299, 0.587, 0.114))), s, GRADE.x);',
+  '  float gl = dot(s, vec3(0.299, 0.587, 0.114));',
+  '  s = mix(s, vec3(gl) * vec3(1.05, 1.0, 0.91), clamp((s.b - s.r) * 2.4, 0.0, 0.9));',
+  '  s = mix(vec3(gl), s, max(GRADE.x, OMEN < 0.0 ? smoothstep(0.1, 0.3, s.r - max(s.g, s.b)) : 0.0));',
   '  s = ((s - 0.5) * GRADE.y + 0.5) * GTINT;',
   '#endif',
   '  return vec4(s, mix(1.0, mask, OUTA));',
@@ -744,7 +747,10 @@ function sky(o, dev) {
     // below the panorama the air closes in
     c.push(o.simple ? '  col = mix(col, FOGC, smoothstep(1.0, 1.35, v));' : '  s = mix(s, tone(FOGC), smoothstep(1.0, 1.35, v));');
     if (!o.simple) c.push('  s = mix(s, tone(uS[1].rgb), disc * step(0.001, uS[1].r + uS[1].g + uS[1].b));',
-      '#ifdef GRADING', '  s = mix(vec3(dot(s, vec3(0.299, 0.587, 0.114))), s, GRADE.x);', '  s = ((s - 0.5) * GRADE.y + 0.5) * GTINT;', '#endif',
+      '  if (OMEN > 0.0) { s = mix(s, tone(mix(FOGC, FOGS, pow(sd, 12.0))), smoothstep(0.0, 0.6, OMEN)); mask *= 1.0 - OMEN; }',
+      // the eclipse: a black sun, larger than any sun, in a ring of white fire
+      '  else if (OMEN < 0.0) { float q = length(d - SUN), e = -OMEN; s = mix(s, vec3(0.86) + s * 0.1, e * 0.75 * smoothstep(-0.05, 0.25, d.y)); s += e * 0.55 * exp(-max(q - 0.085, 0.0) * 16.0); s *= 1.0 - e * (1.0 - smoothstep(0.082, 0.0855, q)); mask = e * exp(-abs(q - 0.088) * 90.0); }',
+      '#ifdef GRADING', '  float gl = dot(s, vec3(0.299, 0.587, 0.114));', '  s = mix(s, vec3(gl) * vec3(1.05, 1.0, 0.91), clamp((s.b - s.r) * 2.4, 0.0, 0.9));', '  s = mix(vec3(gl), s, GRADE.x);', '  s = ((s - 0.5) * GRADE.y + 0.5) * GTINT;', '#endif',
       '  gl_FragColor = vec4(s, mix(1.0, clamp(mask, 0.0, 1.0), OUTA));');
   } else {
     // uS: zenith, clouds | horizon, stars | below, detail | disc | cloud colour, time
@@ -754,7 +760,7 @@ function sky(o, dev) {
       '  float disc = smoothstep(0.9988, 0.9994, sd), halo = pow(sd, 90.0);',
       '  col += uS[3].rgb * (' + (o.simple ? '' : 'disc * 6.0 + ') + 'halo * 0.6 + pow(sd, 8.0) * 0.2);',
       '  mask = disc + halo * 0.2;');
-    if (!o.simple) c.push('  if (uS[2].w > 0.5) {',
+    if (!o.simple) c.push('  if (OMEN > 0.0) col = mix(col, mix(FOGC, FOGS, pow(sd, 12.0)), smoothstep(0.0, 0.6, OMEN));', '  if (uS[2].w > 0.5) {',
       '    if (uS[0].w > 0.0 && h > -0.02) {',
       '      vec2 uv = d.xz / (h + 0.32) * 1.6 + vec2(TIME * 0.012, TIME * 0.004);',
       '      float n = noise(uv) * 0.55 + noise(uv * 2.3 + 7.0) * 0.27 + noise(uv * 5.1 + 19.0) * 0.12 + noise(uv * 11.3 + 3.0) * 0.06;',
@@ -826,8 +832,10 @@ function final(o, dev) {
   var c = [head({ nolod: 1 }, dev), 'varying vec2 vUV;', 'uniform sampler2D tA;'];
   if (o.bloom) c.push('uniform sampler2D tN;', 'uniform sampler2D tL;');
   c.push('uniform vec4 uX;',       // texel, bloom strength, time
-    'uniform vec4 uG[4];',         // sat, contrast, vignette, grain | tint, wide bloom | chroma, desaturate, blur, iris | colour towards the edge
-    'float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }');
+    'uniform vec4 uG[6];',         // sat, contrast, vignette, grain | tint, wide bloom | chroma, desaturate, blur, iris | colour towards the edge | cool, ink, sand, time | colour of sand, toe
+    'float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }',
+    'float h1(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 4372.17); }',
+    'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + vec2(1.0, 1.0)), f.x), f.y); }');
   if (o.fxaa) c.push('vec3 aa(vec2 uv) {', '  vec2 t = uX.xy;', '  vec3 cM = texture2D(tA, uv).rgb;',
     '  float nw = luma(texture2D(tA, uv + vec2(-1.0, -1.0) * t).rgb), ne = luma(texture2D(tA, uv + vec2(1.0, -1.0) * t).rgb);',
     '  float sw = luma(texture2D(tA, uv + vec2(-1.0, 1.0) * t).rgb), se = luma(texture2D(tA, uv + vec2(1.0, 1.0) * t).rgb), m = luma(cM);',
@@ -849,6 +857,19 @@ function final(o, dev) {
     '  col = 1.0 - (1.0 - col) * (1.0 - min(bl * uX.z, vec3(1.0)));');
   // the iris lifts or lowers the midtones; black and white stay where they are
   c.push('  col = clamp(col, 0.0, 1.0); col = col * uG[2].w / (1.0 + (uG[2].w - 1.0) * col);',
+    // no blue in this world: skies turn to milk and brass, cold shade to ash. Warm colours are left alone
+    '  col = mix(col, vec3(luma(col)) * vec3(1.05, 1.0, 0.91), clamp((col.b - col.r) * 2.4 + max(col.b - col.g, 0.0) * 1.7, 0.0, 1.0) * uG[4].x);',
+    // a little more depth in the shade, highlights roll off
+    '  col = mix(col, col * col * (3.0 - 2.0 * col), uG[5].w);',
+    // sand in the air drives across the picture in long streaks, denser away from the middle, so that the sights stay usable
+    '  if (uG[4].z > 0.003) {', '    float t = uG[4].w, n = vn(vec2(uv.x * 2.2 - t * 1.3, uv.y * 5.0 + t * 0.12)) * 0.55 + vn(vec2(uv.x * 7.0 - t * 3.6, uv.y * 21.0)) * 0.45;',
+    '    col = mix(col, uG[5].rgb * (0.38 + 0.85 * n), uG[4].z * clamp(0.12 + 0.75 * n * smoothstep(0.02, 0.5, length(c)), 0.0, 0.8));', '    col *= 1.0 - uG[4].z * 0.35 * smoothstep(0.25, 0.8, length(c));', '  }',
+    // the eclipse: brush and ink on paper; cinnabar is the only colour that stays
+    '  if (uG[4].y > 0.003) {', '    float y = luma(col), rd = smoothstep(0.56, 0.72, 1.0 - max(col.g, col.b) / max(col.r, 0.01)) * smoothstep(0.10, 0.24, col.r);',
+    '    vec2 t = uX.xy * 1.2;', '    float ex = luma(texture2D(tA, uv + vec2(t.x, 0.0)).rgb) - luma(texture2D(tA, uv - vec2(t.x, 0.0)).rgb), ey = luma(texture2D(tA, uv + vec2(0.0, t.y)).rgb) - luma(texture2D(tA, uv - vec2(0.0, t.y)).rgb);',
+    '    float ln = clamp((abs(ex) + abs(ey)) * 2.6 - 0.10, 0.0, 0.8), w = smoothstep(0.02, 0.62, y);', '    w = mix(w, floor(w * 5.0 + 0.5) * 0.2, 0.35) * (0.93 + 0.14 * vn(uv * vec2(260.0, 150.0)));',
+    '    vec3 k = mix(vec3(0.055, 0.052, 0.055), vec3(0.905, 0.885, 0.84), clamp(w * (1.0 - ln), 0.0, 1.0));',
+    '    k = mix(k, vec3(0.80, 0.20, 0.11) * (0.35 + 1.05 * y / max(0.30, 0.0)), rd * 0.95);', '    col = mix(col, k, uG[4].y);', '  }',
     '  col = mix(vec3(luma(col)), col, uG[0].x * (1.0 - uG[2].y));',
     '  col = ((col - 0.5) * uG[0].y + 0.5) * uG[1].rgb;',
     '  float edge = length(c * vec2(1.0, 0.82)) * 1.42;',

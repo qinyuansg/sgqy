@@ -55,12 +55,14 @@ module.exports = function (Match) {
     var isP = a === this.player, help = isP && this.aimHelp, ex = a.x, ey = a.eyeY(), ez = a.z;
     var yaw = a.yaw + (help ? this.help.yaw : 0), pitch = a.pitch + a.kick + (help ? this.help.pitch : 0);
     var sy = Math.sin(yaw), cy = Math.cos(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), fx = -sy * cp, fy = sp, fz = -cy * cp;
-    var cone = Math.tan(a.spread() * M.DEG * (a.bot ? a.bot.spreadMul : 1)), muz = this.muzzlePos(a, _muz);
+    var cone = Math.tan(a.spread() * M.DEG * (a.bot ? a.bot.spreadMul : 1)), muz = this.muzzlePos(a, _muz), k = a.perk ? this._perkAim(a) : 1, shot;
     for (var i = 0; i < def.pellets; i++) {
       var r = cone * Math.sqrt(Math.random()), phi = Math.random() * M.TAU, h = Math.cos(phi) * r, v = Math.sin(phi) * r;
       var dx = fx + cy * h + sy * sp * v, dy = fy + cp * v, dz = fz - sy * h + cy * sp * v, l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      this.shots.fire(a, def, ex, ey, ez, dx / l, dy / l, dz / l, muz);
+      shot = this.shots.fire(a, def, ex, ey, ez, dx / l, dy / l, dz / l, muz);
+      if (a.perk) { shot.mul = k; this._perkGuide(a, shot, dx / l, dy / l, dz / l); }
     }
+    if (a.perk) this._perkShot(a, def, ex, ey, ez, fx, fy, fz, muz, k);
     this.fx.muzzle(def.id, muz[0], muz[1], muz[2], fx, fy, fz, isP);
     a.beat = a.beat || { beat: 0, at: 0 };                                                // his bursts keep time, see audio.js
     a.beat.beat = 60 / def.rpm;
@@ -76,17 +78,17 @@ module.exports = function (Match) {
     a.noise = def.powder || def.kind === 'launcher' ? 45 : 28;
   };
 
-  /** A projectile reached a body. q = share of its muzzle energy that is left; zone 0 torso, 1 head, 2 arms and legs. */
-  Match.prototype.hitBody = function (o, owner, def, q, zone, x, y, z, dx, dy, dz) {
+  /** A projectile reached a body. q = share of its muzzle energy that is left; zone 0 torso, 1 head, 2 arms and legs. mul, soft: see perks.js. */
+  Match.prototype.hitBody = function (o, owner, def, q, zone, x, y, z, dx, dy, dz, mul, soft) {
     var head = zone === 1;
     if (def.push) { var J = def.push * Math.sqrt(q); o.shove(dx * J, Math.max(0, dy) * J, dz * J); }          // momentum goes with the root of the energy
-    this.damage(o, def.dmg * q * (head ? def.hs : (zone === 2 ? LIMB : 1)), owner, this._hit(def, head, x, y, z, dx, dy, dz, false));
+    this.damage(o, def.dmg * q * (head ? def.hs : (zone === 2 ? LIMB : 1)) * (mul || 1), owner, this._hit(def, head, x, y, z, dx, dy, dz, false, soft));
   };
 
   /** One reused record that travels with a hit: see damage(). */
-  Match.prototype._hit = function (def, head, x, y, z, dx, dy, dz, splash) {
+  Match.prototype._hit = function (def, head, x, y, z, dx, dy, dz, splash, soft) {
     var h = this._info || (this._info = {});
-    h.def = def; h.head = head; h.x = x; h.y = y; h.z = z; h.dx = dx; h.dy = dy; h.dz = dz; h.splash = splash;
+    h.def = def; h.head = head; h.x = x; h.y = y; h.z = z; h.dx = dx; h.dy = dy; h.dz = dz; h.splash = splash; h.soft = soft || '';
     return h;
   };
 
@@ -185,7 +187,7 @@ module.exports = function (Match) {
     if (def.kind === 'throw') {
       a.tossT = TOSS; a.drawT = TOSS + 0.3;                                  // see letGo
     } else if (def.kind === 'heal') {
-      if (a.hp >= D.MAX_HP) return false;
+      if (a.hp >= a.maxHp) return false;
       a.drinkT = def.drink; a.healLeft = def.heal; a.healRate = def.heal / def.healTime;
       a.reloading = false; a.burstLeft = 0;
       this._voice(a, 'gourd', 0.8);
@@ -265,8 +267,8 @@ module.exports = function (Match) {
   Match.prototype.drawProjectiles = function (r) { this.shots.draw(r); };
 
   /** Rocket, firecracker or soul bell goes off. Walls and floors shield, cloth does not. */
-  Match.prototype.explode = function (x, y, z, def, owner) {
-    var w = this.world, bell = def.id === 'stun', rocket = def.kind === 'launcher', R = def.radius, base = rocket ? def.splash : def.dmg, i, o;
+  Match.prototype.explode = function (x, y, z, def, owner, mul) {
+    var w = this.world, bell = def.id === 'stun', rocket = def.kind === 'launcher', R = def.radius, base = (rocket ? def.splash : def.dmg) * (mul || 1), i, o;
     if (bell) {
       this.fx.surfaceHit('bronze', x, y, z, 0, 1, 0, 0, 1, 0, 60);
       Audio.play3d('soul_bell', x, y, z, 1.2);
@@ -326,43 +328,60 @@ module.exports = function (Match) {
     attacker = attacker || target; info = info || {};
     var self = target === attacker, isHead = !!info.head, at = info.x === undefined;
     if (target.team === attacker.team && !self) return;
-    info = this._hit(info.def || attacker.cur().def, isHead, at ? target.x : info.x, at ? target.y + target.h * 0.7 : info.y, at ? target.z : info.z, info.dx || 0, info.dy || 0, info.dz || 0, !!info.splash);
+    info = this._hit(info.def || attacker.cur().def, isHead, at ? target.x : info.x, at ? target.y + target.h * 0.7 : info.y, at ? target.z : info.z, info.dx || 0, info.dy || 0, info.dz || 0, !!info.splash, info.soft);
+    var soft = info.soft, isP = attacker === this.player && !self, quiet = soft === 'burn' || soft === 'sand', def = info.def, x = info.x, y = info.y, z = info.z;
     // rule variants and the Overdrive buff
     if (!self) {
       if (this.mut.dmg) amount *= this.mut.dmg;
       if (isHead && this.mut.hs) amount *= this.mut.hs;
       if (attacker.overT > 0) amount *= D.OVERDRIVE.dmg;
       if (this.warmup && attacker.team === 'b') amount *= 0.6;
+      if (attacker.perk || target.perk || attacker.hitK) amount = this._perkAmount(target, amount, attacker, info);
     }
     amount = Math.max(1, Math.round(amount));
-    if (this.mut.leech && !self && attacker.alive) attacker.hp = Math.min(D.MAX_HP, attacker.hp + Math.min(amount, Math.max(0, target.hp)) * this.mut.leech);
+    if (target.ward > 0 || target.guardT > 0 || (target.perk && target.perk.stand > 0)) {
+      amount = Math.ceil(this._ward(target, amount, attacker, info));
+      if (amount <= 0) { if (target.bot) target.bot.onHurt(attacker); return; }
+    }
+    if (this.mut.leech && !self && attacker.alive) attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.min(amount, Math.max(0, target.hp)) * this.mut.leech);
     if (!self) attacker.stats.damage += Math.min(amount, target.hp);
     target.hp -= amount;
-    target.hitFlash = 0.14;
-    target.lastHurtBy = attacker; target.lastHurtT = 0;
+    if (!quiet) target.hitFlash = 0.14;
+    target.lastHurtBy = attacker; if (soft !== 'sand') target.lastHurtT = 0;
     target.damagedThisRound = true;
-    target.healLeft = 0;                                                     // the tea spills
-    var h = target.hit;                                                      // for flinching and for the way the body falls
-    h.x = info.x; h.y = info.y; h.z = info.z; h.dx = info.dx; h.dy = info.dy; h.dz = info.dz; h.head = isHead; h.amount = amount; h.t = this.time;
-    this.fx.bodyHit(info.x, info.y, info.z, info.dx, info.dy, info.dz, target.glowRGB, isHead);
-    if (!info.splash) Audio.play3d('flesh', info.x, info.y, info.z, 0.8, M.rand(0.93, 1.07));
+    if (!quiet) {
+      target.healLeft = 0;                                                   // the tea spills
+      var h = target.hit;                                                    // for flinching and for the way the body falls
+      h.x = x; h.y = y; h.z = z; h.dx = info.dx; h.dy = info.dy; h.dz = info.dz; h.head = isHead; h.amount = amount; h.t = this.time;
+      this.fx.bodyHit(x, y, z, info.dx, info.dy, info.dz, target.glowRGB, isHead);
+      this._landed(target, attacker, amount, isHead, info);
+    }
     if (target.bot) target.bot.onHurt(attacker);
-
-    if (attacker === this.player && !self) {
-      this.hud.hitMarker(isHead, target.hp <= 0);
-      this.hud.damageNumber(target, amount, isHead);
-      Audio.play(isHead ? 'head' : 'tick', isHead ? 0.75 : 0.55, M.rand(0.96, 1.05));
-    }
-    if (target === this.player) {
-      this.hud.hurt(attacker, amount);
-      this.view.shake = Math.max(this.view.shake, Math.min(0.6, amount / 60));
-      Audio.play('hurt', Math.min(1, 0.5 + amount / 80));
-      this.buzz(amount > 40 ? 'heavy' : 'medium');
-    }
+    if (isP) this.hud.damageNumber(target, amount, isHead, soft);
+    if (target === this.player) this._hurtMe(attacker, amount, quiet);
     if (target.hp <= 0) this.kill(target, attacker, info);
+    if (attacker.perk && !self) this._perkHit(target, amount, attacker, def, isHead, soft, x, y, z);
+  };
+
+  /** What a hit sounds and feels like for whoever dealt it. */
+  Match.prototype._landed = function (target, attacker, amount, head, info) {
+    if (!info.splash) Audio.play3d('flesh', info.x, info.y, info.z, 0.8, M.rand(0.93, 1.07));
+    if (attacker !== this.player || target === attacker) return;
+    this.hud.hitMarker(head, target.hp <= 0, amount);
+    Audio.play(head ? 'head' : 'tick', head ? 0.75 : 0.55, M.rand(0.96, 1.05));
+  };
+
+  /** And for the player when he is the one who takes it. */
+  Match.prototype._hurtMe = function (attacker, amount, quiet) {
+    this.hud.hurt(attacker, amount);
+    if (quiet) return;
+    this.view.shake = Math.max(this.view.shake, Math.min(0.6, amount / 60));
+    Audio.play('hurt', Math.min(1, 0.5 + amount / 80));
+    this.buzz(amount > 40 ? 'heavy' : 'medium');
   };
 
   Match.prototype.kill = function (target, attacker, info) {
+    if (this.trek && this.trek.spare(target, attacker, info)) return;        // refolded, or the end of a warden's chapter
     target.hp = 0;
     target.alive = false;
     this.tearEcho(target, 0, 0); target.mantle = null; target.keepToss();
@@ -392,6 +411,8 @@ module.exports = function (Match) {
       }
     }
     this.lastKill = { victim: target, killer: attacker, t: this.time };
+    if (attacker.perk && !self) this._perkKill(target, attacker, info.soft);
+    if (this.trek) this.trek.folded(target, attacker, info);
     this.checkRoundEnd();
   };
 
@@ -416,7 +437,7 @@ module.exports = function (Match) {
 
   /** A reload rests while its owner climbs or throws, see busy in actor.js, or the game is paused. So does its sound, and it goes on where the hands go on. */
   Match.prototype._loading = function (a) {
-    var rest = a.reloading && (this.paused || a.busy()), k = 1 / this.reloadK;
+    var rest = a.reloading && (this.paused || a.busy()), k = a.loadK / this.reloadK;
     if (rest && !a.loadRest) this._hush(a, 'load_');
     else if (a.loadRest && !rest && a.reloading) this._voice(a, 'load_' + a.cur().id, 0.7, { skip: a.cur().def.reload - a.reloadT * k, pace: k });
     a.loadRest = rest;
@@ -443,6 +464,7 @@ module.exports = function (Match) {
         a.noise = Math.max(a.noise, a.crouching ? 2.5 : 4 + a.speed * 1.5);
         break;
       case 'jump': this._voice(a, 'jump', 0.5); a.noise = Math.max(a.noise, 9); break;
+      case 'airjump': this._voice(a, 'robe', 0.7); this._paper(a.x, a.y - 0.6, a.z, 0, 0, 8); break;
       case 'land':
         k = M.clamp(arg / 8, 0.25, 1.1);
         this._voice(a, 'land_' + s, isP ? 0.75 * k : k);
@@ -459,7 +481,7 @@ module.exports = function (Match) {
       case 'slideEnd': this._hush(a, 'slide_'); break;
       case 'mantle': this._voice(a, 'mantle', arg > 0.5 ? 0.6 : 0.3); a.noise = Math.max(a.noise, 9); break;
       case 'mantled': this._voice(a, 'land_' + s, 0.25); break;
-      case 'reload': this._voice(a, 'load_' + a.cur().id, 0.7, this.reloadK !== 1 ? { pace: 1 / this.reloadK } : null); a.noise = Math.max(a.noise, 10); break;
+      case 'reload': this._voice(a, 'load_' + a.cur().id, 0.7, this.reloadK !== 1 || a.loadK !== 1 ? { pace: a.loadK / this.reloadK } : null); a.noise = Math.max(a.noise, 10); break;
       case 'swap': this._hush(a, 'load_'); this._voice(a, 'robe', isP ? 0.35 : 0.3); break;
       case 'empty': this._voice(a, 'dry', 0.7); break;
       case 'swing':

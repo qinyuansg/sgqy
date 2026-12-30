@@ -134,7 +134,9 @@ function Renderer(gl, P) {
   this.probeOn = false; this.probeCol = [0, 0, 0];
 
   // uniform blocks and scratch
-  this.F = new Float32Array(64); this.FV = new Float32Array(16); this.G = new Float32Array(16);
+  this.F = new Float32Array(64); this.FV = new Float32Array(16); this.G = new Float32Array(24);
+  this._sand = this._ink = 0;
+  this.omen = { sand: 0, ink: 0 };                             // what lies over the court, 0 .. 1; see omens.js
   this.Ls = new Float32Array(MAX_L * 8); this.Ln = 0;
   this._w = new Float32Array(MAX_L);
   this._vp = m4.create(); this._shVP = m4.create(); this._shLV = m4.create(); this._stLV = null;
@@ -980,7 +982,7 @@ Renderer.prototype._block = function (ex, ey, ez, w, h, post) {
   F[20] = this.time % 1000; F[21] = post ? 1 : 0; F[22] = this.Ln; F[23] = f.max;
   F[32] = 1 / w; F[33] = 1 / h; F[34] = 0; F[35] = 0;
   F[36] = r[0]; F[37] = r[1]; F[38] = 1 / (r[2] - r[0]); F[39] = 1 / (r[3] - r[1]);
-  F[40] = g.sat; F[41] = g.con; F[42] = 0; F[43] = 0;
+  F[40] = g.sat * (sc.calm ? 1 - this._ink * 0.96 : 1); F[41] = g.con; F[42] = 0; F[43] = sc.calm ? this._sand - this._ink : 0;
   F[47] = this.occCount;
   for (i = 0; i < 3; i++) {
     F[44 + i] = g.tint[i]; F[48 + i] = sc.room[i]; F[52 + i] = sc.room[3 + i]; F[56 + i] = sc.eye[i]; F[60 + i] = e.sky[i];
@@ -993,6 +995,27 @@ Renderer.prototype._block = function (ex, ey, ez, w, h, post) {
   this._breeze();
   this._pass++;
 };
+
+/**
+ * An omen changes the air and the light of the court; everything else reads them from the scene as always. The still air is kept
+ * beside it and comes back with the last grain. A court without an omen costs one comparison.
+ */
+Renderer.prototype._omens = function (sc) {
+  var e = sc.env, f = e.fog, k = this._sand = sc.files || sc.world ? this.omen.sand : 0, i, c, d = this._ink = sc.files || sc.world ? this.omen.ink : 0, m = Math.max(k, d), b = sc.calm, s, l;
+  if (!m && !b) return;
+  if (!b) b = sc.calm = { col: f.col.slice(0), sunCol: f.sunCol.slice(0), den: f.den, hf: f.hf, max: f.max, sun: e.sunCol.slice(0), own: [f.col, f.sunCol, e.sunCol] };
+  if (!m) { f.col = b.own[0]; f.sunCol = b.own[1]; e.sunCol = b.own[2]; f.den = b.den; f.hf = b.hf; f.max = b.max; sc.calm = null; return; }
+  if (!this._air) this._air = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  c = this._air; s = 0.42 / e.exposure; l = 1 - 0.72 * k - 0.45 * d;
+  for (i = 0; i < 3; i++) {
+    c[0][i] = b.col[i] + (SANDY[i] * s - b.col[i]) * k; c[1][i] = b.sunCol[i] + (SANDY[i] * s * 1.7 - b.sunCol[i]) * k;
+    c[2][i] = b.sun[i] * l;
+  }
+  f.col = c[0]; f.sunCol = c[1]; e.sunCol = c[2];
+  // eleven metres: a figure is a shadow; six: one sees whom one faces
+  f.den = b.den + (0.15 - b.den) * k * k + 0.006 * d; f.hf = b.hf * (1 - k) + 0.012 * k; f.max = b.max + (1 - b.max) * k;
+};
+var SANDY = [0.72, 0.39, 0.17];
 
 /** A material's sway is given in metres for a breeze of 3 m/s. */
 Renderer.prototype._breeze = function () {
@@ -1560,6 +1583,7 @@ Renderer.prototype.render = function (cam, opts) {
   var post = !opts.noPost && this._ensurePost(Math.max(2, Math.round(cw * this.res)), Math.max(2, Math.round(ch * this.res)));
   if (post) { w = this.postW; h = this.postH; }
   sc.tick(this.time);
+  this._omens(sc);
   this._breeze();                       // before the shadows: they sway with their cloth
   this._adapt(p);
   frustum(this._view, cam.viewProj);
@@ -1762,6 +1786,8 @@ Renderer.prototype._postChain = function (cw, ch) {
   G[4] = g.tint[0]; G[5] = g.tint[1]; G[6] = g.tint[2]; G[7] = wide ? 0.85 : 0;
   G[8] = fx.chroma; G[9] = fx.desat; G[10] = fx.blur; G[11] = this.iris;
   G[12] = fx.tint[0]; G[13] = fx.tint[1]; G[14] = fx.tint[2]; G[15] = fx.tint[3];
+  G[16] = g.cool; G[17] = this._ink; G[18] = this._sand; G[19] = this.time % 600;
+  G[20] = 0.86; G[21] = 0.58; G[22] = 0.33; G[23] = g.toe;
   gl.uniform4fv(F.u.uG, G);
   this._full();
   gl.depthMask(true);

@@ -14,7 +14,7 @@ var Audio = require('./audio');
 var T = require('./i18n');
 
 var C = UI.COL, fmt = UI.fmt;
-var NIGHT = 0x120d13;
+var NIGHT = 0x0c0806;
 var SLOT_ICONS = { primary: 'gun', secondary: 'dart', melee: 'blade', utility: 'gourd' };
 // texts: labels
 var SLOT_NAMES = { primary: 'Primary', secondary: 'Secondary', melee: 'Melee', utility: 'Tool' };
@@ -113,9 +113,10 @@ module.exports = function (Screens) {
 
     for (i = 0; i < 4; i++) {
       var sl = D.SLOTS[i], th = Math.min(66, (H - y0 - 14) / 4 - 6), ty = y0 + i * (th + 6), on = sel.slot === sl, held = ui.held(x - 6, ty, tabW + 10, th + 5);
-      if (on) ui.fibre(x, ty, tabW, th, C.red, { deckle: 1.4, r: 2, c2: 0x7d1d14 });
-      else { ui.fibre(x, ty, tabW, th, held ? 0x4a3a3c : 0x1d161b, { a: 0.7, deckle: 0.8, r: 2 }); ui.rect(x + 0.5, ty + 0.5, tabW - 1, th - 1, C.leaf2, { stroke: 0.8, a: 0.55, r: 2 }); }
-      ui.icon(SLOT_ICONS[sl], x + tabW / 2, ty + th * 0.38, 25, on ? 0xfbeed6 : C.leaf);
+      if (on || held) ui.fade(x - 6, ty, tabW + 12, th, on ? C.red : 0xf3dfba, on ? 0.42 : 0.10, 0);
+      if (on) ui.rect(x - 6, ty, 2, th, C.red);
+      ui.fade(x, ty + th + 2.6, tabW, 0.8, 0xf3dfba, 0.24, 0.02);
+      ui.icon(SLOT_ICONS[sl], x + tabW / 2, ty + th * 0.38, 25, on ? 0xfbeed6 : C.dim);
       ui.text(T(SLOT_NAMES[sl]), x + tabW / 2, ty + th - 13, 11, on ? 0xfbeed6 : C.dim, { al: 'c', st: 1, maxW: tabW - 9 });
       for (var q = 0; q < D.WEAPON_IDS.length; q++) if (D.WEAPONS[D.WEAPON_IDS[q]].slot === sl && S.affords(D.WEAPON_IDS[q])) { ui.icon('core', x + tabW - 9, ty + 10, 12, 0xfbeed6); break; }      // something to be had in here
       if (ui.tapped(x - 6, ty, tabW + 10, th + 5) && !on) { sel.slot = sl; sel.id = d.loadout[sl]; Audio.play('tap', 0.6); }
@@ -133,7 +134,7 @@ module.exports = function (Screens) {
       else if (own) ui.text(T('Owned'), lx + iw + 12, cy + ch * 0.72, 10.5, C.faint, { st: 1 });
       else {
         // the price; on a red slip when the seals suffice
-        if (can) ui.fibre(lx + iw + 9, cy + ch * 0.72 - 8, 40, 16, C.red, { deckle: 0.8, r: 1.5 });
+        if (can) ui.rect(lx + iw + 9, cy + ch * 0.72 - 8, 40, 16, C.red, { r: 1 });
         ui.icon('core', lx + iw + 18, cy + ch * 0.72, 13, can ? 0xfbeed6 : C.red); ui.text('×' + w.cost, lx + iw + 27, cy + ch * 0.72, 11, can ? 0xfbeed6 : C.ink, { st: 1 });
       }
       if (ui.tapped(lx, cy, lw, ch + 4) && sel.id !== id) { sel.id = id; Audio.play('tap', 0.6); }
@@ -143,7 +144,7 @@ module.exports = function (Screens) {
     var def = D.WEAPONS[sel.id], owned = S.owns(sel.id), equipped = d.loadout[sel.slot] === sel.id, fin = S.finishOf(sel.id);
     ui.rect(wx, y0, ww, wh * 0.5, NIGHT, { a: 0.5, a2: 0 }); ui.rect(wx, y0 + wh * 0.6, ww, wh * 0.4, NIGHT, { a: 0, a2: 0.7 });
     ui.fade(wx, y0, ww * 0.6, wh, NIGHT, 0.78, 0);
-    ui.frame(wx - 3, y0 - 3, ww + 6, wh + 6, C.leaf2, 0.9, 3, 20);
+    ui.fade(wx, y0, ww, 0.9, 0xf3dfba, 0.5, 0.04);
     if (onTheWay()) this._hang(sel.id, fin, wx + ww * 0.6, y0 + wh * 0.535, Math.min(ww * 0.66, wh * 2.3), wh, 0, wx + ww - 14, y0 + 13);
     else this._hang(sel.id, fin, wx + ww * 0.56, y0 + wh * 0.53, Math.min(ww * 0.66, wh * 2.3), wh - 16, sel.id === 'dash' ? Math.PI / 2 : 0);      // the paper figure is flat: face on
     ui.text(T(def.name), wx + 14, y0 + 21, 23, C.text, { st: 2, sh: 0.6, ls: zh ? 2 : 0 });
@@ -176,7 +177,7 @@ module.exports = function (Screens) {
     if (!util) for (i = 0; i < 4; i++) {
       if (!STAT_NAMES[i]) continue;
       ui.text(T(i === 2 && def.slot === 'melee' ? 'Reach' : STAT_NAMES[i]), rx, y, 11.5, C.soft, { st: 1, maxW: 52 });
-      ui.bar(rx + 56, y - 3.5, rw - 56, 7, def.stats[i] / 100, 0x5a3a26);
+      ui.bar(rx + 56, y - 3.5, rw - 56, 7, def.stats[i] / 100, C.leaf);
       y += rh;
     }
     if (!wide) { ui.rule(rx + rw / 2, y - 3, rw, C.leaf2, 0.7); y += 10; }
@@ -288,7 +289,7 @@ module.exports = function (Screens) {
       var fid = D.FINISH_IDS[i], f = D.FINISHES[fid], has = !!d.finishes[fid], on = cur === fid, cx = x + (i % cols) * (cw + gap), cy = y + Math.floor(i / cols) * (ch + gap);
       ui.slip(cx, cy, cw, ch, { sel: on, dim: !has });
       this.chip(f, cx + cw / 2, cy + ch * 0.36, Math.min(48, cw - 10), Math.min(32, ch * 0.4), has ? 1 : 0.5);
-      ui.rect(cx + cw / 2 - 9, cy + ch * 0.64, 18, 1.8, D.RARITY[f.rarity].col, { a: has ? 1 : 0.5, r: 1 });
+      ui.rect(cx + cw / 2 - 9, cy + ch * 0.64, 18, 1.4, D.RARITY[f.rarity].hi, { a: has ? 1 : 0.5, r: 1 });
       ui.caption(T(f.name), cx + cw / 2, cy + ch * 0.83, 9.8, has ? C.ink : C.faint, cw - 5, 1);
       if (!has) ui.icon('lock', cx + cw / 2, cy + ch * 0.36, 15, 0xf6e8cd, 0.95, 0, { ol: 0.5 });
       if (!ui.tapped(cx, cy, cw, ch) || on) continue;
@@ -324,8 +325,7 @@ module.exports = function (Screens) {
     var ui = this.ui, d = S.d, W = ui.W, H = ui.H, i, zh = T.lang === 'zh';
     this._header('Lacquer Cases');
     var x = ui.safeL + 14, y0 = 56, lw = W < 740 ? 210 : 236, h = H - y0 - 12, mx = x + lw / 2, n = d.capsules;
-    ui.fibre(x, y0, lw, h, 0x1d1519, { a: 0.8, deckle: 1, r: 3 });
-    ui.frame(x, y0, lw, h, C.leaf2, 0.8, 5, 24);
+    ui.sheet(x, y0, lw, h, { a: 0.8 });
     var cy = y0 + 22 + (h - 150) / 2;
     ui.circle(mx, cy, 86, 0xffb45a, 0.13, 0, 46);
     this._case(mx, cy + Math.sin(this.time * 1.6) * 1.5, Math.min(128, (h - 150) * 1.0), 0, n > 0 ? 1 : 0.75);
@@ -348,9 +348,9 @@ module.exports = function (Screens) {
     var ow = (rw - p * 2 - 18) / 4;
     for (i = 0; i < 4; i++) {
       var ra = D.RARITY[i], ox = rx + p + i * (ow + 6);
-      ui.rect(ox, y0 + 31, ow, 34, ra.col, { a: 0.13, r: 1.5 }); ui.rect(ox, y0 + 31, ow, 2, ra.col, {});
+      ui.rect(ox, y0 + 31, ow, 34, ra.hi, { a: 0.09, r: 1 }); ui.rect(ox, y0 + 31, ow, 1.4, ra.hi, { a: 0.8 });
       var pc = ui.text(Math.round(ra.odds * 100) + '%', ox + ow - 6, y0 + 43, 12.5, C.ink, { al: 'r', st: 2 });
-      ui.text(T(ra.name), ox + 6, y0 + 43, 11, ra.col, { st: 2, maxW: ow - pc - 15 });
+      ui.text(T(ra.name), ox + 6, y0 + 43, 11, ra.hi, { st: 2, maxW: ow - pc - 15 });
       ui.icon('shard', ox + 13, y0 + 57, 10, C.gold); ui.text(String(ra.dupe), ox + 21, y0 + 57, 10, C.soft, { st: 1 });
     }
     this._head('Collection', rx + p, y0 + 82, owned + ' / ' + list.length, rx + rw - p);
@@ -359,7 +359,7 @@ module.exports = function (Screens) {
       var f = D.FINISHES[list[i]], has = !!d.finishes[list[i]], gx = rx + p + (i % cols) * (cw + gap), gy = y0 + 94 + Math.floor(i / cols) * (chh + gap);
       ui.slip(gx, gy, cw, chh, { dim: !has });
       this.chip(f, gx + cw / 2, gy + chh * 0.34, Math.min(48, cw - 9), Math.min(33 + tall * 0.15, chh * 0.38), has ? 1 : 0.55);
-      ui.rect(gx + cw / 2 - 9, gy + chh * 0.61, 18, 1.8, D.RARITY[f.rarity].col, { r: 1, a: has ? 1 : 0.6 });
+      ui.rect(gx + cw / 2 - 9, gy + chh * 0.61, 18, 1.4, D.RARITY[f.rarity].hi, { r: 1, a: has ? 1 : 0.6 });
       ui.caption(T(f.name), gx + cw / 2, gy + chh * 0.81, 9.8, has ? C.ink : C.faint, cw - 6, 1);
       if (ui.tapped(gx, gy, cw, chh)) { Audio.play('tap', 0.5); if (has) { this.go('style', { tab: 'finish', weapon: d.loadout.primary, from: 'capsules' }); return; } this.say(T(f.name) + ' · ' + T(D.RARITY[f.rarity].name)); }
     }
@@ -367,8 +367,8 @@ module.exports = function (Screens) {
 
   Screens.prototype._capsuleReveal = function () {
     var ui = this.ui, an = this.capAnim, W = ui.W, H = ui.H, t = an.t, res = an.res, f = D.FINISHES[res.id], ra = D.RARITY[res.rarity], i, zh = T.lang === 'zh';
-    if (t >= 1.0) ui.vignette(0x0b070b, 0.97, 0.3, 0.94, 0.14);              // the light stays on what came out
-    else ui.rect(0, 0, W, H, 0x0b070b, { a: Math.min(0.9, t * 4) });
+    if (t >= 1.0) ui.vignette(0x080504, 0.97, 0.3, 0.94, 0.14);              // the light stays on what came out
+    else ui.rect(0, 0, W, H, 0x080504, { a: Math.min(0.9, t * 4) });
     if (t < 1.0) {
       // it rattles, then the lid comes off
       var lift = M.easeOut(M.clamp01((t - 0.72) / 0.28)), sh = t < 0.7 ? Math.sin(t * 50) * (1 + t * 5) : 0;
@@ -395,7 +395,7 @@ module.exports = function (Screens) {
     ui.alpha = M.clamp01(k / 0.3);
     ui.text(T(ra.name), W / 2, H * 0.105, 13, ra.hi, { al: 'c', st: 2, ls: zh ? 6 : 2, sh: 0.6 });
     ui.text(T(f.name), W / 2, H * 0.105 + 27, 30, C.text, { al: 'c', st: 2, ls: zh ? 3 : 0.5, sh: 0.6 });
-    ui.brush('line', W / 2 - 60, H * 0.105 + 46, 120, 8, C.redHi, 0.95);
+    ui.rect(W / 2 - 13, H * 0.105 + 50, 26, 2, C.redHi);
     if (res.dupe) {
       ui.text(T('You have this one already. It turns into Stardust.'), W / 2, H - 98, 12, C.dim, { al: 'c', st: 0, sh: 0.6 });
       this._rewardRow({ shards: res.shards }, W / 2, H - 76, 16, { dk: true });
@@ -423,7 +423,7 @@ module.exports = function (Screens) {
       var ms = d.daily.list[i], def = S.missionDef(ms.id);
       if (!def) continue;
       var done = ms.prog >= def.goal, tw = lw - p * 2 - bw - 12;
-      ui.slip(x, cy, lw, ch, { dim: ms.claimed });
+      ui.sheet(x, cy, lw, ch, { a: ms.claimed ? 0.6 : 0.95, shadow: false });
       ui.text(T(def.text, fmt(def.goal)), x + p, cy + ch * 0.29, 14.5, ms.claimed ? C.soft : C.ink, { st: 2, maxW: tw });
       ui.bar(x + p, cy + ch * 0.55, tw - 62, 6, ms.prog / def.goal, done ? C.green : C.red);
       ui.text(fmt(ms.prog) + ' / ' + fmt(def.goal), x + p + tw, cy + ch * 0.55 + 3, 10.5, C.soft, { al: 'r', st: 1 });
@@ -440,8 +440,7 @@ module.exports = function (Screens) {
     var all = S.allMissionsClaimed(), bh = y0 + h - cy;
     if (bh >= 34) {
       bh = Math.min(bh, 62);
-      ui.fibre(x, cy, lw, bh, 0x1d1519, { a: 0.8, deckle: 0.9, r: 2 });
-      ui.rect(x + 3, cy + 3, lw - 6, bh - 6, C.leaf2, { stroke: 0.8, a: 0.7, r: 1 });
+      ui.sheet(x, cy, lw, bh, { a: 0.9 });
       ui.icon('capsule', x + 28, cy + bh / 2, 27, C.leaf);
       ui.text(T('All three done'), x + 50, cy + bh / 2 - 8, 13, C.text, { st: 2, maxW: lw - 170 });
       ui.text(T('One lacquer case on top'), x + 50, cy + bh / 2 + 9, 10.5, C.dim, { st: 0, maxW: lw - 170 });
@@ -466,7 +465,7 @@ module.exports = function (Screens) {
     for (i = 0; i < 7; i++) {
       var cx = x + p + (i % cols) * (cw + gap), cy = gy + Math.floor(i / cols) * (chh + gap), wide = i === 6 ? cw * 2 + gap : cw, mx = cx + wide / 2;
       var claimed = st.canClaim ? i < st.day : i <= st.day, today = st.canClaim && i === st.day, items = Screens.rewardItems(D.DAILY_LOGIN[i]);
-      ui.slip(cx, cy, wide, chh, { sel: today, col: today ? 0xfbefd8 : (claimed ? 0xd9c5a0 : 0xe8d5b2) });
+      ui.slip(cx, cy, wide, chh, { sel: today, dim: claimed });
       ui.text(T('Day {n}', zh ? T.num(i + 1) : i + 1), mx, cy + 11, 10, today ? C.red : C.soft, { al: 'c', st: 1 });
       for (var k = 0; k < items.length; k++) {
         var ix = cx + wide * (k + 0.5) / items.length;

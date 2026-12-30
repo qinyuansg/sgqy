@@ -61,7 +61,7 @@ function envOf(e) {
   return {
     sunDir: unit(def(e.sunDir, [0.45, 0.75, 0.35])), sunCol: def(e.sunCol, [1.6, 1.5, 1.3]), sky: sky, ground: def(e.ground, [0.22, 0.21, 0.2]), exposure: def(e.exposure, 1),
     fog: { col: def(f.col, sky), sunCol: def(f.sunCol, def(f.col, sky)), den: def(f.den, 0.004), h0: def(f.h0, 0), hf: def(f.hf, 0.05), max: def(f.max, 1) },
-    grade: { sat: def(g.sat, 1), con: def(g.con, 1), tint: def(g.tint, [1, 1, 1]), vig: def(g.vig, 0.18), grain: def(g.grain, 0.008), bloom: def(g.bloom, 0.6) },
+    grade: { sat: def(g.sat, 1), con: def(g.con, 1), tint: def(g.tint, [1, 1, 1]), vig: def(g.vig, 0.18), grain: def(g.grain, 0.008), bloom: def(g.bloom, 0.6), cool: def(g.cool, 0.9), toe: def(g.toe, 0.25) },
     wind: def(e.wind, [2.4, 1.2]).slice(0), adapt: def(e.adapt, 1)
   };
 }

@@ -946,6 +946,7 @@ var MODE_IDS = ['duel', 'doubles', 'trios'];
 // special playlists (not part of the ranked rotation)
 MODES.arcade = { name: "Today's Twist", tag: '2v2', team: 2, target: 3, special: true };
 MODES.story = { name: 'The Letter of Eight Folds', tag: '1v1', team: 1, target: 3, special: true };
+MODES.crossing = { name: 'The Crossing', tag: '', team: 1, target: 99, special: true };
 
 /**
  * Honours: feats that pay bonus XP during a match. tier 1..3 picks the fanfare and the ink: black, cinnabar, gold.
@@ -1083,6 +1084,503 @@ module.exports = {
 };
 
 }, {"./arms":"js/arms.js","./texts":"js/texts.js"}];
+defs["js/folds.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * The folds of the Crossing: what a courier can learn on the way. Five schools, three depths each; two folds of different
+ * schools can meet in a joint fold; pacts give much and take something. This file holds words, numbers and the rules by
+ * which three of them are offered. What they do in a fight is in perks.js.
+ *
+ * v = value per depth, shown as {n} in the text. All words are [Chinese, English], see T.of.
+ */
+var SCHOOLS = {
+  sand: { glyph: '砂', name: ['砂', 'Sand'], col: 0xdba765, say: ['缠住他们的脚', 'It holds them by the feet'] },
+  fire: { glyph: '火', name: ['火', 'Fire'], col: 0xe8663a, say: ['烧完才算完', 'Not over until it has burnt out'] },
+  wind: { glyph: '风', name: ['风', 'Wind'], col: 0xb9cbb7, say: ['快的人先到', 'Whoever is quick is there first'] },
+  bell: { glyph: '钟', name: ['钟', 'Bell'], col: 0xe9c983, say: ['一声比一声重', 'Each stroke heavier than the last'] },
+  paper: { glyph: '纸', name: ['纸', 'Paper'], col: 0xf1e6d2, say: ['一张纸，千百种折法', 'One sheet, a thousand ways to fold it'] }
+};
+var SCHOOL_IDS = ['sand', 'fire', 'wind', 'bell', 'paper'];
+
+var FOLDS = {
+  /* ---- sand: slows, hides, swallows */
+  silt: { school: 'sand', v: [10, 14, 18], name: ['流沙', 'Quicksand'], text: ['每一下命中都让对手慢 {n}%，最多慢一半', 'Every hit slows a rival by {n}%, down to half his pace'] },
+  weight: { school: 'sand', v: [20, 32, 45], name: ['沉沙', 'Dead Weight'], text: ['被流沙缠住的对手，多受 {n}% 伤害', 'Rivals caught in sand take {n}% more'], needs: 'silt' },
+  veil: { school: 'sand', v: [1.2, 1.8, 2.5], name: ['沙幕', 'Sand Veil'], text: ['滑铲扬起沙幕，对手 {n} 秒看不见你', 'A slide raises a veil: rivals lose sight of you for {n} s'] },
+  crust: { school: 'sand', v: [22, 34, 48], name: ['沙甲', 'Crust'], text: ['四秒没受伤，身上结一层沙甲，挡 {n} 点', 'After 4 s unhurt a crust forms that stops {n} damage'] },
+  maw: { school: 'sand', v: [18, 26, 36], name: ['沙眼', 'Sinkhole'], text: ['对手折起处塌出沙眼，吸住旁人，每秒 {n} 点', 'Where a rival folds the ground gives way: it pulls others in, {n} a second'] },
+  stance: { school: 'sand', v: [16, 25, 36], name: ['站沙', 'Rooted'], text: ['站定或蹲下时，伤害 +{n}%', 'Standing still or crouching: {n}% more damage'] },
+  /* ---- fire: burns, bursts, feeds */
+  ember: { school: 'fire', v: [7, 10, 14], name: ['余烬', 'Ember'], text: ['命中点燃对手，三秒里每秒 {n} 点', 'Hits set rivals alight: {n} a second for 3 s'] },
+  wildfire: { school: 'fire', v: [45, 65, 90], name: ['燎原', 'Wildfire'], text: ['烧着折起的对手会炸开，{n} 点，并点着旁人', 'A rival who folds while burning bursts for {n} and lights the others'], needs: 'ember' },
+  tinder: { school: 'fire', v: [25, 38, 52], name: ['火舌', 'Tinder'], text: ['装填后四秒内，伤害 +{n}%', 'For 4 s after a reload: {n}% more damage'] },
+  trail: { school: 'fire', v: [20, 28, 38], name: ['火径', 'Fire Path'], text: ['滑铲留下一条火路，每秒 {n} 点', 'A slide leaves a path of fire: {n} a second'] },
+  flash: { school: 'fire', v: [22, 32, 44], name: ['爆燃', 'Flashpoint'], text: ['打中燃烧者的面具，再炸 {n} 点', 'A hit on the mask of a burning rival bursts for another {n}'], needs: 'ember' },
+  hearth: { school: 'fire', v: [12, 18, 26], name: ['薪火', 'Hearth'], text: ['每折起一个对手，回复 {n} 气力', 'Every rival you fold gives back {n} health'] },
+  /* ---- wind: speed, curving darts */
+  tail: { school: 'wind', v: [8, 13, 18], name: ['顺风', 'Tailwind'], text: ['跑得快 {n}%', 'Run {n}% faster'] },
+  quick: { school: 'wind', v: [10, 16, 23], name: ['疾手', 'Quick Hands'], text: ['射击和装填都快 {n}%', 'Shoot and reload {n}% faster'] },
+  curve: { school: 'wind', v: [1, 2, 3], name: ['回旋', 'Curving Flight'], text: ['箭矢自己拐弯，追向对手（{n} 级）', 'Darts bend towards rivals (strength {n})'] },
+  skim: { school: 'wind', v: [18, 28, 40], name: ['掠水', 'Skimming'], text: ['滑铲时、腾空时和之后一秒，伤害 +{n}%', 'Sliding, in the air and for 1 s after: {n}% more damage'] },
+  gust: { school: 'wind', v: [15, 22, 30], name: ['乘势', 'Momentum'], text: ['折起对手后四秒，手脚都快 {n}%', 'For 4 s after folding a rival, hands and feet are {n}% faster'] },
+  wing: { school: 'wind', v: [10, 20, 32], name: ['再起', 'Second Step'], text: ['空中还能再跳一次；腾空时少受 {n}% 伤害', 'Jump once more in mid-air; {n}% less damage while airborne'] },
+  /* ---- bell: rhythm, stagger, the one shot that counts */
+  fifth: { school: 'bell', v: [6, 5, 4], name: ['第五声', 'Fifth Toll'], text: ['每命中 {n} 次，钟响一声：周围 30 点，并震晕', 'Every {n}th hit a bell tolls: 30 damage around it, and a stagger'] },
+  resonance: { school: 'bell', v: [25, 40, 55], name: ['余音', 'Resonance'], text: ['被震晕的对手多受 {n}% 伤害，也晕得更久', 'Staggered rivals take {n}% more, and stagger longer'] },
+  pitch: { school: 'bell', v: [20, 32, 46], name: ['定音', 'True Pitch'], text: ['打中面具，伤害 +{n}%', 'Hits on the mask: {n}% more damage'] },
+  longnote: { school: 'bell', v: [60, 95, 135], name: ['长鸣', 'Long Note'], text: ['静默两秒后的第一发，伤害 +{n}%', 'The first shot after 2 s of silence: {n}% more damage'] },
+  dawn: { school: 'bell', v: [1.2, 1.9, 2.7], name: ['晨钟', 'Morning Bell'], text: ['每程开场钟响，对手现形，震晕 {n} 秒', 'Each stage begins with a toll: rivals are revealed and stagger for {n} s'] },
+  jar: { school: 'bell', v: [1.6, 2.3, 3.1], name: ['金钟罩', 'Bell Jar'], text: ['气力低于四成时钟罩落下，{n} 秒不受伤（每程一次）', 'Below 40% health a bell drops over you: unhurt for {n} s, once a stage'] },
+  /* ---- paper: cranes, doubles, layers */
+  cranes: { school: 'paper', v: [0.85, 0.62, 0.44], name: ['纸鹤', 'Paper Cranes'], text: ['射击时每 {n} 秒放出一只追人的纸鹤，16 点', 'While shooting, a seeking crane leaves every {n} s, 16 damage'] },
+  thousand: { school: 'paper', v: [2, 4, 6], name: ['千羽', 'Thousand Wings'], text: ['折起一个对手，飞出 {n} 只纸鹤', 'Folding a rival sends out {n} cranes'] },
+  standin: { school: 'paper', v: [1, 2, 3], name: ['替身', 'Stand-in'], text: ['每程前 {n} 次受伤，由纸替身顶下', 'The first {n} hits of a stage are taken by a paper double'] },
+  layers: { school: 'paper', v: [24, 36, 50], name: ['叠纸', 'Layers'], text: ['每程开始叠一层纸甲，挡 {n} 点', 'Each stage begins with a layer of paper that stops {n} damage'] },
+  split: { school: 'paper', v: [22, 32, 44], name: ['裂帛', 'Torn Silk'], text: ['每发多分出一支，{n}% 伤害', 'Every shot throws off a second dart at {n}% damage'] },
+  crease: { school: 'paper', v: [20, 35, 50], name: ['厚纸', 'Heavy Paper'], text: ['气力上限 +{n}', '+{n} to full health'] }
+};
+
+/** Joint folds: need one fold of each school named in `of`; offered at most once a run each. */
+var DUOS = {
+  devil: { of: ['fire', 'wind'], name: ['火龙卷', 'Fire Devil'], text: ['火会蹿向最近的对手，烧得也更猛', 'Flames leap to the nearest rival, and burn half as hard again'], needs: 'ember' },
+  sunken: { of: ['sand', 'bell'], name: ['沉钟', 'Sunken Bell'], text: ['每次钟响，把六米内的对手拖到一处', 'Each toll drags all rivals within 6 m together'], needs: 'fifth' },
+  phoenix: { of: ['fire', 'paper'], name: ['火鹤', 'Firebirds'], text: ['纸鹤带火，每只多 10 点', 'Your cranes carry fire: 10 more damage each, and they set alight'], needs: 'cranes|thousand' },
+  kite: { of: ['wind', 'paper'], name: ['纸鸢', 'Kite'], text: ['滑铲和腾空时，纸鹤一只接一只飞出去', 'While you slide or fly, cranes leave one after another'] },
+  choir: { of: ['bell', 'paper'], name: ['和鸣', 'Choir'], text: ['每次钟响飞出两只纸鹤；纸鹤命中也算数', 'Each toll sends out two cranes, and their hits count towards the next'], needs: 'fifth' },
+  glass: { of: ['sand', 'fire'], name: ['琉璃', 'Glass'], text: ['又慢又烧着的对手脆如琉璃：打中面具或近身一击 +120%', 'Slowed and burning rivals turn to glass: hits on the mask and blows deal 120% more'], needs: 'silt+ember' },
+  simoom: { of: ['sand', 'wind'], name: ['沙暴', 'Simoom'], text: ['全速奔跑时身边起沙暴，四米内每秒 16 点', 'At a full run a storm goes with you: 16 a second within 4 m'] },
+  knell: { of: ['fire', 'bell'], name: ['丧钟', 'Knell'], text: ['气力不到两成的对手，被火或钟碰到就折起', 'Rivals below a fifth of their health fold at the touch of fire or bell'], needs: 'ember|fifth' }
+};
+
+/** Pacts: something big for something that hurts. */
+var PACTS = {
+  thin: { glyph: '薄', name: ['薄衣', 'Thin Robe'], text: ['伤害 +45%', '45% more damage'], price: ['气力上限减四成', 'Full health shrinks by two fifths'] },
+  fast: { glyph: '斋', name: ['苦行', 'The Fast'], text: ['往后学到的折法都深一层', 'Every fold you learn from now on is one deeper'], price: ['过程之间不再恢复', 'No rest between stages'] },
+  burden: { glyph: '负', name: ['负重', 'The Burden'], text: ['少受 28% 伤害', '28% less damage taken'], price: ['跑得慢一成', 'Run a tenth slower'] },
+  stake: { glyph: '注', name: ['孤注', 'All In'], text: ['射速 +35%', 'Shoot 35% faster'], price: ['装填慢四成', 'Reload 40% slower'] },
+  greed: { glyph: '贪', name: ['贪纸', 'Greed'], text: ['马上得到两道折法', 'Two folds at once'], price: ['少一次重折', 'One refold less'] },
+  dark: { glyph: '夜', name: ['夜行', 'Night Road'], text: ['打中面具，伤害 +60%', '60% more damage to the mask'], price: ['往后每程都是日蚀', 'Every stage from now on lies in eclipse'] }
+};
+
+var k;
+for (k in FOLDS) { FOLDS[k].id = k; FOLDS[k].glyph = SCHOOLS[FOLDS[k].school].glyph; }
+for (k in DUOS) { DUOS[k].id = k; DUOS[k].duo = true; }
+for (k in PACTS) { PACTS[k].id = k; PACTS[k].pact = true; }
+var FOLD_IDS = Object.keys(FOLDS), DUO_IDS = Object.keys(DUOS), PACT_IDS = Object.keys(PACTS);
+
+/** Fold, joint fold or pact by its id. */
+function get(id) { return FOLDS[id] || DUOS[id] || PACTS[id] || null; }
+
+/** The value of fold `id` at depth lv (1..3; 0: none). */
+function val(id, lv) { var f = FOLDS[id]; return f && lv > 0 ? f.v[Math.min(3, lv) - 1] : 0; }
+
+/** needs: 'a', 'a|b' (either) or 'a+b' (both) */
+function met(needs, have) {
+  if (!needs) return true;
+  if (needs.indexOf('+') > 0) return needs.split('+').every(function (n) { return have[n]; });
+  return needs.split('|').some(function (n) { return have[n]; });
+}
+
+function schoolsOf(have) {
+  var s = {}, id;
+  for (id in have) if (FOLDS[id]) s[FOLDS[id].school] = 1;
+  return s;
+}
+
+/** Joint folds that have become possible with what one has. */
+function duosFor(have) {
+  var s = schoolsOf(have);
+  return DUO_IDS.filter(function (id) { var d = DUOS[id]; return !have[id] && s[d.of[0]] && s[d.of[1]] && met(d.needs, have); });
+}
+
+/**
+ * Three cards out of one school, or out of all ('' = any). o: { deep: each card one deeper, n: how many }.
+ * Each card { id, lv, was, gold }: lv the depth it would reach, gold = it came deeper than usual. rnd() = 0..1.
+ */
+function offer(have, school, rnd, o) {
+  o = o || {};
+  var out = [], n = o.n || 3, pool = [], id, f, i, w, sum, r, duos = duosFor(have), taken = {};
+  for (id in FOLDS) {
+    f = FOLDS[id];
+    if ((have[id] || 0) >= 3 || !met(f.needs, have)) continue;
+    w = !school || f.school === school ? 1 : 0;
+    // what one already has comes up a little more often, so that a run can grow around something
+    if (w && have[id]) w = 1.25;
+    if (w) pool.push([id, w]);
+  }
+  // a joint fold turns up as the last card as soon as there is one, more often than not
+  var duo = duos.length && rnd() < 0.62 ? duos[Math.floor(rnd() * duos.length)] : '';
+  while (out.length < n - (duo ? 1 : 0) && pool.length) {
+    for (sum = 0, i = 0; i < pool.length; i++) sum += pool[i][1];
+    r = rnd() * sum;
+    for (i = 0; i < pool.length - 1 && (r -= pool[i][1]) > 0; i++);
+    id = pool.splice(i, 1)[0][0];
+    var was = have[id] || 0, up = 1 + (o.deep ? 1 : 0), gold = rnd() < 0.12 + (o.luck || 0);
+    if (gold) up++;
+    out.push({ id: id, was: was, lv: Math.min(3, was + up), gold: gold || !!o.deep });
+    taken[id] = 1;
+  }
+  if (duo) out.push({ id: duo, was: 0, lv: 1, gold: true });
+  // a school that has nothing left is filled up from the others
+  if (out.length < n && school) offer(have, '', rnd, { n: 9, deep: o.deep }).forEach(function (c) { if (out.length < n && !taken[c.id] && c.id !== duo) { taken[c.id] = 1; out.push(c); } });
+  return out;
+}
+
+/** The text of a fold at depth lv in the present language, with the number in its place. of = T.of */
+function say(id, lv, of) {
+  var f = get(id), s = f ? of(f.text) : '';
+  return f && f.v ? s.replace('{n}', String(val(id, lv))) : s;
+}
+
+module.exports = {
+  SCHOOLS: SCHOOLS, SCHOOL_IDS: SCHOOL_IDS, FOLDS: FOLDS, FOLD_IDS: FOLD_IDS, DUOS: DUOS, DUO_IDS: DUO_IDS, PACTS: PACTS, PACT_IDS: PACT_IDS,
+  get: get, val: val, met: met, offer: offer, duosFor: duosFor, schoolsOf: schoolsOf, say: say
+};
+
+}, {}];
+defs["js/crossing.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * The Crossing: one run of nine stages over three courts. This file is the run itself, without any picture or sound: which
+ * roads there are, who waits at the end of them, what one takes along. The fights are led by trek.js, the folds live in
+ * folds.js, the screens in screens4.js.
+ *
+ * A run is plain data (see begin()), so it can be stored after every decision and taken up again on another day. Everything
+ * that is left to chance comes out of run.rs, one number that travels with it: nobody gets better cards by starting again,
+ * and on the same day everybody walks the same roads in the Wind of the Day.
+ *
+ *   step 'fold'  three cards are on the table (run.cards)       step 'road'  the way forks (run.roads)
+ *   step 'fight' the stage run.at waits or is being fought      step 'end'   it is over (run.won)
+ */
+var D = require('./data');
+var F = require('./folds');
+
+var STAGES = 9, ACT = 3, LEVELS = 12;
+/** The kinds of stages. from = first stage at which a road can lead there, w = how often. */
+var KINDS = {
+  duel: { glyph: '决', name: ['对决', 'Duel'], text: ['折起一名对手', 'Fold one rival'], from: 2, w: 3 },
+  host: { glyph: '兵', name: ['纸兵', 'Paper Host'], text: ['折起整队纸兵', 'Fold the whole host of paper'], from: 1, w: 4 },
+  pair: { glyph: '双', name: ['双影', 'Two at Once'], text: ['同时应付两名对手', 'Two rivals at the same time'], from: 3, w: 2.4 },
+  vigil: { glyph: '灯', name: ['守灯', 'Vigil'], text: ['守在灯边，等它烧完', 'Stay by the lamp until it has burnt down'], from: 2, w: 2.6 },
+  flock: { glyph: '鹤', name: ['逐鹤', 'Crane Chase'], text: ['抢在对手之前，得到三只金鹤', 'Take three golden cranes before your rival does'], from: 2, w: 2 },
+  elite: { glyph: '强', name: ['劲敌', 'Strong Hand'], text: ['他也会折法', 'This one knows folds too'], from: 4, w: 2.2 },
+  warden: { glyph: '关', name: ['守关者', 'Warden'], text: ['过了这一关，才有下一程', 'Past this one lies the next court'], from: 99, w: 0 }
+};
+/** What a road pays besides rest. */
+var REWARDS = {
+  fold: { name: ['折法', 'Fold'] },                                              // of one school
+  deep: { glyph: '深', name: ['加深', 'Deepen'], text: ['把一道折法加深一层', 'Take one of your folds one step deeper'] },
+  gild: { glyph: '金', name: ['金折', 'Gilded Fold'], text: ['三道深一层的折法，任选其一', 'Choose among three folds, each one step deeper'] },
+  arms: { glyph: '器', name: ['借兵器', 'Borrowed Arms'], text: ['借一件兵器走完全程，伤害 +18%', 'Borrow a weapon for this run, 18% more damage'] },
+  tea: { glyph: '茶', name: ['一盏茶', 'Tea'], text: ['气力全满，上限 +12', 'Full health, and 12 more to the limit'] },
+  pact: { glyph: '契', name: ['契', 'Pact'], text: ['得到很多，也付出一些', 'It gives much and asks for something'] }
+};
+/** What lies over a stage; see omens.js. */
+var OMENS = {
+  sand: { glyph: '沙', name: ['沙暴', 'Sandstorm'], text: ['十步以外看不见人', 'Nobody sees further than ten paces'] },
+  eclipse: { glyph: '蚀', name: ['日蚀', 'Eclipse'], text: ['天地成墨，打中面具更痛', 'The world turns to ink; hits on the mask hurt more'] },
+  toll: { glyph: '钟', name: ['钟鸣', 'Tolling'], text: ['钟每响一次，谁也藏不住', 'With every toll nobody stays hidden'] },
+  gale: { glyph: '飙', name: ['横风', 'Crosswind'], text: ['箭矢会被吹偏', 'Darts are blown off course'] }
+};
+var OMEN_IDS = ['sand', 'eclipse', 'toll', 'gale'];
+
+/** Wind levels: each adds one thing to those before it. */
+var WINDS = [
+  ['无风。先认识这条路', 'No wind. Get to know the road'],
+  ['对手的气力多一成', 'Rivals have a tenth more health'],
+  ['每程之后歇得更少', 'You recover less between stages'],
+  ['劲敌和守关者多会一道折法', 'Strong hands and wardens know one more fold'],
+  ['纸兵跑得更快，也更多', 'The paper host is faster, and larger'],
+  ['每一段路的头一程都有天象', 'An omen lies over the first stage of every court'],
+  ['少一次重折', 'One refold less'],
+  ['对手出手更重', 'Rivals hit harder'],
+  ['守关者会多撑一章', 'Wardens hold out for one more chapter'],
+  ['三选一变成二选一', 'Two cards instead of three'],
+  ['对手的气力再多一成半', 'Another sixth more health for rivals'],
+  ['每个对手都会一道折法', 'Every rival knows a fold'],
+  ['没有重折', 'No refolds at all']
+];
+
+/* ------------------------------------------------------------------ chance */
+
+/** The next number of the run, 0 <= n < 1. */
+function roll(run) {
+  var t = run.rs = (run.rs + 0x6D2B79F5) | 0;
+  t = Math.imul ? Math.imul(t ^ (t >>> 15), 1 | t) : ((t ^ (t >>> 15)) * (1 | t)) | 0;
+  t = (t + (Math.imul ? Math.imul(t ^ (t >>> 7), 61 | t) : ((t ^ (t >>> 7)) * (61 | t)) | 0)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+function dice(run) { return function () { return roll(run); }; }
+function pick(run, list) { return list[Math.floor(roll(run) * list.length)]; }
+function between(run, lo, hi) { return lo + (hi - lo) * roll(run); }
+/** One key of `table`, chances after `weight(key)`. */
+function lot(run, keys, weight) {
+  var i, sum = 0, r;
+  for (i = 0; i < keys.length; i++) sum += weight(keys[i]);
+  r = roll(run) * sum;
+  for (i = 0; i < keys.length - 1; i++) if ((r -= weight(keys[i])) < 0) return keys[i];
+  return keys[keys.length - 1];
+}
+function shuffle(run, list) {
+  var i, j, t;
+  for (i = list.length - 1; i > 0; i--) { j = Math.floor(roll(run) * (i + 1)); t = list[i]; list[i] = list[j]; list[j] = t; }
+  return list;
+}
+
+/* --------------------------------------------------------------------- run */
+
+/**
+ * A new run. o: { seed, wind 0..12, day (number of the day for the Wind of the Day, else 0), primary: weapon taken along }
+ */
+function begin(o) {
+  var run = {
+    v: 1, seed: o.seed | 0, rs: o.seed | 0, wind: Math.max(0, Math.min(LEVELS, o.wind | 0)), day: o.day | 0,
+    stage: 1,                                          // the stage that is next or being fought, 1 .. 9
+    step: 'fold', maps: null, at: null, cards: null, roads: null, extra: 0,      // extra: cards still to be drawn after this one
+    lv: {}, hp: -1, tea: 0, refolds: 2, arms: {}, primary: o.primary || '',
+    score: 0, time: 0, kills: 0, heads: 0, hurt: 0, spent: 0, best: 0, won: false, names: {}
+  };
+  run.maps = shuffle(run, D.MAP_IDS.slice()).slice(0, STAGES / ACT);
+  while (run.maps.length < STAGES / ACT) run.maps.push(run.maps[0]);
+  run.refolds = Math.max(0, 2 - (run.wind >= 6 ? 1 : 0) - (run.wind >= 12 ? 1 : 0));
+  run.at = { kind: 'host', reward: 'fold', school: '', omen: run.wind >= 5 ? omen(run) : '' };
+  run.hp = limit(run);
+  draw(run, '', 0);
+  run.gift = 1;                                        // the cards on the table are the parting gift: afterwards the first stage begins
+  return run;
+}
+
+function omen(run) { return pick(run, OMEN_IDS); }
+function mapOf(run, stage) { return run.maps[Math.min(run.maps.length - 1, Math.floor(((stage || run.stage) - 1) / ACT))]; }
+/** Full health of the courier on this run. */
+function limit(run) { return Math.round((D.MAX_HP + run.tea + F.val('crease', run.lv.crease)) * (run.lv.thin ? 0.6 : 1)); }
+
+/* ------------------------------------------------------------------- cards */
+
+/** Three cards are laid out. deep: each one step deeper. */
+function draw(run, school, deep) {
+  run.cards = F.offer(run.lv, school, dice(run), { deep: deep || run.lv.fast ? 1 : 0, n: run.wind >= 9 ? 2 : 3, luck: run.wind * 0.004 });
+  run.step = 'fold';
+}
+
+/** Cards of the reward of the stage that has just been won. */
+function pay(run) {
+  var a = run.at, have = [], id, n = run.wind >= 9 ? 2 : 3, pool, i;
+  if (a.reward === 'deep') {
+    for (id in run.lv) if (F.FOLDS[id] && run.lv[id] < 3) have.push(id);
+    if (have.length) {
+      run.cards = shuffle(run, have).slice(0, n).map(function (f) { return { id: f, was: run.lv[f], lv: Math.min(3, run.lv[f] + (run.lv.fast ? 2 : 1)), gold: true }; });
+      run.step = 'fold';
+      return;
+    }
+  } else if (a.reward === 'arms') {
+    pool = D.WEAPON_IDS.filter(function (w) { var d = D.WEAPONS[w]; return d.slot !== 'utility' && run.arms[d.slot] !== w && w !== run.primary; });
+    shuffle(run, pool).sort(function (x, y) { return (D.WEAPONS[x].slot === 'primary' ? 0 : 1) - (D.WEAPONS[y].slot === 'primary' ? 0 : 1); });
+    run.cards = pool.slice(0, Math.max(1, n - 1)).concat(pool.filter(function (w) { return D.WEAPONS[w].slot !== 'primary'; }).slice(0, 1)).map(function (w) { return { arm: w }; });
+    run.step = 'fold';
+    return;
+  } else if (a.reward === 'tea') {
+    run.tea += 12; run.hp = limit(run); run.poured = 1;
+    fork(run);
+    return;
+  } else if (a.reward === 'pact') {
+    pool = shuffle(run, F.PACT_IDS.filter(function (p) { return !run.lv[p] && !(p === 'greed' && run.refolds < 1) && !(p === 'fast' && run.stage > 7); }));
+    if (pool.length) { run.cards = pool.slice(0, 2).map(function (p) { return { id: p, was: 0, lv: 1 }; }).concat([{ none: 1 }]); run.step = 'fold'; return; }
+  }
+  for (i = 0; i < 1; i++) draw(run, a.reward === 'fold' ? a.school : '', a.reward === 'gild');
+}
+
+/** The courier takes card i. */
+function take(run, i) {
+  var c = run.cards && run.cards[i], was, k;
+  if (!c || run.step !== 'fold') return null;
+  was = limit(run);
+  if (c.arm) { run.arms[D.WEAPONS[c.arm].slot] = c.arm; }
+  else if (c.id) {
+    run.lv[c.id] = c.lv;
+    if (c.id === 'greed') { run.refolds = Math.max(0, run.refolds - 1); run.extra += 2; }
+    k = limit(run) - was;
+    if (run.hp > 0 && k) run.hp = k > 0 ? run.hp + k : Math.max(1, Math.round(run.hp * limit(run) / was));
+  }
+  if (run.extra > 0) { run.extra--; draw(run, '', 0); return c; }
+  if (run.gift) { run.gift = 0; run.cards = null; run.step = 'fight'; run.hp = limit(run); return c; }
+  fork(run);
+  return c;
+}
+
+/* ------------------------------------------------------------------- roads */
+
+/** The stage is won: score, rest, reward. res: { hp, time, kills, heads, hurt, clean, medals (points) } */
+function clear(run, res) {
+  var par = 32 + run.stage * 2, rest = (run.wind >= 2 ? 24 : 40) * (run.lv.fast ? 0 : 1), warden = run.at.kind === 'warden', p;
+  run.kills += res.kills | 0; run.heads += res.heads | 0; run.hurt += Math.round(res.hurt || 0); run.time += res.time || 0;
+  p = { stage: 100 * run.stage, quick: Math.round(Math.max(0, par - res.time) * 6), clean: res.clean ? 150 : 0, style: res.medals | 0, warden: warden ? 400 : 0 };
+  p.sum = Math.round((p.stage + p.quick + p.clean + p.style + p.warden) * (1 + 0.15 * run.wind));
+  run.score += p.sum; run.last = p;
+  run.best = run.stage;
+  run.hp = Math.min(limit(run), Math.max(1, Math.round(res.hp)) + (warden && !run.lv.fast ? limit(run) : rest));
+  if (run.stage >= STAGES) { run.score += Math.round(Math.max(0, 600 - run.time) * 2 * (1 + 0.15 * run.wind)) + run.refolds * 200; run.step = 'end'; run.won = true; return p; }
+  pay(run);
+  return p;
+}
+
+/** The courier was folded for good. */
+function fall(run, res) {
+  run.kills += res.kills | 0; run.heads += res.heads | 0; run.time += res.time || 0; run.score += res.medals | 0;
+  run.step = 'end'; run.won = false;
+}
+
+/** The way forks: two or three roads to the next stage. */
+function fork(run) {
+  var next = run.stage + 1, warden = next % ACT === 0, n = warden ? 2 : (run.wind >= 9 ? 2 : 3), out = [], used = {}, paid = {}, i, kinds, k, r, w, act = (next - 1) / ACT | 0;
+  run.cards = null;
+  if (warden) {
+    // the wardens of the letter: the first act meets the first ones, the last act the last ones
+    w = act === 0 ? [0, 1, 2] : (act === 1 ? [3, 4, 5] : [6, 7]);
+    shuffle(run, w);
+    r = shuffle(run, ['gild', 'arms', 'gild', 'pact']);
+    for (i = 0; i < 2; i++) out.push({ kind: 'warden', who: w[i], reward: i ? (r[0] === 'gild' ? r[1] === 'gild' ? r[2] : r[1] : r[0]) : 'gild', school: '', omen: act === 2 && i ? 'eclipse' : '' });
+  } else {
+    kinds = Object.keys(KINDS).filter(function (id) { return KINDS[id].w && KINDS[id].from <= next; });
+    for (i = 0; i < n; i++) {
+      k = lot(run, kinds, function (id) { return used[id] ? 0.05 : KINDS[id].w * (id === run.at.kind ? 0.35 : 1); });
+      used[k] = 1;
+      r = reward(run, k, paid);
+      r.kind = k;
+      r.omen = roll(run) < 0.2 + 0.03 * run.wind + (run.stage > 4 ? 0.1 : 0) || (run.wind >= 5 && next % ACT === 1) ? omen(run) : '';
+      out.push(r);
+    }
+  }
+  if (run.lv.dark) for (i = 0; i < out.length; i++) out[i].omen = 'eclipse';
+  run.roads = out; run.step = 'road';
+}
+
+/** What a road pays: schools one has begun come up more often, no two roads pay the same. */
+function reward(run, kind, paid) {
+  var have = F.schoolsOf(run.lv), id, key, tries = 0, elite = kind === 'elite', next = run.stage + 1;
+  do {
+    id = elite ? 'gild' : lot(run, ['fold', 'deep', 'arms', 'tea', 'pact'], function (r) {
+      if (r === 'fold') return 6;
+      if (r === 'deep') return next > 3 ? 1.6 : 0;
+      if (r === 'arms') return next > 1 ? 1.1 : 0;
+      if (r === 'tea') return run.hp < limit(run) * 0.5 ? 2.2 : 0.6;
+      return next > 3 ? 0.9 : 0;
+    });
+    key = id;
+    var school = '';
+    if (id === 'fold') { school = lot(run, F.SCHOOL_IDS, function (s) { return have[s] ? 1.7 : 1; }); key = school; }
+  } while (paid[key] && ++tries < 12);
+  paid[key] = 1;
+  return { kind: '', reward: id, school: school, omen: '' };
+}
+
+/** Road i is taken. */
+function choose(run, i) {
+  var r = run.roads && run.roads[i];
+  if (!r || run.step !== 'road') return null;
+  run.stage++; run.at = r; run.roads = null; run.step = 'fight'; run.poured = 0;
+  return r;
+}
+
+/* ------------------------------------------------------------------- rivals */
+
+/** How strong the other side is at a stage: 0 at the first, 1 at the last. */
+function grade(run, stage) { return ((stage || run.stage) - 1) / (STAGES - 1); }
+
+function kit(run, skill, not) {
+  function one(slot) {
+    var l = D.WEAPON_IDS.filter(function (w) { var d = D.WEAPONS[w]; return d.slot === slot && !(skill < 0.3 && (d.kind === 'sniper' || d.kind === 'launcher')) && w !== not; });
+    return pick(run, l);
+  }
+  return { primary: one('primary'), secondary: one('secondary'), melee: one('melee'), utility: one('utility') };
+}
+/** Folds of a rival: n of them, all from the same school or its neighbour, each `lv` deep. */
+var THEIRS = ['silt', 'veil', 'crust', 'ember', 'tinder', 'hearth', 'tail', 'quick', 'gust', 'fifth', 'pitch', 'cranes', 'layers', 'standin', 'crease', 'split'];
+function knows(run, n, lv, wish) {
+  var out = {}, l = shuffle(run, THEIRS.slice()), i;
+  for (i = 0; wish && i < wish.length && n > 0; i++) if (!out[wish[i]]) { out[wish[i]] = lv; n--; }
+  for (i = 0; i < l.length && n > 0; i++) if (!out[l[i]]) { out[l[i]] = lv; n--; }
+  return out;
+}
+
+/** The folds that belong to each warden, in the order of the letter. */
+var WARDEN = [
+  { folds: ['tail', 'layers'], calls: 'host', omen: '' },
+  { folds: ['ember', 'silt'], calls: '', omen: 'sand' },
+  { folds: ['cranes', 'veil'], calls: '', omen: 'eclipse' },
+  { folds: ['silt', 'stance'], calls: 'host', omen: '', k: 0.9 },
+  { folds: ['tail', 'gust', 'skim'], calls: '', omen: 'gale' },
+  { folds: ['pitch', 'standin'], calls: 'host', omen: 'eclipse' },
+  { folds: ['fifth', 'resonance', 'crust'], calls: '', omen: 'toll' },
+  { folds: ['cranes', 'thousand', 'fifth'], calls: 'host', omen: 'eclipse', k: 0.7 }
+];
+
+/**
+ * Who waits at the present stage: { list: rivals, host: { n, atOnce, hp, pace, bows }, chapters }. Rolled from a copy of the
+ * number of the run, so that the same stage always brings the same people, however often it is begun.
+ */
+function foes(run) {
+  var me = { rs: (run.seed ^ (run.stage * 7919)) | 0 }, a = run.at, g = grade(run), w = run.wind, out = { list: [], host: null, chapters: 1 };
+  var hp = (1 + (w >= 1 ? 0.1 : 0) + (w >= 10 ? 0.15 : 0)), hit = (0.46 + 0.3 * g) * (w >= 7 ? 1.18 : 1), sk = -0.14 + 0.6 * g + 0.012 * w, extra = w >= 11 ? 1 : 0;
+  var n = Math.round((9 + 11 * g) * (w >= 4 ? 1.2 : 1)), names = D.BOT_NAMES;
+  function rival(o) {
+    var s = o.skill === undefined ? sk : o.skill, f = o.lv || (extra ? knows(me, extra, 1) : null);
+    out.list.push({
+      type: o.type || 'rival', name: o.name || pick(me, names), title: o.title || '', skill: s, maxHp: Math.round((o.hp || 130 + 50 * g) * hp), hitK: hit * (o.hit || 1), pace: o.pace || 1,
+      lv: f, palette: o.palette || pick(me, D.PALETTE_IDS.filter(function (p) { return !D.PALETTES[p].excl; })), loadout: o.loadout || kit(me, s, ''), warden: o.type === 'warden'
+    });
+  }
+  function host(k, atOnce, more) { return { n: Math.max(3, Math.round(n * k)), atOnce: atOnce, hp: Math.round((36 + 26 * g) * hp), pace: (0.92 + 0.12 * g) * (w >= 4 ? 1.1 : 1), hitK: hit * 0.62, bows: 0.16 + 0.2 * g, endless: !!more }; }
+  switch (a.kind) {
+    case 'pair': rival({ hp: 78 + 34 * g, hit: 0.72, skill: sk - 0.12 }); rival({ hp: 78 + 34 * g, hit: 0.72, skill: sk - 0.12 }); break;
+    case 'host': out.host = host(1, g < 0.2 ? 3 : (g < 0.6 ? 4 : 5)); break;
+    case 'vigil': out.host = host(1, g < 0.4 ? 3 : 4, true); out.need = Math.round(16 + 6 * g); break;
+    case 'flock': rival({ hp: 105 + 34 * g, hit: 0.8 }); out.need = 3; break;
+    case 'elite': rival({ type: 'elite', title: '', hp: 185 + 70 * g, skill: sk + 0.06, lv: knows(me, 2 + (w >= 3 ? 1 : 0), g > 0.6 ? 2 : 1) }); break;
+    case 'warden':
+      var c = D.STORY[a.who], k = WARDEN[a.who], act = run.stage / ACT | 0;
+      rival({ type: 'warden', name: c.warden, title: c.title, palette: c.palette, loadout: c.loadout, skill: Math.max(-0.1, sk), hp: [0, 300, 400, 540][act], hit: [0, 0.9, 0.76, 0.8][act] * (k.k || 1), lv: knows(me, k.folds.length - (act < 2 ? 1 : 0) + (w >= 3 ? 1 : 0), 1, k.folds) });
+      out.chapters = (act < 2 ? 2 : 3) + (w >= 8 ? 1 : 0); out.calls = k.calls; out.sky = k.omen;
+      out.host = k.calls ? host(0.35, 3) : null;
+      break;
+    default: rival({}); break;
+  }
+  return out;
+}
+
+/* ----------------------------------------------------------- save and resume */
+
+/** As text for the profile; '' when there is nothing left to go on with. */
+function pack(run) { return run && run.step !== 'end' ? JSON.stringify(run) : ''; }
+
+/** Back from text. Anything that does not make sense is no run. */
+function unpack(text) {
+  var r, id;
+  if (!text) return null;
+  try { r = JSON.parse(text); } catch (e) { return null; }
+  if (!r || r.v !== 1 || !(r.stage >= 1 && r.stage <= STAGES) || !Array.isArray(r.maps) || !r.at || !KINDS[r.at.kind] || !r.lv || typeof r.lv !== 'object' || !r.arms) return null;
+  for (id = 0; id < r.maps.length; id++) if (D.MAP_IDS.indexOf(r.maps[id]) < 0) return null;
+  for (id in r.lv) if (!F.get(id) || !(r.lv[id] >= 1 && r.lv[id] <= 3)) return null;
+  for (id in r.arms) if (!D.WEAPONS[r.arms[id]] || D.WEAPONS[r.arms[id]].slot !== id) return null;
+  if (r.at.kind === 'warden' && !D.STORY[r.at.who]) return null;
+  if (r.step === 'fold' ? !Array.isArray(r.cards) || !r.cards.length || !r.cards.every(known) : (r.step === 'road' ? !Array.isArray(r.roads) || !r.roads.length || !r.roads.every(road) : r.step !== 'fight')) return null;
+  if (!(r.hp > 0)) r.hp = limit(r);
+  if (!(r.wind >= 0 && r.wind <= LEVELS)) return null;
+  return r;
+}
+function known(c) { return !!c && (c.none || (c.arm && D.WEAPONS[c.arm]) || !!F.get(c.id)); }
+function road(r) { return !!r && !!KINDS[r.kind] && !!REWARDS[r.reward] && (!r.omen || !!OMENS[r.omen]) && (r.kind !== 'warden' || !!D.STORY[r.who]) && (r.reward !== 'fold' || !r.school || !!F.SCHOOLS[r.school]); }
+
+/** The seed of a day, the same for everybody. */
+function daySeed(day) { var x = (day * 2654435761) | 0; return (x ^ (x >>> 13)) | 0; }
+
+module.exports = {
+  STAGES: STAGES, ACT: ACT, LEVELS: LEVELS, KINDS: KINDS, REWARDS: REWARDS, OMENS: OMENS, OMEN_IDS: OMEN_IDS, WINDS: WINDS, WARDEN: WARDEN,
+  begin: begin, take: take, clear: clear, fall: fall, choose: choose, foes: foes, limit: limit, grade: grade, mapOf: mapOf,
+  pack: pack, unpack: unpack, daySeed: daySeed, roll: roll
+};
+
+}, {"./data":"js/data.js","./folds":"js/folds.js"}];
 defs["js/save.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -1091,9 +1589,12 @@ defs["js/save.js"] = [function (require, module, exports) {
  */
 var P = require('./platform');
 var D = require('./data');
+var C = require('./crossing');
 
 var KEY = 'shardfall_save_v1';
 var COUNTS = ['xp', 'shards', 'cores', 'capsules', 'rating', 'peak', 'matches', 'wins', 'kills', 'deaths', 'headshots', 'streak', 'bestStreak', 'tutorial', 'shardsTaken', 'coresSeen'];
+
+var CROSS = ['runs', 'wins', 'best', 'wind', 'pick', 'fast', 'score', 'day', 'dayScore', 'dayStage', 'dayTries'];
 
 var S = { d: null, dirty: false };
 
@@ -1133,6 +1634,10 @@ function defaults() {
     season: { xp: 0, claimed: 0 },        // Foldfire Book: XP and pages collected
     medals: {},                           // lifetime counts of honours
     arcade: { date: '' },                 // last day the bonus for Today's Twist was paid
+    way: '',                              // which of the two ways the lobby shows: 'crossing' or 'duel'; '' until he has chosen
+    // the Crossing: runs, records, highest wind level open and the one picked, the Wind of the Day, folds met so far, best wind per
+    // weapon (one more than the level), and the run that waits to be taken up again, as text
+    crossing: { runs: 0, wins: 0, best: 0, wind: 0, pick: 0, fast: 0, score: 0, day: 0, dayScore: 0, dayStage: 0, dayTries: 0, seen: {}, arms: {}, run: '' },
     shardsTaken: 0,
     coresSeen: 0,                         // how many seals he had when he last looked into the armoury
     settings: { sens: 0.5, autoFire: true, aimAssist: true, sfx: 0.8, music: 0.5, haptics: true, motion: true, mirror: false, btnScale: 1, quality: -1, lang: '' }      // motion false: the view does not sway, roll, shake or zoom; mirror: stick right, buttons left
@@ -1194,7 +1699,12 @@ S.load = function () {
   d.login.day = whole(d.login.day, 0, 6);
   for (i = 0; i < COUNTS.length; i++) d[COUNTS[i]] = whole(d[COUNTS[i]], 0);
   d.peak = Math.max(d.peak, d.rating);
-  counts(d.mastery); counts(d.medals);
+  counts(d.mastery); counts(d.medals); counts(d.crossing.seen); counts(d.crossing.arms);
+  m = d.crossing;
+  for (i = 0; i < CROSS.length; i++) m[CROSS[i]] = whole(m[CROSS[i]], 0);
+  m.wind = Math.min(m.wind, C.LEVELS); m.pick = Math.min(m.pick, m.wind); m.best = Math.min(m.best, C.STAGES);
+  if (m.run && !C.unpack(m.run)) m.run = '';
+  if (d.way !== 'crossing' && d.way !== 'duel') d.way = '';
   for (i = 0; i < d.daily.list.length; i++) {
     m = d.daily.list[i];
     if (kind(m) === 'object') { m.prog = whole(m.prog, 0); m.claimed = m.claimed === true; }
@@ -1521,24 +2031,103 @@ S.applyMatch = function (res) {
     if (D.WEAPONS[id]) d.mastery[id] = (d.mastery[id] || 0) + res.byWeapon[id];
   }
 
-  // daily missions
-  S.refreshDaily();
-  var stat = {
-    wins: res.won ? 1 : 0, matches: 1, rounds: res.roundsWon, kills: res.kills, headshots: res.headshots, damage: Math.round(res.damage),
-    kills_primary: res.bySlot.primary || 0, kills_secondary: res.bySlot.secondary || 0, kills_melee: res.bySlot.melee || 0,
-    utility: res.utilityUsed || 0, flawless: res.flawless || 0, shards: res.shards || 0, medals: nMedals
-  };
-  for (var i = 0; i < d.daily.list.length; i++) {
-    var m = d.daily.list[i], def = S.missionDef(m.id);
-    if (!def || m.claimed) continue;
-    var before = m.prog;
-    m.prog = Math.min(def.goal, m.prog + (stat[def.type] || 0));
-    if (m.prog !== before) out.missions.push({ def: def, before: before, after: m.prog, done: m.prog >= def.goal });
-  }
+  errands(res, nMedals, res.won ? 1 : 0, 1, res.roundsWon, out);
 
   out.ups = S.addXp(out.xp);
   out.lvlAfter = d.lvl; out.xpAfter = d.xp;
   if (d.tutorial < 2) d.tutorial++;
+  S.save();
+  return out;
+};
+
+/** What a match has done for the errands of the day. */
+function errands(res, nMedals, wins, matches, rounds, out) {
+  var d = S.d, i, m, def, before, stat = {
+    wins: wins, matches: matches, rounds: rounds, kills: res.kills, headshots: res.headshots, damage: Math.round(res.damage),
+    kills_primary: res.bySlot.primary || 0, kills_secondary: res.bySlot.secondary || 0, kills_melee: res.bySlot.melee || 0,
+    utility: res.utilityUsed || 0, flawless: res.flawless || 0, shards: res.shards || 0, medals: nMedals
+  };
+  S.refreshDaily();
+  for (i = 0; i < d.daily.list.length; i++) {
+    m = d.daily.list[i]; def = S.missionDef(m.id);
+    if (!def || m.claimed) continue;
+    before = m.prog;
+    m.prog = Math.min(def.goal, m.prog + (stat[def.type] || 0));
+    if (m.prog !== before) out.missions.push({ def: def, before: before, after: m.prog, done: m.prog >= def.goal });
+  }
+}
+
+/* ------------------------------------------------------------ the Crossing */
+
+/** The run that waits, or null. */
+S.run = function () { return C.unpack(S.d.crossing.run); };
+
+/** Stores the run after every decision; a run that is over leaves nothing behind. */
+S.keepRun = function (run) { if (S.d) { S.d.crossing.run = C.pack(run); S.save(); } };
+
+/** A fold is in the player's hands: from now on it stands in the book of folds. */
+S.sawFold = function (id) { var c = S.d && S.d.crossing; if (c) c.seen[id] = (c.seen[id] || 0) + 1; };
+
+/** Wind level of the Wind of the Day, the same for everybody. */
+S.dayWind = function () { return 1 + S.dayNumber() % 5; };
+
+/** The best score of today, and how often he set out today. */
+S.dayRecord = function () { var c = S.d.crossing, on = c.day === S.dayNumber(); return { score: on ? c.dayScore : 0, stage: on ? c.dayStage : 0, tries: on ? c.dayTries : 0 }; };
+
+/** A new run is about to begin; daily: in the Wind of the Day. The seed of a free run comes from chance. */
+S.beginRun = function (daily) {
+  var c = S.d.crossing, day = S.dayNumber(), run;
+  run = C.begin({ seed: daily ? C.daySeed(day) : Math.floor(Math.random() * 4294967296) | 0, wind: daily ? S.dayWind() : c.pick, day: daily ? day : 0, primary: S.d.loadout.primary });
+  if (daily) { if (c.day !== day) { c.day = day; c.dayScore = c.dayStage = c.dayTries = 0; } c.dayTries++; }
+  c.runs++;
+  S.keepRun(run);
+  return run;
+};
+
+/** The player lays the stored run down for good: how far he came still counts. */
+S.dropRun = function () {
+  var c = S.d.crossing, run = S.run();
+  if (run) {
+    c.best = Math.max(c.best, run.best); c.score = Math.max(c.score, run.score);
+    if (run.day && run.day === c.day && run.score > c.dayScore) { c.dayScore = run.score; c.dayStage = run.best; }
+  }
+  c.run = ''; S.save();
+};
+
+/**
+ * After every court of a run, also when the player leaves in the middle: stages won since the last time are paid at once. When the run is
+ * over the records are kept. res as in applyMatch, res.crossing = { run, over, won, paper: soldiers among the defeats }.
+ */
+S.applyCrossing = function (res) {
+  var d = S.d, c = d.crossing, k = res.crossing, run = k.run, out = { xp: 0, shards: 0, ups: [], missions: [], lvlBefore: d.lvl, xpBefore: d.xp, wind: 0, record: false, fastest: false, arm: false, day: false }, st, mid, n = 0, id, paper = k.paper || 0, gate = 0, paid = run.paid || 0, first = paid;
+  for (st = paid + 1; st <= run.best; st++) {
+    out.xp += 40 + 12 * st + (st % C.ACT === 0 ? 60 : 0); out.shards += 8 + 3 * st;
+    if (st % C.ACT === 0) gate++;
+  }
+  run.paid = Math.max(paid, run.best);
+  out.xp = Math.round(out.xp * (1 + 0.05 * run.wind)) + Math.min(120, res.medalXp || 0);
+  if (k.won) { out.xp += 150; out.shards += 80 + 10 * run.wind; }
+  for (mid in (res.medals || {})) if (D.MEDALS[mid]) { d.medals[mid] = (d.medals[mid] || 0) + res.medals[mid]; n += res.medals[mid]; }
+  d.shardsTaken += res.shards || 0;
+  d.kills += Math.max(0, res.kills - paper); d.headshots += res.headshots;
+  for (id in res.byWeapon) if (D.WEAPONS[id]) d.mastery[id] = (d.mastery[id] || 0) + Math.ceil(res.byWeapon[id] / 2);
+  errands(res, n, gate, k.over ? 1 : 0, run.best - first, out);
+  if (k.over) {
+    d.matches++;
+    if (!k.won) d.deaths++; else { d.wins++; c.wins++; }
+    if (k.won && !run.day && run.wind >= c.wind && c.wind < C.LEVELS) { c.wind = run.wind + 1; c.pick = c.wind; out.wind = c.wind; }
+    if (run.best > c.best) { c.best = run.best; out.record = true; }
+    if (run.score > c.score) { out.record = c.score > 0; c.score = run.score; }
+    if (k.won && (!c.fast || run.time < c.fast)) { out.fastest = c.fast > 0; c.fast = Math.max(1, Math.round(run.time)); }
+    if (k.won && run.primary && run.wind + 1 > (c.arms[run.primary] || 0)) { c.arms[run.primary] = run.wind + 1; out.arm = true; }
+    if (run.day && run.day === c.day && run.score > c.dayScore) { out.day = c.dayScore > 0; c.dayScore = run.score; c.dayStage = run.best; }
+    c.run = '';
+  } else c.run = C.pack(run);
+  d.shards += out.shards;
+  out.ups = S.addXp(out.xp);
+  out.lvlAfter = d.lvl; out.xpAfter = d.xp;
+  if (d.tutorial < 2) d.tutorial = 2;
+  run.xp = (run.xp || 0) + out.xp; run.dust = (run.dust || 0) + out.shards;
   S.save();
   return out;
 };
@@ -1549,7 +2138,7 @@ S.dayNumber = function () { return dayNumber(today()); };
 
 module.exports = S;
 
-}, {"./platform":"js/platform.js","./data":"js/data.js"}];
+}, {"./platform":"js/platform.js","./data":"js/data.js","./crossing":"js/crossing.js"}];
 defs["js/i18n.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -1570,20 +2159,20 @@ var ZH = {
 
   /* ---- lobby */
   'Play': '出发',
-  'Duel': '单挑', 'Doubles': '双人', 'Trios': '三人', "Today's Twist": '今日奇局', 'The Letter of Eight Folds': '八折信',
+  'Duel': '单挑', 'Doubles': '双人', 'Trios': '三人', 'The Crossing': '远行', 'Paper soldier': '纸兵', "Today's Twist": '今日奇局', 'The Letter of Eight Folds': '八折信',
   'Ranked': '排位', 'Casual': '切磋',
   'Results change your renown': '胜负会影响名望',
   'Your renown stays as it is': '名望不会变化',
   'The first duel is not ranked': '第一场不计名望',
   'Next step at {n}': '名望满 {n} 升阶',
   'The highest tally': '已是最高一阶',
-  'Welcome, courier. Play one duel to get the feel of it.': '信使，欢迎。先去打一场，找找手感。',
-  'AI rivals': '电脑对手',
+ 
+ 
   'Level {n}': '{n} 级', 'XP': '经验', 'renown': '名望',
-  'Wins': '胜场', 'Folds per loss': '胜负比', 'Best streak': '最长连胜',
-  'The Letter': '八折信', 'A fold is open': '这一折，拆开了', 'All eight folds are open': '八折全开', 'Delivered': '已送达',
-  'Foldfire Book': '折火册', 'Armoury': '兵器架', 'Attire': '行装', 'Errands': '今日差事', 'Cases': '漆匣', 'Lacquer Cases': '漆匣',
-  'Settings': '设置', 'Guide': '指南', 'Credits': '致谢', 'Privacy': '隐私', 'Unwrapping the weapons...': '兵器正在拆封……',
+ 
+  'The Letter': '八折信', 'A fold is open': '这一折，拆开了', 'Delivered': '已送达',
+  'Foldfire Book': '折火册', 'Book of Folds': '折谱', 'Armoury': '兵器架', 'Attire': '行装', 'Errands': '今日差事', 'Cases': '漆匣', 'Lacquer Cases': '漆匣',
+  'Settings': '设置', 'Credits': '致谢', 'Privacy': '隐私', 'Unwrapping the weapons...': '兵器正在拆封……',
   '{n} to collect': '{n} 件待领取',
   "Maker's Seals unlock weapons. Levels, gifts, the book and the story bring them.": '匠印用来解锁兵器，升级、小礼、折火册和故事中都能获得。',
   'Stardust buys lacquer cases and robe dyes.': '星屑可以换漆匣和袍色。',
@@ -1840,6 +2429,7 @@ var FRAME = J([
   '#define REFK uF[8].w',           // mirror strength, 0 = no mirror this frame
   '#define RECT uF[9]',             // macro map: x0, z0, 1 / width, 1 / depth
   '#define GRADE uF[10]',           // saturation, contrast (used here only without post-processing), mirror lod scale
+  '#define OMEN uF[10].w',          // sand in the air 0 .. 1, or the ink of an eclipse 0 .. -1
   '#define GTINT uF[11].rgb',
   '#define NOCC uF[11].w',
   '#define BOXA uF[12]',            // room around the cube's capture point, for reflections that stay in place
@@ -1900,7 +2490,9 @@ var COLOR = J([
   '  float mask = clamp((over - 1.35) * 0.22 + glow, 0.0, 1.0);',
   '  vec3 s = tone(c);',
   '#ifdef GRADING',
-  '  s = mix(vec3(dot(s, vec3(0.299, 0.587, 0.114))), s, GRADE.x);',
+  '  float gl = dot(s, vec3(0.299, 0.587, 0.114));',
+  '  s = mix(s, vec3(gl) * vec3(1.05, 1.0, 0.91), clamp((s.b - s.r) * 2.4, 0.0, 0.9));',
+  '  s = mix(vec3(gl), s, max(GRADE.x, OMEN < 0.0 ? smoothstep(0.1, 0.3, s.r - max(s.g, s.b)) : 0.0));',
   '  s = ((s - 0.5) * GRADE.y + 0.5) * GTINT;',
   '#endif',
   '  return vec4(s, mix(1.0, mask, OUTA));',
@@ -2535,7 +3127,10 @@ function sky(o, dev) {
     // below the panorama the air closes in
     c.push(o.simple ? '  col = mix(col, FOGC, smoothstep(1.0, 1.35, v));' : '  s = mix(s, tone(FOGC), smoothstep(1.0, 1.35, v));');
     if (!o.simple) c.push('  s = mix(s, tone(uS[1].rgb), disc * step(0.001, uS[1].r + uS[1].g + uS[1].b));',
-      '#ifdef GRADING', '  s = mix(vec3(dot(s, vec3(0.299, 0.587, 0.114))), s, GRADE.x);', '  s = ((s - 0.5) * GRADE.y + 0.5) * GTINT;', '#endif',
+      '  if (OMEN > 0.0) { s = mix(s, tone(mix(FOGC, FOGS, pow(sd, 12.0))), smoothstep(0.0, 0.6, OMEN)); mask *= 1.0 - OMEN; }',
+      // the eclipse: a black sun, larger than any sun, in a ring of white fire
+      '  else if (OMEN < 0.0) { float q = length(d - SUN), e = -OMEN; s = mix(s, vec3(0.86) + s * 0.1, e * 0.75 * smoothstep(-0.05, 0.25, d.y)); s += e * 0.55 * exp(-max(q - 0.085, 0.0) * 16.0); s *= 1.0 - e * (1.0 - smoothstep(0.082, 0.0855, q)); mask = e * exp(-abs(q - 0.088) * 90.0); }',
+      '#ifdef GRADING', '  float gl = dot(s, vec3(0.299, 0.587, 0.114));', '  s = mix(s, vec3(gl) * vec3(1.05, 1.0, 0.91), clamp((s.b - s.r) * 2.4, 0.0, 0.9));', '  s = mix(vec3(gl), s, GRADE.x);', '  s = ((s - 0.5) * GRADE.y + 0.5) * GTINT;', '#endif',
       '  gl_FragColor = vec4(s, mix(1.0, clamp(mask, 0.0, 1.0), OUTA));');
   } else {
     // uS: zenith, clouds | horizon, stars | below, detail | disc | cloud colour, time
@@ -2545,7 +3140,7 @@ function sky(o, dev) {
       '  float disc = smoothstep(0.9988, 0.9994, sd), halo = pow(sd, 90.0);',
       '  col += uS[3].rgb * (' + (o.simple ? '' : 'disc * 6.0 + ') + 'halo * 0.6 + pow(sd, 8.0) * 0.2);',
       '  mask = disc + halo * 0.2;');
-    if (!o.simple) c.push('  if (uS[2].w > 0.5) {',
+    if (!o.simple) c.push('  if (OMEN > 0.0) col = mix(col, mix(FOGC, FOGS, pow(sd, 12.0)), smoothstep(0.0, 0.6, OMEN));', '  if (uS[2].w > 0.5) {',
       '    if (uS[0].w > 0.0 && h > -0.02) {',
       '      vec2 uv = d.xz / (h + 0.32) * 1.6 + vec2(TIME * 0.012, TIME * 0.004);',
       '      float n = noise(uv) * 0.55 + noise(uv * 2.3 + 7.0) * 0.27 + noise(uv * 5.1 + 19.0) * 0.12 + noise(uv * 11.3 + 3.0) * 0.06;',
@@ -2617,8 +3212,10 @@ function final(o, dev) {
   var c = [head({ nolod: 1 }, dev), 'varying vec2 vUV;', 'uniform sampler2D tA;'];
   if (o.bloom) c.push('uniform sampler2D tN;', 'uniform sampler2D tL;');
   c.push('uniform vec4 uX;',       // texel, bloom strength, time
-    'uniform vec4 uG[4];',         // sat, contrast, vignette, grain | tint, wide bloom | chroma, desaturate, blur, iris | colour towards the edge
-    'float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }');
+    'uniform vec4 uG[6];',         // sat, contrast, vignette, grain | tint, wide bloom | chroma, desaturate, blur, iris | colour towards the edge | cool, ink, sand, time | colour of sand, toe
+    'float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }',
+    'float h1(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 4372.17); }',
+    'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + vec2(1.0, 1.0)), f.x), f.y); }');
   if (o.fxaa) c.push('vec3 aa(vec2 uv) {', '  vec2 t = uX.xy;', '  vec3 cM = texture2D(tA, uv).rgb;',
     '  float nw = luma(texture2D(tA, uv + vec2(-1.0, -1.0) * t).rgb), ne = luma(texture2D(tA, uv + vec2(1.0, -1.0) * t).rgb);',
     '  float sw = luma(texture2D(tA, uv + vec2(-1.0, 1.0) * t).rgb), se = luma(texture2D(tA, uv + vec2(1.0, 1.0) * t).rgb), m = luma(cM);',
@@ -2640,6 +3237,19 @@ function final(o, dev) {
     '  col = 1.0 - (1.0 - col) * (1.0 - min(bl * uX.z, vec3(1.0)));');
   // the iris lifts or lowers the midtones; black and white stay where they are
   c.push('  col = clamp(col, 0.0, 1.0); col = col * uG[2].w / (1.0 + (uG[2].w - 1.0) * col);',
+    // no blue in this world: skies turn to milk and brass, cold shade to ash. Warm colours are left alone
+    '  col = mix(col, vec3(luma(col)) * vec3(1.05, 1.0, 0.91), clamp((col.b - col.r) * 2.4 + max(col.b - col.g, 0.0) * 1.7, 0.0, 1.0) * uG[4].x);',
+    // a little more depth in the shade, highlights roll off
+    '  col = mix(col, col * col * (3.0 - 2.0 * col), uG[5].w);',
+    // sand in the air drives across the picture in long streaks, denser away from the middle, so that the sights stay usable
+    '  if (uG[4].z > 0.003) {', '    float t = uG[4].w, n = vn(vec2(uv.x * 2.2 - t * 1.3, uv.y * 5.0 + t * 0.12)) * 0.55 + vn(vec2(uv.x * 7.0 - t * 3.6, uv.y * 21.0)) * 0.45;',
+    '    col = mix(col, uG[5].rgb * (0.38 + 0.85 * n), uG[4].z * clamp(0.12 + 0.75 * n * smoothstep(0.02, 0.5, length(c)), 0.0, 0.8));', '    col *= 1.0 - uG[4].z * 0.35 * smoothstep(0.25, 0.8, length(c));', '  }',
+    // the eclipse: brush and ink on paper; cinnabar is the only colour that stays
+    '  if (uG[4].y > 0.003) {', '    float y = luma(col), rd = smoothstep(0.56, 0.72, 1.0 - max(col.g, col.b) / max(col.r, 0.01)) * smoothstep(0.10, 0.24, col.r);',
+    '    vec2 t = uX.xy * 1.2;', '    float ex = luma(texture2D(tA, uv + vec2(t.x, 0.0)).rgb) - luma(texture2D(tA, uv - vec2(t.x, 0.0)).rgb), ey = luma(texture2D(tA, uv + vec2(0.0, t.y)).rgb) - luma(texture2D(tA, uv - vec2(0.0, t.y)).rgb);',
+    '    float ln = clamp((abs(ex) + abs(ey)) * 2.6 - 0.10, 0.0, 0.8), w = smoothstep(0.02, 0.62, y);', '    w = mix(w, floor(w * 5.0 + 0.5) * 0.2, 0.35) * (0.93 + 0.14 * vn(uv * vec2(260.0, 150.0)));',
+    '    vec3 k = mix(vec3(0.055, 0.052, 0.055), vec3(0.905, 0.885, 0.84), clamp(w * (1.0 - ln), 0.0, 1.0));',
+    '    k = mix(k, vec3(0.80, 0.20, 0.11) * (0.35 + 1.05 * y / max(0.30, 0.0)), rd * 0.95);', '    col = mix(col, k, uG[4].y);', '  }',
     '  col = mix(vec3(luma(col)), col, uG[0].x * (1.0 - uG[2].y));',
     '  col = ((col - 0.5) * uG[0].y + 0.5) * uG[1].rgb;',
     '  float edge = length(c * vec2(1.0, 0.82)) * 1.42;',
@@ -4725,7 +5335,7 @@ function envOf(e) {
   return {
     sunDir: unit(def(e.sunDir, [0.45, 0.75, 0.35])), sunCol: def(e.sunCol, [1.6, 1.5, 1.3]), sky: sky, ground: def(e.ground, [0.22, 0.21, 0.2]), exposure: def(e.exposure, 1),
     fog: { col: def(f.col, sky), sunCol: def(f.sunCol, def(f.col, sky)), den: def(f.den, 0.004), h0: def(f.h0, 0), hf: def(f.hf, 0.05), max: def(f.max, 1) },
-    grade: { sat: def(g.sat, 1), con: def(g.con, 1), tint: def(g.tint, [1, 1, 1]), vig: def(g.vig, 0.18), grain: def(g.grain, 0.008), bloom: def(g.bloom, 0.6) },
+    grade: { sat: def(g.sat, 1), con: def(g.con, 1), tint: def(g.tint, [1, 1, 1]), vig: def(g.vig, 0.18), grain: def(g.grain, 0.008), bloom: def(g.bloom, 0.6), cool: def(g.cool, 0.9), toe: def(g.toe, 0.25) },
     wind: def(e.wind, [2.4, 1.2]).slice(0), adapt: def(e.adapt, 1)
   };
 }
@@ -5981,7 +6591,9 @@ function Renderer(gl, P) {
   this.probeOn = false; this.probeCol = [0, 0, 0];
 
   // uniform blocks and scratch
-  this.F = new Float32Array(64); this.FV = new Float32Array(16); this.G = new Float32Array(16);
+  this.F = new Float32Array(64); this.FV = new Float32Array(16); this.G = new Float32Array(24);
+  this._sand = this._ink = 0;
+  this.omen = { sand: 0, ink: 0 };                             // what lies over the court, 0 .. 1; see omens.js
   this.Ls = new Float32Array(MAX_L * 8); this.Ln = 0;
   this._w = new Float32Array(MAX_L);
   this._vp = m4.create(); this._shVP = m4.create(); this._shLV = m4.create(); this._stLV = null;
@@ -6827,7 +7439,7 @@ Renderer.prototype._block = function (ex, ey, ez, w, h, post) {
   F[20] = this.time % 1000; F[21] = post ? 1 : 0; F[22] = this.Ln; F[23] = f.max;
   F[32] = 1 / w; F[33] = 1 / h; F[34] = 0; F[35] = 0;
   F[36] = r[0]; F[37] = r[1]; F[38] = 1 / (r[2] - r[0]); F[39] = 1 / (r[3] - r[1]);
-  F[40] = g.sat; F[41] = g.con; F[42] = 0; F[43] = 0;
+  F[40] = g.sat * (sc.calm ? 1 - this._ink * 0.96 : 1); F[41] = g.con; F[42] = 0; F[43] = sc.calm ? this._sand - this._ink : 0;
   F[47] = this.occCount;
   for (i = 0; i < 3; i++) {
     F[44 + i] = g.tint[i]; F[48 + i] = sc.room[i]; F[52 + i] = sc.room[3 + i]; F[56 + i] = sc.eye[i]; F[60 + i] = e.sky[i];
@@ -6840,6 +7452,27 @@ Renderer.prototype._block = function (ex, ey, ez, w, h, post) {
   this._breeze();
   this._pass++;
 };
+
+/**
+ * An omen changes the air and the light of the court; everything else reads them from the scene as always. The still air is kept
+ * beside it and comes back with the last grain. A court without an omen costs one comparison.
+ */
+Renderer.prototype._omens = function (sc) {
+  var e = sc.env, f = e.fog, k = this._sand = sc.files || sc.world ? this.omen.sand : 0, i, c, d = this._ink = sc.files || sc.world ? this.omen.ink : 0, m = Math.max(k, d), b = sc.calm, s, l;
+  if (!m && !b) return;
+  if (!b) b = sc.calm = { col: f.col.slice(0), sunCol: f.sunCol.slice(0), den: f.den, hf: f.hf, max: f.max, sun: e.sunCol.slice(0), own: [f.col, f.sunCol, e.sunCol] };
+  if (!m) { f.col = b.own[0]; f.sunCol = b.own[1]; e.sunCol = b.own[2]; f.den = b.den; f.hf = b.hf; f.max = b.max; sc.calm = null; return; }
+  if (!this._air) this._air = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  c = this._air; s = 0.42 / e.exposure; l = 1 - 0.72 * k - 0.45 * d;
+  for (i = 0; i < 3; i++) {
+    c[0][i] = b.col[i] + (SANDY[i] * s - b.col[i]) * k; c[1][i] = b.sunCol[i] + (SANDY[i] * s * 1.7 - b.sunCol[i]) * k;
+    c[2][i] = b.sun[i] * l;
+  }
+  f.col = c[0]; f.sunCol = c[1]; e.sunCol = c[2];
+  // eleven metres: a figure is a shadow; six: one sees whom one faces
+  f.den = b.den + (0.15 - b.den) * k * k + 0.006 * d; f.hf = b.hf * (1 - k) + 0.012 * k; f.max = b.max + (1 - b.max) * k;
+};
+var SANDY = [0.72, 0.39, 0.17];
 
 /** A material's sway is given in metres for a breeze of 3 m/s. */
 Renderer.prototype._breeze = function () {
@@ -7407,6 +8040,7 @@ Renderer.prototype.render = function (cam, opts) {
   var post = !opts.noPost && this._ensurePost(Math.max(2, Math.round(cw * this.res)), Math.max(2, Math.round(ch * this.res)));
   if (post) { w = this.postW; h = this.postH; }
   sc.tick(this.time);
+  this._omens(sc);
   this._breeze();                       // before the shadows: they sway with their cloth
   this._adapt(p);
   frustum(this._view, cam.viewProj);
@@ -7609,6 +8243,8 @@ Renderer.prototype._postChain = function (cw, ch) {
   G[4] = g.tint[0]; G[5] = g.tint[1]; G[6] = g.tint[2]; G[7] = wide ? 0.85 : 0;
   G[8] = fx.chroma; G[9] = fx.desat; G[10] = fx.blur; G[11] = this.iris;
   G[12] = fx.tint[0]; G[13] = fx.tint[1]; G[14] = fx.tint[2]; G[15] = fx.tint[3];
+  G[16] = g.cool; G[17] = this._ink; G[18] = this._sand; G[19] = this.time % 600;
+  G[20] = 0.86; G[21] = 0.58; G[22] = 0.33; G[23] = g.toe;
   gl.uniform4fv(F.u.uG, G);
   this._full();
   gl.depthMask(true);
@@ -8564,13 +9200,7 @@ UI.prototype.brush = function (name, x, y, w, h, col, a, c2) {
 /** Dividing rule with a folded lozenge in the middle, centred on cx. */
 UI.prototype.rule = function (cx, y, w, col, a) {
   if (a === undefined) a = 1;
-  if (!this.inkOn) { this.fade(cx - w / 2, y - 0.4, w / 2, 0.8, col, 0, a); this.fade(cx, y - 0.4, w / 2, 0.8, col, a, 0); return; }
-  var r = INK.r.hair, m = 34, k = 0.5, hw = m * k / 2, hh = r[3] * k / 2, side = (r[2] - m) / 2;
-  var v0 = r[1] / AH, v1 = (r[1] + r[3]) / AH, u0 = r[0] / AW, u1 = (r[0] + side) / AW, u2 = (r[0] + side + m) / AW, u3 = (r[0] + r[2]) / AW;
-  this._setTex(this.atlasTex);
-  this._q(cx - w / 2, y - hh, cx - hw, y - hh, cx - hw, y + hh, cx - w / 2, y + hh, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u0, v0, u1, v1);
-  this._q(cx - hw, y - hh, cx + hw, y - hh, cx + hw, y + hh, cx - hw, y + hh, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u1, v0, u2, v1);
-  this._q(cx + hw, y - hh, cx + w / 2, y - hh, cx + w / 2, y + hh, cx + hw, y + hh, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u2, v0, u3, v1);
+  this.fade(cx - w / 2, y - 0.4, w / 2, 0.8, col, 0, a * 0.8); this.fade(cx, y - 0.4, w / 2, 0.8, col, a * 0.8, 0);
 };
 
 /** Thin gilt frame just inside a rectangle, with folded corners. */
@@ -8913,46 +9543,53 @@ UI.prototype._press = function (x, y, w, h, tight, snd) {
 /* --------------------------------------------------------------- widgets */
 
 var COL = {
-  // on paper
-  paper: 0xf0dfc2, paper2: 0xe2cba6, ink: 0x241a13, soft: 0x5d4836, faint: 0x8d745a, line: 0x8a6a45,
-  red: 0xa92b1d, redHi: 0xc64330, redLo: 0x7d1d14, gold: 0xa87b2e, green: 0x4a6b4c, blue: 0x35507c,
+  // on stone: bone for what is said, sand for what is said quietly. `ink` is the colour of the letters, whatever they stand on
+  paper: 0x1f1813, paper2: 0x130f0c, ink: 0xf2e8d6, soft: 0xb7a78d, faint: 0x80715c, line: 0xb9a582,
+  red: 0xd2492f, redHi: 0xe25c3e, redLo: 0x8e2a1a, gold: 0xd9b06a, green: 0xa9b98a, blue: 0xb7a78d,
   // on dark ground
-  night: 0x15172a, dusk: 0x262238, text: 0xf8eedb, dim: 0xcdbd9f, mute: 0x9b8b72, leaf: 0xe3bf72, leaf2: 0xb98a3a, jade: 0x9fcfb4, rose: 0xf08a72,
-  // sides: celadon with you, vermilion against you
-  ally: 0x9ad8c6, enemy: 0xff7a5c
+  night: 0x100c0a, dusk: 0x1c1511, text: 0xf5ecdb, dim: 0xc4b498, mute: 0x8f8069, leaf: 0xdcb878, leaf2: 0xa98d5c, jade: 0xb9c79b, rose: 0xe98a6c,
+  // sides: bone with you, cinnabar against you
+  ally: 0xe9dcbc, enemy: 0xff7350
 };
 UI.COL = COL;
-var SHADOW = { r: 5, a: 0.34, soft: 7 };
+var SHADOW = { r: 2, a: 0.30, soft: 10 }, EDGE = { a: 0.30, a2: 0 }, SLAB = { a: 0.80, a2: 0.66, c2: 0x0f0b09, r: 1 };
 
-/** A sheet of paper. o: { a, col, c2, frame: false for none, gold: frame colour, corner, shadow: false, deckle } */
+/**
+ * A slab: dark warm stone that lets the picture through a little; light falls on its upper edge from the left and is gone
+ * before it reaches the other side. o: { a: how solid, col, c2, frame: false = no light on the edge, shadow: false }
+ */
 UI.prototype.sheet = function (x, y, w, h, o) {
   o = o || NONE;
-  if (o.shadow !== false) this.rect(x - 2, y + 3, w + 4, h + 3, 0x0b0705, SHADOW);
-  this.fibre(x, y, w, h, o.col === undefined ? COL.paper : o.col, { a: o.a, c2: o.c2 === undefined ? COL.paper2 : o.c2, deckle: o.deckle === undefined ? 2.4 : o.deckle, r: 1.5 });
-  if (o.frame !== false) this.frame(x, y, w, h, o.gold === undefined ? COL.leaf2 : o.gold, 0.8, 5, o.corner);
+  var a = o.a === undefined ? 1 : o.a;
+  if (o.shadow !== false) this.rect(x, y + 4, w, h, 0x050302, SHADOW);
+  SLAB.a = 0.84 * a; SLAB.a2 = 0.72 * a; SLAB.c2 = o.c2 === undefined ? COL.paper2 : o.c2;
+  this.rect(x, y, w, h, o.col === undefined ? COL.paper : o.col, SLAB);
+  if (o.frame !== false) { this.fade(x, y, w, 0.9, 0xf3dfba, 0.55 * a, 0.05 * a); this.fade(x, y + 0.9, w * 0.6, Math.min(26, h * 0.4), 0xf3dfba, 0.035 * a, 0); }
 };
 
-/** A small slip of paper for list rows and cards. o: { sel, dim, a, col, held: a finger rests on it } */
+/** One row or card of a list: hardly more than a breath on the stone; the chosen one is lit and carries a line of cinnabar. o: { sel, dim, a, col, held } */
 UI.prototype.slip = function (x, y, w, h, o) {
   o = o || NONE;
-  var sel = !!o.sel;
-  this.rect(x + 0.5, y + 1.6, w, h, 0x1a0f08, { r: 2, a: o.dim ? 0.12 : 0.26, soft: 2.2 });
-  this.fibre(x, y, w, h, o.col !== undefined ? o.col : (sel ? 0xfbefd8 : (o.dim ? 0xd6c19c : 0xf0dfc1)), { a: o.a === undefined ? (o.dim ? 0.72 : 1) : o.a, c2: o.c2, deckle: 1.1, r: 1.5 });
-  if (o.held) this.rect(x, y, w, h, 0x8a6a45, FELT);
-  if (sel) this.rect(x + 1, y + 1, w - 2, h - 2, COL.red, { stroke: 1.3, a: 0.95, r: 1.5 });
+  var sel = !!o.sel, a = o.a === undefined ? 1 : o.a;
+  if (o.col !== undefined) this.rect(x, y, w, h, o.col, { a: a, r: 1 });
+  else this.rect(x, y, w, h, 0xf0dcb8, { a: (sel ? 0.15 : (o.dim ? 0.025 : 0.06)) * a, a2: (sel ? 0.07 : (o.dim ? 0.02 : 0.04)) * a, r: 1 });
+  if (o.held) this.rect(x, y, w, h, 0xf0dcb8, FELT);
+  this.fade(x, y + h - 0.7, w, 0.7, 0xe8d3a8, (o.dim ? 0.10 : 0.24) * a, 0.03 * a);
+  if (sel) this.rect(x, y, 2.4, h, COL.red, { a: a });
 };
 
 /** Dark translucent wash for text over the 3D view. */
 UI.prototype.ink = function (x, y, w, h, a, o) {
-  this.fibre(x, y, w, h, o && o.col !== undefined ? o.col : 0x17110e, { a: a === undefined ? 0.5 : a, soft: o && o.soft !== undefined ? o.soft : 3, deckle: 4, r: o && o.r !== undefined ? o.r : 4 });
+  this.rect(x, y, w, h, o && o.col !== undefined ? o.col : 0x120d0a, { a: a === undefined ? 0.5 : a, soft: o && o.soft !== undefined ? o.soft : 6, r: o && o.r !== undefined ? o.r : 4 });
 };
 
-/** General panel: dark lacquer with a gold hairline. */
+/** General panel: the slab again, thinner. */
 UI.prototype.panel = function (x, y, w, h, o) {
   o = o || NONE;
-  if (o.shadow !== false) this.rect(x - 2, y + 2, w + 4, h + 3, 0x050305, SHADOW);
-  this.fibre(x, y, w, h, o.col === undefined ? 0x2a2027 : o.col, { a: o.a === undefined ? 0.9 : o.a, c2: o.c2 === undefined ? 0x1b151c : o.c2, deckle: 0.8, r: o.r === undefined ? 3 : o.r });
-  this.rect(x + 3, y + 3, w - 6, h - 6, o.line === undefined ? COL.leaf2 : o.line, { stroke: 0.7, a: o.la === undefined ? 0.55 : o.la, r: 2 });
+  var a = o.a === undefined ? 0.9 : o.a;
+  if (o.shadow !== false) this.rect(x, y + 4, w, h, 0x050302, SHADOW);
+  this.rect(x, y, w, h, o.col === undefined ? 0x1a1410 : o.col, { a: a * 0.86, c2: o.c2 === undefined ? 0x0f0b09 : o.c2, a2: a * 0.72, r: 1 });
+  this.fade(x, y, w, 0.9, 0xf3dfba, 0.4 * (o.la === undefined ? 1 : o.la), 0.04);
 };
 
 /** In English the stamps that say something carry a picture: received, new, a fold, mine. */
@@ -8990,21 +9627,21 @@ UI.prototype.label = function (str, icon, cx, cy, size, col, st, maxW, a, icol, 
 UI.prototype.button = function (x, y, w, h, o) {
   o = o || NONE;
   var dis = !!o.dis, held = !dis && this._down(x, y, w, h, o.tight), kind = o.kind || 'red';
-  var col = kind === 'gold' ? 0xd2a24a : (kind === 'ink' ? 0x3a2c25 : COL.red), c2 = kind === 'gold' ? 0xb07f30 : (kind === 'ink' ? 0x241a16 : 0x8d2217);
-  var tcol = kind === 'gold' ? 0x2a1a0c : 0xfcefd9;
-  if (o.col !== undefined) { col = o.col; c2 = this._shade(col, 0.78); }
+  var col = kind === 'gold' ? 0xcfa964 : (kind === 'ink' ? 0x33281f : 0xb93c25), c2 = kind === 'gold' ? 0xa98144 : (kind === 'ink' ? 0x1f1812 : 0x8a2716);
+  var tcol = kind === 'gold' ? 0x1d130a : 0xfdf3e2;
+  if (o.col !== undefined) { col = o.col; c2 = this._shade(col, 0.72); }
   if (o.tcol !== undefined) tcol = o.tcol;
-  if (dis) { col = 0x9c8b74; c2 = 0x8b7a64; tcol = 0xe9dcc4; }
-  if (held) { col = this._shade(col, 0.82); c2 = this._shade(c2, 0.82); }
-  var a = o.a === undefined ? 1 : o.a, d = held ? 1 : 0, ox = Math.min(7, h * 0.13), oy = h * 0.13;
-  var cx = x + w / 2, cy = y + h / 2 + d;
-  // the stroke overshoots the touch area a little, as a real one would
-  if (!dis) this.brush(w > h * 5 ? 'plate' : 'block', x - ox + 1, y - oy + 2.2 + d, w + ox * 2, h + oy * 2, 0x1c0b06, 0.30 * a);
-  this.brush(w > h * 5 ? 'plate' : 'block', x - ox, y - oy + d, w + ox * 2, h + oy * 2, col, (dis ? 0.75 : 1) * a, c2);
-  var size = o.size || Math.min(19, h * 0.42), st = o.st === undefined ? 2 : o.st;
-  if (o.label) this.label(o.label, o.icon, cx, cy - (o.sub ? size * 0.42 : 0), size, tcol, st, w - 18, a, undefined, o.ls);
+  if (dis) { col = 0x4a3f34; c2 = 0x352c24; tcol = 0xb0a18a; }
+  if (held) { col = this._shade(col, 0.8); c2 = this._shade(c2, 0.8); }
+  var a = o.a === undefined ? 1 : o.a, d = held ? 0.7 : 0, cx = x + w / 2, cy = y + h / 2 + d;
+  // a block of cinnabar stone: light on the upper edge, a warm glow below
+  if (!dis && kind === 'red') this.rect(x + 6, y + 5, w - 12, h, 0xc8462a, { a: 0.22 * a, soft: 12, r: 6 });
+  this.rect(x, y + d, w, h, col, { a: (dis ? 0.7 : 0.97) * a, c2: c2, r: 1 });
+  this.fade(x, y + d, w, 1, 0xffe3c0, (dis ? 0.2 : 0.75) * a, 0.08 * a);
+  var size = o.size || Math.min(18, h * 0.4), st = o.st === undefined ? 2 : o.st, ls = o.ls === undefined ? (o.label && /[\u4e00-\u9fff]/.test(o.label) ? size * 0.16 : 0.4) : o.ls;
+  if (o.label) this.label(o.label, o.icon, cx, cy - (o.sub ? size * 0.42 : 0), size, tcol, st, w - 18, a, undefined, ls);
   else if (o.icon) this.icon(o.icon, cx, cy, o.isz || Math.min(w, h) * 0.5, tcol, a);
-  if (o.sub) this.text(o.sub, cx, cy + size * 0.68, Math.max(9, size * 0.54), tcol, { al: 'c', st: 1, a: 0.86 * a, maxW: w - 18 });
+  if (o.sub) this.text(o.sub, cx, cy + size * 0.72, Math.max(9, size * 0.52), tcol, { al: 'c', st: 1, a: 0.8 * a, maxW: w - 18 });
   if (o.badge) this.badge(x + w - 3, y + 3, o.badge);
   return !dis && this._press(x, y, w, h, o.tight, o.snd);
 };
@@ -9015,12 +9652,11 @@ UI.prototype.button = function (x, y, w, h, o) {
 UI.prototype.ghost = function (x, y, w, h, o) {
   o = o || NONE;
   var held = !o.dis && this._down(x, y, w, h, o.tight), dk = !!o.dk, sel = !!o.sel, a = (o.a === undefined ? 1 : o.a) * (o.dis ? 0.45 : 1);
-  var tcol = o.tcol !== undefined ? o.tcol : (sel ? 0xfcefd9 : (dk ? COL.text : COL.ink)), size = o.size || Math.min(14, h * 0.38), st = o.st === undefined ? 1 : o.st;
-  if (sel) this.brush(w > h * 5 ? 'plate' : 'block', x - 3, y - h * 0.09, w + 6, h * 1.18, dk ? (held ? COL.redLo : COL.red) : (held ? 0x5a4434 : 0x3a2a20), 0.96 * a);
+  var tcol = o.tcol !== undefined ? o.tcol : (sel ? 0xfdf3e2 : COL.text), size = o.size || Math.min(14, h * 0.38), st = o.st === undefined ? 1 : o.st;
+  if (sel) { this.rect(x, y, w, h, 0xf0dcb8, { a: (held ? 0.10 : 0.17) * a, r: 1 }); this.rect(x, y + h - 2, w, 2, COL.red, { a: a }); }
   else {
-    if (dk) this.fibre(x, y, w, h, held ? 0x4a3a3a : 0x1d161b, { a: 0.62 * a, deckle: 0.8, r: 2 });
-    else if (held) this.fibre(x, y, w, h, 0xcfb58b, { a: 0.8 * a, deckle: 0.8, r: 2 });
-    this.rect(x + 0.5, y + 0.5, w - 1, h - 1, dk ? COL.leaf2 : COL.line, { stroke: 0.9, a: (dk ? 0.75 : 0.8) * a, r: 2 });
+    this.rect(x, y, w, h, held ? 0x4a3a2c : 0x16100c, { a: (dk ? 0.5 : 0.28) * a, r: 1 });
+    this.rect(x + 0.4, y + 0.4, w - 0.8, h - 0.8, 0xe8d3a8, { stroke: 0.8, a: (held ? 0.6 : 0.30) * a, r: 1 });
   }
   var cx = x + w / 2, cy = y + h / 2 + (held ? 0.7 : 0);
   if (o.label) this.label(o.label, o.icon, cx, cy, size, tcol, st, w - 12, a, o.icol, o.ls);
@@ -9045,7 +9681,7 @@ UI.prototype.tab = function (x, y, w, h, label, sel, o) {
   var held = this.held(x, y, w, h), size = o.size || 14, dk = !!o.dk, cx = x + w / 2, cy = y + h / 2 - 1;
   var col = sel ? (dk ? COL.text : COL.ink) : (dk ? COL.dim : COL.soft);
   var tw = Math.min(w - 8, this.measure(label, size, o.st === undefined ? 2 : o.st) + (o.icon ? size * 1.72 : 0));
-  if (sel) this.brush('line', cx - tw / 2 - 5, cy + size * 0.62, tw + 14, 6.5, dk ? COL.redHi : COL.red, 0.95);
+  if (sel) this.rect(cx - tw / 2, cy + size * 0.95, tw, 2, COL.red);
   this.label(label, o.icon, cx, cy, size, held ? COL.redHi : col, o.st === undefined ? 2 : o.st, w - 8, sel ? 1 : 0.92);
   if (o.badge) this.badge(cx + tw / 2 + 7, cy - size * 0.55, o.badge);
   return this._press(x, y, w, h, true, o.snd);
@@ -9062,9 +9698,8 @@ UI.prototype.ageBadge = function (x, y, label, a) {
 
 /** Wax drop with a count (or true for a plain dot). */
 UI.prototype.badge = function (x, y, n) {
-  this.circle(x, y + 0.7, 7.6, 0x1c0b06, 0.4, 0, 1.4);
-  this.circle(x, y, 7.4, COL.redHi, 1);
-  this.circle(x, y, 7.4, 0xf9e3bb, 0.85, 0.9);
+  if (n === true) { this.circle(x, y, 3.6, COL.redHi, 1); return; }
+  this.circle(x, y, 7, COL.red, 1);
   if (n !== true) this.text(n > 9 ? '9+' : String(n), x, y, 9.5, 0xfff4e0, { al: 'c' });
 };
 
@@ -9072,20 +9707,20 @@ UI.prototype.badge = function (x, y, n) {
 UI.prototype.bar = function (x, y, w, h, t, col, o) {
   o = o || NONE;
   t = M.clamp01(t);
-  var dk = !!o.dk, over = h * 0.42;
-  this.rect(x, y, w, h, dk ? 0xe6d3b0 : 0x9c7d57, { r: h * 0.3, a: o.bga === undefined ? (dk ? 0.24 : 0.32) : o.bga });
-  if (o.lag > t) this.brush('plate', x - over, y - over, w * M.clamp01(o.lag) + over * 2, h + over * 2, o.lagc === undefined ? col : o.lagc, 0.4);
-  if (t > 0.004) this.brush(w * t > h * 7 ? 'stroke' : 'plate', x - over, y - over, Math.max(h * 0.9, w * t) + over * 2, h + over * 2, col, o.a === undefined ? 1 : o.a, o.c2);
+  // a hairline of light; what is done lies on it in full strength
+  var th = Math.max(2, Math.min(3.4, h * 0.5)), my = y + h / 2 - th / 2;
+  this.rect(x, my, w, th, 0xf0dcb8, { a: o.bga === undefined ? 0.17 : o.bga });
+  if (o.lag > t) this.rect(x, my, w * M.clamp01(o.lag), th, o.lagc === undefined ? col : o.lagc, { a: 0.45 });
+  if (t > 0.004) { this.rect(x, my, Math.max(2, w * t), th, col, { a: o.a === undefined ? 1 : o.a, c2: o.c2 }); this.rect(x + Math.max(2, w * t) - 1.2, my - 1.4, 1.6, th + 2.8, 0xfff0d4, { a: 0.85 * (o.a === undefined ? 1 : o.a) }); }
 };
 
 /** On/off slot, 44 x 22. Returns the new value. Under the finger the knob gives way a little. */
 UI.prototype.toggle = function (x, y, on, dk) {
   var w = 44, h = 22, held = this.held(x - 10, y - 11, w + 20, h + 22), kx = on ? x + w - (held ? 15 : 11) : x + (held ? 15 : 11);
-  this.rect(x, y, w, h, on ? 0x7a2a1c : (dk ? 0x0f0b0d : 0xb79b74), { r: 11, a: on ? 0.95 : 0.6 });
-  this.rect(x, y, w, h, dk ? COL.leaf2 : COL.line, { r: 11, a: 0.85, stroke: 0.9 });
-  this.circle(kx, y + 11.8, 8.4, 0x1c0b06, 0.35, 0, 1.4);
-  this.circle(kx, y + 11, 8.2, on ? 0xf6e2bc : 0xf2e3c8, 1);
-  if (on) this.icon('check', kx, y + 11, 9, COL.red);
+  this.rect(x, y + 5, w, 12, on ? 0xb93c25 : 0x0c0806, { r: 6, a: on ? 0.95 : 0.6 });
+  this.rect(x + 0.4, y + 5.4, w - 0.8, 11.2, 0xe8d3a8, { r: 5.6, a: on ? 0.25 : 0.4, stroke: 0.8 });
+  this.circle(kx, y + 11.8, 9, 0x050302, 0.45, 0, 2);
+  this.circle(kx, y + 11, 8.4, on ? 0xfdf0da : 0xb9a88c, 1);
   if (this.tapped(x - 10, y - 11, w + 20, h + 22)) { if (this.onClick) this.onClick('tap'); return !on; }
   return on;
 };
@@ -9097,12 +9732,11 @@ UI.prototype.slider = function (id, x, y, w, v, dk) {
     v = M.clamp01((p.x - x) / w); r = 10;
     p.moved = 99; // not a tap
   }
-  this.rect(x, y + 10, w, 2, dk ? COL.leaf2 : COL.line, { r: 1, a: 0.75 });
-  this.brush('plate', x - 3, y + 6.5, Math.max(8, w * v) + 6, 9, COL.red, 1);
-  this.circle(x + w * v, y + 12, r + 0.6, 0x1c0b06, 0.4, 0, 2);
-  this.circle(x + w * v, y + 11, r, COL.red, 1);
-  this.circle(x + w * v, y + 11, r, 0xf2d08a, 0.9, 1);
-  this.circle(x + w * v - 2, y + 9, 2.4, 0xffd9c2, 0.5);
+  this.rect(x, y + 10, w, 2, 0xe8d3a8, { a: 0.28 });
+  this.rect(x, y + 10, w * v, 2, COL.red);
+  this.circle(x + w * v, y + 12, r + 0.6, 0x050302, 0.45, 0, 2);
+  this.circle(x + w * v, y + 11, r, 0xfdf0da, 1);
+  this.circle(x + w * v, y + 11, 2.6, COL.red, 1);
   return v;
 };
 
@@ -16342,10 +16976,23 @@ function Actor(o) {
   this.hit = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, head: false, amount: 0, t: -99 };     // the last hit taken: flinching, falling
   this.bones = new Float32Array(POINTS);                  // see readBody()
   this.trail = this.util.def.kind === 'dash' ? new Float32Array(ECHO_N * ECHO_F) : null;    // the last 2.4 s of the owner's path
+  this.maxHp = o.maxHp || D.MAX_HP;
+  this.perk = null;                                       // folds of the Crossing, see perks.js
+  this.loadK = 1; this.airJumps = 0;                      // how fast he reloads; jumps he has in mid-air
+  this.pace0 = o.pace || 1; this.hitK = o.hitK || 0;      // his own speed and strength, 0 = ordinary
+  this.warden = !!o.warden;                               // stands stagger and sand better
   this.x = 0; this.y = 0; this.z = 0;
   this.reset(0, 0, 0, 0);
   this.twin = this.trail ? twin(this) : null;             // the paper double; actor.echo = twin while it is out
 }
+
+/** Another weapon in slot i. */
+Actor.prototype.arm = function (i, id, finish) {
+  var def = D.WEAPONS[id];
+  this.loadout[D.SLOTS[i]] = id; this.finishes[id] = finish || 'stock';
+  this.slots[i] = { id: id, def: def, ammo: def.mag || 0, rest: 0, mesh: Assets.weapon(id, this.finishes[id]) };
+  this.reloading = false; this.burstLeft = 0; this.meleeT = 0;
+};
 
 Actor.RAD = RAD;
 Actor.GRAV = GRAV;
@@ -16363,13 +17010,16 @@ Actor.prototype.reset = function (x, y, z, yaw) {
   this.airT = 0; this.jumpBuf = 0; this.leap = false;     // leap: left the ground by jumping, not by walking off an edge
   this.djumpT = 0;                                        // kept for the plain figure below: nobody jumps in mid-air
   this.overT = 0;
+  this.burnT = 0; this.burnC = 0; this.burnK = 0; this.burnBy = null; this.silt = 0; this.siltT = 0;     // fire and sand, see perks.js
+  this.ward = 0; this.wardMax = 0; this.wardBy = 'paper'; this.guardT = 0; this.veilT = 0; this.markT = 0;
+  this.paceK = this.pace0; this.handK = 1; this.airLeft = this.airJumps;
   this.crouching = false;
   this.sliding = false; this.slideT = 0; this.slideCd = 0;
   this.sprinting = false;
   this.mantle = null; this.pushT = 0;                     // { t, dur, y0, y1 } while climbing over a ledge
   this.wade = 0;                                          // water depth at the feet
   this.surf = 'stone'; this.ground = -1;                  // surface and index of the solid underfoot
-  this.hp = D.MAX_HP; this.alive = true;
+  this.hp = this.maxHp; this.alive = true;
   this.slot = 0;
   for (var i = 0; i < 3; i++) { this.slots[i].ammo = this.slots[i].def.mag || 0; this.slots[i].rest = 0; }
   this.util.cd = 0;
@@ -16474,7 +17124,7 @@ Actor.prototype._step = function (dt, w, game) {
   var inp = this.input, def = this.slots[this.slot].def, mx = inp.mx, mz = inp.mz, ml = Math.sqrt(mx * mx + mz * mz), g, k;
   if (this.mantle) { this._climb(dt, w, game); return; }
   if (ml > 0.001) { mx /= ml; mz /= ml; if (ml > 1) ml = 1; } else ml = 0;
-  var hs = Math.sqrt(this.vx * this.vx + this.vz * this.vz), sk = ((game && game.speedK) || 1) * (this.overT > 0 ? D.OVERDRIVE.speed : 1);
+  var hs = Math.sqrt(this.vx * this.vx + this.vz * this.vz), sk = ((game && game.speedK) || 1) * (this.overT > 0 ? D.OVERDRIVE.speed : 1) * this.paceK;
 
   /* ---- stance ---- */
   if (this.sliding) {
@@ -16556,6 +17206,11 @@ Actor.prototype._step = function (dt, w, game) {
     this.onGround = false; this.airT = 0; this.leap = true; this.jumpBuf = 0; this.lungeT = 0;
     if (this.sliding) this._endSlide(game);
     if (game) game.onActorEvent(this, 'jump');
+  } else if (this.jumpBuf > 0 && this.airLeft > 0 && !this.onGround && this.airT > 0.14 && this.stun <= 0) {
+    // the fold Second Step: once more from nothing but air, and with it a new direction
+    this.airLeft--; this.vy = JUMP_V * 0.92; this.airT = 0.13; this.jumpBuf = 0; this.djumpT = 0.3;
+    if (ml) { k = Math.max(hs, RUN * 0.9 * sk); this.vx = mx * k; this.vz = mz * k; }
+    if (game) game.onActorEvent(this, 'airjump');
   }
 
   /* ---- up and down ---- */
@@ -16575,7 +17230,7 @@ Actor.prototype._step = function (dt, w, game) {
     if (!this.onGround) { this.vy -= GRAV * dt; this.airT += dt; }
   }
   if (this.onGround) {
-    this.airT = 0; this.leap = false; this.baseY = this.y;
+    this.airT = 0; this.leap = false; this.baseY = this.y; this.airLeft = this.airJumps;
     this.ground = w.supI;
     if (w.supI >= 0) { k = w.surf[w.supI]; this.surf = game && game.lying ? game.lying(k, this.x, this.y, this.z) : k; }        // with the snow, sand, moss or gravel that lies on it
   }
@@ -16809,7 +17464,7 @@ Actor.prototype.startReload = function (game) {
   var s = this.slots[this.slot];
   if (this.reloading || !s.def.mag || s.ammo >= s.def.mag || this.swapT > 0 || this.drinkT > 0) return;
   this.reloading = true;
-  this.reloadT = s.def.reload * ((game && game.reloadK) || 1);
+  this.reloadT = s.def.reload * ((game && game.reloadK) || 1) / this.loadK;
   this.burstLeft = 0;
   if (game) game.onActorEvent(this, 'reload');
 };
@@ -16828,7 +17483,7 @@ Actor.prototype.updateWeapons = function (dt, game) {
 
 Actor.prototype._handle = function (dt, game) {
   var inp = this.input, s = this.slots[this.slot], def = s.def, i;
-  if (this.fireT > 0) this.fireT -= dt;
+  if (this.fireT > 0) this.fireT -= dt * this.handK;
   for (i = 0; i < 3; i++) if (this.slots[i].rest > 0) this.slots[i].rest -= dt;
   if (this.swapT > 0) this.swapT -= dt;
   if (this.util.cd > 0) this.util.cd -= dt;
@@ -16854,7 +17509,7 @@ Actor.prototype._handle = function (dt, game) {
   if (this.healLeft > 0 && this.drinkT < 0.8) {
     var h = Math.min(this.healLeft, this.healRate * dt);
     this.healLeft -= h;
-    this.hp = Math.min(D.MAX_HP, this.hp + h);
+    this.hp = Math.min(this.maxHp, this.hp + h);
   }
 
   // weapon switch
@@ -19765,13 +20420,16 @@ ActorView.prototype.draw = function (r, time, opts) {
     hang(k, r); this._dye(k);
     f = 1 - (a.spawnT || 0) / UNFOLD;
     B.fold = f > 0 ? f * f * (3 - 2 * f) : 0;
+    if (a.folded) B.fold = Math.max(B.fold, 0.035 + 0.02 * Math.sin(time * 9 + B.seed * 5) + 0.012 * Math.sin(time * 21 + B.seed));       // a soldier of paper is never quite still
+    if (a.veilT > 0) B.fold = Math.max(B.fold, 0.55 * Math.min(1, a.veilT * 3));
     B.flash = a.hitFlash > 0 ? Math.min(0.1, a.hitFlash) : 0;                              // more would turn a dark robe white
-    s = this.stage ? RIM.none : (a.friendly ? RIM.friend : RIM.foe); i = lift(r); edge(B, s, i); edge(W, s, i);
+    s = this.stage ? RIM.none : (a.friendly ? RIM.friend : (a.folded ? RIM.paper : RIM.foe)); i = lift(r); edge(B, s, i); edge(W, s, i);
     B.shadow = W.shadow = this.sash.shadow = this.only ? 2 : shade(B.fold);
     e = a.overT > 0 ? Math.min(1, a.overT * 2) * (0.7 + 0.3 * Math.sin(time * 9)) * i : 0;         // the crane's gift: warm light in the cloth
     this.glow[0] = 0.16 * e; this.glow[1] = 0.095 * e; this.glow[2] = 0.025 * e; B.em = e > 0 ? this.glow : null;
     if (k.cloth.fresh && this.depth < OUT && this.depth > -8) k.cloth.update(1 / 60, k.anim.bones, k.I.y, floor, true, k.I);      // the picture has just cut to him
-    r.drawSkin(k.skin, k.anim.bones, B);
+    if (a.folded) { B.tint = B.metalTint = null; r.drawSkin(sheet(r, k.skin), k.anim.bones, B); }
+    else r.drawSkin(k.skin, k.anim.bones, B);
     this._tails(r, k, B);
     /* what the hands hold */
     W.fold = B.fold;
@@ -20244,6 +20902,11 @@ function remains(r, me) {
 
 /** The fighter was defeated. (dx, dz) = direction of the final hit, power 4..9. */
 ActorView.prototype.defeat = function (fx, dx, dz, power) {
+  if (this.a.folded) {                                       // nothing falls: the sheet is simply gone, and scraps are left of it
+    if (fx.scatter) fx.scatter(this.a.x, this.a.y, this.a.z, dx * power, dz * power); else fx.fold(this.a.x, this.a.y + 1, this.a.z, dx, dz, 26);
+    if (this.kit && this.kit.owner === this) this.kit.cloth.sleep();
+    return;
+  }
   var k = this.kit;
   this.ghost = null;
   if (!k || k.owner !== this || !k.fall || k.used < tick - 3) { this.a.shatter(fx, dx, dz, power); return; }
@@ -20666,6 +21329,7 @@ function Shot() {
   this.past = null;                             // paper lantern it has flown through
   this.mesh = null; this.hit = null; this.vat = null;  // thrown things: mesh, last body touched, vat they swim in
   this.hum = null; this.loop = ''; this.tick = 0;      // lasting sound and its id; metres to the next knock of what rolls
+  this.mul = 1; this.soft = ''; this.seek = null; this.bend = 0;       // folds of the Crossing: weight, kind of damage, whom it follows and how sharply (radians a metre)
 }
 
 function Ballistics(match) {
@@ -20797,7 +21461,7 @@ Ballistics.prototype.clear = function () {
 Ballistics.prototype._free = function (i) {
   var L = this.live, p = L[i];
   if (p.hum && Audio.loopStop) Audio.loopStop(p.loop);
-  p.owner = null; p.hit = null; p.past = null; p.vat = null;
+  p.owner = null; p.hit = null; p.past = null; p.vat = null; p.seek = null;
   L[i] = L[L.length - 1]; L.length--;
   this.pool.push(p);
 };
@@ -20810,6 +21474,7 @@ Ballistics.prototype._new = function (type, owner, def, x, y, z, vx, vy, vz) {
   p.ox = 0; p.oy = 0; p.oz = 0;
   p.glances = 0; p.wet = false; p.heard = false; p.roll = false; p.spin = Math.random() * 6; p.wob = Math.random() * 6;
   p.mesh = null;
+  p.mul = 1; p.soft = ''; p.seek = null; p.bend = 0;
   p.hum = HUM[def.id] || null;
   if (p.hum) p.loop = p.hum[0] + p.num;
   this.live.push(p);
@@ -20862,6 +21527,7 @@ Ballistics.prototype.update = function (dt) {
 Ballistics.prototype._fly = function (p, dt) {
   var g = this.m, w = g.world, left = dt, e;
   if (p.type === ROCKET) this._wobble(p, dt);
+  if (p.seek) this._steer(p, dt);
   for (e = 0; e < 6 && left > 1e-6; e++) {
     var vx = p.vx, vy = p.vy, vz = p.vz;
     step(p, left, this.windX || 0, this.windZ || 0);
@@ -20934,6 +21600,24 @@ Ballistics.prototype._wobble = function (p, dt) {
   p.vx = vx - vz * a; p.vz = vz + vx * a; p.vy += b * Math.sqrt(vx * vx + vz * vz);
 };
 
+/** The crosswind of an omen is over. */
+Ballistics.prototype.calm = function () { this.windX = this.windZ = undefined; };
+
+/** A dart with the fold Curving Flight turns towards the one it follows, a little with every metre, and flies on straight once it is past him. */
+Ballistics.prototype._steer = function (p, dt) {
+  var o = p.seek, v = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz), at = this.at, d, c, a, k;
+  if (!o.alive || v < 8) { p.seek = null; return; }
+  o.spot(false, at);
+  at[0] -= p.x; at[1] -= p.y; at[2] -= p.z; d = Math.sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]) || 1;
+  c = (at[0] * p.vx + at[1] * p.vy + at[2] * p.vz) / (d * v);
+  if (c < 0.3 || d < 0.7) { p.seek = null; return; }
+  a = Math.acos(Math.min(1, c));
+  if (a < 0.002) return;
+  k = Math.min(1, p.bend * v * dt / a);
+  p.vx += (at[0] / d * v - p.vx) * k; p.vy += (at[1] / d * v - p.vy) * k; p.vz += (at[2] / d * v - p.vz) * k;
+  k = v / (Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) || 1); p.vx *= k; p.vy *= k; p.vz *= k;
+};
+
 /** Distance along the ray to a water surface within maxT, or -1. */
 Ballistics.prototype._waterline = function (w, p, ux, uy, uz, maxT) {
   for (var i = 0; i < w.water.length; i++) {
@@ -20979,7 +21663,7 @@ function knock(name, p, nx, ny, nz, e) { Audio.play3d(name, p.x + nx * 0.1, p.y 
 /** Meets a wall: stand in soft material, glance off hard material at a flat angle, or break. True = flies on. */
 Ballistics.prototype._hitWall = function (p, surf, i, nx, ny, nz, ux, uy, uz) {
   var g = this.m, e = kinetic(p), w = g.world, v = ny > 0.5 ? vat(g, i) : null, into;
-  if (p.type === ROCKET) { g.explode(p.x + nx * 0.08, p.y + ny * 0.08, p.z + nz * 0.08, p.def, p.owner); return false; }
+  if (p.type === ROCKET) { g.explode(p.x + nx * 0.08, p.y + ny * 0.08, p.z + nz * 0.08, p.def, p.owner, p.mul); return false; }
   if (surf === 'air') return false;
   if (v && within(p, v)) {
     if (this._overRim(p, v, ux, uy, uz)) { this._dive(p, v.level, ux, uy, uz, e); return false; }
@@ -21069,7 +21753,7 @@ Ballistics.prototype._hitBody = function (p, o, head, zone, ux, uy, uz) {
   // an opening fan turns projectiles back to where its owner looks
   if (o.parryT > 0 && -(ux * -Math.sin(o.yaw) + uz * -Math.cos(o.yaw)) > 0.35) {
     var v = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) * 0.85, cp = Math.cos(o.pitch), r = M.rand(-0.012, 0.012);
-    p.owner = o; p.heard = false; p.ox = p.oy = p.oz = 0; p.s = 9;
+    p.owner = o; p.heard = false; p.ox = p.oy = p.oz = 0; p.s = 9; p.seek = null;
     p.vx = -Math.sin(o.yaw + r) * cp * v; p.vy = Math.sin(o.pitch + 0.01) * v; p.vz = -Math.cos(o.yaw + r) * cp * v;
     // from in front of his chest, but no farther than his body keeps clear of the walls
     p.x = o.x - Math.sin(o.yaw) * 0.29; p.z = o.z - Math.cos(o.yaw) * 0.29; p.y = o.eyeY() - 0.1;
@@ -21078,12 +21762,12 @@ Ballistics.prototype._hitBody = function (p, o, head, zone, ux, uy, uz) {
   }
   if (p.type === ROCKET) {
     g.hold = true;                                                             // blow and blast are one: see explode()
-    g.hitBody(o, p.owner, def, 1, 0, p.x, p.y, p.z, ux, uy, uz);
-    g.explode(p.x - ux * 0.05, p.y - uy * 0.05, p.z - uz * 0.05, def, p.owner);
+    g.hitBody(o, p.owner, def, 1, 0, p.x, p.y, p.z, ux, uy, uz, p.mul, p.soft);
+    g.explode(p.x - ux * 0.05, p.y - uy * 0.05, p.z - uz * 0.05, def, p.owner, p.mul);
     return false;
   }
   var q = (p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) / (def.v0 * def.v0);
-  g.hitBody(o, p.owner, def, q, head ? 1 : zone, p.x, p.y, p.z, ux, uy, uz);
+  g.hitBody(o, p.owner, def, q, head ? 1 : zone, p.x, p.y, p.z, ux, uy, uz, p.mul, p.soft);
   return false;
 };
 
@@ -21393,6 +22077,7 @@ Bot.prototype._remember = function (o, err) {
 /** Is a body in the field of view and not hidden? The feet do not count. */
 Bot.prototype._sees = function (o, d) {
   var a = this.a, w = this.m.world, ey = a.eyeY();
+  if (d > this.m.sight || (o.veilT > 0 && d > 2.5)) return false;             // a sandstorm, a veil of sand
   if (d > 2 && Math.abs(M.angleDiff(a.yaw, M.yawTo(o.x - a.x, o.z - a.z))) > (o === this.body ? 1.35 : 1.05)) return false;
   o.spot(true, _at);
   if (w.clear(a.x, ey, a.z, _at[0], _at[1], _at[2])) return true;
@@ -23210,7 +23895,7 @@ View.prototype._clock = function (dt, p) {
   // loading keeps the time of the simulation, whatever interrupts it: until it goes on, the weapon stays as it was left
   if (this.outT > 0) this.loading = false;
   else if (p.reloading && L) {
-    if (!this.loading) this.loadLen = Math.max(p.reloadT, p.cur().def.reload * ((this.m && this.m.reloadK) || 1), 0.05);
+    if (!this.loading) this.loadLen = Math.max(p.reloadT, p.cur().def.reload * ((this.m && this.m.reloadK) || 1) / (p.loadK || 1), 0.05);
     this.loading = true;
     this.loadT = clamp01(1 - p.reloadT / this.loadLen) * L.T;
   } else {
@@ -24026,8 +24711,8 @@ module.exports = function (HUD) {
   function verdict(ui, cx, y, word, size, score, col, line, e) {
     var zh = T.lang === 'zh', st = zh ? 3 : 2, ls = zh && word.length > 1 ? 7 : 1, ss = size * 0.76, ww = ui.measure(word, size, st) + word.length * ls, all = ww + 30 + ui.measure(score, ss, 2), h = size * 1.1 + 34;
     var w = Math.min(all + 190, Math.max(all + 70, ui.W - 2 * (ui.safeL + 176)));            // clear of the honours on the left
-    ui.brush('plate', cx - w / 2 * e, y - h / 2, w * e, h, WASH, 0.74);
-    ui.brush('line', cx - all / 2 - 6, y + h * 0.31, (all + 12) * e, 8.5, line, 0.95);
+    ui.rect(cx - w / 2 * e, y - h / 2, w * e, h, WASH, { a: 0.52, soft: 34, r: h / 2 });
+    ui.fade(cx - all / 2 * e, y + h * 0.36, all / 2 * e, 1.2, line, 0, 0.95); ui.fade(cx, y + h * 0.36, all / 2 * e, 1.2, line, 0.95, 0);
     ui.text(word, cx - all / 2 + ww / 2, y - 4, size, col, { al: 'c', st: st, ls: ls, sh: 0.6, sc: M.lerp(1.25, 1, e) });
     ui.text(score, cx + all / 2, y - 2, ss, WHITE, { al: 'r', st: 2, sh: 0.6 });
   }
@@ -24039,7 +24724,7 @@ module.exports = function (HUD) {
       var t = b.t, sc = t < 0.15 ? M.lerp(1.3, 1, t / 0.15) : 1, y = H * 0.665, label = T(b.combo >= 3 ? 'Triple Fold' : (b.combo === 2 ? 'Double Fold' : 'Rival folded'));
       ui.alpha = M.clamp01(t < 0.12 ? t / 0.12 : (t > 2 ? 1 - (t - 2) / 0.4 : 1));
       var lw = ui.measure(label, 17, 2), bw = Math.max(lw + 90, 190);
-      ui.brush('plate', cx - bw / 2, y - 22, bw, 46, WASH, 0.5);
+      ui.rect(cx - bw / 2, y - 20, bw, 42, WASH, { a: 0.4, soft: 20, r: 20 });
       ui.icon(b.head ? 'head' : 'fold', cx - lw / 2 - 9, y - 6, 19, b.head ? GOLD : HOT, 1, 0, OL);
       ui.text(label, cx + 8, y - 6, 17, b.head ? GOLD : WHITE, { al: 'c', st: 2, ol: 0.45, sc: sc });
       ui.text(b.name + (b.head ? '  ·  ' + T('Bullseye') : ''), cx, y + 12, 11.5, C.enemy, { al: 'c', st: 1, ol: 0.55 });
@@ -24048,7 +24733,7 @@ module.exports = function (HUD) {
     var last = m.score.a === m.mode.target - 1 || m.score.b === m.mode.target - 1;
     if (m.phase === 'countdown') {
       var n = Math.ceil(m.phaseT), fr = n - m.phaseT;
-      ui.brush('plate', cx - 105, H * 0.225 - 19, 210, 38, WASH, 0.6 * M.clamp01(m.phaseT));
+      ui.rect(cx - 100, H * 0.225 - 16, 200, 32, WASH, { a: 0.42 * M.clamp01(m.phaseT), soft: 26, r: 16 });
       ui.text(T('Round {n}', T.num(m.round)), cx, H * 0.225, 20, WHITE, { al: 'c', st: 2, ol: 0.3, ls: zh ? 4 : 1 });
       if (last) under(ui, T('This round can decide it'), cx, H * 0.225 + 31);
       else if (m.warmup && m.round === 1) under(ui, T('Your first duel is a warm-up: rivals go easy on you'), cx, H * 0.225 + 31);
@@ -24078,13 +24763,13 @@ module.exports = function (HUD) {
   };
 
   HUD.prototype._teamCard = function (x, y, w, list, right, k) {
-    var ui = this.ui, col = right ? C.red : 0x3f6f60, rh = 42;
+    var ui = this.ui, col = right ? C.enemy : C.ally, rh = 42;
     for (var i = 0; i < list.length; i++) {
       var a = list[i], tier = D.tierOf(a.rating || 0), yy = y + i * (rh + 6), xx = x + (1 - M.easeOut(M.clamp01(k * 1.6 - i * 0.15))) * (right ? 300 : -300);
       var al = right ? 'r' : 'l', tx = right ? xx + w - 52 : xx + 52, mx = right ? xx + w - 27 : xx + 27;
-      ui.sheet(xx, yy, w, rh, { frame: false });
-      ui.mark('sealr', mx - 17, yy + 4, 34, 34, col, 1);
-      ui.icon(a.courier || (right ? 'hart' : 'ibis'), mx, yy + 21, 26, 0xfbeed6);
+      ui.fade(right ? xx - 60 : xx, yy, w + 60, rh, WASH, right ? 0 : 0.66, right ? 0.66 : 0);
+      ui.rect(right ? xx + w - 2 : xx, yy + 6, 2, rh - 12, col);
+      ui.icon(a.courier || (right ? 'hart' : 'ibis'), mx, yy + 21, 26, col);
       ui.text(T.who(a.name), tx, yy + 15, 15.5, C.ink, { al: al, st: 2, maxW: w - 66 });
       ui.text((a.isPlayer ? T('You') : (a.title ? T(a.title) : T('AI'))) + ' · ' + T(tier.name), tx, yy + 32, 10.5, C.soft, { al: al, st: 1, maxW: w - 66 });
     }
@@ -24092,28 +24777,17 @@ module.exports = function (HUD) {
 
   HUD.prototype._intro = function () {
     var ui = this.ui, m = this.m, W = ui.W, H = ui.H, t = m.introT, vs = t - (m.introLen - m.vsLen), zh = T.lang === 'zh';
-    var mut = m.mutId ? D.MUTATORS[m.mutId] : null, st = m.story, map = D.MAPS[m.mapId], x = ui.safeL + 30;
+    var mut = m.mutId ? D.MUTATORS[m.mutId] : null, st = m.story, map = D.MAPS[m.mapId];
     var line = st ? T('Fold {n}', T.num(st.index + 1)) + '  ·  ' + T(st.chapter.name) : T(m.modeId === 'arcade' ? "Today's Twist" : (m.ranked ? 'Ranked' : 'Casual')) + '  ·  ' + T(m.modeId === 'arcade' ? 'Doubles' : m.mode.name) + ' ' + m.mode.tag;
     this._letterbox(M.easeOut(t / 0.5));
     if (vs < 0) {
-      // the court introduces itself on a hanging scroll (Latin script: on one line)
+      // the court says its name, wide and quiet in the middle of the picture
       ui.alpha = M.clamp01(t / 0.5) * M.clamp01(-vs / 0.3);
-      var drop = (1 - M.easeOut(t / 0.8)) * -60;
-      ui.rect(0, H * 0.5, W, H * 0.5, WASH, { a: 0, a2: 0.85 });
-      ui.rect(x - 60, H - 96, W * 0.62, 88, WASH, { a: 0.42, soft: 40, r: 40 });      // the lines may lie on snow
-      if (zh) {
-        var name = T(map.name), sh = name.length * 36 + 48;
-        ui.sheet(x, 30 + drop, 58, sh + 3, { corner: 0 });
-        ui.textV(name, x + 29, 44 + drop, 34, C.ink, { st: 3 });
-        ui.seal(x + 29, 30 + drop + sh - 17, 25, D.COURT_SEAL[m.mapId], {});
-        ui.text(line, x + 74, H - 68, 15, GOLD, { st: 2, sh: 0.6, ls: 1 });
-        ui.text(T.of(map.desc), x + 74, H - 46, 13, WHITE, { st: 2, sh: 0.6, maxW: W - x - 100 });
-      } else {
-        ui.text(line, x, H - 112, 13.5, GOLD, { st: 2, sh: 0.6 });
-        ui.text(T(map.name), x, H - 83, 34, WHITE, { st: 2, sh: 0.6 });
-        ui.brush('line', x - 4, H - 66, 210, 9, C.redHi, 0.95);
-        ui.text(T.of(map.desc), x, H - 46, 13, WHITE, { st: 2, sh: 0.6, maxW: W - x - 30 });
-      }
+      var name = T(map.name), wide = M.lerp(1.35, 1, M.easeOut(M.clamp01(t / 1.6)));
+      ui.rect(W / 2 - 230, H * 0.5 - 60, 460, 120, WASH, { a: 0.34, soft: 60, r: 50 });
+      ui.text(line, W / 2, H * 0.5 - 42, 12.5, GOLD, { al: 'c', st: 1, sh: 0.6, ls: 3 });
+      ui.text(name, W / 2, H * 0.5, zh ? 50 : 40, WHITE, { al: 'c', st: 2, sh: 0.7, ls: (zh ? 22 : 6) * wide, maxW: W - 120 });
+      ui.text(T.of(map.desc), W / 2, H * 0.5 + 43, 13, 0xe2d3b6, { al: 'c', st: 1, sh: 0.7, maxW: W - 120 });
       ui.alpha = 1;
     } else {
       var k = M.clamp01(vs / 0.8), cw = Math.min(250, W * 0.33), n = m.teams.a.length, th = n * 48 - 6, extra = (st ? 62 : 0) + (mut ? 40 : 0) + 24;
@@ -24261,10 +24935,10 @@ module.exports = function (HUD) {
 
   HUD.prototype._pause = function () {
     var ui = this.ui, m = this.m, W = ui.W, H = ui.H, s = m.settings, w = Math.min(540, W - ui.safeL - ui.safeR - 20), h = 300, x = W / 2 - w / 2, y = H / 2 - h / 2, p = 24, zh = T.lang === 'zh', before = JSON.stringify(s), was = s.btnScale, side = s.mirror;
-    ui.rect(0, 0, W, H, 0x0b070b, { a: 0.68 });
+    ui.rect(0, 0, W, H, 0x080504, { a: 0.74 });
     ui.sheet(x, y, w, h, {});
     ui.text(T('Paused'), W / 2, y + 27, 21, C.ink, { al: 'c', st: 2, ls: zh ? 6 : 1 });
-    ui.text(T('Take your time. Every rival here is an AI.'), W / 2, y + 48, 11, C.soft, { al: 'c', st: 0, maxW: w - 40 });
+    ui.text(m.trek && m.phase !== 'camp' ? T.of(['现在歇下，下次从这一程的开头接着走，气力少四分之一', 'Rest now and you start this stage again next time, with a quarter less health']) : T('Take your time. Every rival here is an AI.'), W / 2, y + 48, 11, C.soft, { al: 'c', st: 0, maxW: w - 40 });
     var ry = y + 68, cw = (w - p * 2 - 32) / 2, x2 = x + p + cw + 32, sl = Math.min(118, cw * 0.5), i, q, on, qx;
     ui.text(T('Look sensitivity'), x + p, ry + 11, 13.5, C.ink, { st: 1, maxW: cw - sl - 14 });
     s.sens = ui.slider('sens', x + p + cw - sl, ry, sl, s.sens);
@@ -24280,9 +24954,16 @@ module.exports = function (HUD) {
     if (JSON.stringify(s) !== before) this.unsaved = true;
     if (this.unsaved && !ui.ptr.down) { this.unsaved = false; m.g.saveSettings(); }      // once the finger has left the slider
     ry += 42;
-    if (ui.button(x + p, ry, w - p * 2, 42, { label: T('Back to the duel'), size: 17, ls: zh ? 2 : 0.3 })) m.setPaused(false);
+    if (ui.button(x + p, ry, w - p * 2, 42, { label: m.trek ? T.of(['接着走', 'Go on']) : T('Back to the duel'), size: 17, ls: zh ? 2 : 0.3 })) m.setPaused(false);
     ry += 51;
-    if (ui.ghost(x + p, ry, w - p * 2, 36, { label: T(this.confirmLeave ? 'Tap again: leaving counts as a loss' : 'Leave the duel'), icon: 'exit', tcol: this.confirmLeave ? 0xfcefd9 : C.red, sel: this.confirmLeave, size: 13, snd: 'back' })) {
+    if (m.trek) {
+      var hw = (w - p * 2 - 12) / 2;
+      if (ui.ghost(x + p, ry, hw, 36, { label: T.of(['存好，改日再走', 'Save and rest']), size: 13.5, snd: 'back' })) { m.paused = false; m.finish(true); return; }
+      if (ui.ghost(x + p + hw + 12, ry, hw, 36, { label: T.of(this.confirmLeave ? ['再按一次：就到这里', 'Tap again to end it here'] : ['结束这一趟', 'End this run']), tcol: this.confirmLeave ? 0xfcefd9 : C.rose, sel: this.confirmLeave, size: 13.5, snd: 'back' })) {
+        if (this.confirmLeave) { m.paused = false; m.trek.giveUp(); return; }
+        this.confirmLeave = true;
+      }
+    } else if (ui.ghost(x + p, ry, w - p * 2, 36, { label: T(this.confirmLeave ? 'Tap again: leaving counts as a loss' : 'Leave the duel'), icon: 'exit', tcol: this.confirmLeave ? 0xfcefd9 : C.red, sel: this.confirmLeave, size: 13, snd: 'back' })) {
       if (this.confirmLeave) { m.paused = false; m.finish(true); } else this.confirmLeave = true;
     }
     if (this.showT > 0) HUD.sample(ui, s, Math.min(1, this.showT / 0.4));
@@ -24290,6 +24971,313 @@ module.exports = function (HUD) {
 };
 
 }, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./save":"js/save.js","./i18n":"js/i18n.js"}];
+defs["js/hud_run.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * The Crossing on the screen, mixed into HUD: the stop between two stages (three slabs with folds, or the roads that lie ahead),
+ * the line at the top of a fight (nine stages, the task, the health of a warden), the title of a stage and what one hears of it
+ * when it is over. The rules are in crossing.js and trek.js; nothing here changes the run except through trek.take() and trek.choose().
+ */
+var M = require('./math');
+var D = require('./data');
+var UI = require('./ui');
+var C = require('./crossing');
+var F = require('./folds');
+var T = require('./i18n');
+var Assets = require('./assets');
+var Audio = require('./audio');
+
+var COL = UI.COL, BONE = 0xf6ecd8, SAND = 0xdcb878, RED = 0xd2492f, STONE = 0x1a1410, DEEP = 0x0d0907;
+var GUARD = 0.4;                                       // seconds in which a stop does not listen yet: the thumbs are still fighting
+var GONE = 0.5;                                        // how long the chosen slab stays before things go on
+var OL = { ol: 0.5 }, _p = [0, 0, 0];
+
+function snd(name, vol, rate, other) { if (!Audio.has || Audio.has(name)) Audio.play(name, vol, rate || 1); else if (other) Audio.play(other, vol, rate || 1); }
+function of(pair) { return T.of(pair); }
+function zh() { return T.lang === 'zh'; }
+function ease(t) { return M.easeOut(M.clamp01(t)); }
+
+/** What a card says: { glyph, name, text, sub, col, dots: [was, now], gold, price, arm } */
+function face(c, run) {
+  var f, d, kind, w, best;
+  if (c.none) return { glyph: '', name: of(['空手而行', 'Walk on']), text: of(['什么也不答应', 'Promise nothing']), sub: '', col: 0x8f8069 };
+  if (c.arm) {
+    w = D.WEAPONS[c.arm]; best = w.slot;
+    return { arm: c.arm, glyph: '', name: T(w.name), text: of(['伤害 +18%，用到这一趟结束', '18% more damage, yours until the end of the run']), sub: T(best === 'primary' ? 'Primary' : (best === 'secondary' ? 'Secondary' : 'Melee')), col: SAND };
+  }
+  f = F.get(c.id); kind = F.PACTS[c.id] ? 'pact' : (F.DUOS[c.id] ? 'duo' : 'fold');
+  if (kind === 'pact') return { glyph: f.glyph, name: of(f.name), text: of(f.text), price: of(f.price), sub: of(C.REWARDS.pact.name), col: RED };
+  if (kind === 'duo') { d = F.SCHOOLS[f.of[0]]; w = F.SCHOOLS[f.of[1]]; return { glyph: d.glyph, glyph2: w.glyph, col2: w.col, name: of(f.name), text: of(f.text), sub: of(['合折', 'Joint fold']), col: d.col, gold: true }; }
+  d = F.SCHOOLS[f.school];
+  return { glyph: d.glyph, name: of(f.name), text: F.say(c.id, c.lv, T.of), was: c.was && f.v ? String(F.val(c.id, c.was)) : '', sub: of(d.name), col: d.col, dots: [c.was || 0, c.lv], gold: c.gold };
+}
+
+/** What a road says. */
+function way(r) {
+  var k = C.KINDS[r.kind], p = C.REWARDS[r.reward], s = r.reward === 'fold' ? F.SCHOOLS[r.school] : null, w = r.kind === 'warden' ? D.STORY[r.who] : null, o = r.omen ? C.OMENS[r.omen] : null;
+  return {
+    glyph: k.glyph, name: w ? T(w.warden) : of(k.name), title: w ? T(w.title) : '', text: of(k.text), omen: o,
+    pay: s ? s.glyph : p.glyph, payName: s ? of(s.name) + (zh() ? '之' : ' ') + of(p.name) : of(p.name), col: s ? s.col : (r.reward === 'pact' ? RED : SAND)
+  };
+}
+
+module.exports = function (HUD) {
+
+  /* ------------------------------------------------------- called by trek.js */
+
+  HUD.prototype.camp = function () { this.stop = { t: 0, pick: -1, gone: 0, step: '', seen: this.m.time }; this.roundMsg = null; this.done = null; this.title = null; };
+  HUD.prototype.stage = function () { this.title = { t: 0 }; this.stop = null; this.done = null; };
+  HUD.prototype.cleared = function (sum) { this.done = { t: 0, won: true, sum: sum, tr: this.m.trek }; };
+  HUD.prototype.fallenHere = function () { this.done = { t: 0, won: false, sum: null, tr: this.m.trek }; };
+  HUD.prototype.chapter = function (k, n) { this.note = { t: 0, len: 1.9, text: of(['第 ' + T.num(k) + ' 章', 'Chapter ' + k]), sub: '', col: RED }; void n; };
+  HUD.prototype.refolded = function (left) { this.note = { t: 0, len: 2.2, text: of(['重折', 'Refolded']), sub: left ? of(['还能再折 ' + left + ' 次', left + ' left']) : of(['这是最后一次', 'That was the last one']), col: BONE }; };
+  HUD.prototype.lostCranes = function () { this.note = { t: 0, len: 2.2, text: of(['鹤被他抢走了', 'He has the cranes']), sub: of(['折起他，或者撑下去', 'Fold him to go on']), col: RED }; };
+  HUD.prototype.blocked = function () { this.blockT = 0.35; };
+
+  HUD.prototype._runUpdate = function (dt) {
+    var m = this.m, s = this.stop, tr = m.trek;
+    if (this.title) { this.title.t += dt; if (this.title.t > 3.2) this.title = null; }
+    if (this.done) this.done.t += dt;
+    if (this.note) { this.note.t += dt; if (this.note.t > this.note.len) this.note = null; }
+    if (this.blockT > 0) this.blockT -= dt;
+    if (!s) return;
+    s.t += dt;
+    if (s.pick < 0) return;
+    s.gone += dt;
+    if (s.gone < GONE) return;
+    var i = s.pick, road = tr.run.step === 'road';
+    s.pick = -1; s.gone = 0; s.t = 0; s.step = '';
+    if (road) tr.choose(i); else tr.take(i);
+  };
+
+  /* -------------------------------------------------------------- the stop */
+
+  /** The nine stages as upright stones; the one in front stands in the light, the wardens' are taller. */
+  HUD.prototype._stones = function (cx, y, k, a, stage) {
+    var ui = this.ui, i, w = 17 * k, x = cx - w * 4, h;
+    for (i = 1; i <= C.STAGES; i++) {
+      h = (i % C.ACT === 0 ? 13 : 8) * k;
+      ui.rect(x + (i - 1) * w - 1.3 * k, y - h / 2, 2.6 * k, h, i < stage ? SAND : (i === stage ? RED : BONE), { a: a * (i < stage ? 0.9 : (i === stage ? 1 : 0.26)) });
+      if (i === stage) ui.rect(x + (i - 1) * w - 5 * k, y + h / 2 + 3.4 * k, 10 * k, 1.2 * k, RED, { a: a });
+    }
+  };
+
+  /** One slab. e: 0 .. 1 how far it has risen, lit: a finger rests on it. */
+  HUD.prototype._slab = function (x, y, w, h, col, e, lit, gold, a) {
+    var ui = this.ui;
+    y += (1 - e) * 26 - (lit ? 3 : 0);
+    ui.alpha = a * e;
+    ui.rect(x, y + 8, w, h, 0x050302, { a: 0.5, soft: 18, r: 3 });
+    ui.rect(x, y, w, h, lit ? 0x33271d : 0x211913, { a: 0.93, a2: 0.86, c2: DEEP, r: 1 });
+    // light from above falls on the upper edge and a little way down the face
+    ui.fade(x, y, w, 1.1, gold ? 0xffdf9a : 0xf3dfba, gold ? 1 : 0.62, gold ? 0.35 : 0.06);
+    ui.rect(x, y + 1, w, h * 0.42, gold ? 0xe8b45c : 0xf0dcb8, { a: gold ? 0.13 : 0.055, a2: 0 });
+    ui.rect(x + w / 2 - 13, y + h - 1.6, 26, 1.6, col, { a: 0.9 });
+    return y;
+  };
+
+  HUD.prototype._stopScreen = function () {
+    var ui = this.ui, m = this.m, tr = m.trek, run = tr.run, s = this.stop, W = ui.W, H = ui.H, road = run.step === 'road', list = road ? run.roads : run.cards, i, n, self = this;
+    if (!s) return;
+    var a = M.clamp01(s.t / 0.35), out = s.pick >= 0 ? 1 - M.clamp01(s.gone / 0.3) : 1;
+    ui.alpha = 1;
+    ui.rect(0, 0, W, H, DEEP, { a: 0.34 });
+    ui.rect(0, 0, W, H * 0.34, DEEP, { a: 0.72, a2: 0 }); ui.rect(0, H * 0.55, W, H * 0.45 + 1, DEEP, { a: 0, a2: 0.86 });
+    if (!list) return;
+    if (s.step !== run.step + run.stage + (run.cards ? run.cards.length + ':' + (run.cards[0].id || '') : '')) {
+      s.step = run.step + run.stage + (run.cards ? run.cards.length + ':' + (run.cards[0].id || '') : ''); s.t = 0; a = 0;
+      snd('fold_offer', 0.6, 1, 'card');
+    }
+
+    // above: how far, how well, what for
+    var L = ui.safeL + 24, R = W - ui.safeR - 24, top = 30;
+    this._stones(W / 2, top - 4, 1, a, road ? run.stage + 1 : (run.gift ? 1 : run.stage + 1 > C.STAGES ? C.STAGES : run.stage + (run.gift ? 0 : 1)));
+    ui.alpha = a;
+    var full = C.limit(run), hp = Math.min(full, Math.max(0, run.hp > 0 ? run.hp : full));
+    ui.text(of(['气力', 'Health']), L, top - 12, 10.5, COL.dim, { st: 1, ls: zh() ? 2 : 0, sh: 0.6 });
+    ui.text(String(hp), L, top + 5, 19, hp < full * 0.35 ? COL.rose : BONE, { st: 2, sh: 0.6 });
+    ui.text('/ ' + full, L + ui.measure(String(hp), 19, 2) + 5, top + 7, 11, COL.dim, { st: 1, sh: 0.6 });
+    for (i = 0; i < run.refolds; i++) ui.icon('crane', L + 82 + i * 17, top + 4, 15, SAND, a, 0, OL);
+    ui.text(of(['得分', 'Score']), (ui.capsule ? ui.capsule.l - 14 : R), top - 12, 10.5, COL.dim, { al: 'r', st: 1, ls: zh() ? 2 : 0, sh: 0.6 });
+    ui.text(UI.fmt(run.score), (ui.capsule ? ui.capsule.l - 14 : R), top + 5, 19, BONE, { al: 'r', st: 2, sh: 0.6 });
+
+    var act = Math.floor((run.stage + (road ? 0 : -1)) / C.ACT), title = road ? of(run.roads[0].kind === 'warden' ? ['谁在关前', 'Who waits at the gate'] : ['前路', 'The way ahead']) :
+      (run.gift ? of(['临别一折', 'A parting fold']) : of(run.cards[0].arm ? ['借一件兵器', 'Borrow a weapon'] : (run.at.reward === 'pact' && F.PACTS[run.cards[0].id] ? ['立一个契', 'Make a pact'] : ['选一道折法', 'Choose a fold'])));
+    void act;
+    n = list.length;
+    var gap = Math.min(22, W * 0.022), h = Math.min(228, H - 134), w = Math.min(road ? 196 : 184, (R - L - gap * (n - 1)) / n), x0 = W / 2 - (w * n + gap * (n - 1)) / 2, y0 = H / 2 - h / 2 + 12;
+    ui.text(title, W / 2, y0 - 22, 17, BONE, { al: 'c', st: 2, ls: zh() ? 7 : 1.2, sh: 0.7 });
+
+    for (i = 0; i < n; i++) (function (i) {
+      var x = x0 + i * (w + gap), e = ease((s.t - 0.06 - i * 0.09) / 0.42), picked = s.pick === i, live = s.pick < 0 && s.t > GUARD, held = live && ui.held(x, y0, w, h), al = picked ? 1 - M.clamp01((s.gone - 0.28) / 0.2) : out, y;
+      if (e <= 0 || al <= 0) return;
+      if (road) y = self._road(way(run.roads[i]), x, y0 - (picked ? ease(s.gone / 0.25) * 8 : 0), w, h, e, held || picked, al);
+      else y = self._card(face(run.cards[i], run), x, y0 - (picked ? ease(s.gone / 0.25) * 8 : 0), w, h, e, held || picked, al);
+      void y;
+      if (live && ui.tapped(x, y0 - 6, w, h + 12, true)) {
+        s.pick = i; s.gone = 0;
+        snd(road ? 'road_step' : (run.cards[i].lv > 1 ? 'fold_level' : 'fold_pick'), 0.85, 1, road ? 'back' : 'claim');
+        if (!road && !run.cards[i].none && Audio.sting) Audio.sting('boon');
+        m.buzz('light');
+      }
+    })(i);
+
+    // below: what one carries, and the way to stop for today
+    ui.alpha = a * out;
+    this._belt(L + (zh() ? 112 : 132), H - 25, R - L - (zh() ? 112 : 132));
+    if (ui.ghost(L - 6, H - 42, zh() ? 104 : 124, 32, { label: of(['改日再走', 'Rest for today']), size: 12.5, dk: 1, snd: 'back' }) && s.pick < 0 && s.t > GUARD) m.finish(true);
+    ui.alpha = 1;
+  };
+
+  HUD.prototype._card = function (f, x, y0, w, h, e, lit, a) {
+    var ui = this.ui, y = this._slab(x, y0, w, h, f.col, e, lit, f.gold, a), cx = x + w / 2, i, g = Math.min(62, h * 0.27), gy = y + h * 0.24, ty = y + h * 0.475, lines, size = zh() ? 12.5 : 11.5;
+    if (f.sub) ui.text(f.sub, x + 13, y + 17, 10.5, COL.dim, { st: 1, ls: zh() ? 1.5 : 0.2 });
+    if (f.arm) Assets.drawIcon(ui, f.arm, cx - w * 0.36, gy - w * 0.18, w * 0.72, 0xffffff, 1);
+    else if (f.glyph2) { ui.text(f.glyph, cx - g * 0.46, gy, g * 0.82, f.col, { al: 'c', st: 3 }); ui.text(f.glyph2, cx + g * 0.46, gy + g * 0.08, g * 0.82, f.col2, { al: 'c', st: 3 }); }
+    else if (f.glyph) ui.text(f.glyph, cx, gy, g, f.col, { al: 'c', st: 3 });
+    else ui.icon('road', cx, gy, g * 0.7, f.col);
+    if (f.dots) for (i = 0; i < 3; i++) {
+      // three steps down into the fold: those one has, and those this card adds
+      var dx = x + w - 14 - (2 - i) * 9, on = i < f.dots[0], add = i >= f.dots[0] && i < f.dots[1];
+      ui.rect(dx - 3, y + 14 + (2 - i) * 0, 6, 6, on ? SAND : (add ? RED : BONE), { a: on || add ? 1 : 0.18, r: 3 });
+    }
+    ui.text(f.name, cx, ty, zh() ? 20 : 17, BONE, { al: 'c', st: 2, ls: zh() ? 4 : 0.3, maxW: w - 20 });
+    lines = ui.wrap(f.text, size, 0, w - 28, true);
+    for (i = 0; i < lines.length; i++) ui.text(lines[i], cx, ty + 24 + i * (size + 4.5), size, 0xd9cbb0, { al: 'c', st: 0 });
+    if (f.price) {
+      ui.fade(x + 20, y + h - 47, (w - 40) / 2, 0.8, RED, 0, 0.8); ui.fade(cx, y + h - 47, (w - 40) / 2, 0.8, RED, 0.8, 0);
+      lines = ui.wrap(f.price, size, 0, w - 26, true);
+      for (i = 0; i < lines.length; i++) ui.text(lines[i], cx, y + h - 32 + (i - (lines.length - 1) / 2) * 14, size, COL.rose, { al: 'c', st: 0 });
+    } else if (f.was) ui.text(of(['原先是 ' + f.was, 'was ' + f.was]), cx, y + h - 20, 10.5, COL.mute, { al: 'c', st: 0 });
+    ui.alpha = 1;
+    return y;
+  };
+
+  HUD.prototype._road = function (r, x, y0, w, h, e, lit, a) {
+    var ui = this.ui, y = this._slab(x, y0, w, h, r.col, e, lit, false, a), cx = x + w / 2, g = Math.min(64, h * 0.29), ty = y + h * 0.475, lines, i, size = zh() ? 12 : 11.5, py;
+    if (r.title) ui.text(r.title, x + 13, y + 17, 10.5, COL.dim, { st: 1, ls: zh() ? 1.5 : 0.2, maxW: w * 0.55 });
+    ui.text(r.glyph, cx, y + h * 0.235, g, BONE, { al: 'c', st: 3 });
+    if (r.omen) {
+      // the omen hangs over the road at the upper right
+      ui.circle(x + w - 21, y + 21, 12, RED, 0.9, 1);
+      ui.text(r.omen.glyph, x + w - 21, y + 21, 12.5, COL.rose, { al: 'c', st: 2 });
+    }
+    ui.text(r.name, cx, ty, zh() ? 19 : 16.5, BONE, { al: 'c', st: 2, ls: zh() ? 4 : 0.3, maxW: w - 20 });
+    lines = ui.wrap(r.omen ? of(r.omen.text) : r.text, size, 0, w - 26, true);
+    for (i = 0; i < lines.length; i++) ui.text(lines[i], cx, ty + 23 + i * (size + 4), size, r.omen ? COL.rose : 0xcdbd9f, { al: 'c', st: 0 });
+    py = y + h - 25;
+    ui.fade(x + 16, py - 19, (w - 32) / 2, 0.8, 0xf3dfba, 0, 0.35); ui.fade(cx, py - 19, (w - 32) / 2, 0.8, 0xf3dfba, 0.35, 0);
+    var tw = ui.measure(r.payName, 13, 2) + 26;
+    ui.text(r.pay, cx - tw / 2 + 9, py, 17, r.col, { al: 'c', st: 3 });
+    ui.text(r.payName, cx - tw / 2 + 24, py, 13, r.col, { st: 2, maxW: w - 44 });
+    ui.alpha = 1;
+    return y;
+  };
+
+  /** Everything one has learnt so far, as a quiet row of signs. */
+  HUD.prototype._belt = function (x, y, w) {
+    var ui = this.ui, run = this.m.trek.run, id, f, ids = [], step, i, k, s;
+    for (id in run.lv) if (F.get(id)) ids.push(id);
+    if (!ids.length) return;
+    step = Math.min(zh() ? 62 : 92, w / ids.length);
+    x += w - step * ids.length;
+    for (i = 0; i < ids.length; i++) {
+      id = ids[i]; f = F.get(id); s = f.school ? F.SCHOOLS[f.school].col : (f.of ? F.SCHOOLS[f.of[0]].col : RED);
+      ui.text(of(f.name), x + (i + 0.5) * step, y - 3, zh() ? 12 : 10.5, s, { al: 'c', st: 2, maxW: step - 6, sh: 0.6 });
+      for (k = 0; f.v && k < 3; k++) ui.rect(x + (i + 0.5) * step - 9 + k * 7, y + 8, 4, 1.6, k < run.lv[id] ? s : BONE, { a: k < run.lv[id] ? 0.95 : 0.2 });
+    }
+  };
+
+  /* --------------------------------------------------------------- the fight */
+
+  /** In place of the score of a duel: the stones, the task, the warden. */
+  HUD.prototype._runBoard = function () {
+    var ui = this.ui, m = this.m, tr = m.trek, run = tr.run, cx = ui.W / 2, t = tr.task(), b = tr.boss, y = 15, s = '', f, i, n, w;
+    ui.rect(cx - 190, -20, 380, 74, 0x0a0605, { a: 0.4, soft: 34, r: 30 });
+    this._stones(cx, y, 0.82, 1, run.stage);
+    if (tr.kind === 'warden' && b) {
+      n = tr.spec.chapters; w = 236; f = M.clamp01(b.hp / b.maxHp);
+      this.bossLag = this.bossLag === undefined || this.bossLag < f ? f : M.damp(this.bossLag, f, 2.4, 1 / 60);
+      ui.text(T.who(b.name), cx, y + 21, zh() ? 14 : 13, BONE, { al: 'c', st: 2, ls: zh() ? 4 : 0.6, ol: 0.4 });
+      ui.rect(cx - w / 2, y + 32, w, 3, BONE, { a: 0.2 });
+      ui.rect(cx - w / 2, y + 32, w * this.bossLag, 3, BONE, { a: 0.6 });
+      ui.rect(cx - w / 2, y + 32, w * f, 3, b.guardT > 0 ? BONE : RED);
+      for (i = 1; i < n; i++) ui.rect(cx - w / 2 + w * i / n - 0.8, y + 30, 1.6, 7, 0x0a0605);
+      return;
+    }
+    if (tr.kind === 'vigil' && t) s = of(['守灯  ', 'Vigil  ']) + t.n + ' / ' + t.of;
+    else if (tr.kind === 'flock' && t) s = of(['金鹤  ', 'Cranes  ']) + t.n + ' / 3' + (t.them ? of(['   他  ', '   He  ']) + t.them : '');
+    else if (tr.kind === 'host' && t) s = of(['纸兵  ', 'Host  ']) + Math.max(0, t.of - t.n);
+    else s = of(C.KINDS[tr.kind].name);
+    ui.text(s, cx, y + 21, 13.5, tr.kind === 'vigil' && t && !t.on ? COL.rose : BONE, { al: 'c', st: 2, ls: zh() ? 1.5 : 0.3, ol: 0.45 });
+    if (t && tr.kind !== 'host') { ui.rect(cx - 60, y + 32, 120, 2, BONE, { a: 0.2 }); ui.rect(cx - 60, y + 32, 120 * M.clamp01(tr.kind === 'vigil' ? tr.lamp.t / tr.lamp.need : t.n / 3), 2, SAND); }
+  };
+
+  /** Title of a stage while the countdown runs, and a moment into it. */
+  HUD.prototype._runTitle = function () {
+    var ui = this.ui, m = this.m, tr = m.trek, run = tr.run, t = this.title, W = ui.W, H = ui.H, k, a, w, o, size;
+    if (t) {
+      k = C.KINDS[tr.kind]; w = tr.kind === 'warden' ? D.STORY[run.at.who] : null; o = run.at.omen ? C.OMENS[run.at.omen] : null;
+      a = M.clamp01(t.t / 0.2) * M.clamp01((2.1 - t.t) / 0.5);
+      if (a > 0) {
+        ui.alpha = a; size = zh() ? 38 : 30;
+        ui.rect(W / 2 - 250, H * 0.27 - 46, 500, 100, 0x0a0605, { a: 0.42, soft: 40, r: 40 });
+        ui.text(of(['第 ' + T.num(run.stage) + ' 程', 'Stage ' + run.stage]) + (o ? '   ' + of(o.name) : ''), W / 2, H * 0.27 - 32, 12.5, o ? COL.rose : SAND, { al: 'c', st: 1, ls: zh() ? 3 : 0.6, sh: 0.6 });
+        ui.text(w ? T(w.warden) : of(k.name), W / 2, H * 0.27, size, BONE, { al: 'c', st: 2, ls: (zh() ? 14 : 2) * M.lerp(1.5, 1, ease(t.t / 0.7)), sh: 0.7 });
+        ui.text(w ? T(w.title) : of(k.text), W / 2, H * 0.27 + 32, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.7 });
+        ui.alpha = 1;
+      }
+    }
+    var n = this.note;
+    if (n && m.phase === 'live') {
+      ui.alpha = M.clamp01(n.t / 0.12) * M.clamp01((n.len - n.t) / 0.5);
+      ui.rect(W / 2 - 200, H * 0.27 - 30, 400, 66, 0x0a0605, { a: 0.4, soft: 34, r: 30 });
+      ui.text(n.text, W / 2, H * 0.27, zh() ? 30 : 25, n.col, { al: 'c', st: 2, ls: zh() ? 10 : 1.4, sh: 0.7, sc: M.lerp(1.18, 1, ease(n.t / 0.25)) });
+      if (n.sub) ui.text(n.sub, W / 2, H * 0.27 + 27, 12, 0xe2d3b6, { al: 'c', st: 1, sh: 0.7 });
+      ui.alpha = 1;
+    }
+    var d = this.done;
+    if (d && m.phase === 'roundEnd') {
+      a = M.clamp01(d.t / 0.18); k = ease(d.t / 0.55);
+      ui.alpha = a;
+      ui.rect(0, H * 0.32 - 62, W, 130, 0x0a0605, { a: 0.5, soft: 40 });
+      ui.fade(W / 2 - 170 * k, H * 0.32 + 33, 170 * k, 1, d.won ? SAND : RED, 0, 0.9); ui.fade(W / 2, H * 0.32 + 33, 170 * k, 1, d.won ? SAND : RED, 0.9, 0);
+      ui.text(d.won ? of(tr.kind === 'warden' ? ['过关', 'The gate is open'] : ['过', 'Passed']) : of(['折于此处', 'Folded here']), W / 2, H * 0.32 - 4, d.won ? (zh() ? 46 : 32) : (zh() ? 38 : 32), d.won ? BONE : COL.rose, { al: 'c', st: 2, ls: zh() ? 16 : 2, sh: 0.7, sc: M.lerp(1.3, 1, k) });
+      if (d.won && d.sum) ui.text(d.sum.time.toFixed(1) + of([' 秒', ' s']) + (d.sum.clean ? '   ·   ' + T('Not a Crease') : ''), W / 2, H * 0.32 + 50, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
+      else if (!d.won) ui.text(of(['第 ' + T.num(run.stage) + ' 程', 'Stage ' + run.stage]), W / 2, H * 0.32 + 50, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
+      ui.alpha = 1;
+    }
+  };
+
+  /** Where the lamp is, when it is out of sight or far. */
+  HUD.prototype._runPointer = function () {
+    var ui = this.ui, m = this.m, l = m.trek.lamp, p = m.player, W = ui.W, H = ui.H, x, y, side = 0, vis;
+    if (!l || l.on || m.phase !== 'live') return;
+    vis = m.cam.project(_p, l.x, l.y + 2.1, l.z); x = _p[0] * W; y = _p[1] * H;
+    if (!vis) { side = M.angleDiff(p.yaw, M.yawTo(l.x - p.x, l.z - p.z)) > 0 ? -1 : 1; x = side < 0 ? 0 : W; y = H * 0.42; }
+    var lx = ui.safeL + 60, rx = W - ui.safeR - 60;
+    if (x < lx) { x = lx; side = -1; } else if (x > rx) { x = rx; side = 1; }
+    y = M.clamp(y, 74, H - 150);
+    ui.circle(x, y, 15, 0x0a0605, 0.5, 0, 2); ui.circle(x, y, 14, SAND, 0.75 + 0.2 * Math.sin(this.time * 6), 1.2);
+    ui.text('灯', x, y, 14, SAND, { al: 'c', st: 2 });
+    if (side) ui.icon('next', x + side * 21, y, 10, SAND, 0.9, side < 0 ? Math.PI : 0, OL);
+  };
+
+  /** The opening of a court on the Crossing: its name, wide and quiet. */
+  HUD.prototype._runIntro = function () {
+    var ui = this.ui, m = this.m, W = ui.W, H = ui.H, t = m.introT, map = D.MAPS[m.mapId], run = m.trek.run, act = Math.floor((run.stage - 1) / C.ACT) + 1, a = M.clamp01(t / 0.45) * M.clamp01((m.introLen - t) / 0.35), k = ease(t / 1.6);
+    this._letterbox(M.easeOut(t / 0.5));
+    ui.rect(0, H * 0.3, W, H * 0.7 + 1, 0x0a0605, { a: 0, a2: 0.72 });
+    ui.alpha = a;
+    ui.text(of(['远行   第 ' + T.num(act) + ' 段', 'The Crossing   part ' + act]), W / 2, H * 0.5 - 40, 12.5, SAND, { al: 'c', st: 1, ls: zh() ? 3 : 0.8, sh: 0.6 });
+    ui.text(T(map.name), W / 2, H * 0.5, zh() ? 50 : 38, BONE, { al: 'c', st: 2, ls: (zh() ? 22 : 4) * M.lerp(1.35, 1, k), sh: 0.7 });
+    ui.text(T.of(map.desc), W / 2, H * 0.5 + 42, 13, 0xe2d3b6, { al: 'c', st: 1, sh: 0.7, maxW: W - 120 });
+    ui.alpha = 1;
+    ui.text(T('Tap to skip'), W - ui.safeR - 22, H - 15, 11, BONE, { al: 'r', st: 1, a: 0.7 });
+  };
+};
+
+}, {"./math":"js/math.js","./data":"js/data.js","./ui":"js/ui.js","./crossing":"js/crossing.js","./folds":"js/folds.js","./i18n":"js/i18n.js","./assets":"js/assets.js","./audio":"js/audio.js"}];
 defs["js/hud.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -24308,7 +25296,7 @@ var T = require('./i18n');
 
 var C = UI.COL;
 var STICK_R = 50;
-var WASH = 0x140f0e, WHITE = 0xfbf1de, GOLD = 0xf0cd80, HOT = 0xff8a66;
+var WASH = 0x0c0806, WHITE = 0xf8efdd, GOLD = 0xe6c283, HOT = 0xff7a55;
 var _p = [0, 0, 0];
 
 /** Text options: alignment, style, outline, alpha, scale, letter spacing, greatest width. The object is shared. */
@@ -24319,7 +25307,7 @@ function tx(al, st, ol, a, sc, ls, maxW) {
 }
 var OL = { ol: 0.5 };                 // icons over the 3D view
 var _w = { r: 9, soft: 5, a: 1 };     // plain dark wash
-var _a = { a: 1 }, LINE = { a: 0.6, r: 1 }, BED = { a: 0.4, r: 2 };      // a tint over the whole view; the ground of the two health lines
+var _a = { a: 1 }, LINE = { a: 0.6, r: 1 };      // a tint over the whole view; the ground of the two health lines
 
 var ICON_OF = { frag: 'orb', stun: 'bell', medi: 'gourd', dash: 'echo' };
 
@@ -24448,6 +25436,7 @@ HUD.prototype.readInput = function (dt) {
   var cine = m.phase === 'intro' || m.phase === 'victory';
   var W = ui.W, H = ui.H;
 
+  if (m.phase === 'camp') { inp.mx = inp.my = 0; inp.fire = inp.ads = inp.crouch = false; return; }        // the slabs listen for themselves, see hud_run.js
   if (!m.paused) {
     for (i = 0; i < ev.length; i++) {
       e = ev[i];
@@ -24626,6 +25615,7 @@ HUD.prototype.update = function (dt) {
   if (this.death) this.death.t += dt;
   if (this.victory) this.victory.t += dt;
   for (var k in this.pressT) if (this.pressT[k] > 0) this.pressT[k] -= dt;
+  if (m.trek) this._runUpdate(dt);
   this.hpShown = M.damp(this.hpShown, p.hp, 14, dt);
   this.hpLag = p.hp > this.hpLag ? p.hp : M.damp(this.hpLag, p.hp, 2.2, dt);
   if (p.wade > 0.12 && p.alive) this.wadeT += dt; else this.wadeT = 0;
@@ -24640,6 +25630,9 @@ HUD.prototype.update = function (dt) {
 /* -------------------------------------------------------------------- draw */
 
 function teamCol(a) { return a.friendly ? C.ally : C.enemy; }
+/** Dark air behind a line of text in the middle of the picture; it has no edge anywhere. */
+function haze(ui, cx, y, w, h, a) { HAZE.a = a; HAZE.r = h / 2; ui.rect(cx - w / 2, y - h / 2, w, h, WASH, HAZE); }
+var HAZE = { a: 0.5, soft: 22, r: 16 };
 /** Soft dark ground under a readout. */
 function wash(ui, x, y, w, h, a) { _w.a = a; ui.rect(x, y, w, h, WASH, _w); }
 
@@ -24661,21 +25654,21 @@ HUD.prototype.draw = function () {
   }
   if (this.flashA > 0.01) { _a.a = Math.min(0.9, this.flashA); ui.rect(0, 0, W, H, this.flashCol, _a); }
 
+  if (phase === 'camp') { this._stopScreen(); this.hintR.w = 0; return; }
   if (fp && p.alive && phase !== 'countdown') this._crosshair(scoped, def);
   if (play) {
-    this._scoreboard();
+    if (m.trek) { this._runBoard(); this._runPointer(); } else this._scoreboard();
     this._events();
     if (p.alive) this._hurtArcs();
     this._feed();
     if (p.alive) { this._status(); if (!P.mouse.locked) this._controls(); }
-    else this._deathPanel();
+    else if (!m.trek) this._deathPanel();
     var pr = this.pauseR, px = pr.x + pr.w / 2, py = pr.y + pr.h / 2;
-    ui.circle(px, py, 17, WASH, 0.42, 0, 1); ui.circle(px, py, 16, GOLD, 0.55, 1);
-    ui.icon('pause', px, py, 16, WHITE, 0.95);
+    ui.icon('pause', px, py, 17, WHITE, 0.8, 0, OL);
   }
 
-  this._banners();
-  if (phase === 'intro') this._intro();
+  if (m.trek) this._runTitle(); else this._banners();
+  if (phase === 'intro') { if (m.trek) this._runIntro(); else this._intro(); }
   if (phase === 'victory') this._victory();
   this.hintR.w = 0;
   if (this.tut.step < 99 && phase === 'live' && p.alive && !m.paused) this._tutorial();
@@ -24690,14 +25683,16 @@ HUD.prototype._worldTags = function () {
     if (!a.alive || (a === p && m.fpView)) continue;
     var showEnemy = !a.friendly && a.lastHurtBy === p && a.lastHurtT < 2.5;
     // rivals in plain sight get a small marker, so friend and foe read at a glance on a phone
-    var mark = !a.friendly && !showEnemy && m.world.clear(cam.pos[0], cam.pos[1], cam.pos[2], a.x, a.y + a.h * 0.85, a.z);
-    if (!a.friendly && !showEnemy && !mark) continue;
+    var known = !a.friendly && a.markT > 0;               // a toll or a fold has given him away: his sign shows through walls
+    var mark = !a.friendly && !showEnemy && !known && m.world.clear(cam.pos[0], cam.pos[1], cam.pos[2], a.x, a.y + a.h * 0.85, a.z);
+    if (!a.friendly && !showEnemy && !mark && !known) continue;
     if (!a.friendly && this.tut.step < 99) this._standsIn(a);
     if (!cam.project(_p, a.x, a.y + a.h + 0.32, a.z)) continue;
     var x = _p[0] * W, y = _p[1] * H, k = M.clamp(9 / _p[2], 0.6, 1.1), col = teamCol(a);
     if (x < -40 || x > W + 40 || y < -20 || y > H + 20) continue;
     if (mark) { ui.icon('tri', x, y + 2 * k, 9 * k, col, 0.95, 0, OL); continue; }
-    var bw = 42 * k, f = a.hp / D.MAX_HP, dx = x - W / 2, dy = y - H / 2;
+    if (known && !showEnemy) { ui.icon('tri', x, y + 2 * k, 12 * k, HOT, 0.95 * M.clamp01(a.markT * 3), 0, OL); ui.circle(x, y + 2 * k, 9.5 * k, HOT, 0.6 * M.clamp01(a.markT * 3), 1); continue; }
+    var bw = 42 * k, f = a.hp / a.maxHp, dx = x - W / 2, dy = y - H / 2;
     if (a.friendly) ui.alpha = 0.25 + 0.75 * M.clamp01((Math.sqrt(dx * dx + dy * dy) - 18) / 30);      // a partner in the sights: keep them clear
     ui.rect(x - bw / 2 - 1, y - 2.6 * k, bw + 2, 4.4 * k, WASH, LINE);
     ui.rect(x - bw / 2, y - 1.7 * k, Math.max(1, bw * f), 2.6 * k, col);
@@ -24785,7 +25780,7 @@ HUD.prototype._crosshair = function (scoped, def) {
     ui.icon('climb', cx, cy, 24, WHITE, 0.9, 0, OL); ui.arc(cx, cy, 20, 2, 0, M.TAU * mt, GOLD, 0.9);
   } else if (p.drinkT > 0 || (p.reloading && def.reload)) {
     // both hands are busy: with the gourd or with the magazine
-    var tea = p.drinkT > 0, t = M.clamp01(1 - (tea ? p.drinkT / (p.util.def.drink || 1.2) : p.reloadT / def.reload));
+    var tea = p.drinkT > 0, t = M.clamp01(1 - (tea ? p.drinkT / (p.util.def.drink || 1.2) : p.reloadT * p.loadK / (def.reload * (m.reloadK || 1))));
     ui.arc(cx, cy, 24, 4, 0, M.TAU, 0x0c0807, 0.28);
     ui.arc(cx, cy, 24, 2, 0, M.TAU * t, GOLD, 0.95);
     ui.text(T(tea ? 'Drinking' : 'Reloading'), cx, cy + 39, 11, WHITE, tx('c', 1, 0.6, 0.9));
@@ -24817,7 +25812,7 @@ HUD.prototype._hurtArcs = function () {
 
 HUD.prototype._scoreboard = function () {
   var ui = this.ui, m = this.m, cx = ui.W / 2, y = 5, i, n = m.mode.target, na = m.teams.a.length, w = 118 + na * 34;
-  wash(ui, cx - w / 2, y, w, 35, 0.44);
+  ui.rect(cx - w / 2, y - 20, w, 52, WASH, BOARD);
   var sec = Math.max(0, Math.ceil(m.roundTime)), late = sec <= 10 && m.phase === 'live';
   if (sec !== this._sec) { this._sec = sec; this._clock = Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + (sec % 60); }
   ui.text(m.phase === 'countdown' ? '–:––' : this._clock, cx, y + 13, 16, late ? HOT : WHITE, tx('c', 2, 0.35));
@@ -24835,7 +25830,7 @@ HUD.prototype._scoreboard = function () {
     ui.icon(b.alive ? (b.courier || 'hart') : 'fold', cx + 67 + i * 17, y + 14, b.alive ? 18 : 14, b.alive ? C.enemy : WHITE, b.alive ? 1 : 0.4);
   }
 };
-var P1 = { a: 1 }, P0 = { a: 0.28 };
+var P1 = { a: 1 }, P0 = { a: 0.28 }, BOARD = { a: 0.40, soft: 22, r: 20 };
 
 /** How far down a list may reach at the left (-1) or right (1) edge: the buttons may lie on either side, and be large, and a hint may stand above them. */
 HUD.prototype._floor = function (side) {
@@ -24861,8 +25856,8 @@ HUD.prototype._events = function () {
     if (t < 0) continue;
     var label = T(d.name), tw = ui.measure(label, 13, 2) + 72, ox = (1 - M.easeOut(M.clamp01(t / 0.2))) * -40, k = M.clamp01(t / 0.18);
     ui.alpha = M.clamp01(t < 0.15 ? t / 0.15 : (t > 2.2 ? 1 - (t - 2.2) / 0.4 : 1));
-    wash(ui, mx + ox, y, tw, 24, 0.52);
-    ui.mark('sealr', mx + ox - 1 - (1 - k) * 5, y - 1 - (1 - k) * 5, 26 + (1 - k) * 10, 26 + (1 - k) * 10, d.tier > 2 ? 0xc08a2c : (d.tier > 1 ? C.red : 0x4a3a30), 1);
+    ui.fade(mx + ox, y, tw, 24, WASH, 0.5, 0);
+    if (d.tier > 1) ui.mark('sealr', mx + ox - 1 - (1 - k) * 5, y - 1 - (1 - k) * 5, 26 + (1 - k) * 10, 26 + (1 - k) * 10, d.tier > 2 ? 0xc08a2c : C.red, 1);
     ui.icon(d.icon, mx + ox + 12, y + 12, 15, 0xfbeed6);
     ui.text(label, mx + ox + 31, y + 12, 13, WHITE, tx('l', 2, 0.3));
     ui.text('+' + d.xp, mx + ox + tw - 8, y + 12, 11, GOLD, tx('r', 1, 0.3));
@@ -24879,7 +25874,7 @@ HUD.prototype._events = function () {
     else { title = T('Your partner has the crane'); sub = an.name; col = C.ally; }
     ui.alpha = M.clamp01((an.len - an.t) / 0.4) * M.clamp01(an.t / 0.12);
     var tw2 = ui.measure(title, 20, 2) + 40, bw = Math.max(220, tw2 + 60) * e;
-    ui.brush('plate', cx - bw / 2, ay - 19, bw, 38, WASH, 0.62);
+    haze(ui, cx, ay, bw, 34, 0.46);
     ui.icon('crane', cx - tw2 / 2 + 10, ay, 25, col);
     ui.text(title, cx + 15, ay, 20, col, tx('c', 2, 0.3, 1, 0, T.lang === 'zh' ? 2 : 0));
     if (sub) {
@@ -24925,7 +25920,7 @@ HUD.prototype._events = function () {
     var ok = M.clamp01(p.overT / D.OVERDRIVE.time);
     ui.icon('crane', sxx + 8, oy + 5, 19, GOLD, 1, 0, OL);
     ui.rect(sxx + 20, oy + 5, sw - 46, 1, GOLD, P0);
-    ui.brush('line', sxx + 18, oy + 0.5, (sw - 46) * ok + 4, 10, GOLD, 1, 0xd9822f);
+    ui.rect(sxx + 20, oy + 4, (sw - 46) * ok, 3, GOLD, P1);
     ui.text(p.overT.toFixed(1), sxx + sw, oy + 5, 13, GOLD, tx('r', 2, 0.55));
     oy -= 19;
   }
@@ -24980,17 +25975,19 @@ HUD.prototype._weaponSign = function (id, cx, cy, w, col, a) {
   else this.ui.icon(ICON_OF[id] || 'orb', cx, cy, w * 0.48, col, a);
 };
 
-/** Health, ammunition and the three weapon slips at the bottom centre. */
+/** Health, ammunition and the three weapons at the bottom centre: numbers and hairlines straight on the picture. */
 HUD.prototype._status = function () {
   var ui = this.ui, p = this.m.player, i, s0 = this.slotR[0], s2 = this.slotR[2], x0 = s0.x, x1 = s2.x + s2.w, y = s0.y - 17, r, sl, on;
   var hp = Math.max(0, this.hpShown), cur = p.cur(), col = hp > 75 ? WHITE : (hp > 40 ? GOLD : HOT);
-  wash(ui, x0 - 6, y - 11, x1 - x0 + 12, 24, 0.50);
+  wash(ui, x0 - 10, y - 8, x1 - x0 + 20, 60, 0.34);
   if (hp !== this._hpv) { this._hpv = hp; this._hps = String(Math.ceil(hp)); }
-  ui.text(this._hps, x0 + 28, y + 1, 18, col, tx('r', 2, 0.45));
-  var bx = x0 + 35, bw = x1 - bx - (cur.def.mag ? 56 : 30);
-  ui.rect(bx, y - 2.5, bw, 7, 0x0c0807, BED);
-  if (this.hpLag > hp + 0.5) ui.brush('plate', bx - 2, y - 5, (bw + 4) * M.clamp01(this.hpLag / D.MAX_HP), 12, 0x9a2c1c, 0.8);
-  if (hp > 0.5) ui.brush(hp > 60 ? 'stroke' : 'plate', bx - 3, y - 6, (bw + 6) * M.clamp01(hp / D.MAX_HP), 14, col, 1);
+  ui.text(this._hps, x0 + 30, y + 1, 20, col, tx('r', 2, 0.45));
+  var bx = x0 + 37, bw = x1 - bx - (cur.def.mag ? 58 : 30), full = p.maxHp || D.MAX_HP, shield = p.ward > 0 ? p.ward : 0;
+  ui.rect(bx, y, bw, 3, WHITE, HPBED);
+  if (this.hpLag > hp + 0.5) ui.rect(bx, y, bw * M.clamp01(this.hpLag / full), 3, HOT, LAG);
+  if (hp > 0.5) ui.rect(bx, y, bw * M.clamp01(hp / full), 3, col);
+  if (shield) ui.rect(bx, y - 3.6, Math.min(bw, bw * shield / full), 1.8, this.blockT > 0 ? WHITE : GOLD);
+  if (this.m.trek) for (i = 0; i < this.m.trek.run.refolds; i++) ui.icon('crane', bx + 6 + i * 13, y - 10, 12, GOLD, 0.95, 0, OL);
   if (cur.def.mag) {
     if (cur.ammo !== this._am) { this._am = cur.ammo; this._ams = String(cur.ammo); }
     var ms = this._mag === cur.def.mag ? this._mags : (this._mag = cur.def.mag, this._mags = '/ ' + cur.def.mag), mw = ui.measure(ms, 10.5, 1);
@@ -25000,25 +25997,24 @@ HUD.prototype._status = function () {
 
   for (i = 0; i < 3; i++) {
     r = this.slotR[i]; on = p.slot === i;
-    _w.a = on ? 0.62 : 0.48; ui.rect(r.x, r.y, r.w, r.h, this.pressT[SLOT[i]] > 0 ? 0x6a2a1c : WASH, _w);
-    ui.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, on ? GOLD : WHITE, on ? CARD1 : CARD0);
+    if (this.pressT[SLOT[i]] > 0) ui.rect(r.x, r.y, r.w, r.h, WHITE, CARD0);
+    ui.rect(r.x + 4, r.y + r.h - 2, r.w - 8, on ? 2 : 1, on ? C.redHi : WHITE, on ? P1 : P0);
   }
-  for (i = 0; i < 3; i++) { r = this.slotR[i]; Assets.drawIcon(ui, p.slots[i].id, r.x + 4, r.y + 3, r.w - 8, 0xffffff, p.slot === i ? 1 : 0.72); }
+  for (i = 0; i < 3; i++) { r = this.slotR[i]; Assets.drawIcon(ui, p.slots[i].id, r.x + 4, r.y + 3, r.w - 8, 0xffffff, p.slot === i ? 1 : 0.6); }
   for (i = 0; i < 3; i++) {
     r = this.slotR[i]; sl = p.slots[i]; on = p.slot === i;
     if (P.hasKeyboard) ui.text(KEYS[i], r.x + 6, r.y + 8, 9.5, on ? GOLD : C.dim, tx('l', 1, 0.5));
     if (sl.def.mag && !on) ui.text(String(sl.ammo), r.x + r.w - 5, r.y + r.h - 7, 10, sl.ammo === 0 ? HOT : SPARE, tx('r', 1, 0.6));
-    if (on) ui.brush('line', r.x + 5, r.y + r.h - 6, r.w - 8, 7, C.redHi, 1);
   }
 };
-var CARD1 = { a: 0.95, stroke: 1.2, r: 3 }, CARD0 = { a: 0.22, stroke: 0.9, r: 3 }, KEYS = ['1', '2', '3'], SLOT = ['slot0', 'slot1', 'slot2'], SPARE = 0xe9dcc2;
+var CARD0 = { a: 0.16, r: 2 }, HPBED = { a: 0.22 }, LAG = { a: 0.55 }, KEYS = ['1', '2', '3'], SLOT = ['slot0', 'slot1', 'slot2'], SPARE = 0xe9dcc2;
 
 /** Round control: ink wash, gold hairline, brush sign. */
 HUD.prototype._button = function (key, active) {
   var ui = this.ui, b = this.btn[key], down = this.pressT[key] > 0 || active, r = b.r * (down ? 0.95 : 1);
-  ui.circle(b.x, b.y, r, down ? 0x6a2a1c : WASH, down ? 0.62 : 0.42, 0, 1);
-  ui.circle(b.x, b.y, r - 0.5, down ? GOLD : WHITE, down ? 0.95 : 0.42, 1.1);
-  ui.icon(b.icon, b.x, b.y, b.r * 1.12, down ? 0xffe9bd : WHITE, 0.95, 0, OL);
+  ui.circle(b.x, b.y, r, down ? 0xb93c25 : WASH, down ? 0.55 : 0.26, 0, 1.5);
+  ui.circle(b.x, b.y, r - 0.5, WHITE, down ? 0.9 : 0.34, 0.9);
+  ui.icon(b.icon, b.x, b.y, b.r * 1.06, WHITE, 0.92, 0, OL);
 };
 
 HUD.prototype._controls = function () {
@@ -25028,17 +26024,16 @@ HUD.prototype._controls = function () {
     var full = st.dx * st.dx + st.dy * st.dy > STICK_R * STICK_R * 0.74;
     ui.circle(st.ox, st.oy, STICK_R + 6, WASH, 0.24, 0, 2);
     ui.circle(st.ox, st.oy, STICK_R + 5, WHITE, 0.42, 1.1);
-    ui.circle(st.ox + st.dx, st.oy + st.dy, 21, full ? 0xe7c072 : 0xe9dcc2, 0.62, 0, 1);
-    ui.circle(st.ox + st.dx, st.oy + st.dy, 20, WHITE, 0.85, 1.1);
+    ui.circle(st.ox + st.dx, st.oy + st.dy, 20, full ? 0xf3dcae : 0xe9dcc2, 0.8, 0, 1);
   } else {
     var hx = this.homeX, hy = this.homeY;
-    ui.circle(hx, hy, STICK_R, WASH, 0.16, 0, 2); ui.circle(hx, hy, STICK_R, WHITE, 0.26, 1.1);
-    ui.circle(hx, hy, 17, WHITE, 0.17, 0, 1);
+    ui.circle(hx, hy, STICK_R, WHITE, 0.2, 0.9);
+    ui.circle(hx, hy, 5, WHITE, 0.35, 0, 1);
   }
   // fire: the vermilion seal under the right thumb
   var f = this.btn.fire, fd = this.fireHeld || this.pressT.fire > 0, fr = f.r * (fd ? 0.95 : 1);
-  ui.circle(f.x, f.y, fr, fd ? 0xc23c26 : 0x7a2115, fd ? 0.78 : 0.58, 0, 1);
-  ui.circle(f.x, f.y, fr - 0.8, 0xffb99a, fd ? 1 : 0.8, 1.5); ui.circle(f.x, f.y, fr - 4.5, 0xffb99a, 0.32, 0.8);
+  ui.circle(f.x, f.y, fr, fd ? 0xd8482c : 0x9c2f1c, fd ? 0.86 : 0.6, 0, 1);
+  ui.circle(f.x, f.y, fr - 0.6, 0xffd9c0, fd ? 1 : 0.6, 1);
   ui.icon(def.kind === 'melee' ? 'blade' : 'fire', f.x, f.y, f.r * 1.026, WHITE, 1, 0, OL);
   this._button('jump', false);
   this._button('crouch', this.crouchOn || p.sliding);
@@ -25092,10 +26087,600 @@ HUD.sizeSlider = function (ui, settings, x, y, w) {
 };
 
 require('./hud2')(HUD);
+require('./hud_run')(HUD);
 
 module.exports = HUD;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./assets":"js/assets.js","./i18n":"js/i18n.js","./hud2":"js/hud2.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./assets":"js/assets.js","./i18n":"js/i18n.js","./hud2":"js/hud2.js","./hud_run":"js/hud_run.js"}];
+defs["js/soldier.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * A paper soldier: folded in a moment, brave, not clever. He comes straight at the courier in the sand-coloured dress of the
+ * paper he was cut from, lifts his blade where everybody can see it, and strikes. Every fourth or so carries a small crossbow
+ * and stays back. He drives his Actor through the same input as a player and the bots do (see bot.js, whose interface this has).
+ *
+ * Fairness: a blow is announced for almost half a second, a dart for a whole one, and never more than two of the host strike at
+ * the same time (match.trek.turns).
+ */
+var M = require('./math');
+var B = require('./ballistics');
+var Audio = require('./audio');
+
+var _at = [0, 0, 0], _aim = [0, 0, 0];
+var RISE = 0.75, WIND = 0.42, DRAW = 0.85;
+
+function Soldier(actor, match) {
+  this.a = actor; this.m = match;
+  this.path = []; this.pi = 0;
+  actor.bot = this;
+  this.skill = 0.2; this.spreadMul = 1.6; this.slack = 0;
+  this.archer = false;
+  this.reset();
+}
+
+Soldier.prototype.reset = function () {
+  this.target = null; this.body = null; this.visible = false; this.seeT = 0;
+  this.mx = this.my = this.mz = 0; this.memT = 9; this.holdT = 0; this.utilT = 9;
+  this.path.length = 0; this.pi = 0; this.pathT = 0; this.senseT = Math.random() * 0.2;
+  this.state = 'come'; this.t = 0; this.rest = M.rand(0.2, 0.8); this.side = Math.random() < 0.5 ? -1 : 1;
+  this.stuckT = 0; this.sx = this.a.x; this.sz = this.a.z; this.turn = false;
+};
+Soldier.prototype.onHurt = function () {};
+Soldier.prototype._remember = function (o) { this.mx = o.x; this.my = o.y; this.mz = o.z; this.memT = 0; };
+
+/** Leaves his place in the line of those who may strike. */
+Soldier.prototype.drop = function () { if (this.turn) { this.turn = false; this.m.trek.turns--; } };
+
+Soldier.prototype._go = function (x, y, z) {
+  var nav = this.m.nav, a = this.a;
+  nav.path(nav.nearest(a.x, a.y, a.z), nav.nearest(x, y, z), this.path, null);
+  this.pi = 0;
+};
+
+Soldier.prototype._sense = function () {
+  var a = this.a, p = this.m.player, e = p.echo, o = p, d;
+  if (e && e.live && M.len(e.x - a.x, 0, e.z - a.z) < M.len(p.x - a.x, 0, p.z - a.z)) o = e;       // he falls for a paper double
+  this.target = p.alive ? p : null; this.body = o;
+  d = M.len(o.x - a.x, 0, o.z - a.z);
+  this.visible = false;
+  if (!p.alive || p.veilT > 0 && d > 2.5 || d > this.m.sight + 2) return;
+  o.spot(false, _at);
+  this.visible = this.m.world.clear(a.x, a.eyeY(), a.z, _at[0], _at[1], _at[2]);
+  if (this.visible) this._remember(o); else if (this.memT > 1.2) this._remember(o);
+};
+
+Soldier.prototype.update = function (dt) {
+  var a = this.a, m = this.m, inp = a.input, o, dx, dz, d, yaw, k;
+  inp.fire = inp.ads = inp.crouch = false; inp.mx = inp.mz = 0;
+  if (!a.alive || m.phase !== 'live') { this.drop(); return; }
+  if (a.spawnT < RISE) return;                                                  // he is still being folded
+  this.memT += dt; this.t += dt; this.rest -= dt; this.pathT -= dt;
+  if ((this.senseT -= dt) <= 0) { this.senseT = 0.16 + Math.random() * 0.06; this._sense(); }
+  o = this.body;
+  if (!o || !this.target) return;
+  if (this.visible) this.seeT += dt; else this.seeT = 0;
+  if (a.slot !== (this.archer ? 1 : 2) && a.meleeT <= 0) inp.slot = this.archer ? 1 : 2;
+  dx = (this.visible ? o.x : this.mx) - a.x; dz = (this.visible ? o.z : this.mz) - a.z; d = Math.sqrt(dx * dx + dz * dz) || 1;
+  yaw = M.yawTo(dx, dz);
+  if (this.archer) yaw = this._bow(dt, o, d, yaw); else this._blade(dt, o, d);
+  this._walk(dt);
+  if (this.state === 'come' && a.speed > 1 && !(this.visible && d < 7)) yaw = M.yawTo(a.vx, a.vz);
+  k = (this.state === 'come' ? 7 : 4.2) * dt * (a.stun > 0 ? 0.3 : 1);
+  a.yaw = M.wrapAngle(a.yaw + M.clamp(M.angleDiff(a.yaw, yaw), -k, k));
+  if (!this.archer || this.state === 'come') a.pitch = M.damp(a.pitch, M.clamp(M.pitchTo(dx, (o.y + 1.1) - a.eyeY(), dz), -0.9, 0.9), 8, dt);
+};
+
+/** Run up, wait for a turn, lift the blade, strike, step back. */
+Soldier.prototype._blade = function (dt, o, d) {
+  var a = this.a, m = this.m, inp = a.input, reach = a.slots[2].def.reach, x, z, k;
+  if (this.state === 'wind') {
+    if (a.stun > 0 || d > reach + 1.9) { this.state = 'come'; this.drop(); this.rest = 0.5; return; }
+    if (d > reach * 0.72) { inp.mx = (o.x - a.x) / d; inp.mz = (o.z - a.z) / d; }                  // the last step belongs to the blow
+    if (this.t > WIND) { inp.fire = true; if (a.meleeT > 0) { this.state = 'back'; this.t = 0; this.rest = M.rand(0.7, 1.5); } else if (this.t > WIND + 0.4) { this.state = 'come'; this.drop(); } }
+    return;
+  }
+  if (this.state === 'back') {
+    if (this.t > 0.35) this.drop();
+    if (this.t > 0.7) this.state = 'come';
+    else if (this.t > 0.3) { inp.mx = -(o.x - a.x) / d * 0.5; inp.mz = -(o.z - a.z) / d * 0.5; }
+    this.path.length = this.pi = 0;
+    return;
+  }
+  if (this.visible && d < reach + 0.7 && Math.abs(o.y - a.y) < 1.3) {
+    this.path.length = this.pi = 0;
+    if (this.rest <= 0 && a.stun <= 0 && a.fireT <= 0 && m.trek.turns < 2) {
+      this.state = 'wind'; this.t = 0; this.turn = true; m.trek.turns++;
+      if (m.fx.glint) m.fx.glint(a);
+      Audio.play3d('robe', a.x, a.y + 1.4, a.z, 0.7, 1.15);
+      return;
+    }
+    // not his turn yet: he circles
+    x = (o.z - a.z) / d * this.side; z = -(o.x - a.x) / d * this.side; inp.mx = x * 0.55; inp.mz = z * 0.55;
+    return;
+  }
+  if (this.pathT <= 0 || this.pi >= this.path.length) {
+    this.pathT = M.clamp(d * 0.07, 0.3, 0.9) + Math.random() * 0.15;
+    // the host does not come in single file: from further off everybody heads for his own side
+    k = d > 6 ? Math.min(3, d * 0.25) * this.side : 0;
+    this._go(this.mx + (this.mz - a.z) / d * k, this.my, this.mz - (this.mx - a.x) / d * k);
+  }
+};
+
+/** Keep a dozen metres away, stand, draw for everybody to see, loose one dart. */
+Soldier.prototype._bow = function (dt, o, d, yaw) {
+  var a = this.a, inp = a.input, def = a.slots[1].def, e;
+  if (this.state === 'wind') {
+    inp.ads = true;
+    if (!this.visible || a.stun > 0) { this.state = 'come'; this.rest = 0.6; return yaw; }
+    o.spot(false, _at);
+    // he aims where one was a moment ago: whoever keeps moving is missed
+    if (this.t < DRAW * 0.72) { this.ax = _at[0]; this.ay = _at[1]; this.az = _at[2]; this.lx = o.vx * 0.35; this.lz = o.vz * 0.35; }
+    B.aim(def, a.x, a.eyeY(), a.z, this.ax, this.ay, this.az, this.lx, 0, this.lz, _aim);
+    a.pitch = M.damp(a.pitch, _aim[1], 12, dt);
+    if (this.t > DRAW) { inp.fire = true; this.state = 'come'; this.rest = M.rand(1.3, 2.4); this.side = -this.side; this.pathT = 0; }
+    return _aim[0];
+  }
+  if (this.visible && d > 5 && d < 24 && this.rest <= 0 && a.cur().def === def && a.swapT <= 0) {
+    this.state = 'wind'; this.t = 0; this.path.length = this.pi = 0;
+    if (this.m.fx.glint) this.m.fx.glint(a);
+    return yaw;
+  }
+  if (a.cur().ammo <= 2 && !a.reloading) inp.reload = true;
+  if (this.pathT <= 0 || (this.pi >= this.path.length && this.rest > 0.5)) {
+    this.pathT = 1.4;
+    if (!this.visible || d > 15) this._go(this.mx, this.my, this.mz);
+    else {
+      e = d < 7 ? -4.5 : 0.5;                                                     // too near: back off; otherwise to the side
+      this._go(a.x + (o.x - a.x) / d * e + (o.z - a.z) / d * this.side * 4, a.y, a.z + (o.z - a.z) / d * e - (o.x - a.x) / d * this.side * 4);
+    }
+  }
+  if (this.visible && d < 13 && d > 7 && this.rest < 0.4) this.path.length = this.pi = 0;
+  return yaw;
+};
+
+Soldier.prototype._walk = function (dt) {
+  var a = this.a, nav = this.m.nav, inp = a.input, i, n, dx, dz, d;
+  if (this.pi < this.path.length) {
+    if (a.onGround) for (i = Math.min(this.path.length - 1, this.pi + 4); i > this.pi; i -= 2) if (nav.lineWalk(a.x, a.y, a.z, this.path[i])) { this.pi = i; break; }
+    n = this.path[this.pi]; dx = nav.px[n] - a.x; dz = nav.pz[n] - a.z; d = Math.sqrt(dx * dx + dz * dz);
+    if (d < 0.35 && ++this.pi < this.path.length) { n = this.path[this.pi]; dx = nav.px[n] - a.x; dz = nav.pz[n] - a.z; d = Math.sqrt(dx * dx + dz * dz); }
+    if (d > 0.01 && this.pi < this.path.length) { inp.mx = dx / d; inp.mz = dz / d; }
+  }
+  if ((this.stuckT += dt) > 0.7) {
+    if (Math.abs(a.x - this.sx) + Math.abs(a.z - this.sz) < 0.25 && (inp.mx || inp.mz) && !a.mantle) { inp.jump = true; this.path.length = this.pi = 0; this.pathT = 0; this.side = -this.side; }
+    this.stuckT = 0; this.sx = a.x; this.sz = a.z;
+  }
+};
+
+module.exports = Soldier;
+
+}, {"./math":"js/math.js","./ballistics":"js/ballistics.js","./audio":"js/audio.js"}];
+defs["js/trek.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Leads a match through the stages of the Crossing. The run itself (crossing.js) knows roads, cards and numbers; this puts
+ * people on the court, watches the task of the stage and says when it is done. A match lasts one act, three stages in one
+ * court; for the next court the game loads a new one with the same run.
+ *
+ * Phases of the match: intro (a title) -> camp (cards, roads: hud_run.js) -> countdown -> live -> roundEnd -> camp ...
+ */
+var M = require('./math');
+var D = require('./data');
+var C = require('./crossing');
+var F = require('./folds');
+var T = require('./i18n');
+var Actor = require('./actor');
+var ActorView = require('./actor_view');
+var Bot = require('./bot');
+var Soldier = require('./soldier');
+var Audio = require('./audio');
+var S = require('./save');
+var P = require('./platform');
+
+var READY = 1.25;                                      // countdown in seconds
+var LAMP_R = 4.2;                                      // metres around the lamp of a vigil that count
+var _reach = [];
+
+function snd(name, vol, rate, other) { if (!Audio.has || Audio.has(name)) Audio.play(name, vol, rate || 1); else if (other) Audio.play(other, vol, rate || 1); }
+function at(name, a, vol, rate, other) { if (Audio.has && !Audio.has(name)) name = other; if (name) Audio.play3d(name, a.x, a.y + 1, a.z, vol, rate || 1); }
+
+function Trek(match, run) {
+  this.m = match; this.run = run;
+  this.host = []; this.lamp = null; this.boss = null;
+  this.turns = 0; this.clock = 0; this.got = 0; this.theirs = 0; this.left = 0; this.fallen = 0;
+  this.chapter = 1; this.spec = null; this.camT = Math.random() * 40; this.fresh = '';
+  this.mark = null; this.next = false; this.ids = 1;
+  this.paper = 0;                                      // soldiers of paper the player has folded in this court
+}
+
+/** From the constructor of the match, when everything else exists. */
+Trek.prototype.begin = function () {
+  var p = this.m.player, run = this.run;
+  this._equip();
+  this.m.endow(p, run.lv, D.MAX_HP + run.tea);
+  p.hp = run.hp > 0 ? Math.min(p.maxHp, run.hp) : p.maxHp;
+  this.m.introLen = run.stage === 1 && run.gift ? 3.4 : 2.6;
+};
+
+/** Borrowed weapons go into the hands, with the mark of the fold on them. */
+Trek.prototype._equip = function () {
+  var p = this.m.player, run = this.run, i, slot, id;
+  for (i = 0; i < 3; i++) {
+    slot = D.SLOTS[i]; id = run.arms[slot];
+    if (id && p.slots[i].id !== id) { p.arm(i, id, (S.d && S.d.equipFinish && S.d.finishes[S.d.equipFinish[id]]) ? S.d.equipFinish[id] : 'stock'); this.m.view.reset(p); }
+  }
+  this.boost = {};
+  for (slot in run.arms) this.boost[run.arms[slot]] = 1.18;
+};
+
+/* ------------------------------------------------------------------ stages */
+
+/** The title is over: cards, a fork, or straight into the fight. */
+Trek.prototype.arrive = function () { if (this.run.step === 'fight') this.fight(); else this.camp(); };
+
+Trek.prototype.save = function () { if (S.keepRun) S.keepRun(this.run); };
+
+/** The quiet between two stages. */
+Trek.prototype.camp = function () {
+  var m = this.m;
+  m.phase = 'camp'; m.phaseT = 0;
+  m.timeScale = 1; m.slowT = 0;
+  this._sweep();
+  m.endOmen(true);
+  m.shots.clear(); m._clearPerks();
+  m._hush(m.player);
+  this.run.begun = 0;
+  this.save();
+  if (m.settings.motion === false) this.camT = 3;
+  Audio.music('road'); Audio.setIntensity(0);
+  P.exitPointerLock();
+  m.hud.releaseAll();
+  if (m.hud.camp) m.hud.camp();
+};
+
+/** Everybody of the other side leaves the court. */
+Trek.prototype._sweep = function () {
+  var m = this.m, i;
+  for (i = 1; i < m.actors.length; i++) { m._hush(m.actors[i]); m.actors[i].alive = false; }
+  m.actors.length = 1; m.teams.b.length = 0;
+  this.host.length = 0; this.boss = null; this.lamp = null; this.turns = 0;
+};
+
+/** Card i of the offer. Returns false if there is none. */
+Trek.prototype.take = function (i) {
+  var run = this.run, p = this.m.player, c = C.take(run, i), was;
+  if (!c) return false;
+  if (c.arm) this._equip();
+  was = p.maxHp;
+  this.m.endow(p, run.lv, D.MAX_HP + run.tea);
+  p.hp = Math.min(p.maxHp, run.hp);
+  void was;
+  if (c.id && S.sawFold) S.sawFold(c.id);
+  this.save();
+  if (run.step === 'fight') this._on();
+  return true;
+};
+
+/** Road i. */
+Trek.prototype.choose = function (i) {
+  if (!C.choose(this.run, i)) return false;
+  this._on();
+  return true;
+};
+
+/** On to the next stage; to another court through the loading picture. */
+Trek.prototype._on = function () {
+  this.save();
+  if (C.mapOf(this.run) !== this.m.mapId) { this.next = true; this.m.finish(false); } else this.fight();
+};
+
+/** The stage the run stands at begins. */
+Trek.prototype.fight = function () {
+  var m = this.m, run = this.run, p = m.player, w = m.world, flip = run.stage % 2 === 0, sp = w.spawns[flip ? 'b' : 'a'][0], spec, i, a;
+  this._sweep();
+  this.spec = spec = C.foes(run);
+  this.kind = run.at.kind;
+  this.clock = 0; this.got = this.theirs = this.fallen = 0; this.chapter = 1; this.riseT = 0; this.backT = 0; this.held = 0; this.over = 0;
+  m.round = run.stage;
+  m.shots.clear(); m._clearPerks(); m.props.reset();
+  p.reset(sp.x, sp.y, sp.z, sp.yaw); m._hush(p);
+  // whoever left in the middle of a stage begins it again, a little worn
+  if (run.begun === run.stage) run.hp = Math.max(1, Math.round((run.hp > 0 ? run.hp : p.maxHp) * 0.75));
+  run.begun = run.stage;
+  this.save();
+  p.hp = Math.min(p.maxHp, run.hp > 0 ? run.hp : p.maxHp);
+  m._freshPerk(p);
+  p.damagedThisRound = false;
+  this.mark = { kills: p.stats.kills, heads: p.stats.headshots, hurt: 0, medal: m.medalXp };
+  this.wall = flip ? 'a' : 'b';
+  for (i = 0; i < spec.list.length; i++) {
+    a = this._enlist(spec.list[i]);
+    sp = w.spawns[this.wall][i % w.spawns[this.wall].length];
+    a.reset(sp.x, sp.y, sp.z, sp.yaw); a.bot.reset(); m._freshPerk(a);
+    if (spec.list[i].type === 'warden' || spec.list[i].type === 'elite') this.boss = a;
+  }
+  this.left = spec.host && this.kind !== 'warden' ? (spec.host.endless ? 1e9 : spec.host.n) : 0;
+  this.total = this.left;
+  if (this.kind === 'vigil') this._lamp();
+  m.mut.crane = this.kind === 'flock' ? 2.2 : 0;
+  m.phase = 'countdown'; m.phaseT = READY; m.lastBeep = -1;
+  m.roundTime = 999; m.roundWinner = m.byTime = null; m.killer = m.specTarget = null; m.timeScale = 1; m.slowT = 0;
+  m.view.reset(p);
+  m._roundEvents();
+  m.craneT = this.kind === 'flock' ? 1.2 : (this.kind === 'host' || this.kind === 'vigil' || run.stage === 1 ? 1e9 : M.rand(5, 11));
+  m.endOmen(true);
+  if (run.at.omen) m.callOmen(run.at.omen, 0);
+  Audio.music(this.kind === 'warden' ? 'boss' : 'battle');
+  if (this.kind === 'warden') snd('warden_enter', 0.9);
+  m.hud.onRoundStart();
+  if (m.hud.stage) m.hud.stage();
+};
+
+/** The countdown is over. The Morning Bell rings for whoever has learnt it. */
+Trek.prototype.go = function () {
+  var m = this.m, p = m.player, lv = this.run.lv.dawn, i;
+  if (!lv) return;
+  m.reveal('a', 5);
+  for (i = 1; i < m.actors.length; i++) if (m.actors[i].alive) m.stagger(m.actors[i], F.val('dawn', lv), p);
+  if (m.fx.toll) m.fx.toll(p.x, p.y, p.z, 14);
+  snd('toll_small', 0.9, 0.9, 'soul_bell');
+};
+
+/** A new rival of the kind spec; his place is given to him later. */
+Trek.prototype._enlist = function (spec) {
+  var m = this.m, them = m.player.courier === 'hart' ? 'ibis' : 'hart', fin = {}, a;
+  if (spec.warden) { fin[spec.loadout.primary] = 'warden'; fin[spec.loadout.melee] = 'warden'; }
+  a = new Actor({ id: this.ids++, name: T(spec.name), team: 'b', rating: 0, courier: them, palette: spec.palette, loadout: spec.loadout, finishes: fin, maxHp: spec.maxHp, hitK: spec.hitK, pace: spec.pace, warden: spec.warden });
+  a.view = new ActorView(a); a.ai = true; a.title = spec.title;
+  new Bot(a, m, spec.skill);
+  if (spec.lv) m.endow(a, spec.lv, spec.maxHp);
+  m.actors.push(a); m.teams.b.push(a);
+  return a;
+};
+
+/* ------------------------------------------------------------- paper host */
+
+/** One more soldier rises, if there is room. Returns true if one did. */
+Trek.prototype._rise = function (h) {
+  var m = this.m, i, a = null, n, nav = m.nav, bow;
+  for (i = 0; i < this.host.length; i++) if (!this.host[i].alive && m.time - this.host[i].goneT > 0.5) { a = this.host[i]; break; }
+  if (!a) {
+    if (this.host.length >= h.atOnce) return false;
+    a = new Actor({ id: this.ids++, name: T('Paper soldier'), team: 'b', rating: 0, courier: this.host.length % 2 ? 'ibis' : 'hart', palette: 'glacier', loadout: { primary: 'pulsar', secondary: 'sidekick', melee: 'shiv', utility: 'frag' }, finishes: {}, maxHp: h.hp, hitK: h.hitK, pace: h.pace });
+    a.view = new ActorView(a); a.ai = true; a.title = ''; a.folded = true;
+    new Soldier(a, m);
+    m.actors.push(a); m.teams.b.push(a); this.host.push(a);
+  }
+  n = this._ground();
+  if (n < 0) { a.alive = false; a.goneT = m.time; return false; }
+  bow = Math.random() < h.bows && this.fallen > 1;
+  if (bow) for (i = 0; i < this.host.length; i++) if (this.host[i] !== a && this.host[i].alive && this.host[i].bot.archer) bow = false;
+  a.pace0 = h.pace * (bow ? 0.85 : 1) * M.rand(0.94, 1.05); a.hitK = h.hitK * (bow ? 1.25 : 1);
+  a.reset(nav.px[n], nav.py[n], nav.pz[n], M.yawTo(m.player.x - nav.px[n], m.player.z - nav.pz[n]));
+  a.slot = bow ? 1 : 2;
+  a.bot.reset(); a.bot.archer = bow;
+  m._hush(a);
+  at('paper_soldier_rise', a, 1, M.rand(0.94, 1.08), 'echo_make');
+  return true;
+};
+
+/** A place on the floor for a soldier: some way off, better out of sight, never behind one's back at arm's length. */
+Trek.prototype._ground = function () {
+  var m = this.m, nav = m.nav, p = m.player, best = -1, bs = -1e9, i, n, d, s, o, from = nav.nearest(p.x, p.y, p.z);
+  nav.reach(from, 26, _reach);
+  for (i = 0; i < 14 && _reach.length; i++) {
+    n = _reach[Math.floor(Math.random() * _reach.length)];
+    d = M.len(nav.px[n] - p.x, 0, nav.pz[n] - p.z);
+    if (d < 7 || nav.wet[n] > 0.15 || !nav.open[n]) continue;
+    s = -Math.abs(d - 11) * 0.5 + Math.random() * 3;
+    if (Math.abs(M.angleDiff(p.yaw, M.yawTo(nav.px[n] - p.x, nav.pz[n] - p.z))) > 1.7 && d < 10) s -= 4;
+    for (o = 0; o < this.host.length; o++) if (this.host[o].alive && M.len(this.host[o].x - nav.px[n], 0, this.host[o].z - nav.pz[n]) < 2.5) s -= 5;
+    if (s > bs) { bs = s; best = n; }
+  }
+  return best;
+};
+
+/** The lamp of a vigil stands near one of the places where cranes settle, on level ground. */
+Trek.prototype._lamp = function () {
+  var m = this.m, w = m.world, l = w.perches[this.run.stage % w.perches.length], n = m.nav.nearest(l[0], l[1], l[2]);
+  this.lamp = { x: m.nav.px[n], y: m.nav.py[n], z: m.nav.pz[n], r: LAMP_R, t: 0, need: this.spec.need, on: false };
+};
+
+/* ------------------------------------------------------------- every frame */
+
+/** Real time in the camp, game time in a fight. */
+Trek.prototype.update = function (dt, rawDt) {
+  var m = this.m, p = m.player, h = this.spec && this.spec.host, up, l, b, i;
+  if (m.phase === 'camp') { this.camT += rawDt; m.phaseT += rawDt; return; }
+  if (m.phase !== 'live') return;
+  this.clock += dt;
+  if (this.kind === 'warden') this._warden(dt);
+  else if (h) {
+    for (up = i = 0; i < this.host.length; i++) if (this.host[i].alive) up++;
+    this.riseT -= dt;
+    if (this.riseT <= 0 && up < h.atOnce && (this.left > 0)) {
+      this.riseT = up < 2 ? 0.5 : 1.15;
+      if (this._rise(h)) this.left--;
+    }
+  }
+  if ((l = this.lamp)) {
+    l.on = p.alive && M.len(p.x - l.x, 0, p.z - l.z) < l.r && Math.abs(p.y - l.y) < 1.6;
+    l.t = M.clamp(l.t + (l.on ? dt : -dt * 0.35), 0, l.need);
+    if (m.fx.lamp) m.fx.lamp(l, dt);
+    if (l.t >= l.need) this.win();
+  }
+  if (this.backT > 0 && (this.backT -= dt) <= 0) {
+    // the rival of a crane chase comes back from the far side
+    b = m.teams.b[0]; l = m.world.spawns[this.wall];
+    i = M.len(l[0].x - p.x, 0, l[0].z - p.z) > 9 ? l[0] : m.world.spawns[this.wall === 'a' ? 'b' : 'a'][0];
+    b.reset(i.x, i.y, i.z, i.yaw); b.bot.reset(); m._freshPerk(b);
+  }
+};
+
+/** A warden fights in chapters: at each he takes a breath nobody can disturb, throws one back and calls for something. */
+Trek.prototype._warden = function (dt) {
+  var b = this.boss, spec = this.spec, n = spec.chapters, m = this.m, h = spec.host;
+  if (!b || !b.alive) return;
+  if (this.chapter < n && b.hp <= b.maxHp * (n - this.chapter) / n) this._turnPage(b, m, spec, n, h);
+  if (h && this.left > 0 && (this.riseT -= dt) <= 0) { this.riseT = 0.9; if (this._rise(h)) this.left--; }
+};
+
+Trek.prototype._turnPage = function (b, m, spec, n, h) {
+  var p = m.player, dx, dz, d;
+  this.chapter++;
+  b.hp = Math.max(b.hp, Math.round(b.maxHp * (n - this.chapter + 1) / n) - 1);
+  b.guardT = 1.5; b.stun = 0; b.burnT = 0; b.silt = 0; b.siltT = 0;
+  b.bot.setSkill(Math.min(0.95, b.bot.skill + 0.07));
+  m._pacePerk(b);
+  if (m.fx.toll) m.fx.toll(b.x, b.y, b.z, 7);
+  m.shake(b.x, b.y, b.z, 0.8);
+  snd('warden_enter', 0.8, 1.05, 'soul_bell');
+  if (Audio.sting) Audio.sting('warden');
+  dx = p.x - b.x; dz = p.z - b.z; d = M.len(dx, 0, dz) || 1;
+  if (d < 6) p.shove(dx / d * 330, 120, dz / d * 330);
+  m.slow(0.35, 0.45);
+  if (h) { this.left += h.n; this.riseT = 0.6; }
+  if (spec.sky && !m.omen.id) m.callOmen(spec.sky, 0);
+  if (m.hud.chapter) m.hud.chapter(this.chapter, n);
+};
+
+/* --------------------------------------------------------------- outcomes */
+
+/** Somebody would be folded now. Returns true if that does not happen: the player refolds, a warden turns the page. */
+Trek.prototype.spare = function (o, attacker, info) {
+  var m = this.m, run = this.run, i, e, dx, dz, d;
+  if (o === this.boss && this.kind === 'warden' && this.chapter < this.spec.chapters) { this._turnPage(o, m, this.spec, this.spec.chapters, this.spec.host); return true; }
+  if (o !== m.player || run.refolds < 1) return false;
+  run.refolds--; run.spent++;
+  o.hp = Math.round(o.maxHp * 0.6); o.guardT = 1.8; o.burnT = 0; o.silt = 0; o.siltT = 0; o.stun = 0;
+  o.healLeft = 0;
+  m._pacePerk(o);
+  m._paper(o.x, o.y, o.z, 0, 0, 40);
+  if (m.fx.toll) m.fx.toll(o.x, o.y, o.z, 6);
+  for (i = 1; i < m.actors.length; i++) {
+    e = m.actors[i];
+    if (!e.alive) continue;
+    dx = e.x - o.x; dz = e.z - o.z; d = M.len(dx, 0, dz) || 1;
+    if (d < 6) { e.shove(dx / d * 260, 90, dz / d * 260); m.stagger(e, 1.2, null); }
+  }
+  snd('refold', 0.95, 1, 'echo_swap');
+  m.buzz('heavy');
+  m.slow(0.3, 0.6);
+  m.hud.flash(0xf6ecd6, 0.45);
+  if (m.hud.refolded) m.hud.refolded(run.refolds);
+  this.save();
+  return true;
+};
+
+/** Somebody has been folded. */
+Trek.prototype.folded = function (o, by) {
+  var m = this.m;
+  if (o.folded) { this.fallen++; if (by === m.player) this.paper++; o.goneT = m.time; o.bot.drop(); }
+  else if (this.kind === 'flock' && o !== m.player && this.theirs < 3) this.backT = 3.5;
+};
+
+/** A golden crane was caught. */
+Trek.prototype.crane = function (a) {
+  var m = this.m;
+  if (this.kind !== 'flock') return;
+  if (a === m.player) { this.got++; if (this.got >= this.spec.need) this.win(); }
+  else if (++this.theirs >= 3) { m.mut.crane = 0; m.craneT = 1e9; a.overT = 999; if (m.hud.lostCranes) m.hud.lostCranes(); }
+};
+
+/** After every defeat: is the stage over? */
+Trek.prototype.check = function () {
+  var m = this.m, i, up = 0;
+  if (m.phase !== 'live' || m.hold) return;
+  if (!m.player.alive) { this.lose(); return; }
+  if (this.kind === 'warden' || this.kind === 'elite') { if (!this.boss.alive) this.win(); return; }
+  if (this.kind === 'vigil') return;
+  if (this.kind === 'flock') { if (this.theirs >= 3 && !m.teams.b[0].alive) this.win(); return; }
+  if (this.kind === 'host') { if (this.fallen >= this.total) this.win(); return; }
+  for (i = 0; i < m.teams.b.length; i++) if (m.teams.b[i].alive) up++;
+  if (!up) this.win();
+};
+
+Trek.prototype._sum = function () {
+  var m = this.m, p = m.player, k = this.mark;
+  return { hp: p.hp, time: this.clock, kills: p.stats.kills - k.kills, heads: p.stats.headshots - k.heads, clean: !p.damagedThisRound, hurt: 0, medals: Math.min(400, m.medalXp - k.medal) };
+};
+
+Trek.prototype.win = function () {
+  var m = this.m, i, a;
+  if (m.phase !== 'live') return;
+  // what is left of the host falls apart with its master
+  for (i = 0; i < this.host.length; i++) {
+    a = this.host[i];
+    if (a.alive) { a.alive = false; a.goneT = m.time; a.bot.drop(); m._paper(a.x, a.y, a.z, 0, 0, 14); m.fx.fold(a.x, a.y + 0.9, a.z, 0, 0, 10); }
+  }
+  for (i = 1; i < m.actors.length; i++) if (m.actors[i].alive) { m.actors[i].alive = false; m._paper(m.actors[i].x, m.actors[i].y, m.actors[i].z, 0, 0, 20); }
+  if (!m.player.damagedThisRound) m.medal('flawless');
+  m.phase = 'roundEnd'; m.phaseT = this.kind === 'warden' ? 2.4 : 1.5; m.roundWinner = 'a';
+  m.slow(this.kind === 'warden' ? 0.18 : 0.25, this.kind === 'warden' ? 1.1 : 0.65);
+  m.endOmen(false);
+  this.won = true;
+  snd(this.kind === 'warden' ? 'victory' : 'round_win', 0.8);
+  if (Audio.sting) Audio.sting(this.kind === 'warden' ? 'win' : 'round');
+  this.sum = this._sum();
+  if (m.hud.cleared) m.hud.cleared(this.sum);
+};
+
+Trek.prototype.lose = function () {
+  var m = this.m;
+  m.phase = 'roundEnd'; m.phaseT = 3; m.roundWinner = 'b'; m.matchWinner = 'b';
+  m.slow(0.25, 1);
+  this.won = false; this.sum = this._sum();
+  if (Audio.sting) Audio.sting('lose');
+  if (m.hud.fallenHere) m.hud.fallenHere();
+};
+
+/** The player ends the run from the pause menu. What has been won stays won. */
+Trek.prototype.giveUp = function () {
+  var fighting = this.run.step === 'fight' && this.m.phase !== 'roundEnd';
+  this.won = false; this.m.matchWinner = 'b';
+  C.fall(this.run, fighting ? this._sum() : { kills: 0, heads: 0, time: 0, medals: 0 });
+  this.save();
+  this.m.finish(false);
+};
+
+/** The moment after a stage is over. */
+Trek.prototype.after = function () {
+  var m = this.m, run = this.run;
+  if (!this.won) { C.fall(run, this.sum); this.save(); m.finish(false); return; }
+  C.clear(run, this.sum);
+  this.save();
+  if (run.step === 'end') { m.matchWinner = 'a'; m._startVictory(); return; }
+  this.camp();
+};
+
+/** Camera of the camp: one of the flights over the court, very slowly, there and back. */
+Trek.prototype.camera = function (cam) {
+  var w = this.m.world, n = w.shots.length, s, k, e;
+  if (!n) return;
+  s = w.shots[(this.run.stage + (this.run.step === 'road' ? 1 : 0)) % n]; k = 0.5 - 0.5 * Math.cos(this.camT * 0.06); e = M.lerp(0.12, 0.88, k);
+  cam.pos[0] = M.lerp(s.p0[0], s.p1[0], e); cam.pos[1] = M.lerp(s.p0[1], s.p1[1], e); cam.pos[2] = M.lerp(s.p0[2], s.p1[2], e);
+  cam.roll = 0; cam.fovY = 50 * M.DEG;
+  cam.lookAt(M.lerp(s.t0[0], s.t1[0], e), M.lerp(s.t0[1], s.t1[1], e), M.lerp(s.t0[2], s.t1[2], e));
+};
+
+/** What the game needs to go on: the result of this match. */
+Trek.prototype.result = function (quit) {
+  var run = this.run;
+  return { run: run, next: this.next, saved: !!quit && run.step !== 'end', over: run.step === 'end', won: run.won, paper: this.paper };
+};
+
+/** How much is left of the task of this stage: { n, of } or null, for the line at the top of the screen. */
+Trek.prototype.task = function () {
+  if (this.kind === 'host') return { n: this.fallen, of: this.total };
+  if (this.kind === 'flock') return { n: this.got, of: 3, them: this.theirs };
+  if (this.kind === 'vigil' && this.lamp) return { n: Math.floor(this.lamp.t), of: this.lamp.need, on: this.lamp.on };
+  return null;
+};
+
+Trek.F = F;
+module.exports = Trek;
+
+}, {"./math":"js/math.js","./data":"js/data.js","./crossing":"js/crossing.js","./folds":"js/folds.js","./i18n":"js/i18n.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./bot":"js/bot.js","./soldier":"js/soldier.js","./audio":"js/audio.js","./save":"js/save.js","./platform":"js/platform.js"}];
 defs["js/combat.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -25154,12 +26739,14 @@ module.exports = function (Match) {
     var isP = a === this.player, help = isP && this.aimHelp, ex = a.x, ey = a.eyeY(), ez = a.z;
     var yaw = a.yaw + (help ? this.help.yaw : 0), pitch = a.pitch + a.kick + (help ? this.help.pitch : 0);
     var sy = Math.sin(yaw), cy = Math.cos(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), fx = -sy * cp, fy = sp, fz = -cy * cp;
-    var cone = Math.tan(a.spread() * M.DEG * (a.bot ? a.bot.spreadMul : 1)), muz = this.muzzlePos(a, _muz);
+    var cone = Math.tan(a.spread() * M.DEG * (a.bot ? a.bot.spreadMul : 1)), muz = this.muzzlePos(a, _muz), k = a.perk ? this._perkAim(a) : 1, shot;
     for (var i = 0; i < def.pellets; i++) {
       var r = cone * Math.sqrt(Math.random()), phi = Math.random() * M.TAU, h = Math.cos(phi) * r, v = Math.sin(phi) * r;
       var dx = fx + cy * h + sy * sp * v, dy = fy + cp * v, dz = fz - sy * h + cy * sp * v, l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      this.shots.fire(a, def, ex, ey, ez, dx / l, dy / l, dz / l, muz);
+      shot = this.shots.fire(a, def, ex, ey, ez, dx / l, dy / l, dz / l, muz);
+      if (a.perk) { shot.mul = k; this._perkGuide(a, shot, dx / l, dy / l, dz / l); }
     }
+    if (a.perk) this._perkShot(a, def, ex, ey, ez, fx, fy, fz, muz, k);
     this.fx.muzzle(def.id, muz[0], muz[1], muz[2], fx, fy, fz, isP);
     a.beat = a.beat || { beat: 0, at: 0 };                                                // his bursts keep time, see audio.js
     a.beat.beat = 60 / def.rpm;
@@ -25175,17 +26762,17 @@ module.exports = function (Match) {
     a.noise = def.powder || def.kind === 'launcher' ? 45 : 28;
   };
 
-  /** A projectile reached a body. q = share of its muzzle energy that is left; zone 0 torso, 1 head, 2 arms and legs. */
-  Match.prototype.hitBody = function (o, owner, def, q, zone, x, y, z, dx, dy, dz) {
+  /** A projectile reached a body. q = share of its muzzle energy that is left; zone 0 torso, 1 head, 2 arms and legs. mul, soft: see perks.js. */
+  Match.prototype.hitBody = function (o, owner, def, q, zone, x, y, z, dx, dy, dz, mul, soft) {
     var head = zone === 1;
     if (def.push) { var J = def.push * Math.sqrt(q); o.shove(dx * J, Math.max(0, dy) * J, dz * J); }          // momentum goes with the root of the energy
-    this.damage(o, def.dmg * q * (head ? def.hs : (zone === 2 ? LIMB : 1)), owner, this._hit(def, head, x, y, z, dx, dy, dz, false));
+    this.damage(o, def.dmg * q * (head ? def.hs : (zone === 2 ? LIMB : 1)) * (mul || 1), owner, this._hit(def, head, x, y, z, dx, dy, dz, false, soft));
   };
 
   /** One reused record that travels with a hit: see damage(). */
-  Match.prototype._hit = function (def, head, x, y, z, dx, dy, dz, splash) {
+  Match.prototype._hit = function (def, head, x, y, z, dx, dy, dz, splash, soft) {
     var h = this._info || (this._info = {});
-    h.def = def; h.head = head; h.x = x; h.y = y; h.z = z; h.dx = dx; h.dy = dy; h.dz = dz; h.splash = splash;
+    h.def = def; h.head = head; h.x = x; h.y = y; h.z = z; h.dx = dx; h.dy = dy; h.dz = dz; h.splash = splash; h.soft = soft || '';
     return h;
   };
 
@@ -25284,7 +26871,7 @@ module.exports = function (Match) {
     if (def.kind === 'throw') {
       a.tossT = TOSS; a.drawT = TOSS + 0.3;                                  // see letGo
     } else if (def.kind === 'heal') {
-      if (a.hp >= D.MAX_HP) return false;
+      if (a.hp >= a.maxHp) return false;
       a.drinkT = def.drink; a.healLeft = def.heal; a.healRate = def.heal / def.healTime;
       a.reloading = false; a.burstLeft = 0;
       this._voice(a, 'gourd', 0.8);
@@ -25364,8 +26951,8 @@ module.exports = function (Match) {
   Match.prototype.drawProjectiles = function (r) { this.shots.draw(r); };
 
   /** Rocket, firecracker or soul bell goes off. Walls and floors shield, cloth does not. */
-  Match.prototype.explode = function (x, y, z, def, owner) {
-    var w = this.world, bell = def.id === 'stun', rocket = def.kind === 'launcher', R = def.radius, base = rocket ? def.splash : def.dmg, i, o;
+  Match.prototype.explode = function (x, y, z, def, owner, mul) {
+    var w = this.world, bell = def.id === 'stun', rocket = def.kind === 'launcher', R = def.radius, base = (rocket ? def.splash : def.dmg) * (mul || 1), i, o;
     if (bell) {
       this.fx.surfaceHit('bronze', x, y, z, 0, 1, 0, 0, 1, 0, 60);
       Audio.play3d('soul_bell', x, y, z, 1.2);
@@ -25425,43 +27012,60 @@ module.exports = function (Match) {
     attacker = attacker || target; info = info || {};
     var self = target === attacker, isHead = !!info.head, at = info.x === undefined;
     if (target.team === attacker.team && !self) return;
-    info = this._hit(info.def || attacker.cur().def, isHead, at ? target.x : info.x, at ? target.y + target.h * 0.7 : info.y, at ? target.z : info.z, info.dx || 0, info.dy || 0, info.dz || 0, !!info.splash);
+    info = this._hit(info.def || attacker.cur().def, isHead, at ? target.x : info.x, at ? target.y + target.h * 0.7 : info.y, at ? target.z : info.z, info.dx || 0, info.dy || 0, info.dz || 0, !!info.splash, info.soft);
+    var soft = info.soft, isP = attacker === this.player && !self, quiet = soft === 'burn' || soft === 'sand', def = info.def, x = info.x, y = info.y, z = info.z;
     // rule variants and the Overdrive buff
     if (!self) {
       if (this.mut.dmg) amount *= this.mut.dmg;
       if (isHead && this.mut.hs) amount *= this.mut.hs;
       if (attacker.overT > 0) amount *= D.OVERDRIVE.dmg;
       if (this.warmup && attacker.team === 'b') amount *= 0.6;
+      if (attacker.perk || target.perk || attacker.hitK) amount = this._perkAmount(target, amount, attacker, info);
     }
     amount = Math.max(1, Math.round(amount));
-    if (this.mut.leech && !self && attacker.alive) attacker.hp = Math.min(D.MAX_HP, attacker.hp + Math.min(amount, Math.max(0, target.hp)) * this.mut.leech);
+    if (target.ward > 0 || target.guardT > 0 || (target.perk && target.perk.stand > 0)) {
+      amount = Math.ceil(this._ward(target, amount, attacker, info));
+      if (amount <= 0) { if (target.bot) target.bot.onHurt(attacker); return; }
+    }
+    if (this.mut.leech && !self && attacker.alive) attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.min(amount, Math.max(0, target.hp)) * this.mut.leech);
     if (!self) attacker.stats.damage += Math.min(amount, target.hp);
     target.hp -= amount;
-    target.hitFlash = 0.14;
-    target.lastHurtBy = attacker; target.lastHurtT = 0;
+    if (!quiet) target.hitFlash = 0.14;
+    target.lastHurtBy = attacker; if (soft !== 'sand') target.lastHurtT = 0;
     target.damagedThisRound = true;
-    target.healLeft = 0;                                                     // the tea spills
-    var h = target.hit;                                                      // for flinching and for the way the body falls
-    h.x = info.x; h.y = info.y; h.z = info.z; h.dx = info.dx; h.dy = info.dy; h.dz = info.dz; h.head = isHead; h.amount = amount; h.t = this.time;
-    this.fx.bodyHit(info.x, info.y, info.z, info.dx, info.dy, info.dz, target.glowRGB, isHead);
-    if (!info.splash) Audio.play3d('flesh', info.x, info.y, info.z, 0.8, M.rand(0.93, 1.07));
+    if (!quiet) {
+      target.healLeft = 0;                                                   // the tea spills
+      var h = target.hit;                                                    // for flinching and for the way the body falls
+      h.x = x; h.y = y; h.z = z; h.dx = info.dx; h.dy = info.dy; h.dz = info.dz; h.head = isHead; h.amount = amount; h.t = this.time;
+      this.fx.bodyHit(x, y, z, info.dx, info.dy, info.dz, target.glowRGB, isHead);
+      this._landed(target, attacker, amount, isHead, info);
+    }
     if (target.bot) target.bot.onHurt(attacker);
-
-    if (attacker === this.player && !self) {
-      this.hud.hitMarker(isHead, target.hp <= 0);
-      this.hud.damageNumber(target, amount, isHead);
-      Audio.play(isHead ? 'head' : 'tick', isHead ? 0.75 : 0.55, M.rand(0.96, 1.05));
-    }
-    if (target === this.player) {
-      this.hud.hurt(attacker, amount);
-      this.view.shake = Math.max(this.view.shake, Math.min(0.6, amount / 60));
-      Audio.play('hurt', Math.min(1, 0.5 + amount / 80));
-      this.buzz(amount > 40 ? 'heavy' : 'medium');
-    }
+    if (isP) this.hud.damageNumber(target, amount, isHead, soft);
+    if (target === this.player) this._hurtMe(attacker, amount, quiet);
     if (target.hp <= 0) this.kill(target, attacker, info);
+    if (attacker.perk && !self) this._perkHit(target, amount, attacker, def, isHead, soft, x, y, z);
+  };
+
+  /** What a hit sounds and feels like for whoever dealt it. */
+  Match.prototype._landed = function (target, attacker, amount, head, info) {
+    if (!info.splash) Audio.play3d('flesh', info.x, info.y, info.z, 0.8, M.rand(0.93, 1.07));
+    if (attacker !== this.player || target === attacker) return;
+    this.hud.hitMarker(head, target.hp <= 0, amount);
+    Audio.play(head ? 'head' : 'tick', head ? 0.75 : 0.55, M.rand(0.96, 1.05));
+  };
+
+  /** And for the player when he is the one who takes it. */
+  Match.prototype._hurtMe = function (attacker, amount, quiet) {
+    this.hud.hurt(attacker, amount);
+    if (quiet) return;
+    this.view.shake = Math.max(this.view.shake, Math.min(0.6, amount / 60));
+    Audio.play('hurt', Math.min(1, 0.5 + amount / 80));
+    this.buzz(amount > 40 ? 'heavy' : 'medium');
   };
 
   Match.prototype.kill = function (target, attacker, info) {
+    if (this.trek && this.trek.spare(target, attacker, info)) return;        // refolded, or the end of a warden's chapter
     target.hp = 0;
     target.alive = false;
     this.tearEcho(target, 0, 0); target.mantle = null; target.keepToss();
@@ -25491,6 +27095,8 @@ module.exports = function (Match) {
       }
     }
     this.lastKill = { victim: target, killer: attacker, t: this.time };
+    if (attacker.perk && !self) this._perkKill(target, attacker, info.soft);
+    if (this.trek) this.trek.folded(target, attacker, info);
     this.checkRoundEnd();
   };
 
@@ -25515,7 +27121,7 @@ module.exports = function (Match) {
 
   /** A reload rests while its owner climbs or throws, see busy in actor.js, or the game is paused. So does its sound, and it goes on where the hands go on. */
   Match.prototype._loading = function (a) {
-    var rest = a.reloading && (this.paused || a.busy()), k = 1 / this.reloadK;
+    var rest = a.reloading && (this.paused || a.busy()), k = a.loadK / this.reloadK;
     if (rest && !a.loadRest) this._hush(a, 'load_');
     else if (a.loadRest && !rest && a.reloading) this._voice(a, 'load_' + a.cur().id, 0.7, { skip: a.cur().def.reload - a.reloadT * k, pace: k });
     a.loadRest = rest;
@@ -25542,6 +27148,7 @@ module.exports = function (Match) {
         a.noise = Math.max(a.noise, a.crouching ? 2.5 : 4 + a.speed * 1.5);
         break;
       case 'jump': this._voice(a, 'jump', 0.5); a.noise = Math.max(a.noise, 9); break;
+      case 'airjump': this._voice(a, 'robe', 0.7); this._paper(a.x, a.y - 0.6, a.z, 0, 0, 8); break;
       case 'land':
         k = M.clamp(arg / 8, 0.25, 1.1);
         this._voice(a, 'land_' + s, isP ? 0.75 * k : k);
@@ -25558,7 +27165,7 @@ module.exports = function (Match) {
       case 'slideEnd': this._hush(a, 'slide_'); break;
       case 'mantle': this._voice(a, 'mantle', arg > 0.5 ? 0.6 : 0.3); a.noise = Math.max(a.noise, 9); break;
       case 'mantled': this._voice(a, 'land_' + s, 0.25); break;
-      case 'reload': this._voice(a, 'load_' + a.cur().id, 0.7, this.reloadK !== 1 ? { pace: 1 / this.reloadK } : null); a.noise = Math.max(a.noise, 10); break;
+      case 'reload': this._voice(a, 'load_' + a.cur().id, 0.7, this.reloadK !== 1 || a.loadK !== 1 ? { pace: a.loadK / this.reloadK } : null); a.noise = Math.max(a.noise, 10); break;
       case 'swap': this._hush(a, 'load_'); this._voice(a, 'robe', isP ? 0.35 : 0.3); break;
       case 'empty': this._voice(a, 'dry', 0.7); break;
       case 'swing':
@@ -25797,8 +27404,9 @@ module.exports = function (Match) {
     fx.light(b.x, b.y, b.z, 6, [1, 0.8, 0.45], 1.1, 0.4);
     if (shot) Audio.play3d('hit_paper', b.x, b.y, b.z, 1.2);
     if (this.phase !== 'live') return;
-    a.overT = O.time;
-    a.hp = Math.min(D.MAX_HP, a.hp + O.heal);
+    if (this.trek) this.trek.crane(a);
+    a.overT = Math.max(a.overT, O.time);
+    a.hp = Math.min(a.maxHp, a.hp + O.heal);
     if (a === this.player) {
       this.shardsTaken++;
       Audio.play('crane_get', 0.9);
@@ -25968,7 +27576,7 @@ module.exports = function (Match) {
     var fx = this.r.screenFx, p = this.player, h = this.hud, t = fx.tint;
     var play = this.phase === 'live' || this.phase === 'countdown' || this.phase === 'roundEnd';
     var hurt = play ? Math.min(1, h.hurtA * 1.4) : 0;
-    var low = (play && p.alive && p.hp < 50) ? 1 - p.hp / 50 : 0;
+    var low = (play && p.alive && p.hp < p.maxHp / 3) ? 1 - p.hp / (p.maxHp / 3) : 0;
     fx.chroma = Math.min(1, hurt * 0.5 + this.view.shake * 0.3);
     fx.desat = (play && !p.alive) ? 0.7 : low * 0.4;
     // staggered by a Soul Bell: the edges of the view swim
@@ -25979,6 +27587,600 @@ module.exports = function (Match) {
 };
 
 }, {"./math":"js/math.js","./data":"js/data.js","./assets":"js/assets.js","./audio":"js/audio.js","./greybox":"js/greybox.js"}];
+defs["js/omens.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Omens: what can come over a court. They bend the rules for everybody alike, players and rivals:
+ *   sand     a wall of sand: nobody sees further than a dozen metres, it lasts a quarter of a minute
+ *   eclipse  the sun goes: the world turns to ink, only cinnabar keeps its colour; hits on the mask count for more
+ *   toll     a great bell: with every stroke everybody is seen through the walls for two seconds
+ *   gale     gusts across the court push darts and runners sideways
+ * Mixed into Match. In duels one of them may come from the second round on; in the Crossing the road says which.
+ * match.sight = metres that eyes reach; match.r.omen = { sand, ink } 0..1 for the picture.
+ */
+var M = require('./math');
+var Audio = require('./audio');
+
+var IDS = ['sand', 'eclipse', 'toll', 'gale'];
+var STAY = { sand: 15, eclipse: 0, toll: 0, gale: 0 };                        // seconds in a duel; 0 = until the round is over
+var CLEAR = 60, NEAR = 11.5;
+
+function snd(name, vol, rate) { if (!Audio.has || Audio.has(name)) Audio.play(name, vol, rate || 1); }
+
+module.exports = function (Match) {
+  Match.OMENS = IDS;
+
+  Match.prototype._initOmens = function () {
+    this.omen = { id: '', k: 0, t: 0, left: 0, wait: 0, next: '', beat: 0 };
+    this.sight = CLEAR;
+    this.rules = this.mut; this.mut = {};                                     // the rules of the match; what is in force right now may have an omen on top
+    for (var k in this.rules) this.mut[k] = this.rules[k];
+    this.r.omen = this.r.omen || { sand: 0, ink: 0 };
+    this.r.omen.sand = this.r.omen.ink = 0;
+    this.lastOmen = '';
+  };
+
+  /** From startRound: clear sky, and in a duel perhaps the promise of something. */
+  Match.prototype._roundOmen = function () {
+    this.endOmen(true);
+    if (this.trek || this.warmup || this.firstMatch || this.round < 2 || this.mut.wind || Math.random() > 0.5) return;
+    var l = IDS.filter(function (x) { return x !== this.lastOmen; }, this), id = l[Math.floor(Math.random() * l.length)];
+    this.lastOmen = this.omen.next = id;
+    this.omen.wait = id === 'eclipse' ? 0.6 : M.rand(3.5, 8);
+  };
+
+  /** Omen id comes over the court for `len` seconds, 0 = until endOmen(). */
+  Match.prototype.callOmen = function (id, len) {
+    var o = this.omen;
+    if (o.id && o.id !== id) this._liftOmen();
+    o.id = id; o.t = 0; o.left = len > 0 ? len : 1e9; o.beat = 1.6; o.next = ''; o.wait = 0;
+    this.sayOmen = id;
+    if (this.hud.omen) this.hud.omen(id);
+    if (id === 'sand') { snd('storm_come', 0.9); if (Audio.has && Audio.has('storm_loop')) Audio.loop('omen', 'storm_loop', 0, 6, 0, 0.7, 60); }
+    else if (id === 'eclipse') { snd('eclipse_come', 0.9); if (Audio.sting) Audio.sting('eclipse'); this.mut.hs = (this.rules.hs || 1) * 1.3; }
+    else if (id === 'gale') { this.mut.wind = this.rules.wind || 12; snd('storm_come', 0.6, 1.25); }
+  };
+
+  /** What the present omen changed in the rules goes back. */
+  Match.prototype._liftOmen = function () {
+    var o = this.omen, w;
+    if (o.id === 'sand' && Audio.loopStop) Audio.loopStop('omen');
+    if (o.id === 'eclipse') { if (this.rules.hs) this.mut.hs = this.rules.hs; else delete this.mut.hs; }
+    if (o.id === 'gale') {
+      if (this.rules.wind) this.mut.wind = this.rules.wind;
+      else {
+        delete this.mut.wind; this.shots.calm();
+        w = this.scene && this.scene.env;
+        if (w && w.breeze) { w.wind[0] = w.breeze[0]; w.wind[1] = w.breeze[1]; }
+      }
+    }
+    o.id = '';
+  };
+
+  Match.prototype.endOmen = function (now) {
+    var o = this.omen;
+    this._liftOmen();
+    o.left = 0; o.next = ''; o.wait = 0;
+    if (now) { o.k = 0; this.r.omen.sand = this.r.omen.ink = 0; this.sight = CLEAR; }
+  };
+
+  Match.prototype._updateOmens = function (dt) {
+    var o = this.omen, r = this.r.omen, live = this.phase === 'live', i;
+    if (o.next && live && (o.wait -= dt) <= 0) this.callOmen(o.next, STAY[o.next]);
+    if (o.id) {
+      o.t += dt;
+      if (live && (o.left -= dt) <= 0) this.endOmen(false);
+    }
+    r.sand = M.damp(r.sand, o.id === 'sand' ? 1 : 0, o.id === 'sand' ? 1.1 : 0.8, dt);
+    r.ink = M.damp(r.ink, o.id === 'eclipse' ? 1 : 0, 1.3, dt);
+    if (r.sand < 0.002) r.sand = 0;
+    if (r.ink < 0.002) r.ink = 0;
+    this.sight = r.sand ? M.lerp(CLEAR, NEAR, M.smooth(M.clamp01(r.sand * 1.3))) : CLEAR;
+    if (o.id === 'toll' && live && (o.beat -= dt) <= 0) {
+      o.beat = 8;
+      snd('toll_great', 0.8);
+      if (Audio.has && !Audio.has('toll_great')) Audio.play('soul_bell', 0.7, 0.6);
+      if (Audio.sting) Audio.sting('toll');
+      this.shake(this.player.x, this.player.y, this.player.z, 0.35);
+      for (i = 0; i < this.actors.length; i++) if (this.actors[i].alive) this.actors[i].markT = Math.max(this.actors[i].markT, 2.2);
+      this.reveal('b', 0);
+      this.tollT = this.time;
+    }
+  };
+};
+
+}, {"./math":"js/math.js","./audio":"js/audio.js"}];
+defs["js/perks.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * What the folds of the Crossing (folds.js) do in a fight; mixed into Match. Any courier can carry folds: the player learns
+ * them on the way, elites and wardens bring one or two of their own. A courier without `perk` never comes near this code, so
+ * the ordinary duels are untouched by it.
+ *
+ *   actor.perk   { lv: { fold: depth }, counters ... }, see endow()
+ *   actor.burnT  seconds he still burns       actor.silt   share by which sand slows him (0 .. 0.5)
+ *   actor.ward   what a shield still stops    actor.guardT seconds in which nothing hurts him
+ *   actor.veilT  seconds nobody sees him      actor.markT  seconds he is seen through walls
+ *
+ * Secondary damage carries a word in info.soft ('burn', 'toll', 'crane', 'split' ...) so that no effect can feed itself.
+ */
+var M = require('./math');
+var m4 = M.m4;
+var D = require('./data');
+var F = require('./folds');
+var Assets = require('./assets');
+var Audio = require('./audio');
+
+var FLOCK = 16;                                        // paper cranes in the air at most
+var CRANE = { id: 'crane', name: 'Paper crane', slot: 'fold', kind: 'fold', dmg: 16, hs: 1, mass: 0.01, v0: 17 };
+var FLAME = { id: 'flame', name: 'Fire', slot: 'fold', kind: 'fold', dmg: 0, hs: 1, mass: 0 };
+var TOLL = { id: 'bell', name: 'Toll', slot: 'fold', kind: 'fold', dmg: 30, hs: 1, mass: 0 };
+var SAND = { id: 'sandstorm', name: 'Sand', slot: 'fold', kind: 'fold', dmg: 0, hs: 1, mass: 0 };
+var SPLIT = 0.03;                                      // radians between a shot and the second dart
+var _m = m4.create(), _f = [0, 0, 0], _s = [0, 0, 0], _o = { pose: null, shadow: 0 };
+
+function play(name, other, vol, rate) { if (!Audio.has || Audio.has(name)) Audio.play(name, vol, rate || 1); else if (other) Audio.play(other, vol * 0.8, rate || 1); }
+function play3d(name, other, x, y, z, vol, rate) { if (!Audio.has || Audio.has(name)) Audio.play3d(name, x, y, z, vol, rate || 1); else if (other) Audio.play3d(other, x, y, z, vol * 0.8, rate || 1); }
+
+/** Is this damage a blow or a shot of his own, or one of the darts that go with it? */
+function own(soft) { return !soft || soft === 'split'; }
+
+module.exports = function (Match) {
+
+  Match.PERK_DEFS = { crane: CRANE, flame: FLAME, bell: TOLL, sandstorm: SAND };
+
+  /** Called from the constructor. */
+  Match.prototype._initPerks = function () {
+    this.flock = []; this.spareCranes = [];
+    this.zones = [];                                   // ground that burns or swallows: { kind, x, y, z, r, t, dps, by, tick }
+    this.flap = 0;
+  };
+
+  /** Nothing of the last round stays in the air or on the ground. */
+  Match.prototype._clearPerks = function () {
+    while (this.flock.length) this.spareCranes.push(this.flock.pop());
+    this.zones.length = 0;
+  };
+
+  /**
+   * Give a courier his folds. lv = { id: depth }. What does not change during a fight goes into his numbers at once.
+   * Health keeps its share when the limit moves.
+   */
+  Match.prototype.endow = function (a, lv, base) {
+    var p = a.perk || (a.perk = { lv: null, hits: 0, crane: 0, hurtN: 0, sprint: 0, kiteT: 0, aura: 0, jar: false, stand: 0, slideX: 0, slideZ: 0, tinder: 0, skim: 0, gust: 0, crustT: 0, gen: 0 }), was = a.hp / a.maxHp;
+    p.lv = lv;
+    a.maxHp = Math.round(((base || D.MAX_HP) + F.val('crease', lv.crease)) * (lv.thin ? 0.6 : 1));
+    a.hp = Math.min(a.maxHp, Math.max(1, Math.round(was * a.maxHp)));
+    a.loadK = (1 + F.val('quick', lv.quick) / 100) * (lv.stake ? 0.6 : 1);
+    a.airJumps = lv.wing ? 1 : 0;
+    this._pacePerk(a);
+  };
+
+  /** At the start of every stage, after the courier was put in his place. */
+  Match.prototype._freshPerk = function (a) {
+    var p = a.perk, L;
+    if (!p) return;
+    L = p.lv;
+    p.hits = 0; p.crane = 0; p.jar = false; p.stand = F.val('standin', L.standin); p.tinder = p.skim = p.gust = p.kiteT = p.aura = 0; p.crustT = 0;
+    a.ward = a.wardMax = F.val('layers', L.layers); a.wardBy = 'paper';
+    this._pacePerk(a);
+  };
+
+  /** How fast feet and hands are at this moment. */
+  Match.prototype._pacePerk = function (a) {
+    var p = a.perk, L = p ? p.lv : null, foot = 1, hand = 1, g;
+    if (L) {
+      g = p.gust > 0 ? F.val('gust', L.gust) / 100 : 0;
+      foot = (1 + F.val('tail', L.tail) / 100 + g) * (L.burden ? 0.9 : 1);
+      hand = 1 + F.val('quick', L.quick) / 100 + g + (L.stake ? 0.35 : 0);
+    }
+    a.paceK = foot * (1 - a.silt) * (a.pace0 || 1);
+    a.handK = hand;
+  };
+
+  /* --------------------------------------------------------------- shooting */
+
+  /** From shoot(), before the shot leaves: how much more it weighs. */
+  Match.prototype._perkAim = function (a) {
+    var L = a.perk.lv, k = 1;
+    if (L.longnote && this.time - a.lastShotT >= 2) {
+      k += F.val('longnote', L.longnote) / 100;
+      if (a === this.player) play('toll_small', 'gong_hit', 0.5, 1.3); else play3d('toll_small', 'gong_hit', a.x, a.y + 1.3, a.z, 0.6, 1.3);
+    }
+    return k;
+  };
+
+  /** The dart bends towards somebody in front of him. */
+  Match.prototype._perkGuide = function (a, shot, fx, fy, fz) {
+    var lv = a.perk.lv.curve, best = null, near = 0.42, i, o, d, k;
+    if (!lv) return;
+    for (i = 0; i < this.actors.length; i++) {
+      o = this.actors[i];
+      if (!o.alive || o.team === a.team) continue;
+      o.spot(false, _s); _s[0] -= a.x; _s[1] -= a.eyeY(); _s[2] -= a.z; d = M.len(_s[0], _s[1], _s[2]);
+      if (d < 0.6 || d > 42) continue;
+      k = Math.acos(M.clamp((_s[0] * fx + _s[1] * fy + _s[2] * fz) / d, -1, 1));
+      if (k < near) { near = k; best = o; }
+    }
+    shot.seek = best; shot.bend = 0.004 + 0.006 * lv;                    // radians per metre
+  };
+
+  /** From shoot(), after the shot has left the barrel. */
+  Match.prototype._perkShot = function (a, def, ex, ey, ez, fx, fy, fz, muz, k) {
+    var p = a.perk, L = p.lv, n = this.actors.length, s, c, x, z, gun, q, i;
+    if (L.split) {
+      gun = def.kind === 'launcher' ? D.WEAPONS.sidekick : def;
+      q = F.val('split', L.split) / 100 * (def.kind === 'launcher' ? def.splash / gun.dmg : def.pellets);
+      i = (p.side = -(p.side || 1)); s = Math.sin(SPLIT * i); c = Math.cos(SPLIT * i); x = fx * c + fz * s; z = fz * c - fx * s;
+      s = this.shots.fire(a, gun, ex, ey, ez, x, fy, z, muz); s.mul = q * k; s.soft = 'split';
+      this._perkGuide(a, s, x, fy, z);
+    }
+    if (L.cranes) {
+      p.crane += Math.min(1.2, 60 / def.rpm * (def.burst || 1) / (def.burst || 1));
+      q = F.val('cranes', L.cranes) * (a === this.player ? 1 : 2);               // rivals fold more slowly
+      for (i = 0; p.crane >= q && i < 3 && n > 1; i++) { p.crane -= q; this.sendCrane(a); }
+    }
+  };
+
+  /* ----------------------------------------------------------------- cranes */
+
+  /** One paper crane leaves the shoulder of a and looks for somebody. at: where it starts, if not there. */
+  Match.prototype.sendCrane = function (a, at) {
+    var c, r, u;
+    if (this.flock.length >= FLOCK || this.phase !== 'live') return;
+    c = this.spareCranes.pop() || { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, by: null, to: null, yaw: 0, roll: 0, hot: false, n: 0 };
+    u = a.yaw + M.rand(-0.9, 0.9); r = at ? M.rand(0, M.TAU) : u;
+    c.x = at ? at.x : a.x + Math.cos(a.yaw) * 0.2; c.y = at ? at.y + 1.1 : a.eyeY() - 0.05; c.z = at ? at.z : a.z - Math.sin(a.yaw) * 0.2;
+    c.vx = -Math.sin(r) * 6; c.vy = M.rand(2.4, 4.2); c.vz = -Math.cos(r) * 6;
+    c.t = 0; c.by = a; c.to = null; c.yaw = r; c.roll = 0; c.hot = !!(a.perk && a.perk.lv.phoenix); c.n = Math.random() * 6;
+    this.flock.push(c);
+    if (a === this.player) play('crane_dart', 'echo_make', 0.45, M.rand(0.95, 1.12)); else play3d('crane_dart', 'echo_make', c.x, c.y, c.z, 0.7, M.rand(0.95, 1.12));
+  };
+
+  /** The nearest rival of a around (x, y, z) that is not hidden; far = metres. */
+  Match.prototype._prey = function (a, x, y, z, far, not) {
+    var best = null, bd = far * far, i, o, dx, dy, dz, d;
+    for (i = 0; i < this.actors.length; i++) {
+      o = this.actors[i];
+      if (!o.alive || o.team === a.team || o === not || o.veilT > 0) continue;
+      dx = o.x - x; dy = o.y + 1 - y; dz = o.z - z; d = dx * dx + dy * dy + dz * dz;
+      if (d < bd && this.world.open(x, y, z, o.x, o.y + o.h * 0.7, o.z)) { bd = d; best = o; }
+    }
+    return best;
+  };
+
+  Match.prototype._flyFlock = function (dt) {
+    var L = this.flock, i, c, o, dx, dy, dz, d, v, k, w = this.world, t, gone;
+    this.flap += dt;
+    for (i = L.length - 1; i >= 0; i--) {
+      c = L[i]; c.t += dt; gone = c.t > 3 || this.phase !== 'live';
+      if (!c.to || !c.to.alive) c.to = c.t > 0.12 ? this._prey(c.by, c.x, c.y, c.z, 26) : null;
+      o = c.to;
+      if (o) {
+        dx = o.x - c.x; dy = o.y + o.h * 0.68 - c.y; dz = o.z - c.z; d = M.len(dx, dy, dz) || 1;
+        if (d < 0.55) {
+          this._paper(c.x, c.y - 0.9, c.z, dx, dz, 5);
+          if (c.hot) this.ignite(o, 8, c.by);
+          this.damage(o, CRANE.dmg + (c.hot ? 10 : 0), c.by, this._hit(CRANE, false, c.x, c.y, c.z, dx / d, dy / d, dz / d, false, 'crane'));
+          gone = true;
+        }
+        v = 7 + 11 * Math.min(1, c.t * 1.8); k = 1 - Math.exp(-(4 + 9 * c.t) * dt);
+        c.vx += (dx / d * v - c.vx) * k; c.vy += (dy / d * v + Math.sin(c.t * 9 + c.n) * 1.2 - c.vy) * k; c.vz += (dz / d * v - c.vz) * k;
+      } else { c.vy += Math.sin(c.t * 7 + c.n) * 6 * dt; c.vx *= 1 - 0.4 * dt; c.vz *= 1 - 0.4 * dt; }
+      v = M.len(c.vx, c.vy, c.vz) || 1; k = v * dt;
+      t = w.raycast(c.x, c.y, c.z, c.vx / v, c.vy / v, c.vz / v, k + 0.12, 1);
+      if (t >= 0 && !gone) { if (c.t < 0.35) { c.vy = Math.abs(c.vy) + 2; c.vx *= -0.4; c.vz *= -0.4; } else gone = true; }
+      if (gone) { this.fx.surfaceHit('paper', c.x, c.y, c.z, 0, 1, 0, c.vx, 0, c.vz, 3); c.by = c.to = null; L[i] = L[L.length - 1]; L.pop(); this.spareCranes.push(c); continue; }
+      c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+      t = M.angleDiff(c.yaw, M.yawTo(c.vx, c.vz)); c.yaw = M.wrapAngle(c.yaw + t * Math.min(1, dt * 10)); c.roll = M.damp(c.roll, M.clamp(t * 1.4, -0.9, 0.9), 8, dt);
+      if (c.hot && this.fx.flame && Math.random() < dt * 22) this.fx.flame(c.x, c.y, c.z, 0, 0.5, 0, 0.18, 0.04, 0.09, 1);
+    }
+  };
+
+  /** Queue the cranes of the folds. Call where the other solids are drawn. */
+  Match.prototype._drawPerks = function (r) {
+    var L = this.flock, i, c, md, C, cam = this.cam.pos;
+    if (!L.length) return;
+    md = Assets.model ? Assets.model('PaperCrane') : null;
+    if (!md || !r.drawModel) return;
+    C = md.clips && md.clips.Flap;
+    this._flockPose = this._flockPose || new Float32Array(16 * md.nodes.length);
+    _o.pose = Assets.pose(md, C || null, C ? this.flap * 2.4 % 1 * C.dur : 0, this._flockPose);
+    for (i = 0; i < L.length; i++) {
+      c = L[i];
+      if ((c.x - cam[0]) * (c.x - cam[0]) + (c.z - cam[2]) * (c.z - cam[2]) > 1400) continue;
+      m4.fromTranslation(_m, c.x, c.y, c.z);
+      m4.rotateY(_m, _m, c.yaw); m4.rotateX(_m, _m, M.clamp(Math.atan2(c.vy, M.len(c.vx, 0, c.vz)), -0.8, 0.8)); m4.rotateZ(_m, _m, c.roll);
+      m4.scale(_m, _m, 0.42, 0.42, 0.42);
+      r.drawModel(md, _m, _o);
+      if (c.hot) r.addLight(c.x, c.y, c.z, 2.6, 0.5, 0.2, 0.06);
+    }
+  };
+
+  /* ----------------------------------------------------------------- damage */
+
+  /** What folds make of a hit before it lands. */
+  Match.prototype._perkAmount = function (target, amount, attacker, info) {
+    var p = attacker.perk, q = target.perk, L, k = 1, soft = info.soft;
+    if (attacker.hitK) k *= attacker.hitK;
+    if (this.trek && attacker === this.player && this.trek.boost[info.def.id]) k *= this.trek.boost[info.def.id];       // a borrowed weapon
+    if (p && (own(soft) || soft === 'crane')) {
+      L = p.lv;
+      var b = 0;
+      if (L.weight && target.silt > 0) b += F.val('weight', L.weight);
+      if (L.stance && !attacker.sliding && attacker.onGround && (attacker.crouching || attacker.speed < 0.7)) b += F.val('stance', L.stance);
+      if (L.tinder && p.tinder > 0) b += F.val('tinder', L.tinder);
+      if (L.skim && p.skim > 0) b += F.val('skim', L.skim);
+      if (L.resonance && target.stun > 0) b += F.val('resonance', L.resonance);
+      if (L.thin) b += 45;
+      if (info.head) b += F.val('pitch', L.pitch) + (L.dark ? 60 : 0);
+      if (L.glass && target.silt > 0 && target.burnT > 0 && (info.head || info.def.kind === 'melee')) b += 120;
+      k *= 1 + b / 100;
+    }
+    if (q) {
+      L = q.lv;
+      if (L.wing && !target.onGround) k *= 1 - F.val('wing', L.wing) / 100;
+      if (L.burden) k *= 0.72;
+    }
+    return amount * k;
+  };
+
+  /** Shields and doubles in the way of a hit. Returns what is left of it. */
+  Match.prototype._ward = function (o, amount, attacker, info) {
+    var p = o.perk, isP = o === this.player, dot = info.soft === 'burn' || info.soft === 'sand', q;
+    if (o.guardT > 0) {
+      if (!dot && this.time - (o.rangT || -9) > 0.12) {
+        o.rangT = this.time;
+        this.fx.surfaceHit('bronze', info.x, info.y, info.z, -info.dx, 0.2, -info.dz, info.dx, info.dy, info.dz, 10);
+        if (isP) play('block', 'parry', 0.7, 1.1); else play3d('block', 'parry', info.x, info.y, info.z, 0.8, 1.1);
+        if (attacker === this.player && this.hud.blocked) this.hud.blocked();
+      }
+      return 0;
+    }
+    if (p && p.stand > 0 && !dot && amount >= 6 && o !== attacker) {
+      // one shot is one hit, however many pellets it has
+      p.stand--; o.guardT = 0.18;
+      this._paper(o.x, o.y, o.z, info.dx, info.dz, 26);
+      if (this.fx.echo) this.fx.echo(o.x, o.y, o.z, o.courier, o.palette);
+      if (isP) { play('echo_swap', '', 0.7, 1.2); this.hud.flash(0xf6ecd6, 0.25); this.buzz('medium'); } else play3d('echo_swap', '', o.x, o.y + 1, o.z, 0.8, 1.2);
+      return 0;
+    }
+    if (o.ward > 0) {
+      q = Math.min(o.ward, amount); o.ward -= q; amount -= q;
+      if (o.wardBy === 'sand') this.fx.surfaceHit('sand', info.x, info.y, info.z, -info.dx, 0.4, -info.dz, info.dx, info.dy, info.dz, 14);
+      else this.fx.surfaceHit('paper', info.x, info.y, info.z, -info.dx, 0.3, -info.dz, info.dx, info.dy, info.dz, 8);
+      if (!dot) { if (isP) play('block', 'hit_paper', 0.6); else play3d('block', 'hit_paper', info.x, info.y, info.z, 0.7); }
+      if (o.ward <= 0) {
+        o.ward = 0;
+        this._paper(o.x, o.y, o.z, info.dx, info.dz, 22);
+        if (isP) { play('shield_break', 'echo_swap', 0.8); this.buzz('medium'); } else play3d('shield_break', 'echo_swap', o.x, o.y + 1, o.z, 1);
+      }
+    }
+    return amount;
+  };
+
+  /** After a hit has landed. x, y, z = where. */
+  Match.prototype._perkHit = function (o, amount, a, def, head, soft, x, y, z) {
+    var p = a.perk, L = p.lv, k, fresh;
+    if (soft === 'burn' || soft === 'sand' || soft === 'burst') { this._knell(o, a, L, soft); return; }
+    if (soft === 'toll') { this._knell(o, a, L, soft); return; }
+    fresh = this.time !== p.at || o !== p.on;                                    // nine pellets are one hit
+    p.at = this.time; p.on = o;
+    if (own(soft)) {
+      if (o.alive && L.silt && (fresh || head)) this.sink(o, F.val('silt', L.silt) / 100);
+      if (o.alive && L.flash && head && o.burnT > 0) this._burst(x, y, z, 2.4, F.val('flash', L.flash), a);
+      if (o.alive && L.ember) this.ignite(o, F.val('ember', L.ember), a);
+    }
+    if (L.fifth && fresh && (own(soft) || L.choir)) {
+      k = F.val('fifth', L.fifth);
+      if (++p.hits >= k) { p.hits = 0; this.toll(o.x, o.y, o.z, a, o); }
+    }
+    this._knell(o, a, L, own(soft) && L.ember ? 'burn' : '');
+  };
+
+  Match.prototype._knell = function (o, a, L, soft) {
+    if (!L.knell || !o.alive || (soft !== 'burn' && soft !== 'toll' && soft !== 'burst') || o.hp > o.maxHp * (o.warden ? 0.08 : 0.2)) return;
+    play3d('toll_small', 'gong_hit', o.x, o.y + 1, o.z, 1, 0.8);
+    this.damage(o, o.hp + 999, a, this._hit(FLAME, false, o.x, o.y + 1, o.z, 0, 0, 0, true, 'knell'));
+  };
+
+  /** a has folded o. */
+  Match.prototype._perkKill = function (o, a, soft) {
+    var p = a.perk, L = p.lv, i, n;
+    if (L.hearth) this.mend(a, F.val('hearth', L.hearth));
+    if (L.gust) p.gust = 4;
+    if (L.thousand) for (i = 0, n = F.val('thousand', L.thousand); i < n; i++) this.sendCrane(a, o);
+    if (L.maw) this.zone('maw', o.x, o.y, o.z, 4, 3, F.val('maw', L.maw), a);
+    if (L.wildfire && o.burnT > 0) this._burst(o.x, o.y + 0.8, o.z, 4, F.val('wildfire', L.wildfire), a, true);
+  };
+
+  /** Give health back, never above the limit. */
+  Match.prototype.mend = function (a, n) {
+    var was = a.hp;
+    a.hp = Math.min(a.maxHp, a.hp + n);
+    if (a === this.player && a.hp > was && this.hud.mended) this.hud.mended(Math.round(a.hp - was));
+    if (a.hp > was && this.fx.heal) this.fx.heal(a.x, a.y, a.z);
+  };
+
+  /* ------------------------------------------------------------- conditions */
+
+  Match.prototype.ignite = function (o, dps, a) {
+    var L = a.perk ? a.perk.lv : {};
+    if (!o.alive || this.phase !== 'live') return;
+    if (o.burnT <= 0) { o.burnC = 0.5; if (this.time - (o.litT || -9) > 0.6) { o.litT = this.time; play3d('ignite', 'cracker_pop', o.x, o.y + 1, o.z, 0.7, M.rand(0.95, 1.1)); } }
+    o.burnT = Math.max(o.burnT, 3); o.burnK = Math.max(o.burnT > 0 ? o.burnK : 0, dps * (L.devil ? 1.5 : 1)); o.burnBy = a;
+  };
+
+  /** Sand around the feet: k = share of the pace it takes. */
+  Match.prototype.sink = function (o, k) {
+    var lim = o.warden ? 0.25 : 0.5;
+    o.silt = Math.min(lim, o.silt + k); o.siltT = 2;
+    this._pacePerk(o);
+  };
+
+  /** Staggered for t seconds. Wardens stand it better. */
+  Match.prototype.stagger = function (o, t, a) {
+    if (a && a.perk && a.perk.lv.resonance) t *= 1.5;
+    if (o.warden) t = Math.min(0.5, t * 0.4);
+    o.stun = Math.max(o.stun, t);
+  };
+
+  /** A stroke of the bell around (x, y, z): 30 damage within 4 m, and a stagger. */
+  Match.prototype.toll = function (x, y, z, a, on) {
+    var L = a.perk ? a.perk.lv : {}, R = L.sunken ? 6 : 4, i, o, dx, dz, d;
+    if (this.fx.toll) this.fx.toll(x, y, z, R); else this.fx.pulse(x, y + 0.4, z, R, [1, 0.8, 0.45], 18);
+    play3d('toll_small', 'gong_hit', x, y + 1, z, 1.1, M.rand(0.97, 1.03));
+    this.shake(x, y, z, 0.3);
+    for (i = 0; i < this.actors.length; i++) {
+      o = this.actors[i];
+      if (!o.alive || o.team === a.team) continue;
+      dx = x - o.x; dz = z - o.z; d = M.len(dx, o.y - y, dz);
+      if (d > R || (o !== on && !this.world.open(x, y + 1, z, o.x, o.y + 1, o.z))) continue;
+      this.stagger(o, 0.7, a);
+      if (L.sunken) { if (d > 0.7) o.shove(dx / d * 60 * Math.min(6, d), 40, dz / d * 60 * Math.min(6, d)); this.sink(o, 0.3); }
+      if (d <= 4) this.damage(o, TOLL.dmg, a, this._hit(TOLL, false, o.x, o.y + 1.1, o.z, 0, 0, 0, true, 'toll'));
+    }
+    if (L.choir) { this.sendCrane(a, { x: x, y: y, z: z }); this.sendCrane(a, { x: x, y: y, z: z }); }
+  };
+
+  /** Fire bursts from somebody. */
+  Match.prototype._burst = function (x, y, z, R, dmg, a, spread) {
+    var i, o, dx, dy, dz, d, L = a.perk ? a.perk.lv : {};
+    if (this.fx.flare) this.fx.flare(x, y, z, R); else this.fx.blast('cracker', x, y, z, R);
+    play3d('ignite', 'cracker', x, y, z, 1.2, 0.8);
+    this.shake(x, y, z, 0.5);
+    for (i = 0; i < this.actors.length; i++) {
+      o = this.actors[i];
+      if (!o.alive || o.team === a.team) continue;
+      dx = o.x - x; dy = o.y + 1 - y; dz = o.z - z; d = M.len(dx, dy, dz) || 1;
+      if (d > R || !this.world.open(x, y + 0.2, z, o.x, o.y + 1, o.z)) continue;
+      if (spread && L.ember) this.ignite(o, F.val('ember', L.ember), a);
+      o.shove(dx / d * 110, 40, dz / d * 110);
+      this.damage(o, dmg * (1 - 0.4 * d / R), a, this._hit(FLAME, false, o.x, o.y + 1, o.z, dx / d, 0.2, dz / d, true, 'burst'));
+    }
+  };
+
+  /** Ground that burns ('fire') or swallows ('maw') for t seconds. */
+  Match.prototype.zone = function (kind, x, y, z, r, t, dps, a) {
+    var Z = this.zones, w = this.world, g = w.support(x, z, 0.2, y + 0.3);
+    if (Z.length > 22) Z.shift();
+    Z.push({ kind: kind, x: x, y: g > y - 2 ? g : y, z: z, r: r, t: t, len: t, dps: dps, by: a, tick: 0.25 });
+    if (kind === 'maw') play3d('sand_burst', 'land_sand', x, y, z, 1);
+  };
+
+  Match.prototype._updateZones = function (dt) {
+    var Z = this.zones, i, j, q, o, dx, dz, d, hit;
+    for (i = Z.length - 1; i >= 0; i--) {
+      q = Z[i]; q.t -= dt; q.tick -= dt; hit = q.tick <= 0;
+      if (hit) q.tick += 0.25;
+      if (q.t <= 0 || this.phase !== 'live') { Z.splice(i, 1); continue; }
+      if (this.fx.ground) this.fx.ground(q, dt);
+      for (j = 0; j < this.actors.length; j++) {
+        o = this.actors[j];
+        if (!o.alive || o.team === q.by.team || Math.abs(o.y - q.y) > 1.2) continue;
+        dx = q.x - o.x; dz = q.z - o.z; d = M.len(dx, 0, dz);
+        if (d > q.r) continue;
+        if (q.kind === 'maw') { d = d || 1; o.vx += dx / d * 14 * dt; o.vz += dz / d * 14 * dt; if (hit) this.sink(o, 0.12); }
+        else if (hit && q.by.perk && q.by.perk.lv.ember) this.ignite(o, F.val('ember', q.by.perk.lv.ember), q.by);
+        if (hit) this.damage(o, q.dps * 0.25, q.by, this._hit(q.kind === 'maw' ? SAND : FLAME, false, o.x, o.y + 0.5, o.z, 0, 0, 0, true, q.kind === 'maw' ? 'sand' : 'burn'));
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------ every frame */
+
+  Match.prototype._updatePerks = function (dt) {
+    var i, a, live = this.phase === 'live';
+    for (i = 0; i < this.actors.length; i++) {
+      a = this.actors[i];
+      if (a.guardT > 0) a.guardT -= dt;
+      if (a.veilT > 0) a.veilT -= dt;
+      if (a.markT > 0) a.markT -= dt;
+      if (!a.alive || !live) continue;
+      if (a.siltT > 0) {
+        a.siltT -= dt;
+        if (a.siltT <= 0) { a.silt = 0; this._pacePerk(a); }
+        else if (this.fx.silt) this.fx.silt(a, dt);
+      }
+      if (a.burnT > 0) this._burn(a, dt);
+      if (a.perk && a.alive) this._perkTick(a, dt);
+    }
+    if (this.zones.length) this._updateZones(dt);
+    if (this.flock.length) this._flyFlock(dt);
+  };
+
+  Match.prototype._burn = function (o, dt) {
+    var by = o.burnBy, L = by && by.perk ? by.perk.lv : {}, n;
+    o.burnT -= dt; o.burnC -= dt;
+    if (this.fx.alight) this.fx.alight(o, dt);
+    if (o.burnC > 0) return;
+    o.burnC += 0.5;
+    if (o.wade > 0.3) { o.burnT = 0; return; }                                    // water puts it out
+    if (L.devil && (n = this._prey(by, o.x, o.y + 1, o.z, 5.5, o)) && n.burnT <= 0) this.ignite(n, o.burnK / 1.5, by);
+    this.damage(o, o.burnK * 0.5, by || o, this._hit(FLAME, false, o.x, o.y + 1.1, o.z, 0, 0, 0, true, 'burn'));
+  };
+
+  Match.prototype._perkTick = function (a, dt) {
+    var p = a.perk, L = p.lv, was = p.gust > 0, air = !a.onGround && a.airT > 0.12, v, o, i;
+    if (p.tinder > 0) p.tinder -= dt;
+    if (p.skim > 0) p.skim -= dt;
+    if (p.gust > 0) p.gust -= dt;
+    if (a.sliding || air) p.skim = 1;
+    if (was !== p.gust > 0 || p.gust > 3.9) this._pacePerk(a);
+    if (L.tinder && p.wasLoading && !a.reloading && a.cur().ammo > 0) p.tinder = 4;
+    p.wasLoading = a.reloading;
+    if (L.crust && a.ward <= 0 && a.lastHurtT > 4 && this.time - (p.crustAt || -9) > 1) {
+      p.crustAt = this.time; a.ward = a.wardMax = F.val('crust', L.crust); a.wardBy = 'sand';
+      if (this.fx.crust) this.fx.crust(a);
+      if (a === this.player) play('step_sand', '', 0.4, 0.8);
+    }
+    if (a.sliding && !p.slid) {
+      if (L.veil) { a.veilT = F.val('veil', L.veil); if (this.fx.veil) this.fx.veil(a.x, a.y, a.z, a.veilT); play3d('sand_burst', 'land_sand', a.x, a.y, a.z, 0.8, 1.2); this._lost(a); }
+      p.slideX = a.x + 9;
+    }
+    p.slid = a.sliding;
+    if (L.trail && a.sliding && M.len(a.x - p.slideX, 0, a.z - p.slideZ) > 0.9) { p.slideX = a.x; p.slideZ = a.z; this.zone('fire', a.x, a.y, a.z, 1, 3, F.val('trail', L.trail), a); }
+    if (L.kite && (a.sliding || air) && (p.kiteT -= dt) <= 0) { p.kiteT = 0.34; if (this._prey(a, a.x, a.eyeY(), a.z, 24)) this.sendCrane(a); }
+    if (L.simoom) {
+      v = a.speed > 6 ? 1 : 0; p.sprint = M.damp(p.sprint, v, v ? 3 : 1.4, dt);
+      if (p.sprint > 0.4) {
+        if (this.fx.simoom) this.fx.simoom(a, p.sprint, dt);
+        if ((p.aura -= dt) <= 0) {
+          p.aura = 0.5;
+          for (i = 0; i < this.actors.length; i++) {
+            o = this.actors[i];
+            if (o.alive && o.team !== a.team && M.len(o.x - a.x, o.y - a.y, o.z - a.z) < 4) this.damage(o, 8, a, this._hit(SAND, false, o.x, o.y + 1, o.z, 0, 0, 0, true, 'sand'));
+          }
+        }
+      }
+    }
+    if (L.jar && !p.jar && a.hp < a.maxHp * 0.4) {
+      p.jar = true; a.guardT = F.val('jar', L.jar);
+      if (this.fx.toll) this.fx.toll(a.x, a.y, a.z, 2.2);
+      if (a === this.player) { play('toll_small', 'gong_hit', 0.9, 0.7); this.hud.flash(0xe9d7a8, 0.3); } else play3d('toll_small', 'gong_hit', a.x, a.y + 1, a.z, 1, 0.7);
+    }
+  };
+
+  /** Whoever watched him has lost him. */
+  Match.prototype._lost = function (a) {
+    for (var i = 0; i < this.actors.length; i++) {
+      var b = this.actors[i].bot;
+      if (b && b.target === a && b.visible && M.len(a.x - b.a.x, 0, a.z - b.a.z) > 3) { b.visible = false; b.seeT = 0; b.mx = a.x + M.rand(-3, 3); b.mz = a.z + M.rand(-3, 3); b.memT = 0.5; b.holdT = M.rand(0.3, 0.9); }
+    }
+  };
+
+  /** Everybody of the other side is seen through walls for t seconds. */
+  Match.prototype.reveal = function (team, t) {
+    for (var i = 0; i < this.actors.length; i++) {
+      var o = this.actors[i];
+      if (o.team === team) { if (o.bot) for (var j = 0; j < this.actors.length; j++) if (this.actors[j].team !== team && this.actors[j].alive) { o.bot._remember(this.actors[j], 0.5); break; } } else if (o.alive) o.markT = Math.max(o.markT, t);
+    }
+  };
+
+  void _f;
+};
+
+}, {"./math":"js/math.js","./data":"js/data.js","./folds":"js/folds.js","./assets":"js/assets.js","./audio":"js/audio.js"}];
 defs["js/match.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -26003,6 +28205,8 @@ var View = require('./view');
 var HUD = require('./hud');
 var Assets = require('./assets');
 var Audio = require('./audio');
+
+var Trek = require('./trek');
 
 var T = require('./i18n');
 var ROUND_TIME = 90;
@@ -26034,6 +28238,7 @@ function Match(game, cfg) {
   this.props = new Props(this.world);
   this.scene.props = this.props;
 
+  this.trek = cfg.run ? new Trek(this, cfg.run) : null;                       // the Crossing: other people at every stage, see trek.js
   this.actors = [];
   this.teams = { a: [], b: [] };
   this.player = null;
@@ -26096,20 +28301,25 @@ function Match(game, cfg) {
   this._drawVm = function (r) { self.fx.drawVm(r); };
 
   this._initEvents();
+  this._initOmens();
+  this._initPerks();
   this._placeAll();
   this.introLen = 0;
   for (i = 0; i < this.world.shots.length; i++) this.introLen += this.world.shots[i].dur;
   this.introLen += this.story ? 4.2 : 2.6;
   this.vsLen = this.story ? 4.2 : 2.6;
+  if (this.trek) this.trek.begin();
   // flight tables now rather than at the first shot
   for (i = 0; i < this.actors.length; i++) for (t = 0; t < 2; t++) Ballistics.table(this.actors[i].slots[t].def);
   Audio.setIntensity(0);
-  Audio.music(this.story ? 'boss' : 'battle');
+  Audio.music(this.trek ? 'road' : (this.story ? 'boss' : 'battle'));
   if (Audio.space) Audio.space(this.mapId);
   if (Audio.setOcclusion) Audio.setOcclusion(function (x, y, z) { return self._muffle(x, y, z); });
 }
 require('./combat')(Match);
 require('./events')(Match);
+require('./omens')(Match);
+require('./perks')(Match);
 
 /* ------------------------------------------------------------------ setup */
 
@@ -26160,6 +28370,7 @@ Match.makeRoster = function (profile, modeId, ranked, opts) {
     loadout: { primary: force || profile.loadout.primary, secondary: profile.loadout.secondary, melee: profile.loadout.melee, utility: profile.loadout.utility }, finishes: fin
   });
   var i;
+  if (opts.run) { roster.warmup = false; roster.skill = 0; return dress(); }                    // the Crossing brings its own people
   if (opts.chapter) {
     // a story duel: one named Warden with a fixed kit. After every duel lost at the fold that is next he is weaker: hardly after the
     // first, much after the fifth, so that everybody sees the end of the letter; nobody says so
@@ -26223,7 +28434,7 @@ Match.prototype.dispose = function () {
 Match.prototype.startRound = function () {
   this.round++;
   this._placeAll();
-  this.shots.clear();
+  this.shots.clear(); this._clearPerks();
   this.props.reset();
   this.phase = 'countdown';
   this.phaseT = this.round === 1 ? 3.6 : 2;                                  // a moment to arrive, later only to breathe in: "two, one"
@@ -26236,8 +28447,12 @@ Match.prototype.startRound = function () {
   this.view.reset(this.player);
   this.hud.onRoundStart();
   this._roundEvents();
+  this._roundOmen();
   for (var i = 0; i < this.actors.length; i++) this.actors[i].damagedThisRound = false;
 };
+
+/** Time runs k times as fast for t seconds of real time. */
+Match.prototype.slow = function (k, t) { if (this.slowT > 0 && this.timeScale < k) return; this.timeScale = k; this.slowT = t; };
 
 /** Warm-up, first round: nobody attacks a player who is still reading the hints, for half a minute at most and only until he attacks himself. */
 Match.prototype._hold = function () {
@@ -26255,6 +28470,7 @@ Match.prototype.aliveCount = function (team) {
 
 Match.prototype.checkRoundEnd = function () {
   if (this.phase !== 'live' || this.hold) return;
+  if (this.trek) { this.trek.check(); return; }
   var a = this.aliveCount('a'), b = this.aliveCount('b');
   if (a > 0 && b > 0) return;
   this.endRound(a > 0 ? 'a' : (b > 0 ? 'b' : null));                          // nobody is left after one blast: a draw
@@ -26279,7 +28495,7 @@ Match.prototype.endRound = function (winner) {
 
 /** A tap on the result of a round: the next one begins at once, or the winners are shown. Not in its first second, which belongs to the last blow. True if it did. */
 Match.prototype.skipRound = function () {
-  if (this.phase !== 'roundEnd' || this.paused || this.phaseT > (this.matchWinner ? 2.4 : 2.2)) return false;
+  if (this.phase !== 'roundEnd' || this.paused || (this.trek && this.phaseT > 1) || this.phaseT > (this.matchWinner ? 2.4 : 2.2)) return false;
   this.phaseT = 0;                                                           // the next update goes on, in its own order
   return true;
 };
@@ -26365,7 +28581,7 @@ Match.prototype._buildResult = function (quit) {
     roundsWon: this.score.a, roundsLost: this.score.b, kills: st.kills, deaths: st.deaths, headshots: st.headshots, damage: Math.round(st.damage),
     bySlot: st.bySlot, byWeapon: st.byWeapon, utilityUsed: st.utility, flawless: this.flawless, board: board,
     medals: this.medals, medalXp: this.medalXp, shards: this.shardsTaken, mut: this.mutId,
-    story: this.story ? this.story.index : -1
+    story: this.story ? this.story.index : -1, crossing: this.trek ? this.trek.result(quit) : null, paper: this.trek ? this.trek.paper : 0
   };
 };
 
@@ -26378,7 +28594,7 @@ Match.prototype.finish = function (quit) {
 };
 
 Match.prototype.setPaused = function (on) {
-  if (this.phase === 'victory' || this.done) on = false;
+  if (this.phase === 'victory' || this.phase === 'camp' || this.done) on = false;
   this.paused = on;
   this._level();
   for (var i = 0; i < this.actors.length; i++) if (this.actors[i].alive) this._loading(this.actors[i]);
@@ -26402,12 +28618,16 @@ Match.prototype.update = function (rawDt) {
 
   if (this.phase === 'intro') {
     this.introT += rawDt;
-    if (this.introT > this.introLen || (hud.inp.skip && this.introT > 0.6)) this.startRound();
+    if (this.introT > this.introLen || (hud.inp.skip && this.introT > 0.6)) { if (this.trek) this.trek.arrive(); else this.startRound(); }
   } else if (this.phase === 'countdown') {
     this.phaseT -= dt;
     var sec = Math.ceil(this.phaseT);
     if (sec !== this.lastBeep && sec >= 1 && sec <= 3) { this.lastBeep = sec; Audio.play('count', 0.7); }
-    if (this.phaseT <= 0) { this.phase = 'live'; this.phaseT = 0; Audio.play('go', 0.8); hud.onGo(); }
+    if (this.phaseT <= 0) { this.phase = 'live'; this.phaseT = 0; Audio.play('go', 0.8); hud.onGo(); if (this.trek) this.trek.go(); }
+  } else if (this.phase === 'live' && this.trek) {
+    this.trek.update(dt, rawDt);
+  } else if (this.phase === 'camp') {
+    this.trek.update(dt, rawDt);
   } else if (this.phase === 'live') {
     this.roundTime -= dt;
     if (this.truce) this._hold();
@@ -26416,7 +28636,7 @@ Match.prototype.update = function (rawDt) {
   } else if (this.phase === 'roundEnd') {
     this.phaseT -= rawDt;
     if (this.phaseT <= 0) {
-      if (this.matchWinner) this._startVictory(); else this.startRound();
+      if (this.trek) this.trek.after(); else if (this.matchWinner) this._startVictory(); else this.startRound();
     }
   } else if (this.phase === 'victory') {
     this.phaseT -= rawDt;
@@ -26450,12 +28670,14 @@ Match.prototype.update = function (rawDt) {
     this._separate();
     this.updateEchoes(dt);
     this.updateProjectiles(dt);
+    this._updatePerks(dt);
   } else if (this.phase === 'victory') {
     for (i = 0; i < this.actors.length; i++) { a = this.actors[i]; if (a.alive) { a.spawnT += dt; a.walkPhase += dt; } }
   }
 
   for (i = this.feed.length - 1; i >= 0; i--) { this.feed[i].t += rawDt; if (this.feed[i].t > 6) this.feed.splice(i, 1); }
 
+  this._updateOmens(dt);
   this._updateEvents(dt, rawDt);
   for (i = 0; i < this.actors.length; i++) { a = this.actors[i]; a.view.update(dt, w); if (a.alive) a.readBody(); if (a.echo) a.echo.readBody(); }
   if (!p.alive && sim) this._watch(rawDt);
@@ -26675,6 +28897,7 @@ Match.prototype._orbitCam = function (fx, fy, fz, yaw, pitch, dist, fov, out) {
 Match.prototype._setupCamera = function () {
   var cam = this.cam, p = this.player, w = this.world, i;
   this.fpView = false;
+  if (this.phase === 'camp' || (this.trek && this.phase === 'intro')) { this.camMode = 'intro'; this.trek.camera(cam); return; }
   if (this.phase === 'intro') {
     this.camMode = 'intro';
     var t = this.introT, shot = null, k = 0, vs = t - (this.introLen - this.vsLen);
@@ -26750,6 +28973,7 @@ Match.prototype.render = function () {
   this.fx.drawSolids(r);
   this.props.draw(r, this.time);
   this.drawProjectiles(r);
+  this._drawPerks(r);
   this._drawEvents(r);
   if (this.fpView) { r.setProbe(w.probe(_pr, cam.pos[0], cam.pos[1], cam.pos[2])); this.view.drawViewmodel(r, cam, p, this.fx); r.setProbe(null); }
   this.fx.pushLights(r);
@@ -26761,7 +28985,7 @@ Match.prototype.render = function () {
 
 module.exports = Match;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./scene":"js/scene.js","./world":"js/world.js","./nav":"js/nav.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./props":"js/props.js","./bot":"js/bot.js","./ballistics":"js/ballistics.js","./view":"js/view.js","./hud":"js/hud.js","./assets":"js/assets.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./combat":"js/combat.js","./events":"js/events.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./renderer":"js/renderer.js","./scene":"js/scene.js","./world":"js/world.js","./nav":"js/nav.js","./actor":"js/actor.js","./actor_view":"js/actor_view.js","./props":"js/props.js","./bot":"js/bot.js","./ballistics":"js/ballistics.js","./view":"js/view.js","./hud":"js/hud.js","./assets":"js/assets.js","./audio":"js/audio.js","./trek":"js/trek.js","./i18n":"js/i18n.js","./combat":"js/combat.js","./events":"js/events.js","./omens":"js/omens.js","./perks":"js/perks.js"}];
 defs["js/lobby.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -27163,10 +29387,11 @@ var Audio = require('./audio');
 var T = require('./i18n');
 
 var C = UI.COL, fmt = UI.fmt;
-var NIGHT = 0x120d13;
+var NIGHT = 0x0c0806;
 var PER_PAGE = 6;
 // the two faces of an accordion fold: one turned to the light, one away from it (left edge, right edge)
-var LEAF = [[0xf6e8cd, 0xe6d1ab], [0xd3b98e, 0xe9d6b2]];
+var LEAF = [[0xf0e2c8, 0xdac5a0], [0xcab28a, 0xe0ccaa]], PEN = 0x241a13, PEN2 = 0x6a5440, PEN3 = 0x9c8767;       // the letter is the one thing of paper in all the menus
+var STELE = [[0x2b221b, 0x15100c], [0x1f1813, 0x0e0a08]];
 var OPEN = ['\u201c', '\u201d'], OPEN_ZH = ['「', '」'];
 
 function quote(pair) { var q = T.lang === 'zh' ? OPEN_ZH : OPEN; return q[0] + T.of(pair) + q[1]; }
@@ -27222,8 +29447,7 @@ module.exports = function (Screens) {
     var head = c.kind === 'epilogue' ? 'Epilogue' : (c.kind === 'intro' || c.kind === 'fold' ? '' : 'Prologue');
     if (head && zh) ui.seal(ui.safeL + 40, 38, T(head).length > 1 ? 38 : 32, T(head), { a: 0.95 * a });
     else if (head) {
-      ui.brush('plate', ui.safeL + 12, 16, ui.measure(T(head), 14, 2) + 52, 30, NIGHT, 0.6 * a);
-      ui.text(T(head), ui.safeL + 37, 31, 14, C.leaf, { st: 2, ls: 0.5, a: a });
+      ui.text(T(head), ui.safeL + 26, 31, 14, C.leaf, { st: 2, ls: 1.5, sh: 0.6, a: a });
     }
 
     if (ln.fold >= 0) this._foldCard(ln, c.t, W, H);
@@ -27235,8 +29459,7 @@ module.exports = function (Screens) {
       if (ln.who >= 0) {
         // the rival speaks: mask of the other house, name, office
         var w = D.STORY[ln.who], nm = T(w.warden), of = T(w.title), nw = ui.measure(nm, 16, 2) + ui.measure(of, 11, 1) + 12, nx = W / 2 - nw / 2 + 18, ny = y - lh / 2 - 24;
-        ui.mark('sealr', nx - 47, ny - 18, 36, 36, C.red, ta);
-        ui.icon(other(S.d.courier), nx - 29, ny, 27, 0xfbeed6, ta);
+        ui.icon(other(S.d.courier), nx - 27, ny, 27, C.enemy, ta, 0, { ol: 0.4 });
         ui.text(nm, nx, ny, 16, C.leaf, { st: 2, sh: 0.6, a: ta });
         ui.text(of, nx + ui.measure(nm, 16, 2) + 12, ny + 1, 11, C.dim, { st: 1, sh: 0.6, a: ta });
       }
@@ -27261,7 +29484,7 @@ module.exports = function (Screens) {
       w = Math.max(3, cols) * cw + 44; h = Math.min(H - 70, 268); y = H / 2 - h / 2 - 10;
       this._openSheet(W / 2, y, w, h, k);
       if (ta <= 0) return;
-      for (i = 0; i < cols; i++) ui.textV(lines[i], W / 2 + ((cols - 1) / 2 - i) * cw, y + 24, sz, C.ink, { st: 3, gap: 0.08, a: M.clamp01((t - 0.6 - i * 0.35) / 0.6) });
+      for (i = 0; i < cols; i++) ui.textV(lines[i], W / 2 + ((cols - 1) / 2 - i) * cw, y + 24, sz, PEN, { st: 3, gap: 0.08, a: M.clamp01((t - 0.6 - i * 0.35) / 0.6) });
       ui.seal(W / 2 - w / 2 + 25, y + h - 27, 25, '第' + T.num(ln.fold + 1), { a: M.clamp01((t - 1.4) / 0.3) });
     } else {
       w = Math.min(W - 120, 470); h = 168; y = H / 2 - h / 2 - 12;
@@ -27269,7 +29492,7 @@ module.exports = function (Screens) {
       if (ta <= 0) return;
       ui.text(T('Fold {n}', T.num(ln.fold + 1)), W / 2, y + 30, 12, C.red, { al: 'c', st: 2, a: ta });
       var ls = ui.wrap(str, 20, 2, w - 80, true);
-      for (i = 0; i < ls.length; i++) ui.text(ls[i], W / 2, y + h / 2 + 8 + (i - (ls.length - 1) / 2) * 28, 20, C.ink, { al: 'c', st: 2, a: M.clamp01((t - 0.6 - i * 0.3) / 0.6) });
+      for (i = 0; i < ls.length; i++) ui.text(ls[i], W / 2, y + h / 2 + 8 + (i - (ls.length - 1) / 2) * 28, 20, PEN, { al: 'c', st: 2, a: M.clamp01((t - 0.6 - i * 0.3) / 0.6) });
       ui.seal(W / 2 + w / 2 - 27, y + h - 27, 25, '折', { a: M.clamp01((t - 1.4) / 0.3) });
     }
   };
@@ -27296,14 +29519,14 @@ module.exports = function (Screens) {
       var ch = D.STORY[i], fx = x + i * fw, cx = fx + fw / 2, open = i < done, next = i === done, sel = this.storySel === i, tone = LEAF[i % 2], dim = open || next ? 1 : 0.84;
       ui.leaf(fx, y0, fw + 0.6, h, i % 2 ? 6 : 0, i % 2 ? 0 : 6, ui._shade(tone[0], dim), { c2: ui._shade(tone[1], dim) });
       if (sel) { ui.rect(fx + 1.5, y0 + 8, fw - 3, h - 9, C.red, { stroke: 1.5, r: 2 }); ui.icon('tri', cx, y0 + h + 8, 10, C.redHi, 1, Math.PI); }
-      ui.text(zh ? '第' + T.num(i + 1) + '折' : ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][i], cx, y0 + 22, zh ? 12 : 13, open ? C.red : (next ? C.ink : C.faint), { al: 'c', st: 2, maxW: fw - 8 });
+      ui.text(zh ? '第' + T.num(i + 1) + '折' : ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][i], cx, y0 + 22, zh ? 12 : 13, open ? C.red : (next ? PEN : PEN3), { al: 'c', st: 2, maxW: fw - 8 });
       if (open) this._foldLine(T.of(ch.fold), cx, y0 + 38, fw, h - 84, zh);
       else if (next) {
         var p = 1 + Math.sin(this.time * 2.6) * 0.035;
         ui.seal(cx, y0 + h * 0.44, Math.min(42, fw - 6) * p, '折', { round: true });
-      } else ui.icon('lock', cx, y0 + h * 0.44, 17, C.faint, 0.75);
-      var two = ui.caption(T(ch.warden), cx, y0 + h - 14, fw < 54 ? 10 : 11, open || next ? C.ink : C.faint, fw - 6, 1) > 1;
-      ui.icon(them, cx, y0 + h - (two ? 40 : 35), Math.min(24, fw * 0.5), open || next ? C.ink : C.faint, open || next ? 0.9 : 0.5);
+      } else ui.icon('lock', cx, y0 + h * 0.44, 17, PEN3, 0.75);
+      var two = ui.caption(T(ch.warden), cx, y0 + h - 14, fw < 54 ? 10 : 11, open || next ? PEN : PEN3, fw - 6, 1) > 1;
+      ui.icon(them, cx, y0 + h - (two ? 40 : 35), Math.min(24, fw * 0.5), open || next ? PEN : PEN3, open || next ? 0.9 : 0.5);
       if (ui.tapped(fx, y0, fw, h) && !sel) { this.storySel = i; Audio.play('tap', 0.6); }
     }
     this._chapterSheet(this.storySel, R - gw, y0 - 4, gw, h + 10);
@@ -27312,10 +29535,10 @@ module.exports = function (Screens) {
   /** One line of the letter written on a leaf: in columns from right to left, or wrapped for Latin script. */
   Screens.prototype._foldLine = function (str, cx, y, w, h, zh) {
     var ui = this.ui, i;
-    if (!zh) { ui.textBox(str, cx, y, Math.min(11.5, w * 0.2), C.ink, w - 8, h, { al: 'c', st: 2, lh: 1.32, maxW: w - 7 }); return; }
+    if (!zh) { ui.textBox(str, cx, y, Math.min(11.5, w * 0.2), PEN, w - 8, h, { al: 'c', st: 2, lh: 1.32, maxW: w - 7 }); return; }
     var sz = Math.min(16, w * 0.27), l = ui.columns(str, Math.max(6, Math.min(10, Math.floor(h / (sz * 1.08)))));
     if (l.length > 2) sz = Math.min(sz, (w - 6) / (l.length * 1.3));
-    for (i = 0; i < l.length; i++) ui.textV(l[i], cx + ((l.length - 1) / 2 - i) * sz * 1.36 - sz * 0.08, y, sz, C.ink, { st: 3, gap: 0.08 });
+    for (i = 0; i < l.length; i++) ui.textV(l[i], cx + ((l.length - 1) / 2 - i) * sz * 1.36 - sz * 0.08, y, sz, PEN, { st: 3, gap: 0.08 });
   };
 
   /** Everything about the chosen chapter: rival, court, twist, reward, start. */
@@ -27398,13 +29621,14 @@ module.exports = function (Screens) {
     ui.rect(gx + 3, cy + 9, gw - 6, ch, 0x050305, { a: 0.55, soft: 9, r: 3 });
     for (i = 0; i < PER_PAGE; i++) {
       var ti = pg * PER_PAGE + i, r = tiers[ti], lx = gx + i * cw, cx = lx + cw / 2;
-      var claimed = ti < st.claimed, ready = !claimed && ti < st.tier, big = !!(r.finish || r.palette), tone = LEAF[i % 2], fade = claimed ? 0.5 : 1, iy = cy + ch * 0.35, ny = cy + ch * 0.56;
+      var claimed = ti < st.claimed, ready = !claimed && ti < st.tier, big = !!(r.finish || r.palette), tone = STELE[i % 2], fade = claimed ? 0.5 : 1, iy = cy + ch * 0.35, ny = cy + ch * 0.56;
       ui.leaf(lx, cy, cw + 0.6, ch, i % 2 ? 6 : 0, i % 2 ? 0 : 6, tone[0], { c2: tone[1] });
-      if (big) ui.frame(lx + 2, cy + 6, cw - 4, ch - 6, C.leaf2, 0.9, 4, 18);
+      if (big) ui.rect(lx + 2, cy + 2, cw - 4, ch * 0.55, 0xe8b45c, { a: 0.12, a2: 0 });
+      ui.fade(lx + 3, cy + (i % 2 ? 6 : 1), cw - 6, 1, big ? 0xffdf9a : 0xf3dfba, big ? 0.9 : 0.4, 0.05);
       ui.text(zh ? '第 ' + (ti + 1) + ' 页' : T('Page {n}', ti + 1), cx, cy + 22, 11, claimed ? C.faint : C.red, { al: 'c', st: 1, maxW: cw - 12 });
       if (r.finish) this.chip(D.FINISHES[r.finish], cx, iy, Math.min(56, cw * 0.62), 34, fade);
       else if (r.palette) this.cloth(D.PALETTES[r.palette], cx, iy, 48, 40, fade);
-      else ui.icon(r.capsules ? 'capsule' : (r.cores ? 'core' : 'shard'), cx, iy, 38, r.capsules ? 0x6b3a22 : (r.cores ? C.red : C.gold), fade);
+      else ui.icon(r.capsules ? 'capsule' : (r.cores ? 'core' : 'shard'), cx, iy, 38, r.capsules ? 0xc07a4e : (r.cores ? C.red : C.gold), fade);
       var big1 = r.finish ? T(D.FINISHES[r.finish].name) : (r.palette ? T(D.PALETTES[r.palette].name) : (r.capsules ? '×' + r.capsules : (r.cores ? '×' + r.cores : fmt(r.shards))));
       var small = r.finish ? T('Finish') : (r.palette ? T('Robe dye') : (r.capsules ? T('Lacquer case') : (r.cores ? T("Maker's Seal") : T('Stardust'))));
       if (!big) ui.text(big1, cx, ny, 16, C.ink, { al: 'c', st: 2, a: fade, maxW: cw - 10 });
@@ -27412,9 +29636,9 @@ module.exports = function (Screens) {
       if (r.capsules && (r.cores || r.finish)) {
         // the second part of a double reward
         var ex = r.finish ? 'capsule' : 'core';
-        ui.icon(ex, cx - 9, ny + 33, 14, ex === 'core' ? C.red : 0x6b3a22, fade); ui.text('×' + (r.finish ? r.capsules : r.cores), cx + 2, ny + 33, 10.5, C.ink, { st: 1, a: fade });
+        ui.icon(ex, cx - 9, ny + 33, 14, ex === 'core' ? C.red : 0xc07a4e, fade); ui.text('×' + (r.finish ? r.capsules : r.cores), cx + 2, ny + 33, 10.5, C.ink, { st: 1, a: fade });
       }
-      if (claimed) ui.seal(cx, iy + 3, 36, '收', { frame: true, a: 0.85 });
+      if (claimed) ui.icon('check', cx, cy + ch - 25, 13, C.leaf, 0.8);
       else if (ready) {
         // the whole leaf takes the tap, the button only shows it
         var hit = ui.tapped(lx, cy, cw, ch);
@@ -27520,9 +29744,9 @@ module.exports = function (Screens) {
     ui.text(T('Folded'), c1, hy, 10.5, C.soft, { al: 'r', st: 1 }); ui.text(T('Lost'), c2, hy, 10.5, C.soft, { al: 'r', st: 1 }); ui.text(T('Damage'), c3, hy, 10.5, C.soft, { al: 'r', st: 1 });
     var rh = M.clamp((ph - 46 - (res.medalXp > 0 ? 64 : 0)) / n, 20, 25), ry = y0 + 31;      // honours keep their place under six names
     for (i = 0; i < n; i++) {
-      var b = res.board[i], tc = b.team === 'a' ? 0x3f6f60 : C.red, my = ry + (rh - 3) / 2, fs = rh < 22 ? 11.5 : 12.5;
+      var b = res.board[i], tc = b.team === 'a' ? C.ally : C.enemy, my = ry + (rh - 3) / 2, fs = rh < 22 ? 11.5 : 12.5;
       if (i > 0 && res.board[i - 1].team !== b.team) { ry += 5; my += 5; }
-      ui.rect(x + 9, ry, pw - 18, rh - 3, b.isPlayer ? 0xd9b978 : 0x8a6a45, { a: b.isPlayer ? 0.55 : 0.14, r: 1.5 });
+      ui.rect(x + 9, ry, pw - 18, rh - 3, b.isPlayer ? 0xd9b978 : 0x8a6a45, { a: b.isPlayer ? 0.24 : 0.10, r: 1 });
       ui.rect(x + 9, ry, 2.8, rh - 3, tc, { r: 1 });
       var nw = ui.text(T.who(b.name), x + 19, my, fs, C.ink, { st: b.isPlayer ? 2 : 1, maxW: pw - 178 });
       if (!b.isPlayer) ui.text(T('AI'), x + 25 + nw, my + 1, 9, tc, { st: 1 });
@@ -27591,10 +29815,10 @@ module.exports = function (Screens) {
 
     if (res.ranked) {
       var rt = Math.round(M.lerp(out.ratingBefore, out.ratingAfter, k)), tier = D.tierOf(rt), dl = out.ratingAfter - out.ratingBefore;
-      ui.icon('trophy', x + p + 9, y, 18, tier.col);
-      ui.text(T(tier.name) + (tier.next ? ' · ' + T('step' + (tier.div + 1)) : ''), x + p + 24, y, 12.5, tier.col, { st: 2 });
+      ui.icon('trophy', x + p + 9, y, 18, tier.hi);
+      ui.text(T(tier.name) + (tier.next ? ' · ' + T('step' + (tier.div + 1)) : ''), x + p + 24, y, 12.5, tier.hi, { st: 2 });
       ui.text((dl >= 0 ? '+' : '−') + Math.abs(dl) + ' ' + T('renown'), x + pw - p, y, 12, dl >= 0 ? C.green : C.red, { al: 'r', st: 1 });
-      ui.bar(x + p + 24, y + 10, pw - p * 2 - 24, 4.5, tier.prog, tier.col);
+      ui.bar(x + p + 24, y + 10, pw - p * 2 - 24, 4.5, tier.prog, tier.hi);
       y += 25 + air;
     } else {
       ui.text(T('Your renown stays as it is'), x + p + 24, y - 2, 10.5, C.soft, { st: 0 });
@@ -27622,7 +29846,7 @@ var Audio = require('./audio');
 var T = require('./i18n');
 
 var C = UI.COL, fmt = UI.fmt;
-var NIGHT = 0x120d13;
+var NIGHT = 0x0c0806;
 var SLOT_ICONS = { primary: 'gun', secondary: 'dart', melee: 'blade', utility: 'gourd' };
 // texts: labels
 var SLOT_NAMES = { primary: 'Primary', secondary: 'Secondary', melee: 'Melee', utility: 'Tool' };
@@ -27721,9 +29945,10 @@ module.exports = function (Screens) {
 
     for (i = 0; i < 4; i++) {
       var sl = D.SLOTS[i], th = Math.min(66, (H - y0 - 14) / 4 - 6), ty = y0 + i * (th + 6), on = sel.slot === sl, held = ui.held(x - 6, ty, tabW + 10, th + 5);
-      if (on) ui.fibre(x, ty, tabW, th, C.red, { deckle: 1.4, r: 2, c2: 0x7d1d14 });
-      else { ui.fibre(x, ty, tabW, th, held ? 0x4a3a3c : 0x1d161b, { a: 0.7, deckle: 0.8, r: 2 }); ui.rect(x + 0.5, ty + 0.5, tabW - 1, th - 1, C.leaf2, { stroke: 0.8, a: 0.55, r: 2 }); }
-      ui.icon(SLOT_ICONS[sl], x + tabW / 2, ty + th * 0.38, 25, on ? 0xfbeed6 : C.leaf);
+      if (on || held) ui.fade(x - 6, ty, tabW + 12, th, on ? C.red : 0xf3dfba, on ? 0.42 : 0.10, 0);
+      if (on) ui.rect(x - 6, ty, 2, th, C.red);
+      ui.fade(x, ty + th + 2.6, tabW, 0.8, 0xf3dfba, 0.24, 0.02);
+      ui.icon(SLOT_ICONS[sl], x + tabW / 2, ty + th * 0.38, 25, on ? 0xfbeed6 : C.dim);
       ui.text(T(SLOT_NAMES[sl]), x + tabW / 2, ty + th - 13, 11, on ? 0xfbeed6 : C.dim, { al: 'c', st: 1, maxW: tabW - 9 });
       for (var q = 0; q < D.WEAPON_IDS.length; q++) if (D.WEAPONS[D.WEAPON_IDS[q]].slot === sl && S.affords(D.WEAPON_IDS[q])) { ui.icon('core', x + tabW - 9, ty + 10, 12, 0xfbeed6); break; }      // something to be had in here
       if (ui.tapped(x - 6, ty, tabW + 10, th + 5) && !on) { sel.slot = sl; sel.id = d.loadout[sl]; Audio.play('tap', 0.6); }
@@ -27741,7 +29966,7 @@ module.exports = function (Screens) {
       else if (own) ui.text(T('Owned'), lx + iw + 12, cy + ch * 0.72, 10.5, C.faint, { st: 1 });
       else {
         // the price; on a red slip when the seals suffice
-        if (can) ui.fibre(lx + iw + 9, cy + ch * 0.72 - 8, 40, 16, C.red, { deckle: 0.8, r: 1.5 });
+        if (can) ui.rect(lx + iw + 9, cy + ch * 0.72 - 8, 40, 16, C.red, { r: 1 });
         ui.icon('core', lx + iw + 18, cy + ch * 0.72, 13, can ? 0xfbeed6 : C.red); ui.text('×' + w.cost, lx + iw + 27, cy + ch * 0.72, 11, can ? 0xfbeed6 : C.ink, { st: 1 });
       }
       if (ui.tapped(lx, cy, lw, ch + 4) && sel.id !== id) { sel.id = id; Audio.play('tap', 0.6); }
@@ -27751,7 +29976,7 @@ module.exports = function (Screens) {
     var def = D.WEAPONS[sel.id], owned = S.owns(sel.id), equipped = d.loadout[sel.slot] === sel.id, fin = S.finishOf(sel.id);
     ui.rect(wx, y0, ww, wh * 0.5, NIGHT, { a: 0.5, a2: 0 }); ui.rect(wx, y0 + wh * 0.6, ww, wh * 0.4, NIGHT, { a: 0, a2: 0.7 });
     ui.fade(wx, y0, ww * 0.6, wh, NIGHT, 0.78, 0);
-    ui.frame(wx - 3, y0 - 3, ww + 6, wh + 6, C.leaf2, 0.9, 3, 20);
+    ui.fade(wx, y0, ww, 0.9, 0xf3dfba, 0.5, 0.04);
     if (onTheWay()) this._hang(sel.id, fin, wx + ww * 0.6, y0 + wh * 0.535, Math.min(ww * 0.66, wh * 2.3), wh, 0, wx + ww - 14, y0 + 13);
     else this._hang(sel.id, fin, wx + ww * 0.56, y0 + wh * 0.53, Math.min(ww * 0.66, wh * 2.3), wh - 16, sel.id === 'dash' ? Math.PI / 2 : 0);      // the paper figure is flat: face on
     ui.text(T(def.name), wx + 14, y0 + 21, 23, C.text, { st: 2, sh: 0.6, ls: zh ? 2 : 0 });
@@ -27784,7 +30009,7 @@ module.exports = function (Screens) {
     if (!util) for (i = 0; i < 4; i++) {
       if (!STAT_NAMES[i]) continue;
       ui.text(T(i === 2 && def.slot === 'melee' ? 'Reach' : STAT_NAMES[i]), rx, y, 11.5, C.soft, { st: 1, maxW: 52 });
-      ui.bar(rx + 56, y - 3.5, rw - 56, 7, def.stats[i] / 100, 0x5a3a26);
+      ui.bar(rx + 56, y - 3.5, rw - 56, 7, def.stats[i] / 100, C.leaf);
       y += rh;
     }
     if (!wide) { ui.rule(rx + rw / 2, y - 3, rw, C.leaf2, 0.7); y += 10; }
@@ -27896,7 +30121,7 @@ module.exports = function (Screens) {
       var fid = D.FINISH_IDS[i], f = D.FINISHES[fid], has = !!d.finishes[fid], on = cur === fid, cx = x + (i % cols) * (cw + gap), cy = y + Math.floor(i / cols) * (ch + gap);
       ui.slip(cx, cy, cw, ch, { sel: on, dim: !has });
       this.chip(f, cx + cw / 2, cy + ch * 0.36, Math.min(48, cw - 10), Math.min(32, ch * 0.4), has ? 1 : 0.5);
-      ui.rect(cx + cw / 2 - 9, cy + ch * 0.64, 18, 1.8, D.RARITY[f.rarity].col, { a: has ? 1 : 0.5, r: 1 });
+      ui.rect(cx + cw / 2 - 9, cy + ch * 0.64, 18, 1.4, D.RARITY[f.rarity].hi, { a: has ? 1 : 0.5, r: 1 });
       ui.caption(T(f.name), cx + cw / 2, cy + ch * 0.83, 9.8, has ? C.ink : C.faint, cw - 5, 1);
       if (!has) ui.icon('lock', cx + cw / 2, cy + ch * 0.36, 15, 0xf6e8cd, 0.95, 0, { ol: 0.5 });
       if (!ui.tapped(cx, cy, cw, ch) || on) continue;
@@ -27932,8 +30157,7 @@ module.exports = function (Screens) {
     var ui = this.ui, d = S.d, W = ui.W, H = ui.H, i, zh = T.lang === 'zh';
     this._header('Lacquer Cases');
     var x = ui.safeL + 14, y0 = 56, lw = W < 740 ? 210 : 236, h = H - y0 - 12, mx = x + lw / 2, n = d.capsules;
-    ui.fibre(x, y0, lw, h, 0x1d1519, { a: 0.8, deckle: 1, r: 3 });
-    ui.frame(x, y0, lw, h, C.leaf2, 0.8, 5, 24);
+    ui.sheet(x, y0, lw, h, { a: 0.8 });
     var cy = y0 + 22 + (h - 150) / 2;
     ui.circle(mx, cy, 86, 0xffb45a, 0.13, 0, 46);
     this._case(mx, cy + Math.sin(this.time * 1.6) * 1.5, Math.min(128, (h - 150) * 1.0), 0, n > 0 ? 1 : 0.75);
@@ -27956,9 +30180,9 @@ module.exports = function (Screens) {
     var ow = (rw - p * 2 - 18) / 4;
     for (i = 0; i < 4; i++) {
       var ra = D.RARITY[i], ox = rx + p + i * (ow + 6);
-      ui.rect(ox, y0 + 31, ow, 34, ra.col, { a: 0.13, r: 1.5 }); ui.rect(ox, y0 + 31, ow, 2, ra.col, {});
+      ui.rect(ox, y0 + 31, ow, 34, ra.hi, { a: 0.09, r: 1 }); ui.rect(ox, y0 + 31, ow, 1.4, ra.hi, { a: 0.8 });
       var pc = ui.text(Math.round(ra.odds * 100) + '%', ox + ow - 6, y0 + 43, 12.5, C.ink, { al: 'r', st: 2 });
-      ui.text(T(ra.name), ox + 6, y0 + 43, 11, ra.col, { st: 2, maxW: ow - pc - 15 });
+      ui.text(T(ra.name), ox + 6, y0 + 43, 11, ra.hi, { st: 2, maxW: ow - pc - 15 });
       ui.icon('shard', ox + 13, y0 + 57, 10, C.gold); ui.text(String(ra.dupe), ox + 21, y0 + 57, 10, C.soft, { st: 1 });
     }
     this._head('Collection', rx + p, y0 + 82, owned + ' / ' + list.length, rx + rw - p);
@@ -27967,7 +30191,7 @@ module.exports = function (Screens) {
       var f = D.FINISHES[list[i]], has = !!d.finishes[list[i]], gx = rx + p + (i % cols) * (cw + gap), gy = y0 + 94 + Math.floor(i / cols) * (chh + gap);
       ui.slip(gx, gy, cw, chh, { dim: !has });
       this.chip(f, gx + cw / 2, gy + chh * 0.34, Math.min(48, cw - 9), Math.min(33 + tall * 0.15, chh * 0.38), has ? 1 : 0.55);
-      ui.rect(gx + cw / 2 - 9, gy + chh * 0.61, 18, 1.8, D.RARITY[f.rarity].col, { r: 1, a: has ? 1 : 0.6 });
+      ui.rect(gx + cw / 2 - 9, gy + chh * 0.61, 18, 1.4, D.RARITY[f.rarity].hi, { r: 1, a: has ? 1 : 0.6 });
       ui.caption(T(f.name), gx + cw / 2, gy + chh * 0.81, 9.8, has ? C.ink : C.faint, cw - 6, 1);
       if (ui.tapped(gx, gy, cw, chh)) { Audio.play('tap', 0.5); if (has) { this.go('style', { tab: 'finish', weapon: d.loadout.primary, from: 'capsules' }); return; } this.say(T(f.name) + ' · ' + T(D.RARITY[f.rarity].name)); }
     }
@@ -27975,8 +30199,8 @@ module.exports = function (Screens) {
 
   Screens.prototype._capsuleReveal = function () {
     var ui = this.ui, an = this.capAnim, W = ui.W, H = ui.H, t = an.t, res = an.res, f = D.FINISHES[res.id], ra = D.RARITY[res.rarity], i, zh = T.lang === 'zh';
-    if (t >= 1.0) ui.vignette(0x0b070b, 0.97, 0.3, 0.94, 0.14);              // the light stays on what came out
-    else ui.rect(0, 0, W, H, 0x0b070b, { a: Math.min(0.9, t * 4) });
+    if (t >= 1.0) ui.vignette(0x080504, 0.97, 0.3, 0.94, 0.14);              // the light stays on what came out
+    else ui.rect(0, 0, W, H, 0x080504, { a: Math.min(0.9, t * 4) });
     if (t < 1.0) {
       // it rattles, then the lid comes off
       var lift = M.easeOut(M.clamp01((t - 0.72) / 0.28)), sh = t < 0.7 ? Math.sin(t * 50) * (1 + t * 5) : 0;
@@ -28003,7 +30227,7 @@ module.exports = function (Screens) {
     ui.alpha = M.clamp01(k / 0.3);
     ui.text(T(ra.name), W / 2, H * 0.105, 13, ra.hi, { al: 'c', st: 2, ls: zh ? 6 : 2, sh: 0.6 });
     ui.text(T(f.name), W / 2, H * 0.105 + 27, 30, C.text, { al: 'c', st: 2, ls: zh ? 3 : 0.5, sh: 0.6 });
-    ui.brush('line', W / 2 - 60, H * 0.105 + 46, 120, 8, C.redHi, 0.95);
+    ui.rect(W / 2 - 13, H * 0.105 + 50, 26, 2, C.redHi);
     if (res.dupe) {
       ui.text(T('You have this one already. It turns into Stardust.'), W / 2, H - 98, 12, C.dim, { al: 'c', st: 0, sh: 0.6 });
       this._rewardRow({ shards: res.shards }, W / 2, H - 76, 16, { dk: true });
@@ -28031,7 +30255,7 @@ module.exports = function (Screens) {
       var ms = d.daily.list[i], def = S.missionDef(ms.id);
       if (!def) continue;
       var done = ms.prog >= def.goal, tw = lw - p * 2 - bw - 12;
-      ui.slip(x, cy, lw, ch, { dim: ms.claimed });
+      ui.sheet(x, cy, lw, ch, { a: ms.claimed ? 0.6 : 0.95, shadow: false });
       ui.text(T(def.text, fmt(def.goal)), x + p, cy + ch * 0.29, 14.5, ms.claimed ? C.soft : C.ink, { st: 2, maxW: tw });
       ui.bar(x + p, cy + ch * 0.55, tw - 62, 6, ms.prog / def.goal, done ? C.green : C.red);
       ui.text(fmt(ms.prog) + ' / ' + fmt(def.goal), x + p + tw, cy + ch * 0.55 + 3, 10.5, C.soft, { al: 'r', st: 1 });
@@ -28048,8 +30272,7 @@ module.exports = function (Screens) {
     var all = S.allMissionsClaimed(), bh = y0 + h - cy;
     if (bh >= 34) {
       bh = Math.min(bh, 62);
-      ui.fibre(x, cy, lw, bh, 0x1d1519, { a: 0.8, deckle: 0.9, r: 2 });
-      ui.rect(x + 3, cy + 3, lw - 6, bh - 6, C.leaf2, { stroke: 0.8, a: 0.7, r: 1 });
+      ui.sheet(x, cy, lw, bh, { a: 0.9 });
       ui.icon('capsule', x + 28, cy + bh / 2, 27, C.leaf);
       ui.text(T('All three done'), x + 50, cy + bh / 2 - 8, 13, C.text, { st: 2, maxW: lw - 170 });
       ui.text(T('One lacquer case on top'), x + 50, cy + bh / 2 + 9, 10.5, C.dim, { st: 0, maxW: lw - 170 });
@@ -28074,7 +30297,7 @@ module.exports = function (Screens) {
     for (i = 0; i < 7; i++) {
       var cx = x + p + (i % cols) * (cw + gap), cy = gy + Math.floor(i / cols) * (chh + gap), wide = i === 6 ? cw * 2 + gap : cw, mx = cx + wide / 2;
       var claimed = st.canClaim ? i < st.day : i <= st.day, today = st.canClaim && i === st.day, items = Screens.rewardItems(D.DAILY_LOGIN[i]);
-      ui.slip(cx, cy, wide, chh, { sel: today, col: today ? 0xfbefd8 : (claimed ? 0xd9c5a0 : 0xe8d5b2) });
+      ui.slip(cx, cy, wide, chh, { sel: today, dim: claimed });
       ui.text(T('Day {n}', zh ? T.num(i + 1) : i + 1), mx, cy + 11, 10, today ? C.red : C.soft, { al: 'c', st: 1 });
       for (var k = 0; k < items.length; k++) {
         var ix = cx + wide * (k + 0.5) / items.length;
@@ -28093,12 +30316,402 @@ module.exports = function (Screens) {
 };
 
 }, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./save":"js/save.js","./art":"js/art.js","./assets":"js/assets.js","./loader":"js/loader.js","./audio":"js/audio.js","./i18n":"js/i18n.js"}];
+defs["js/screens4.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * The way in and the way out: the lobby with its two roads (the Crossing and the duel), what a run has brought, and the book of
+ * folds. Few things on much empty dark, so that the courier in the middle has the picture. Mixed into Screens.
+ */
+var M = require('./math');
+var D = require('./data');
+var P = require('./platform');
+var UI = require('./ui');
+var S = require('./save');
+var X = require('./crossing');
+var F = require('./folds');
+var Audio = require('./audio');
+var T = require('./i18n');
+
+var C = UI.COL, fmt = UI.fmt, NIGHT = 0x0c0806, BONE = 0xf6ecd8, SAND = 0xdcb878;
+var ALL = F.FOLD_IDS.concat(F.DUO_IDS, F.PACT_IDS);
+
+function zh() { return T.lang === 'zh'; }
+function of(pair) { return T.of(pair); }
+function clock(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + s % 60; }
+function windName(n) { return n ? of([T.num(n) + '级风', 'Wind ' + n]) : of(['无风', 'No wind']); }
+/** Colour of a fold: that of its school, cinnabar for a pact. */
+function hue(f) { return f.school ? F.SCHOOLS[f.school].col : (f.of ? F.SCHOOLS[f.of[0]].col : C.red); }
+function seen() { var n = 0, i, s = S.d.crossing.seen; for (i = 0; i < ALL.length; i++) if (s[ALL[i]]) n++; return n; }
+
+module.exports = function (Screens) {
+
+  /** A line of light that is brightest at its beginning. */
+  function hair(ui, x, y, w, a) { ui.fade(x, y, w, 0.8, 0xf3dfba, a === undefined ? 0.26 : a, 0.02); }
+
+  /** One entry of a list: name at the left, something to know at the right. Returns true when tapped. */
+  function row(ui, x, y, w, h, name, info, o) {
+    o = o || {};
+    var held = ui.held(x - 8, y, w + 16, h), iw = 0, cy = y + h / 2 + 0.5, news = o.news;
+    if (held) ui.fade(x - 14, y, w + 14, h, 0xf3dfba, 0.10, 0);
+    if (held) ui.rect(x - 14, y + h / 2 - 8, 1.8, 16, C.red);
+    if (o.next) { ui.icon('next', x + w - 5, cy, 9, C.faint); iw = 15; }
+    if (info) iw += ui.text(info, x + w - iw, cy, 11.5, o.col || C.dim, { al: 'r', st: 1, sh: 0.6, maxW: w * 0.62 }) + 6;
+    var nw = ui.text(name, x + (held ? 3 : 0), cy, o.size || 16, BONE, { st: 2, ls: zh() ? 2.5 : 0.3, sh: 0.7, maxW: w - iw });
+    if (news) ui.rect(x + nw + 6, y + h / 2 - 7, 5, 5, C.red, { r: 2.5 });
+    hair(ui, x, y + h - 0.4, w);
+    if (!ui.tapped(x - 8, y, w + 16, h)) return false;
+    Audio.play('tap', 0.6);
+    return true;
+  }
+  Screens.row = row; Screens.hair = hair;
+
+  /* ----------------------------------------------------------------- lobby */
+
+  Screens.prototype._way = function () { return S.d.way || (S.d.matches < 1 ? 'duel' : 'crossing'); };
+
+  Screens.prototype._lobby = function () {
+    var ui = this.ui, d = S.d, W = ui.W, H = ui.H, i, small = W < 740, z = zh();
+    var L = ui.safeL + 24, R = W - ui.safeR - 24, lw = small ? 158 : 186, sw = small ? 204 : 236, login = S.loginState(), way = this._way();
+    ui.fade(0, 0, L + lw + 50, H, NIGHT, 0.84, 0); ui.fade(R - sw - 60, 0, W - R + sw + 61, H, NIGHT, 0, 0.88);
+    ui.rect(0, 0, W, 70, NIGHT, { a: 0.5, a2: 0 }); ui.rect(0, H - 90, W, 90, NIGHT, { a: 0, a2: 0.6 });
+
+    // who one is
+    ui.icon(d.courier, L + 13, 28, 31, d.courier === 'hart' ? C.enemy : C.ally, 1, 0, { ol: 0.3 });
+    ui.text(T.who(d.name), L + 38, 21, 15, BONE, { st: 2, maxW: lw - 40, sh: 0.6 });
+    var lvw = ui.text(T('Level {n}', d.lvl), L + 38, 37, 10.5, C.dim, { st: 1, sh: 0.6 }) + 8;
+    ui.bar(L + 38 + lvw, 35.5, Math.max(26, Math.min(80, lw - 46 - lvw)), 2.4, d.xp / D.xpForLevel(d.lvl), SAND, { dk: 1 });
+    if (ui.tapped(L - 8, 4, lw, 46)) { Audio.play('tap', 0.6); this.go('style'); return; }
+    this.bar[0] = L + lw + 8; this.bar[1] = this._currencies();
+
+    // everything there is, as a plain list
+    var done = d.story.done, ss = S.seasonState(), tall = H > 420, y0 = 64 + (tall ? (H - 420) * 0.22 : 0), rh = M.clamp((H - y0 - 50) / 6, 36, 46), y = y0, got = S.claimable() + (login.canClaim ? 1 : 0);
+    // texts: labels
+    var list = [
+      ['story', T('The Letter'), done >= D.STORY.length ? T('Delivered') : done + ' / ' + D.STORY.length, !done && d.matches > 0],
+      ['season', T('Foldfire Book'), ss.tier + ' / ' + ss.max, ss.claimable > 0],
+      ['loadout', T('Armoury'), T(D.WEAPONS[d.loadout.primary].name), S.armouryNews()],
+      ['style', T('Attire'), '', false],
+      ['missions', T('Errands'), got ? of([got + ' 件可领', got + ' ready']) : '', got > 0],
+      ['capsules', T('Cases'), d.capsules ? '×' + d.capsules : '', d.capsules > 0]
+    ];
+    for (i = 0; i < list.length; i++, y += rh) if (row(ui, L, y, lw, rh, list[i][1], list[i][2], { news: list[i][3], col: list[i][3] ? SAND : 0 })) { this.go(list[i][0]); return; }
+    var by = H - 26;
+    if (ui.iconBtn('gear', L + 9, by, 19, C.dim, { ol: 0.35 })) { this.go('settings'); return; }
+    if (ui.iconBtn('info', L + 55, by, 19, d.matches === 0 ? SAND : C.dim, { ol: 0.35 })) this.popups.push({ type: 'guide', t: 0 });
+    if (P.ageMark()) {
+      ui.ageBadge(L + 88, by - 20, D.AGE_RATING);
+      if (ui.tapped(L + 84, by - 22, 46, 46)) { Audio.play('tap', 0.6); this.popups.push({ type: 'info', title: T('Age rating') + ' ' + D.AGE_RATING, text: T(Screens.AGE_NOTE), t: 0 }); }
+    }
+
+    // the two roads
+    var x = R - sw, half = sw / 2, ids = ['crossing', 'duel'], ty = 78 + (tall ? (H - 420) * 0.2 : 0);
+    for (i = 0; i < 2; i++) {
+      var on = way === ids[i], lab = i ? of(['对决', 'Duel']) : of(['远行', 'Crossing']), hx = x + i * half + half / 2;
+      ui.text(lab, hx, ty, z ? 25 : 20, on ? BONE : C.mute, { al: 'c', st: 2, ls: z ? 8 : 0.6, sh: 0.7 });
+      if (on) ui.rect(hx - 13, ty + 22, 26, 2, C.red);
+      if (ui.tapped(x + i * half, ty - 24, half, 50) && !on) { d.way = ids[i]; way = ids[i]; S.save(); this.wayT = this.time; Audio.play('tap', 0.6); }
+    }
+    ui.fade(x, ty + 34, half, 0.8, 0xf3dfba, 0.02, 0.26); ui.fade(x + half, ty + 34, half, 0.8, 0xf3dfba, 0.26, 0.02);
+    var k = M.easeOut(M.clamp01((this.time - (this.wayT || 0)) / 0.28)), keep = ui.alpha;
+    ui.alpha = keep * k;
+    if (this[way === 'duel' ? '_wayDuel' : '_wayCrossing'](x, ty + 44, sw, H - ty - 44 - 20)) return;
+    ui.alpha = keep;
+
+    // tap the courier for a greeting
+    if (ui.tapped(L + lw + 30, 66, x - L - lw - 60, H - 110, true)) { this.lobby.emote(1.6); Audio.play('card', 0.5); }
+
+    if (!d.story.seen && !this.cards && this.fade >= 1) this.startCards(D.PROLOGUE, 'prologue');
+    else if (!this.loginSeen && login.canClaim && d.tutorial > 0 && !this.popups.length && !this.cards) { this.loginSeen = true; this.popups.push({ type: 'login', t: 0 }); }
+  };
+
+  /** The panel of the Crossing: go on where one stopped, or choose the wind and set out. Returns true when the screen has changed. */
+  Screens.prototype._wayCrossing = function (x, y, w, h) {
+    var ui = this.ui, d = S.d, c = d.crossing, run = c.run ? this._kept() : null, z = zh(), bh = 48, by = y + h - bh, self = this, rec = S.dayRecord(), i, n, l, s;
+    var gap = Math.max(0, (h - 246) / 4);
+    if (run) {
+      // on the way: how far, with what
+      y += gap;
+      ui.text(of(['停在第' + T.num(Math.min(X.STAGES, run.stage + (run.step === 'road' ? 1 : 0))) + '程', 'Resting before stage ' + Math.min(X.STAGES, run.stage + (run.step === 'road' ? 1 : 0))]), x + w / 2, y + 16, 15, BONE, { al: 'c', st: 2, ls: z ? 3 : 0.3, sh: 0.6 });
+      stones(ui, x + w / 2, y + 42, 1.15, run.stage + (run.step === 'road' ? 1 : 0), 1);
+      ui.text((run.day ? of(['今日之风', 'Wind of the Day']) : windName(run.wind)) + '   ·   ' + fmt(run.score) + of([' 分', '']), x + w / 2, y + 66, 11.5, C.dim, { al: 'c', st: 1, sh: 0.6 });
+      l = []; for (s in run.lv) if (F.get(s)) l.push(s);
+      names(ui, l.slice(0, z ? 8 : Math.floor((w + 8) / 83.6) * 2), x + w / 2, y + 94, w + 8, z ? 13 : 11, 21, null, 0);
+      if (row(ui, x, by - 48 - gap, w, 36, of(['另起一趟', 'Set out anew']), '', { size: 13.5, next: 1 })) {
+        this.popups.push({ type: 'ask', t: 0, title: of(['放下这一趟？', 'Leave this run behind?']), text: of(['走过的 ' + run.best + ' 程照样记下，学到的折法不能带走。', 'The ' + run.best + ' stages you have won still count. The folds stay behind.']),
+          yes: of(['放下', 'Leave it']), act: function () { S.dropRun(); self.kept = null; } });
+      }
+      if (ui.button(x, by, w, bh, { label: of(['继续', 'Go on']), size: z ? 20 : 18, ls: z ? 8 : 0.5, snd: 'tap' })) { this.g.startMatch({ run: S.run() }); return true; }
+      return false;
+    }
+    if (c.runs < 1) {
+      l = ui.wrap(of(['九程，三座场。每过一程，折一道新法；走到哪里，全看你怎么折。', 'Nine stages over three courts. After each of them you learn a new fold, and no two runs fold alike.']), 12.5, 1, w - 6, true);
+      for (i = 0; i < l.length; i++) ui.text(l[i], x + w / 2, y + 16 + i * 19, 12.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6 });
+      y += 14 + l.length * 19;
+    } else {
+      // how far one has come
+      half(ui, x, y + 4, w / 3, c.wins ? String(c.wins) : of(['第' + T.num(c.best || 1) + '程', String(c.best || 1)]), c.wins ? of(['走完', 'Finished']) : of(['最远', 'Furthest']));
+      half(ui, x + w / 3, y + 4, w / 3, fmt(c.score), of(['最高分', 'Best score']));
+      half(ui, x + w * 2 / 3, y + 4, w / 3, c.fast ? clock(c.fast) : '—', of(['最快', 'Fastest']));
+      y += 50;
+    }
+    y += gap;
+    // the wind
+    var pick = Math.min(c.pick, c.wind), wy = y + 20;
+    ui.text(windName(pick), x + w / 2, wy, z ? 17 : 15, pick ? SAND : BONE, { al: 'c', st: 2, ls: z ? 4 : 0.3, sh: 0.6 });
+    l = ui.wrap(of(X.WINDS[pick]), 11, 1, w - 30, true);
+    for (i = 0; i < l.length; i++) ui.text(l[i], x + w / 2, wy + 20 + i * 14, 11, C.dim, { al: 'c', st: 1, sh: 0.6 });
+    if (c.wind > 0) for (i = -1; i <= 1; i += 2) {
+      var can = i < 0 ? pick > 0 : pick < c.wind, ax = x + w / 2 + i * (w / 2 - 12);
+      ui.icon('next', ax, wy, 13, can ? BONE : C.faint, can ? 0.9 : 0.35, i < 0 ? Math.PI : 0, { ol: 0.4 });
+      if (can && ui.tapped(ax - 24, wy - 22, 48, 44)) { c.pick = pick + i; S.save(); Audio.play('tap', 0.6); }
+    }
+    y = wy + 24 + (l.length - 1) * 14 + 8 + gap;
+    // the Wind of the Day and the book of folds
+    var rh = Math.min(38, (by - 8 - y) / 2);
+    hair(ui, x, y, w);
+    if (row(ui, x, y, w, rh, of(['今日之风', 'Wind of the Day']), rec.score ? fmt(rec.score) : windName(S.dayWind()), { size: 14, next: 1, news: !rec.tries && c.runs > 0 })) this.popups.push({ type: 'day', t: 0 });
+    if (row(ui, x, y + rh, w, rh, of(['折谱', 'Book of Folds']), seen() + ' / ' + ALL.length, { size: 14, next: 1 })) { this.go('folds'); return true; }
+    if (ui.button(x, by, w, bh, { label: of(['启程', 'Set out']), size: z ? 21 : 18, ls: z ? 10 : 0.5, snd: 'tap' })) { this.g.startMatch({ run: S.beginRun(false) }); return true; }
+    return false;
+  };
+
+  /** Figure above, what it counts below. */
+  function half(ui, x, y, w, big, small) {
+    ui.text(big, x + w / 2, y + 12, 17, BONE, { al: 'c', st: 2, sh: 0.6, maxW: w - 6 });
+    ui.text(small, x + w / 2, y + 31, 10.5, C.dim, { al: 'c', st: 1, sh: 0.6, maxW: w - 4 });
+  }
+
+  /**
+   * Names of folds in rows around cx, no wider than w; with lv the depth of each stands below it. Returns the height. each(id, x, y, w) is
+   * called for every one of them.
+   */
+  function names(ui, ids, cx, y, w, size, lh, lv, a, each) {
+    var step = zh() ? size * 4.1 : size * 7.6, per = Math.max(1, Math.min(ids.length, Math.floor(w / step))), rows = Math.ceil(ids.length / per), i, k, n, x, f, yy;
+    per = Math.ceil(ids.length / rows);
+    for (i = 0; i < ids.length; i++) {
+      f = F.get(ids[i]); k = Math.floor(i / per); n = Math.min(per, ids.length - k * per); x = cx + (i % per - (n - 1) / 2) * step; yy = y + k * lh;
+      var al = a ? a(i) : 1;
+      ui.text(of(f.name), x, yy, size, hue(f), { al: 'c', st: 2, sh: 0.6, maxW: step - 6, a: al });
+      if (lv) for (n = 0; f.v && n < 3; n++) ui.rect(x - 9 + n * 7, yy + size * 0.5 + 5, 4, 1.6, n < lv[ids[i]] ? hue(f) : BONE, { a: (n < lv[ids[i]] ? 0.95 : 0.2) * al });
+      if (each) each(ids[i], x, yy, step, al);
+    }
+    return rows * lh;
+  }
+
+  /** The stored run, unpacked once per text. */
+  Screens.prototype._kept = function () {
+    var t = S.d.crossing.run;
+    if (!this.kept || this.kept.text !== t) this.kept = { text: t, run: S.run() };
+    if (!this.kept.run) S.d.crossing.run = '';
+    return this.kept.run;
+  };
+
+  function stones(ui, cx, y, k, stage, a, fallen) {
+    var i, w = 17 * k, x = cx - w * 4, h;
+    for (i = 1; i <= X.STAGES; i++) {
+      h = (i % X.ACT === 0 ? 13 : 8) * k;
+      ui.rect(x + (i - 1) * w - 1.3 * k, y - h / 2, 2.6 * k, h, i < stage ? SAND : (i === stage ? C.red : BONE), { a: a * (i < stage ? 0.9 : (i === stage ? 1 : 0.24)) });
+      if (i === stage && !fallen) ui.rect(x + (i - 1) * w - 5 * k, y + h / 2 + 3.4 * k, 10 * k, 1.2 * k, C.red, { a: a });
+    }
+  }
+
+  /** The panel of the duel: renown, how many a side, ranked or not, the twist of the day. */
+  Screens.prototype._wayDuel = function (x, y, w, h) {
+    var ui = this.ui, d = S.d, i, tier = D.tierOf(d.rating), z = zh(), bh = 48, by = y + h - bh, gap = Math.max(0, (h - 246) / 4), id, md, on, mw = w / 3;
+    var step = tier.next ? T('step' + (tier.div + 1)) : '', fw = ui.text(fmt(d.rating), x + w, y + 13, 15, BONE, { al: 'r', st: 2, sh: 0.6 });
+    ui.text(T(tier.name) + (step ? '  ' + step : ''), x, y + 13, 15, tier.hi, { st: 2, sh: 0.6, maxW: w - fw - 14 });
+    ui.bar(x, y + 28, w, 2.2, tier.prog, tier.hi, { dk: 1 });
+    if (d.streak > 1) ui.text(T('{n} wins in a row', d.streak), x, y + 42, 10.5, C.rose, { st: 1, sh: 0.6 });
+    ui.text(tier.next ? T('Next step at {n}', fmt(Math.ceil(tier.next))) : T('The highest tally'), x + w, y + 42, 10.5, C.mute, { al: 'r', st: 1, sh: 0.6, maxW: w * 0.6 });
+    y += 54 + gap;
+    for (i = 0; i < D.MODE_IDS.length; i++) {
+      id = D.MODE_IDS[i]; md = D.MODES[id]; on = d.mode === id;
+      ui.text(T(md.name), x + (i + 0.5) * mw, y + 18, z ? 16 : 14, on ? BONE : C.mute, { al: 'c', st: 2, ls: z ? 2 : 0, sh: 0.6, maxW: mw - 6 });
+      if (on) ui.rect(x + (i + 0.5) * mw - 9, y + 33, 18, 1.8, C.red);
+      if (ui.tapped(x + i * mw, y - 2, mw, 44) && !on) { d.mode = id; S.save(); Audio.play('tap', 0.6); }
+    }
+    y += 42 + gap;
+    hair(ui, x, y, w);
+    // the very first duel is a warm-up, see makeRoster()
+    ui.text(T(d.ranked ? 'Ranked' : 'Casual'), x, y + 13, 14, BONE, { st: 2, sh: 0.6 });
+    ui.text(T(!d.ranked ? 'Your renown stays as it is' : (d.matches < 1 ? 'The first duel is not ranked' : 'Results change your renown')), x, y + 28.5, 10, C.mute, { st: 1, sh: 0.6, maxW: w - 54 });
+    var nr = ui.toggle(x + w - 40, y + 9, d.ranked);
+    if (nr !== d.ranked) { d.ranked = nr; S.save(); }
+    y += 40;
+    hair(ui, x, y, w);
+    var mut = D.MUTATORS[D.arcadeOf(S.dayNumber())], bonus = d.arcade.date !== S.today();
+    if (row(ui, x, y, w, Math.min(38, by - y - 8), T("Today's Twist"), T(mut.name), { size: 14, next: 1, news: bonus && d.matches > 1 })) this.popups.push({ type: 'twist', mut: mut, bonus: bonus, t: 0 });
+    if (ui.button(x, by, w, bh, { label: of(['出发', 'Duel']), size: z ? 21 : 18, ls: z ? 10 : 0.5, snd: 'tap' })) { this.g.startMatch(); return true; }
+    return false;
+  };
+
+  /* --------------------------------------------------------- after a run */
+
+  /** Called by the game when a run is over. out as from S.applyCrossing. */
+  Screens.prototype.showRun = function (res, out, ups) {
+    this.runEnd = { res: res, out: out, run: res.crossing.run, t: 0 };
+    this.enter('run');
+    if (Audio.sting) Audio.sting(res.crossing.won ? 'win' : 'lose');
+    if (ups && ups.length) this.pushLevelUps(ups);
+  };
+
+  Screens.prototype._leaveRun = function () { this.runEnd = null; this.go('lobby'); };
+
+  /** What the run was: how far, how well, with which folds, and what it leaves behind. */
+  Screens.prototype._run = function () {
+    var ui = this.ui, W = ui.W, H = ui.H, e = this.runEnd, z = zh(), cx = W / 2;
+    if (!e) { this.go('lobby'); return; }
+    if (!this.popups.length) e.t += Math.min(0.05, this.dt || 0.016);
+    var run = e.run, out = e.out, d = S.d, c = d.crossing, t = e.t, won = e.res.crossing.won, sp = Math.max(0, Math.min(1, (H - 340) / 120)), y = 22 + sp * 12, i, k, id, l, n, ids = [], ready = t > 0.7;
+    function at(a, len) { return M.easeOut(M.clamp01((t - a) / (len || 0.35))); }
+    ui.rect(0, 0, W, H, NIGHT, { a: 0.35 });
+    ui.fade(0, 0, cx, H, NIGHT, 0, 0.42); ui.fade(cx, 0, cx, H, NIGHT, 0.42, 0);
+
+    ui.text((run.day ? of(['今日之风', 'Wind of the Day']) + '   ·   ' : of(['远行', 'The Crossing']) + '   ·   ') + windName(run.wind), cx, y, 12, SAND, { al: 'c', st: 1, ls: z ? 2 : 0.3, sh: 0.6, a: at(0) });
+    y += 33 + sp * 8; k = at(0.05, 0.5);
+    ui.text(won ? of(['走完了', 'All nine stages']) : of(['止于第' + T.num(run.stage) + '程', 'Folded at stage ' + run.stage]), cx, y, z ? 38 : 30, won ? 0xffe9bf : BONE, { al: 'c', st: 2, ls: (z ? 14 : 2) * M.lerp(1.4, 1, k), sh: 0.7, a: k });
+    y += 38 + sp * 6;
+    stones(ui, cx, y, 1.5, won ? 10 : run.stage, at(0.25), true);
+
+    // the score is counted up
+    y += 41 + sp * 10; k = at(0.35, 1.1);
+    n = ui.text(fmt(Math.round(run.score * k)), cx, y, 40, BONE, { al: 'c', st: 2, sh: 0.7, a: M.clamp01((t - 0.3) / 0.2) });
+    var tag = out.record ? of(['新纪录', 'New record']) : (out.day ? of(['今日最高', 'Best today']) : ''), old = run.day ? S.dayRecord().score : c.score;
+    if (tag && t > 1.3) ui.seal(cx + n / 2 + 36, y - 2, 44 * M.lerp(1.6, 1, at(1.3, 0.2)), z ? (out.record ? '新' : '今') : '', { round: true, a: at(1.3, 0.15) });
+    if (tag && t > 1.3 && !z) ui.icon('star', cx + n / 2 + 36, y - 2, 20, BONE);
+    ui.text(tag || of([(run.day ? '今日最高 ' : '最高分 ') + fmt(old), (run.day ? 'Best today ' : 'Best ') + fmt(old)]), cx, y + 28, 11, tag ? SAND : C.dim, { al: 'c', st: 1, sh: 0.6, a: at(1.2) });
+
+    y += 53 + sp * 8;
+    l = [[String(run.kills), T('Folded')], [String(run.heads), of(['打中面具', 'On the mask'])], [clock(run.time), of(['用时', 'Time'])], ['+' + fmt(run.xp || out.xp), T('XP')], ['+' + fmt(run.dust || out.shards), T('Stardust')]];
+    var cw = Math.min(104, (W - 60) / l.length);
+    for (i = 0; i < l.length; i++) { ui.alpha = at(0.7 + i * 0.08); half(ui, cx + (i - l.length / 2) * cw, y - 12, cw, l[i][0], l[i][1]); }
+    ui.alpha = 1;
+
+    // the folds of this run; a tap tells what each did
+    y += 46 + sp * 10;
+    for (id in run.lv) if (F.get(id)) ids.push(id);
+    var self = this, many = ids.length > (z ? 11 : 7), fold = many ? (z ? 12.5 : 10.5) : (z ? 14 : 11.5);
+    if (many) y -= 8;
+    n = names(ui, ids, cx, y, W - 40, fold, 24, run.lv, function (i) { return at(1.0 + i * 0.06); }, function (id, x, yy, step, al) {
+      if ((c.seen[id] || 0) === 1) ui.rect(x + step / 2 - 7, yy - 11, 4.5, 4.5, C.red, { r: 2.2, a: al });
+      if (ready && ui.tapped(x - step / 2, yy - (many ? 12 : 20), step, many ? 24 : 40)) { Audio.play('tap', 0.6); self.say(of(F.get(id).name) + '  ·  ' + F.say(id, run.lv[id], T.of)); }
+    });
+    if (many) y += n - 24;
+
+    // what is next: the nearest thing worth another walk
+    y += 30 + sp * 10;
+    var bw = Math.min(330, W - 80), next = this._nextGoal(run, out, won);
+    k = M.easeInOut(M.clamp01((t - 0.9) / 1.2));
+    var lv = out.lvlBefore, xp = out.xpBefore + out.xp * k, guard = 0;
+    while (xp >= D.xpForLevel(lv) && guard++ < 50) { xp -= D.xpForLevel(lv); lv++; }
+    n = ui.text(T('Level {n}', lv), cx - bw / 2, y, 11, C.dim, { st: 1, sh: 0.6, a: at(0.9) }) + 10;
+    ui.alpha = at(0.9); ui.bar(cx - bw / 2 + n, y - 1.2, bw - n, 2.4, xp / D.xpForLevel(lv), SAND, { dk: 1 }); ui.alpha = 1;
+    ui.text(next, cx, y + 18, 11.5, 0xe2d3b6, { al: 'c', st: 1, sh: 0.6, a: at(1.5), maxW: W - 60 });
+
+    if (!ready) ui.inputOn = false;
+    var by = H - 52, up = out.wind > 0;
+    if (ui.ghost(cx - 176, by, 142, 40, { label: T('Lobby'), size: 14.5, st: 2, dk: true, snd: 'back' })) { this._leaveRun(); return; }
+    if (ui.button(cx - 14, by, 190, 40, { label: run.day ? of(['再试今日之风', 'Try the day again']) : (up ? of(['迎上' + windName(out.wind), 'Into wind ' + out.wind]) : of(['再走一趟', 'Set out again'])), size: 17, ls: z ? 3 : 0.4, a: ready ? 1 : 0.75 })) this.g.startMatch({ run: S.beginRun(!!run.day) });
+  };
+
+  /** One sentence about the nearest thing to reach. */
+  Screens.prototype._nextGoal = function (run, out, won) {
+    var c = S.d.crossing, n = seen(), left = D.xpForLevel(S.d.lvl) - S.d.xp, fresh = 0, id;
+    for (id in run.lv) if (F.get(id) && c.seen[id] === 1) fresh++;
+    if (out.wind) return of([windName(out.wind) + '开了：' + X.WINDS[out.wind][0], 'Wind ' + out.wind + ' is open: ' + X.WINDS[out.wind][1]]);
+    if (!won && run.stage % X.ACT === 0 && D.STORY[run.at.who]) return of(['守关的是' + T(D.STORY[run.at.who].warden) + '。过了他，又是一程天地。', T(D.STORY[run.at.who].warden) + ' held the gate. Behind it lies another court.']);
+    if (!won && run.stage >= 7) return of(['离终点只差 ' + (X.STAGES - run.stage + 1) + ' 程。', (X.STAGES - run.stage + 1) + ' stages short of the end.']);
+    if (left < 260) return of(['再得 ' + left + ' 修为，升到 ' + (S.d.lvl + 1) + ' 级。', left + ' XP to level ' + (S.d.lvl + 1) + '.']);
+    if (fresh) return of(['折谱添了 ' + fresh + ' 道，共 ' + n + ' / ' + ALL.length + '。', fresh + ' new in the Book of Folds: ' + n + ' of ' + ALL.length + '.']);
+    return of(['折谱已有 ' + n + ' / ' + ALL.length + '。不同门派的两道折法，会合成一道。', 'Book of Folds: ' + n + ' of ' + ALL.length + '. Folds of two schools can join into one.']);
+  };
+
+  /* -------------------------------------------------------- book of folds */
+
+  Screens.prototype._folds = function () {
+    var ui = this.ui, W = ui.W, H = ui.H, c = S.d.crossing, z = zh(), L = ui.safeL + 24, R = W - ui.safeR - 24, i, k, self = this;
+    ui.rect(0, 0, W, H, NIGHT, { a: 0.5 });
+    this._header('Book of Folds');
+    var thin = W < 740, lab = z ? 38 : (thin ? 30 : 50), air = thin ? 11 : 26, bw = Math.min(z ? 54 : 62, (R - L - lab - air * 2 - (z ? 150 : (thin ? 122 : 190))) / 10), y0 = 72 + Math.max(0, (H - 420) * 0.25), rh = Math.min(56, (H - y0 - 16) / 5), dx, x2;
+    if (!this.foldSel || !F.get(this.foldSel)) this.foldSel = Object.keys(c.seen)[0] || 'silt';
+    function cell(id, x, y, w) {
+      var f = F.get(id), n = c.seen[id] || 0, on = self.foldSel === id;
+      if (on) ui.rect(x + 2, y + 3, w - 4, rh - 8, 0xf3dfba, { a: 0.10, r: 1 });
+      if (on) ui.rect(x + w / 2 - 8, y + rh - 7, 16, 1.6, C.red);
+      var nm = n ? of(f.name) : (z ? '？' : '?'), sz = z ? 14.5 : 10.5, l = z || !n ? [nm] : ui.wrap(nm, sz, 2, w - 4);
+      for (var q = 0; q < l.length; q++) ui.text(l[q], x + w / 2, y + rh / 2 - 3 + (q - (l.length - 1) / 2) * 12, sz, n ? hue(f) : C.faint, { al: 'c', st: 2, maxW: w - 3, sh: 0.5 });
+      if (ui.tapped(x, y, w, rh)) { self.foldSel = id; Audio.play('tap', 0.6); }
+    }
+    for (i = 0; i < F.SCHOOL_IDS.length; i++) {
+      var s = F.SCHOOLS[F.SCHOOL_IDS[i]], y = y0 + i * rh, m = 0;
+      ui.text(s.glyph, L + 13, y + rh / 2 - 3, 24, s.col, { al: 'c', st: 3, sh: 0.5 });
+      for (k = 0; k < F.FOLD_IDS.length; k++) if (F.FOLDS[F.FOLD_IDS[k]].school === F.SCHOOL_IDS[i]) cell(F.FOLD_IDS[k], L + lab + (m++) * bw, y, bw);
+      hair(ui, L, y + rh - 2, lab + 6 * bw, 0.18);
+    }
+    x2 = L + lab + 6 * bw + air;
+    ui.text(of(['合折', 'Joint']), x2 + 4, y0 + 10, 12, C.dim, { st: 1, ls: z ? 2 : 0 });
+    for (k = 0; k < F.DUO_IDS.length; k++) cell(F.DUO_IDS[k], x2 + (k % 4) * bw, y0 + rh * 0.4 + Math.floor(k / 4) * rh, bw);
+    ui.text(of(['契', 'Pacts']), x2 + 4, y0 + rh * 2.62, 12, C.dim, { st: 1 });
+    for (k = 0; k < F.PACT_IDS.length; k++) cell(F.PACT_IDS[k], x2 + (k % 4) * bw, y0 + rh * 2.9 + Math.floor(k / 4) * rh, bw);
+
+    // the chosen one
+    dx = x2 + 4 * bw + air;
+    var dw = R - dx, dh = Math.min(rh * 5, 290), f = F.get(this.foldSel), known = c.seen[this.foldSel] || 0, col = hue(f), cy = y0 + 4, l, t;
+    if (dw < 110) return;
+    ui.sheet(dx, cy, dw, dh, {});
+    var mx = dx + dw / 2;
+    if (f.of) { ui.text(F.SCHOOLS[f.of[0]].glyph, mx - 17, cy + 36, 32, F.SCHOOLS[f.of[0]].col, { al: 'c', st: 3 }); ui.text(F.SCHOOLS[f.of[1]].glyph, mx + 17, cy + 39, 32, F.SCHOOLS[f.of[1]].col, { al: 'c', st: 3 }); }
+    else ui.text(f.glyph, mx, cy + 37, 40, col, { al: 'c', st: 3 });
+    ui.text(known ? of(f.name) : of(['还没遇到', 'Not met yet']), mx, cy + 77, z ? 18 : 15, BONE, { al: 'c', st: 2, ls: z ? 3 : 0.2, maxW: dw - 20 });
+    ui.fade(dx + 16, cy + 94, dw / 2 - 16, 0.8, 0xf3dfba, 0, 0.3); ui.fade(mx, cy + 94, dw / 2 - 16, 0.8, 0xf3dfba, 0.3, 0);
+    y = cy + 111;
+    t = known ? (f.v ? of(f.text).replace('{n}', f.v.join(' / ')) : of(f.text)) : (f.of ? of(['先各学一道' + of(F.SCHOOLS[f.of[0]].name) + '和' + of(F.SCHOOLS[f.of[1]].name) + '，它才会出现。', 'It turns up once you know a fold of ' + F.SCHOOLS[f.of[0]].name[1] + ' and one of ' + F.SCHOOLS[f.of[1]].name[1] + '.']) :
+      (f.pact ? of(['走立契的路，才会遇到。', 'Take a road that offers a pact.']) : of(['走' + of(F.SCHOOLS[f.school].name) + '的路，多半会遇到。', 'Roads that pay in ' + F.SCHOOLS[f.school].name[1] + ' are where to look.'])));
+    l = ui.wrap(t, 12, 0, dw - 26, true);
+    for (i = 0; i < l.length; i++) ui.text(l[i], mx, y + i * 17.5, 12, 0xd9cbb0, { al: 'c', st: 0 });
+    y += l.length * 17.5 + 4;
+    if (known && f.price) { l = ui.wrap(of(f.price), 12, 0, dw - 26, true); for (i = 0; i < l.length; i++) ui.text(l[i], mx, y + i * 17, 12, C.rose, { al: 'c', st: 0 }); }
+    if (known) ui.text(of(['学过 ' + known + ' 次', known === 1 ? 'Learnt once' : 'Learnt ' + known + ' times']), mx, cy + dh - 17, 10.5, C.mute, { al: 'c', st: 1 });
+  };
+
+  /* --------------------------------------------------------------- popups */
+
+  var popup = Screens.prototype._popup;
+  Screens.prototype._popup = function () {
+    var ui = this.ui, p = this.popups[0], W = ui.W, z = zh(), w, h, y, l, i, self = this;
+    if (p.type !== 'ask' && p.type !== 'day') return popup.call(this);
+    if (p.type === 'day') {
+      var rec = S.dayRecord(), wind = S.dayWind(), kept = S.d.crossing.run, hrs = 24 - new Date().getHours();
+      p.title = of(['今日之风', 'Wind of the Day']);
+      p.text = of(['今天人人走的是同一条路：同样的岔道，同样的折法。风力' + T.num(wind) + '级，想走几趟都行，只记最好的一趟。', 'Today everybody walks the same road: the same forks, the same folds, wind ' + wind + '. Try as often as you like, the best run counts.']);
+      p.foot = rec.score ? of(['今日最高 ' + fmt(rec.score) + '，走了 ' + rec.tries + ' 趟', 'Best today ' + fmt(rec.score) + ', ' + rec.tries + (rec.tries === 1 ? ' try' : ' tries')]) : of(['离换风还有 ' + hrs + ' 小时', hrs + ' h until the wind turns']);
+      if (kept) p.foot = of(['停在路上的那一趟会先放下', 'The run you are resting on will be left behind']);
+      p.yes = of(['启程', 'Set out']);
+    }
+    w = Math.min(380, W - 40); l = ui.wrap(p.text, 12.5, 0, w - 56, true); h = 134 + l.length * 19 + (p.foot ? 22 : 0);
+    this._letter(w, h, p.t, true); if (this.popups[0] !== p) { ui.alpha = 1; return; }
+    y = this._ly;
+    ui.text(p.title, W / 2, y + 34, 18, C.ink, { al: 'c', st: 2, ls: z ? 4 : 0.4 });
+    for (i = 0; i < l.length; i++) ui.text(l[i], W / 2, y + 66 + i * 19, 12.5, 0xd9cbb0, { al: 'c', st: 0 });
+    if (p.foot) ui.text(p.foot, W / 2, y + 70 + l.length * 19, 11, SAND, { al: 'c', st: 1 });
+    if (ui.ghost(W / 2 - 148, y + h - 52, 130, 36, { label: of(['再想想', 'Not now']), size: 14, st: 2, dk: 1, snd: 'back' })) this.popups.shift();
+    else if (ui.button(W / 2 + 2, y + h - 52, 146, 36, { label: p.yes, size: 16, ls: z ? 4 : 0.4 })) {
+      this.popups.shift();
+      if (p.act) p.act();
+      if (p.type === 'day') { if (S.d.crossing.run) S.dropRun(); self.kept = null; this.g.startMatch({ run: S.beginRun(true) }); }
+    }
+    ui.alpha = 1;
+  };
+};
+
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./save":"js/save.js","./crossing":"js/crossing.js","./folds":"js/folds.js","./audio":"js/audio.js","./i18n":"js/i18n.js"}];
 defs["js/screens.js"] = [function (require, module, exports) {
 'use strict';
 /**
  * Everything outside a match. This file: the frame around all menu screens (transitions, header, popups, toast),
- * the lobby and the settings. screens2.js adds the story, the Foldfire Book and the results, screens3.js the armoury,
- * the attire, the lacquer cases and the errands. The 3D scene behind the lobby lives in lobby.js.
+ * the popups and the settings. screens2.js adds the story, the Foldfire Book and the results, screens3.js the armoury, the
+ * attire, the lacquer cases and the errands, screens4.js the lobby and what belongs to the Crossing. The 3D scene behind the
+ * lobby lives in lobby.js.
  */
 var M = require('./math');
 var D = require('./data');
@@ -28114,14 +30727,14 @@ var CREDITS = require('./texts').CREDITS;
 var SCANS = require('./credits').SCANS;
 
 var C = UI.COL, fmt = UI.fmt;
-var NIGHT = 0x120d13;
+var NIGHT = 0x0c0806;
 // texts: shown through T()
 var AGE_NOTE = 'SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of masked paper couriers. Whoever loses a duel folds into paper and drifts away; there is no realistic violence. There is no chat with strangers and no paid content. Minors should play in moderation, with a guardian\'s guidance.';
 // texts: shown through T()
 var ABOUT = 'SHARDFALL is a single-player game. Every rival and partner is an AI, and no personal data is collected. Lacquer cases are given for playing, or can be bought with Stardust earned in play; the odds are shown on their page.';
 
 // screens that lie on a painting; the others look into the 3D scene
-var GROUND = { missions: 'court', capsules: 'cloth', settings: 'duo', season: 'echo', story: 'hollow', results: 'crane' };
+var GROUND = { missions: 'court', capsules: 'cloth', settings: 'duo', season: 'echo', story: 'hollow', results: 'crane', run: 'gate', folds: 'cloth' };
 
 function Screens(g) {
   this.g = g; this.ui = g.ui; this.r = g.r; this.fx = g.fx;
@@ -28176,6 +30789,7 @@ Screens.prototype.back = function () {
   else if (this.capAnim) { if (this.capAnim.t > 1.6) this.capAnim = null; }
   else if (this.popups.length) this.popups.shift();
   else if (this.screen === 'results') this._leaveResults();
+  else if (this.screen === 'run') this._leaveRun();
   else if (this.from) this.go(this.from);
   else if (this.screen !== 'lobby') this.go('lobby');
 };
@@ -28207,7 +30821,7 @@ Screens.prototype.showResults = function (res, out) {
 
 Screens.prototype.update = function (dt) {
   var i;
-  this.time += dt;
+  this.time += dt; this.dt = dt;
   this.fade = Math.min(1, this.fade + dt * 5);
   if (this.toast) { this.toast.t += dt; if (this.toast.t > 2.6) this.toast = null; }
   if (this.showT > 0) this.showT -= dt;
@@ -28225,6 +30839,7 @@ Screens.prototype._groundArt = function () {
   if (this.capAnim && this.capAnim.t >= 1) return '';
   if (this.screen === 'story') return D.STORY[Math.max(0, Math.min(D.STORY.length - 1, this.storySel < 0 ? S.d.story.done : this.storySel))].art;
   if (this.screen === 'results' && this.result && !this.result.res.won) return 'echo';
+  if (this.screen === 'run' && this.runEnd && !this.runEnd.res.crossing.won) return 'echo';
   return GROUND[this.screen] || '';
 };
 
@@ -28250,7 +30865,7 @@ Screens.prototype.draw = function () {
     art = this._groundArt();
     if (art) {
       Art.pic(ui, art, 0, 0, W, H, { pan: this.time - this.since, a: this.fade });
-      ui.rect(0, 0, W, H, NIGHT, { a: 0.40 * this.fade, a2: 0.62 * this.fade });
+      ui.rect(0, 0, W, H, NIGHT, { a: 0.50 * this.fade, a2: 0.74 * this.fade });
     }
     ui.inputOn = !modal && this.fade > 0.4;
     ui.alpha = this.fade;
@@ -28282,7 +30897,7 @@ Screens.prototype._toast = function () {
 Screens.prototype._currencies = function (dkText) {
   var ui = this.ui, d = S.d, x = ui.capsule ? ui.capsule.l - 12 : ui.W - ui.safeR - 14, y = 25;
   // texts: hints
-  var items = [['core', 0xf08a72, d.cores, 'Maker\'s Seals unlock weapons. Levels, gifts, the book and the story bring them.'], ['shard', C.leaf, d.shards, 'Stardust buys lacquer cases and robe dyes.']];
+  var items = [['core', 0xe98a6c, d.cores, 'Maker\'s Seals unlock weapons. Levels, gifts, the book and the story bring them.'], ['shard', C.leaf, d.shards, 'Stardust buys lacquer cases and robe dyes.']];
   for (var i = 0; i < items.length; i++) {
     var txt = fmt(items[i][2]), w = ui.measure(txt, 15, 2) + 27;
     x -= w;
@@ -28298,13 +30913,12 @@ var OL = { ol: 0.35 };
 /** Title line of a sub-screen with the way back. keep: width needed behind the title. Returns the x where the title ends. */
 Screens.prototype._header = function (title, keep) {
   var ui = this.ui, x = ui.safeL + 14, zh = T.lang === 'zh';
-  ui.rect(0, 0, ui.W, 58, NIGHT, { a: 0.62, a2: 0 });
+  ui.rect(0, 0, ui.W, 64, NIGHT, { a: 0.6, a2: 0 });
   if (ui.iconBtn('back', x + 10, 25, 21, C.text, { snd: 'back', ol: 0.35 })) this.back();
   var free = this._currencies();
-  var w = ui.text(T(title), x + 34, 25, 21, C.text, { st: 2, ls: zh ? 3 : 0.3, sh: 0.6, maxW: free - x - 40 - (keep || 0) });
-  ui.brush('line', x + 31, 38, Math.max(46, w * 0.82), 7, C.redHi, 0.95);
-  this.bar[0] = x + 34 + w + (keep || 0); this.bar[1] = free;
-  return x + 34 + w;
+  var w = ui.text(T(title), x + 38, 25, 21, C.text, { st: 2, ls: zh ? 7 : 0.8, sh: 0.6, maxW: free - x - 44 - (keep || 0) });
+  this.bar[0] = x + 38 + w + (keep || 0); this.bar[1] = free;
+  return x + 38 + w;
 };
 
 /** Section heading on paper. */
@@ -28339,12 +30953,13 @@ function rewardItems(r) {
   if (r.xp) out.push(['bolt', C.green, '+' + fmt(r.xp) + ' ' + T('XP')]);
   if (r.shards) out.push(['shard', C.gold, '+' + fmt(r.shards)]);
   if (r.cores) out.push(['core', C.red, '+' + r.cores]);
-  if (r.capsules) out.push(['capsule', 0x6b3a22, '+' + r.capsules]);
+  if (r.capsules) out.push(['capsule', 0xc07a4e, '+' + r.capsules]);
   if (r.finish && D.FINISHES[r.finish]) out.push(['finish', 0, T(D.FINISHES[r.finish].name), D.FINISHES[r.finish]]);
   if (r.palette && D.PALETTES[r.palette]) out.push(['palette', 0, T(D.PALETTES[r.palette].name), D.PALETTES[r.palette]]);
   return out;
 }
 Screens.rewardItems = rewardItems;
+Screens.AGE_NOTE = AGE_NOTE;
 
 /** What a reward contains, in one centred line. o: { dk: on dark ground, al: 'l' } */
 Screens.prototype._rewardRow = function (r, cx, y, size, o) {
@@ -28356,155 +30971,11 @@ Screens.prototype._rewardRow = function (r, cx, y, size, o) {
     var it = items[i];
     if (it[0] === 'finish') this.chip(it[3], x + size * 0.95, y, size * 1.8, size * 1.2);
     else if (it[0] === 'palette') this.cloth(it[3], x + size * 0.95, y, size * 1.8, size * 1.2);
-    else ui.icon(it[0], x + size * 0.62, y, size * 1.3, dk ? (it[0] === 'core' ? 0xf08a72 : (it[0] === 'bolt' ? C.jade : C.leaf)) : it[1]);
+    else ui.icon(it[0], x + size * 0.62, y, size * 1.3, dk ? (it[0] === 'core' ? 0xe98a6c : (it[0] === 'bolt' ? C.jade : C.leaf)) : it[1]);
     ui.text(it[2], x + size * (it[3] ? 2.25 : 1.45), y, size, dk ? C.text : C.ink, { st: 2 });
     x += ws[i] + gap;
   }
   return w;
-};
-
-/* ------------------------------------------------------------------- lobby */
-
-Screens.prototype._lobby = function () {
-  var ui = this.ui, d = S.d, W = ui.W, H = ui.H, i, zh = T.lang === 'zh';
-  var L = ui.safeL + 14, R = W - ui.safeR - 14, lw = W < 740 ? 200 : 214, sw = W < 740 ? 214 : 238, extra = Math.max(0, H - 375);
-  ui.fade(0, 0, W * 0.46, H, NIGHT, 0.80, 0);
-  ui.rect(0, 0, W, 64, NIGHT, { a: 0.6, a2: 0 });
-  ui.rect(0, H - 104, W, 104, NIGHT, { a: 0, a2: 0.86 });
-
-  // the player: mask of the house, name, level
-  ui.mark('sealr', L - 2, 5, 44, 44, d.courier === 'hart' ? 0x3a4272 : C.red, 1);
-  ui.icon(d.courier, L + 20, 27, 33, 0xfbeed6);
-  var tw = lw - 100;
-  ui.text(T.who(d.name), L + 50, 18, 15, C.text, { st: 2, maxW: tw, sh: 0.5 });
-  ui.text(T('Level {n}', d.lvl), L + 50, 34, 10.5, C.leaf, { st: 1 });
-  var lvw = ui.measure(T('Level {n}', d.lvl), 10.5, 1) + 8;
-  ui.bar(L + 50 + lvw, 31.5, Math.max(30, Math.min(110, tw - lvw)), 5, d.xp / D.xpForLevel(d.lvl), C.leaf, { dk: 1 });
-  if (P.ageMark()) ui.ageBadge(L + lw - 41, 6, D.AGE_RATING);
-  if (P.ageMark() && ui.tapped(L + lw - 44, 2, 50, 50)) { Audio.play('tap', 0.6); this.popups.push({ type: 'info', title: T('Age rating') + ' ' + D.AGE_RATING, text: T(AGE_NOTE), t: 0 }); }
-  if (ui.tapped(L - 4, 2, lw - 40, 50)) { Audio.play('tap', 0.6); this.go('style'); return; }
-  this.bar[0] = L + lw + 8; this.bar[1] = this._currencies();
-
-  // the letter: where the story stands
-  var y = 60 + extra * 0.16, done = d.story.done, all = done >= D.STORY.length, ch = D.STORY[Math.min(done, D.STORY.length - 1)], sh = 76;
-  var held = ui.held(L, y, lw, sh);
-  ui.slip(L, y, lw, sh, { col: held ? 0xe3cfab : 0xf2e3c8 });
-  Art.pic(ui, all ? 'gate' : ch.art, L + 5, y + 5, 62, sh - 10, { r: 1 });
-  ui.rect(L + 5, y + 5, 62, sh - 10, C.leaf2, { stroke: 0.8, a: 0.9 });
-  ui.text(T('The Letter'), L + 76, y + 14, 11, C.red, { st: 1, ls: zh ? 1 : 0 });
-  var title = all ? T('Delivered') : T(ch.name), two = !zh && ui.measure(title, 14.5, 2) > (lw - 82) * 1.12 ? ui.wrap(title, 13, 2, lw - 82, true) : null, low = 0;
-  if (two && two.length === 2) { low = 4; ui.text(two[0], L + 76, y + 29, 13, C.ink, { st: 2 }); ui.text(two[1], L + 76, y + 43.5, 13, C.ink, { st: 2 }); }
-  else ui.text(title, L + 76, y + 34, zh ? 17 : 14.5, C.ink, { st: 2, maxW: lw - 82 });
-  ui.text(all ? T('All eight folds are open') : T('Fold {n}', T.num(done + 1)) + ' · ' + T(ch.warden), L + 76, y + 53 + low, 10.5, C.soft, { st: 0, maxW: lw - 84 });
-  for (i = 0; i < 8; i++) ui.rect(L + 76 + i * 9, y + 64 + low * 0.7, 6.5, 3, i < done ? C.red : C.line, { a: i < done ? 1 : 0.4 });
-  if (!done && d.matches > 0) ui.badge(L + lw - 6, y + 6, true);
-  if (ui.tapped(L, y, lw, sh)) { Audio.play('tap', 0.6); this.go('story'); return; }
-
-  // the Foldfire Book
-  y += sh + 8 + extra * 0.10;
-  var ss = S.seasonState();
-  held = ui.held(L, y, lw, 50);
-  ui.slip(L, y, lw, 50, { col: held ? 0xe3cfab : 0xf2e3c8 });
-  ui.icon('star', L + 24, y + 24, 30, C.red);
-  ui.text(T('Foldfire Book'), L + 47, y + 17, 15, C.ink, { st: 2, maxW: lw - 100 });
-  ui.text(ss.tier + ' / ' + ss.max, L + lw - 12, y + 17, 12, C.soft, { al: 'r', st: 1 });
-  ui.bar(L + 47, y + 32, lw - 60, 5, ss.tier >= ss.max ? 1 : ss.into / ss.per, C.gold);
-  if (ss.claimable) ui.badge(L + lw - 6, y + 6, ss.claimable);
-  if (ui.tapped(L, y, lw, 50)) { Audio.play('tap', 0.6); this.go('season'); return; }
-
-  // everything else
-  y += 50 + 10 + extra * 0.10;
-  var login = S.loginState(), gw = (lw - 12) / 3, gh = Math.min(60, Math.max(52, (H - y - 34) / 2 - 6));
-  // texts: labels
-  var nav = [['loadout', 'gun', 'Armoury', S.armouryNews()], ['style', 'paint', 'Attire', 0], ['missions', 'scroll', 'Errands', S.claimable() + (login.canClaim ? 1 : 0)],
-    ['capsules', 'capsule', 'Cases', d.capsules], ['settings', 'gear', 'Settings', 0], ['guide', 'info', 'Guide', d.matches === 0 ? true : 0]];
-  for (i = 0; i < nav.length; i++) {
-    var nx = L + (i % 3) * (gw + 6), ny = y + Math.floor(i / 3) * (gh + 6);
-    held = ui.held(nx, ny, gw, gh);
-    ui.fibre(nx, ny, gw, gh, held ? 0x4a3a3c : 0x221a20, { a: 0.72, deckle: 0.8, r: 2 });
-    ui.rect(nx + 0.5, ny + 0.5, gw - 1, gh - 1, C.leaf2, { stroke: 0.8, a: 0.6, r: 2 });
-    ui.icon(nav[i][1], nx + gw / 2, ny + gh * 0.36, 23, C.leaf);
-    ui.text(T(nav[i][2]), nx + gw / 2, ny + gh - 11.5, 11.5, C.text, { al: 'c', st: 1, maxW: gw - 4 });
-    if (nav[i][3]) ui.badge(nx + gw - 5, ny + 5, nav[i][3]);
-    if (ui.tapped(nx, ny, gw, gh)) {
-      Audio.play('tap', 0.6);
-      if (nav[i][0] === 'guide') this.popups.push({ type: 'guide', t: 0 }); else { this.go(nav[i][0]); return; }
-    }
-  }
-
-  this._challenge(R - sw, 52, sw, H - 52 - 10 - Math.min(ui.safeB, 8));
-
-  // between the two: how it is going, and a tip
-  var cx = (L + lw + R - sw) / 2, mw = R - sw - L - lw - 24, tip = T.of(D.TIPS[this.tip]), ty = H - 29 - Math.max(0, ui.wrap(tip, 10.5, 0, mw, true).length - 2) * 14;
-  var rs = d.matches > 0 ? 11 : 12, line = T('Welcome, courier. Play one duel to get the feel of it.'), rows;
-  if (d.matches > 0) {
-    var kd = d.deaths ? (d.kills / d.deaths).toFixed(2) : String(d.kills);
-    rows = [T('Wins') + ' ' + d.wins + '  ·  ' + T('Folds per loss') + ' ' + kd, T('Best streak') + ' ' + d.bestStreak]; line = rows.join('  ·  ');
-  } else rows = ui.wrap(line, rs, 1, mw, true);
-  if (ui.measure(line, rs, 1) < mw * 1.12) rows = [line];                       // too long for a narrow phone: two rows instead of small letters
-  for (i = 0; i < rows.length; i++) ui.text(rows[i], cx, ty - 17 - (rows.length - 1 - i) * 15, rs, C.leaf, { al: 'c', st: 1, sh: 0.7, maxW: mw });
-  ui.textWrap(tip, cx, ty, 10.5, C.text, mw, 14, { al: 'c', st: 0, sh: 0.7, bal: true });
-  // tap the courier for a greeting
-  if (ui.tapped(cx - 80, 66, 160, H - 130, true)) { this.lobby.emote(1.6); Audio.play('card', 0.5); }
-
-  if (!d.story.seen && !this.cards && this.fade >= 1) this.startCards(D.PROLOGUE, 'prologue');
-  else if (!this.loginSeen && login.canClaim && d.tutorial > 0 && !this.popups.length && !this.cards) { this.loginSeen = true; this.popups.push({ type: 'login', t: 0 }); }
-};
-
-/** The sheet on the right of the lobby: rank, mode, twist of the day, start. */
-Screens.prototype._challenge = function (x, y, w, h) {
-  var ui = this.ui, d = S.d, i, g = this.g, tier = D.tierOf(d.rating), ex = Math.max(0, h - 312), p = 14, zh = T.lang === 'zh';
-  ui.sheet(x, y, w, h, {});
-  // rank
-  var ry = y + 32 + ex * 0.08;
-  ui.mark('sealf', x + p - 4, ry - 21, 42, 42, tier.col, 0.9);
-  ui.icon('trophy', x + p + 17, ry, 27, tier.col);
-  // name and step leave room for the figure; in English they are one text, so that a narrow phone shrinks them alike
-  var figw = ui.text(fmt(d.rating), x + w - p, ry - 10, 15, C.ink, { al: 'r', st: 2 }), step = tier.next ? T('step' + (tier.div + 1)) : '';
-  var tnw = ui.text(T(tier.name) + (step && !zh ? ' ' + step : ''), x + p + 46, ry - 10, 16, tier.col, { st: 2, maxW: w - p * 2 - 54 - figw });
-  if (step && zh) ui.text(step, x + p + 51 + tnw, ry - 9, 11, tier.col, { st: 1 });
-  ui.bar(x + p + 46, ry + 2, w - p * 2 - 46, 5, tier.prog, tier.col);
-  var row = d.streak > 1 ? ui.text('×' + d.streak, x + w - p, ry + 16, 11, C.red, { al: 'r', st: 1 }) + 13 : 0;       // the running streak
-  if (row) ui.icon('flame', x + w - p - row + 6, ry + 15.5, 12, C.red);
-  ui.text(tier.next ? T('Next step at {n}', fmt(Math.ceil(tier.next))) : T('The highest tally'), x + p + 46, ry + 16, 10, C.soft, { st: 0, maxW: w - p * 2 - 46 - (row ? row + 4 : 0) });
-
-  // mode
-  var my = ry + 32 + ex * 0.08, mw = (w - p * 2) / 3;
-  ui.rule(x + w / 2, my - 2, w - p * 2, C.leaf2, 0.8);
-  for (i = 0; i < D.MODE_IDS.length; i++) {
-    var id = D.MODE_IDS[i], md = D.MODES[id], on = d.mode === id, mx = x + p + i * mw;
-    ui.text(T(md.name), mx + mw / 2, my + 17, zh ? 17 : 14.5, on ? C.red : C.soft, { al: 'c', st: 2, maxW: mw - 4 });
-    ui.text(md.tag, mx + mw / 2, my + 34, 10.5, on ? C.ink : C.faint, { al: 'c', st: 1 });
-    if (on) ui.brush('line', mx + mw * 0.14, my + 38, mw * 0.76, 7, C.red, 0.95);
-    if (ui.tapped(mx, my + 1, mw, 46)) { d.mode = id; S.save(); Audio.play('tap', 0.6); }
-  }
-
-  // ranked or casual
-  var ky = my + 52 + ex * 0.08;
-  ui.text(T(d.ranked ? 'Ranked' : 'Casual'), x + p, ky + 9, 13.5, C.ink, { st: 2 });
-  // the very first duel is a warm-up, see makeRoster()
-  ui.text(T(!d.ranked ? 'Your renown stays as it is' : (d.matches < 1 ? 'The first duel is not ranked' : 'Results change your renown')), x + p, ky + 25, 10, C.soft, { st: 0, maxW: w - p * 2 - 52 });
-  var nr = ui.toggle(x + w - p - 44, ky + 6, d.ranked);
-  if (nr !== d.ranked) { d.ranked = nr; S.save(); }
-
-  // start; its place at the bottom right is where the thumb rests
-  var bh = 50, by = y + h - bh - 13, gap = by - ky - 41 - ex * 0.08 - 58;
-  if (gap > 60) ui.icon('crane', x + w / 2, by - gap / 2 - 2, Math.min(84, gap - 14), C.line, 0.34);      // tall screens: a crane in faded ink fills the sheet
-  this._twist(x + p - 3, ky + 41 + ex * 0.08, w - p * 2 + 6, Math.min(58, by - ky - 41 - 10 - ex * 0.08));
-  if (ui.button(x + p, by, w - p * 2, bh, { label: T('Play'), size: zh ? 22 : 21, ls: zh ? 4 : 1, sub: T(D.MODES[d.mode].name) + ' · ' + T('AI rivals'), snd: 'tap' })) g.startMatch();
-};
-
-/** Today's Twist: one special rule per day, with a bonus for the first win. */
-Screens.prototype._twist = function (x, y, w, h) {
-  var ui = this.ui, d = S.d, mut = D.MUTATORS[D.arcadeOf(S.dayNumber())], held = ui.held(x, y, w, h), bonus = d.arcade.date !== S.today();
-  if (h < 34) return;
-  ui.fibre(x, y, w, h, held ? 0x1b2038 : 0x262b48, { deckle: 1, r: 2, c2: 0x1a1e36 });
-  ui.rect(x + 2.5, y + 2.5, w - 5, h - 5, C.leaf2, { stroke: 0.7, a: 0.7, r: 1 });
-  ui.icon(mut.icon, x + 25, y + h / 2, 27, C.leaf);
-  ui.text(T("Today's Twist") + (bonus ? '  ·  +150 ' + T('XP') : ''), x + 47, y + h * 0.27, 10, bonus ? C.leaf : C.dim, { st: 1, maxW: w - 72 });
-  ui.text(T(mut.name), x + 47, y + h * 0.66, 15.5, C.text, { st: 2, maxW: w - 74 });
-  ui.icon('next', x + w - 15, y + h / 2, 14, C.leaf);
-  if (ui.tapped(x, y, w, h)) { Audio.play('tap', 0.7); this.popups.push({ type: 'twist', mut: mut, bonus: bonus, t: 0 }); }
 };
 
 /* ---------------------------------------------------------------- settings */
@@ -28591,8 +31062,9 @@ var GUIDE = [
 Screens.prototype._letter = function (w, h, t, close) {
   var ui = this.ui, W = ui.W, H = ui.H, e = M.easeOut(M.clamp01(t / 0.28)), x = W / 2 - w / 2, y = H / 2 - h / 2 + (1 - e) * 22;
   ui.alpha = 1;
-  ui.rect(0, 0, W, H, 0x0b070b, { a: Math.min(0.72, t * 4) });
+  ui.rect(0, 0, W, H, 0x080504, { a: Math.min(0.78, t * 4) });
   ui.alpha = M.clamp01(t / 0.18);
+  ui.rect(x, y, w, h, 0x1b1511, { a: 0.94, r: 1 });
   ui.sheet(x, y, w, h, {});
   if (close) {
     var cap = ui.capsule, cx = x + w - 20;
@@ -28714,10 +31186,11 @@ Screens.prototype._popup = function () {
 
 require('./screens2')(Screens);
 require('./screens3')(Screens);
+require('./screens4')(Screens);
 
 module.exports = Screens;
 
-}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./save":"js/save.js","./hud":"js/hud.js","./lobby":"js/lobby.js","./art":"js/art.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./texts":"js/texts.js","./credits":"js/credits.js","./screens2":"js/screens2.js","./screens3":"js/screens3.js"}];
+}, {"./math":"js/math.js","./data":"js/data.js","./platform":"js/platform.js","./ui":"js/ui.js","./save":"js/save.js","./hud":"js/hud.js","./lobby":"js/lobby.js","./art":"js/art.js","./audio":"js/audio.js","./i18n":"js/i18n.js","./texts":"js/texts.js","./credits":"js/credits.js","./screens2":"js/screens2.js","./screens3":"js/screens3.js","./screens4":"js/screens4.js"}];
 defs["js/splash.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -28804,19 +31277,11 @@ Splash.loading = function (ui, t, prog, cfg, a) {
   ui.fade(0, 0, W * 0.5, H, INK, 0.55, 0);
   x = ui.safeL + 34; w = W - ui.safeR - 34 - x;
 
-  // the court's name hangs on the left like a scroll; Latin letters stay upright
-  var kicker = ch ? T('Fold {n}', T.num(cfg.story.index + 1)) + '  ·  ' + T(ch.name) : (cfg.mut && D.MUTATORS[cfg.mut] ? T("Today's Twist") + '  ·  ' + T(D.MUTATORS[cfg.mut].name) : T(D.MODES[cfg.mode].name) + '  ' + D.MODES[cfg.mode].tag);
-  if (zh) {
-    var n = T(map.name).length, sz = Math.min(38, (H - 150) / n / 1.06), sh = n * sz * 1.06 + 46;
-    ui.sheet(x, 0, 62, sh, { corner: 0 });
-    ui.textV(T(map.name), x + 31, 14, sz, C.ink, { st: 3 });
-    ui.seal(x + 31, sh - 18, 25, D.COURT_SEAL[cfg.map], {});
-  } else {
-    ui.rect(0, 0, W, 120, INK, { a: 0.62, a2: 0 });
-    ui.text(kicker, x, 32, 14, C.leaf, { st: 2, sh: 0.6, ls: 0.5 });
-    ui.text(T(map.name), x, 62, 34, 0xfff3dc, { st: 2, sh: 0.6 });
-    ui.brush('line', x - 4, 80, ui.measure(T(map.name), 34, 2) * 0.72, 9, C.redHi, 0.95);
-  }
+  var kicker = cfg.run ? T('The Crossing') + '  ·  ' + T.of(['第 ' + T.num(cfg.run.stage) + ' 程', 'Stage ' + cfg.run.stage]) : ch ? T('Fold {n}', T.num(cfg.story.index + 1)) + '  ·  ' + T(ch.name) : (cfg.mut && D.MUTATORS[cfg.mut] ? T("Today's Twist") + '  ·  ' + T(D.MUTATORS[cfg.mut].name) : T(D.MODES[cfg.mode].name) + '  ' + D.MODES[cfg.mode].tag);
+  // the court's name, wide and quiet
+  ui.text(kicker, x, H * 0.36 - 40, 12.5, C.leaf, { st: 1, sh: 0.6, ls: zh ? 3 : 0.6 });
+  ui.text(T(map.name), x, H * 0.36, zh ? 52 : 40, 0xfff3dc, { st: 2, sh: 0.7, ls: zh ? 22 : 4 });
+  ui.rect(x + 2, H * 0.36 + 42, 26, 2, C.redHi);
 
   y = H - 78;
   if (zh) ui.text(kicker, x, y - 30, 13, C.leaf, { st: 2, sh: 0.6, ls: 1 });
@@ -28856,6 +31321,7 @@ var Match = require('./js/match');
 var Screens = require('./js/screens');
 var Splash = require('./js/splash');
 var Loader = require('./js/loader');
+var Crossing = require('./js/crossing');
 
 var C = UI.COL;
 /**
@@ -28889,7 +31355,8 @@ var G = {
   lobbyJob: null,
   court: { id: '', job: null, prog: 0, ready: false, error: false },
   nextMap: '', lastMap: '', lastOpts: null,
-  errors: 0, fatal: null
+  errors: 0, fatal: null,
+  ups: [], upsOf: null                                        // new levels of a run, shown at its end
 };
 
 var raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : function (f) { return setTimeout(function () { f(Date.now()); }, 16); };
@@ -29011,6 +31478,7 @@ function guessNext(won) {
   var d = S.d, o = G.lastOpts, ch = o && o.story >= 0 ? D.STORY[won ? d.story.done : o.story] : null, id;
   if (ch) return ch.map;
   if (d.matches === 0) return 'court';
+  if (d.way === 'crossing') { o = S.run(); if (o) return Crossing.mapOf(o); }
   do { id = M.pick(D.MAP_IDS); } while (id === G.lastMap && D.MAP_IDS.length > 1);
   return id;
 }
@@ -29019,10 +31487,12 @@ function guessNext(won) {
 
 /**
  * opts: none for the mode picked in the lobby, { arcade: true } for today's Arcade twist,
- * { story: n } for chapter n of the Ascent, { again: true } to replay whatever was played last.
+ * { story: n } for chapter n of the Ascent, { again: true } to replay whatever was played last, { run: run } for the next court of
+ * the Crossing.
  */
 G.startMatch = function (opts) {
   if (G.state !== 'menu') return;
+  if (opts && opts.run) { G.lastOpts = null; travel(opts.run); return; }
   var d = S.d, map, mode = d.mode, ranked = d.ranked, mut = '', story = null;
   if (opts && opts.again) opts = G.lastOpts;
   G.lastOpts = opts || null;
@@ -29043,10 +31513,36 @@ G.startMatch = function (opts) {
   if (Audio.space) Audio.space(map);                      // the sounds of the court unpack behind the loading screen
 };
 
+/** On to the court in which the run goes on. */
+function travel(run) {
+  var map = Crossing.mapOf(run);
+  G.lastMap = map;
+  G.pending = {
+    mode: 'crossing', ranked: false, map: map, mut: '', story: null, run: run,
+    roster: Match.makeRoster(S.d, 'crossing', false, { run: run }), settings: S.d.settings, firstMatch: false
+  };
+  G.state = 'load'; G.loadT = 0;
+  if (Audio.space) Audio.space(map);
+}
+
+/** A court of the Crossing is left behind: on to the next one, back to the lobby with the run in the bag, or the end of the road. */
+function endStage(res) {
+  var k = res.crossing, out = S.applyCrossing(res);
+  if (settingsQuality() === -1 && G.goal !== G.step) { applyQuality(G.goal); G.qSince = 0; }
+  G.ups = (k.run === G.upsOf ? G.ups : []).concat(out.ups); G.upsOf = k.run;
+  G.menuT = 0; G.retryAt = 0;
+  if (k.next) { travel(k.run); G.loadT = 0.3; return; }        // no menu in between: the loading picture stands at once
+  G.nextMap = guessNext(k.won);
+  G.state = 'menu'; G.fade = 1;
+  if (k.over) G.screens.showRun(res, out, G.ups); else { G.screens.enter('lobby'); G.screens.pushLevelUps(G.ups); }
+  G.ups = []; G.upsOf = null;
+}
+
 function endMatch() {
   var m = G.match, res = m.result;
   G.match = null;
   m.dispose();
+  if (res.crossing) { endStage(res); return; }
   var out = S.applyMatch(res);
   if (settingsQuality() === -1) {
     if (G.goal !== G.step) { applyQuality(G.goal); G.qSince = 0; }
@@ -29259,7 +31755,7 @@ function boot() {
 
 boot();
 
-}, {"./js/platform":"js/platform.js","./js/math":"js/math.js","./js/data":"js/data.js","./js/save":"js/save.js","./js/i18n":"js/i18n.js","./js/renderer":"js/renderer.js","./js/scene":"js/scene.js","./js/ui":"js/ui.js","./js/fx":"js/fx.js","./js/audio":"js/audio.js","./js/assets":"js/assets.js","./js/match":"js/match.js","./js/screens":"js/screens.js","./js/splash":"js/splash.js","./js/loader":"js/loader.js"}];
+}, {"./js/platform":"js/platform.js","./js/math":"js/math.js","./js/data":"js/data.js","./js/save":"js/save.js","./js/i18n":"js/i18n.js","./js/renderer":"js/renderer.js","./js/scene":"js/scene.js","./js/ui":"js/ui.js","./js/fx":"js/fx.js","./js/audio":"js/audio.js","./js/assets":"js/assets.js","./js/match":"js/match.js","./js/screens":"js/screens.js","./js/splash":"js/splash.js","./js/loader":"js/loader.js","./js/crossing":"js/crossing.js"}];
 if (typeof window !== "undefined") window.__req = load;   // preview only: used by automated tests
 load("game.js");
 })();

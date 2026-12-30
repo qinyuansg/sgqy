@@ -474,7 +474,7 @@ View.prototype._clock = function (dt, p) {
   // loading keeps the time of the simulation, whatever interrupts it: until it goes on, the weapon stays as it was left
   if (this.outT > 0) this.loading = false;
   else if (p.reloading && L) {
-    if (!this.loading) this.loadLen = Math.max(p.reloadT, p.cur().def.reload * ((this.m && this.m.reloadK) || 1), 0.05);
+    if (!this.loading) this.loadLen = Math.max(p.reloadT, p.cur().def.reload * ((this.m && this.m.reloadK) || 1) / (p.loadK || 1), 0.05);
     this.loading = true;
     this.loadT = clamp01(1 - p.reloadT / this.loadLen) * L.T;
   } else {

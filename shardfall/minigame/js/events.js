@@ -208,8 +208,9 @@ module.exports = function (Match) {
     fx.light(b.x, b.y, b.z, 6, [1, 0.8, 0.45], 1.1, 0.4);
     if (shot) Audio.play3d('hit_paper', b.x, b.y, b.z, 1.2);
     if (this.phase !== 'live') return;
-    a.overT = O.time;
-    a.hp = Math.min(D.MAX_HP, a.hp + O.heal);
+    if (this.trek) this.trek.crane(a);
+    a.overT = Math.max(a.overT, O.time);
+    a.hp = Math.min(a.maxHp, a.hp + O.heal);
     if (a === this.player) {
       this.shardsTaken++;
       Audio.play('crane_get', 0.9);
@@ -379,7 +380,7 @@ module.exports = function (Match) {
     var fx = this.r.screenFx, p = this.player, h = this.hud, t = fx.tint;
     var play = this.phase === 'live' || this.phase === 'countdown' || this.phase === 'roundEnd';
     var hurt = play ? Math.min(1, h.hurtA * 1.4) : 0;
-    var low = (play && p.alive && p.hp < 50) ? 1 - p.hp / 50 : 0;
+    var low = (play && p.alive && p.hp < p.maxHp / 3) ? 1 - p.hp / (p.maxHp / 3) : 0;
     fx.chroma = Math.min(1, hurt * 0.5 + this.view.shake * 0.3);
     fx.desat = (play && !p.alive) ? 0.7 : low * 0.4;
     // staggered by a Soul Bell: the edges of the view swim

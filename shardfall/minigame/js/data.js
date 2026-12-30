@@ -155,6 +155,7 @@ var MODE_IDS = ['duel', 'doubles', 'trios'];
 // special playlists (not part of the ranked rotation)
 MODES.arcade = { name: "Today's Twist", tag: '2v2', team: 2, target: 3, special: true };
 MODES.story = { name: 'The Letter of Eight Folds', tag: '1v1', team: 1, target: 3, special: true };
+MODES.crossing = { name: 'The Crossing', tag: '', team: 1, target: 99, special: true };
 
 /**
  * Honours: feats that pay bonus XP during a match. tier 1..3 picks the fanfare and the ink: black, cinnabar, gold.

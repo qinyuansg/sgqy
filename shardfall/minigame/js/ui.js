@@ -591,13 +591,7 @@ UI.prototype.brush = function (name, x, y, w, h, col, a, c2) {
 /** Dividing rule with a folded lozenge in the middle, centred on cx. */
 UI.prototype.rule = function (cx, y, w, col, a) {
   if (a === undefined) a = 1;
-  if (!this.inkOn) { this.fade(cx - w / 2, y - 0.4, w / 2, 0.8, col, 0, a); this.fade(cx, y - 0.4, w / 2, 0.8, col, a, 0); return; }
-  var r = INK.r.hair, m = 34, k = 0.5, hw = m * k / 2, hh = r[3] * k / 2, side = (r[2] - m) / 2;
-  var v0 = r[1] / AH, v1 = (r[1] + r[3]) / AH, u0 = r[0] / AW, u1 = (r[0] + side) / AW, u2 = (r[0] + side + m) / AW, u3 = (r[0] + r[2]) / AW;
-  this._setTex(this.atlasTex);
-  this._q(cx - w / 2, y - hh, cx - hw, y - hh, cx - hw, y + hh, cx - w / 2, y + hh, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u0, v0, u1, v1);
-  this._q(cx - hw, y - hh, cx + hw, y - hh, cx + hw, y + hh, cx - hw, y + hh, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u1, v0, u2, v1);
-  this._q(cx + hw, y - hh, cx + w / 2, y - hh, cx + w / 2, y + hh, cx + hw, y + hh, 0, 0, 1, 1, 0, 0, 1, 0, col, a, col, a, u2, v0, u3, v1);
+  this.fade(cx - w / 2, y - 0.4, w / 2, 0.8, col, 0, a * 0.8); this.fade(cx, y - 0.4, w / 2, 0.8, col, a * 0.8, 0);
 };
 
 /** Thin gilt frame just inside a rectangle, with folded corners. */
@@ -940,46 +934,53 @@ UI.prototype._press = function (x, y, w, h, tight, snd) {
 /* --------------------------------------------------------------- widgets */
 
 var COL = {
-  // on paper
-  paper: 0xf0dfc2, paper2: 0xe2cba6, ink: 0x241a13, soft: 0x5d4836, faint: 0x8d745a, line: 0x8a6a45,
-  red: 0xa92b1d, redHi: 0xc64330, redLo: 0x7d1d14, gold: 0xa87b2e, green: 0x4a6b4c, blue: 0x35507c,
+  // on stone: bone for what is said, sand for what is said quietly. `ink` is the colour of the letters, whatever they stand on
+  paper: 0x1f1813, paper2: 0x130f0c, ink: 0xf2e8d6, soft: 0xb7a78d, faint: 0x80715c, line: 0xb9a582,
+  red: 0xd2492f, redHi: 0xe25c3e, redLo: 0x8e2a1a, gold: 0xd9b06a, green: 0xa9b98a, blue: 0xb7a78d,
   // on dark ground
-  night: 0x15172a, dusk: 0x262238, text: 0xf8eedb, dim: 0xcdbd9f, mute: 0x9b8b72, leaf: 0xe3bf72, leaf2: 0xb98a3a, jade: 0x9fcfb4, rose: 0xf08a72,
-  // sides: celadon with you, vermilion against you
-  ally: 0x9ad8c6, enemy: 0xff7a5c
+  night: 0x100c0a, dusk: 0x1c1511, text: 0xf5ecdb, dim: 0xc4b498, mute: 0x8f8069, leaf: 0xdcb878, leaf2: 0xa98d5c, jade: 0xb9c79b, rose: 0xe98a6c,
+  // sides: bone with you, cinnabar against you
+  ally: 0xe9dcbc, enemy: 0xff7350
 };
 UI.COL = COL;
-var SHADOW = { r: 5, a: 0.34, soft: 7 };
+var SHADOW = { r: 2, a: 0.30, soft: 10 }, EDGE = { a: 0.30, a2: 0 }, SLAB = { a: 0.80, a2: 0.66, c2: 0x0f0b09, r: 1 };
 
-/** A sheet of paper. o: { a, col, c2, frame: false for none, gold: frame colour, corner, shadow: false, deckle } */
+/**
+ * A slab: dark warm stone that lets the picture through a little; light falls on its upper edge from the left and is gone
+ * before it reaches the other side. o: { a: how solid, col, c2, frame: false = no light on the edge, shadow: false }
+ */
 UI.prototype.sheet = function (x, y, w, h, o) {
   o = o || NONE;
-  if (o.shadow !== false) this.rect(x - 2, y + 3, w + 4, h + 3, 0x0b0705, SHADOW);
-  this.fibre(x, y, w, h, o.col === undefined ? COL.paper : o.col, { a: o.a, c2: o.c2 === undefined ? COL.paper2 : o.c2, deckle: o.deckle === undefined ? 2.4 : o.deckle, r: 1.5 });
-  if (o.frame !== false) this.frame(x, y, w, h, o.gold === undefined ? COL.leaf2 : o.gold, 0.8, 5, o.corner);
+  var a = o.a === undefined ? 1 : o.a;
+  if (o.shadow !== false) this.rect(x, y + 4, w, h, 0x050302, SHADOW);
+  SLAB.a = 0.84 * a; SLAB.a2 = 0.72 * a; SLAB.c2 = o.c2 === undefined ? COL.paper2 : o.c2;
+  this.rect(x, y, w, h, o.col === undefined ? COL.paper : o.col, SLAB);
+  if (o.frame !== false) { this.fade(x, y, w, 0.9, 0xf3dfba, 0.55 * a, 0.05 * a); this.fade(x, y + 0.9, w * 0.6, Math.min(26, h * 0.4), 0xf3dfba, 0.035 * a, 0); }
 };
 
-/** A small slip of paper for list rows and cards. o: { sel, dim, a, col, held: a finger rests on it } */
+/** One row or card of a list: hardly more than a breath on the stone; the chosen one is lit and carries a line of cinnabar. o: { sel, dim, a, col, held } */
 UI.prototype.slip = function (x, y, w, h, o) {
   o = o || NONE;
-  var sel = !!o.sel;
-  this.rect(x + 0.5, y + 1.6, w, h, 0x1a0f08, { r: 2, a: o.dim ? 0.12 : 0.26, soft: 2.2 });
-  this.fibre(x, y, w, h, o.col !== undefined ? o.col : (sel ? 0xfbefd8 : (o.dim ? 0xd6c19c : 0xf0dfc1)), { a: o.a === undefined ? (o.dim ? 0.72 : 1) : o.a, c2: o.c2, deckle: 1.1, r: 1.5 });
-  if (o.held) this.rect(x, y, w, h, 0x8a6a45, FELT);
-  if (sel) this.rect(x + 1, y + 1, w - 2, h - 2, COL.red, { stroke: 1.3, a: 0.95, r: 1.5 });
+  var sel = !!o.sel, a = o.a === undefined ? 1 : o.a;
+  if (o.col !== undefined) this.rect(x, y, w, h, o.col, { a: a, r: 1 });
+  else this.rect(x, y, w, h, 0xf0dcb8, { a: (sel ? 0.15 : (o.dim ? 0.025 : 0.06)) * a, a2: (sel ? 0.07 : (o.dim ? 0.02 : 0.04)) * a, r: 1 });
+  if (o.held) this.rect(x, y, w, h, 0xf0dcb8, FELT);
+  this.fade(x, y + h - 0.7, w, 0.7, 0xe8d3a8, (o.dim ? 0.10 : 0.24) * a, 0.03 * a);
+  if (sel) this.rect(x, y, 2.4, h, COL.red, { a: a });
 };
 
 /** Dark translucent wash for text over the 3D view. */
 UI.prototype.ink = function (x, y, w, h, a, o) {
-  this.fibre(x, y, w, h, o && o.col !== undefined ? o.col : 0x17110e, { a: a === undefined ? 0.5 : a, soft: o && o.soft !== undefined ? o.soft : 3, deckle: 4, r: o && o.r !== undefined ? o.r : 4 });
+  this.rect(x, y, w, h, o && o.col !== undefined ? o.col : 0x120d0a, { a: a === undefined ? 0.5 : a, soft: o && o.soft !== undefined ? o.soft : 6, r: o && o.r !== undefined ? o.r : 4 });
 };
 
-/** General panel: dark lacquer with a gold hairline. */
+/** General panel: the slab again, thinner. */
 UI.prototype.panel = function (x, y, w, h, o) {
   o = o || NONE;
-  if (o.shadow !== false) this.rect(x - 2, y + 2, w + 4, h + 3, 0x050305, SHADOW);
-  this.fibre(x, y, w, h, o.col === undefined ? 0x2a2027 : o.col, { a: o.a === undefined ? 0.9 : o.a, c2: o.c2 === undefined ? 0x1b151c : o.c2, deckle: 0.8, r: o.r === undefined ? 3 : o.r });
-  this.rect(x + 3, y + 3, w - 6, h - 6, o.line === undefined ? COL.leaf2 : o.line, { stroke: 0.7, a: o.la === undefined ? 0.55 : o.la, r: 2 });
+  var a = o.a === undefined ? 0.9 : o.a;
+  if (o.shadow !== false) this.rect(x, y + 4, w, h, 0x050302, SHADOW);
+  this.rect(x, y, w, h, o.col === undefined ? 0x1a1410 : o.col, { a: a * 0.86, c2: o.c2 === undefined ? 0x0f0b09 : o.c2, a2: a * 0.72, r: 1 });
+  this.fade(x, y, w, 0.9, 0xf3dfba, 0.4 * (o.la === undefined ? 1 : o.la), 0.04);
 };
 
 /** In English the stamps that say something carry a picture: received, new, a fold, mine. */
@@ -1017,21 +1018,21 @@ UI.prototype.label = function (str, icon, cx, cy, size, col, st, maxW, a, icol, 
 UI.prototype.button = function (x, y, w, h, o) {
   o = o || NONE;
   var dis = !!o.dis, held = !dis && this._down(x, y, w, h, o.tight), kind = o.kind || 'red';
-  var col = kind === 'gold' ? 0xd2a24a : (kind === 'ink' ? 0x3a2c25 : COL.red), c2 = kind === 'gold' ? 0xb07f30 : (kind === 'ink' ? 0x241a16 : 0x8d2217);
-  var tcol = kind === 'gold' ? 0x2a1a0c : 0xfcefd9;
-  if (o.col !== undefined) { col = o.col; c2 = this._shade(col, 0.78); }
+  var col = kind === 'gold' ? 0xcfa964 : (kind === 'ink' ? 0x33281f : 0xb93c25), c2 = kind === 'gold' ? 0xa98144 : (kind === 'ink' ? 0x1f1812 : 0x8a2716);
+  var tcol = kind === 'gold' ? 0x1d130a : 0xfdf3e2;
+  if (o.col !== undefined) { col = o.col; c2 = this._shade(col, 0.72); }
   if (o.tcol !== undefined) tcol = o.tcol;
-  if (dis) { col = 0x9c8b74; c2 = 0x8b7a64; tcol = 0xe9dcc4; }
-  if (held) { col = this._shade(col, 0.82); c2 = this._shade(c2, 0.82); }
-  var a = o.a === undefined ? 1 : o.a, d = held ? 1 : 0, ox = Math.min(7, h * 0.13), oy = h * 0.13;
-  var cx = x + w / 2, cy = y + h / 2 + d;
-  // the stroke overshoots the touch area a little, as a real one would
-  if (!dis) this.brush(w > h * 5 ? 'plate' : 'block', x - ox + 1, y - oy + 2.2 + d, w + ox * 2, h + oy * 2, 0x1c0b06, 0.30 * a);
-  this.brush(w > h * 5 ? 'plate' : 'block', x - ox, y - oy + d, w + ox * 2, h + oy * 2, col, (dis ? 0.75 : 1) * a, c2);
-  var size = o.size || Math.min(19, h * 0.42), st = o.st === undefined ? 2 : o.st;
-  if (o.label) this.label(o.label, o.icon, cx, cy - (o.sub ? size * 0.42 : 0), size, tcol, st, w - 18, a, undefined, o.ls);
+  if (dis) { col = 0x4a3f34; c2 = 0x352c24; tcol = 0xb0a18a; }
+  if (held) { col = this._shade(col, 0.8); c2 = this._shade(c2, 0.8); }
+  var a = o.a === undefined ? 1 : o.a, d = held ? 0.7 : 0, cx = x + w / 2, cy = y + h / 2 + d;
+  // a block of cinnabar stone: light on the upper edge, a warm glow below
+  if (!dis && kind === 'red') this.rect(x + 6, y + 5, w - 12, h, 0xc8462a, { a: 0.22 * a, soft: 12, r: 6 });
+  this.rect(x, y + d, w, h, col, { a: (dis ? 0.7 : 0.97) * a, c2: c2, r: 1 });
+  this.fade(x, y + d, w, 1, 0xffe3c0, (dis ? 0.2 : 0.75) * a, 0.08 * a);
+  var size = o.size || Math.min(18, h * 0.4), st = o.st === undefined ? 2 : o.st, ls = o.ls === undefined ? (o.label && /[\u4e00-\u9fff]/.test(o.label) ? size * 0.16 : 0.4) : o.ls;
+  if (o.label) this.label(o.label, o.icon, cx, cy - (o.sub ? size * 0.42 : 0), size, tcol, st, w - 18, a, undefined, ls);
   else if (o.icon) this.icon(o.icon, cx, cy, o.isz || Math.min(w, h) * 0.5, tcol, a);
-  if (o.sub) this.text(o.sub, cx, cy + size * 0.68, Math.max(9, size * 0.54), tcol, { al: 'c', st: 1, a: 0.86 * a, maxW: w - 18 });
+  if (o.sub) this.text(o.sub, cx, cy + size * 0.72, Math.max(9, size * 0.52), tcol, { al: 'c', st: 1, a: 0.8 * a, maxW: w - 18 });
   if (o.badge) this.badge(x + w - 3, y + 3, o.badge);
   return !dis && this._press(x, y, w, h, o.tight, o.snd);
 };
@@ -1042,12 +1043,11 @@ UI.prototype.button = function (x, y, w, h, o) {
 UI.prototype.ghost = function (x, y, w, h, o) {
   o = o || NONE;
   var held = !o.dis && this._down(x, y, w, h, o.tight), dk = !!o.dk, sel = !!o.sel, a = (o.a === undefined ? 1 : o.a) * (o.dis ? 0.45 : 1);
-  var tcol = o.tcol !== undefined ? o.tcol : (sel ? 0xfcefd9 : (dk ? COL.text : COL.ink)), size = o.size || Math.min(14, h * 0.38), st = o.st === undefined ? 1 : o.st;
-  if (sel) this.brush(w > h * 5 ? 'plate' : 'block', x - 3, y - h * 0.09, w + 6, h * 1.18, dk ? (held ? COL.redLo : COL.red) : (held ? 0x5a4434 : 0x3a2a20), 0.96 * a);
+  var tcol = o.tcol !== undefined ? o.tcol : (sel ? 0xfdf3e2 : COL.text), size = o.size || Math.min(14, h * 0.38), st = o.st === undefined ? 1 : o.st;
+  if (sel) { this.rect(x, y, w, h, 0xf0dcb8, { a: (held ? 0.10 : 0.17) * a, r: 1 }); this.rect(x, y + h - 2, w, 2, COL.red, { a: a }); }
   else {
-    if (dk) this.fibre(x, y, w, h, held ? 0x4a3a3a : 0x1d161b, { a: 0.62 * a, deckle: 0.8, r: 2 });
-    else if (held) this.fibre(x, y, w, h, 0xcfb58b, { a: 0.8 * a, deckle: 0.8, r: 2 });
-    this.rect(x + 0.5, y + 0.5, w - 1, h - 1, dk ? COL.leaf2 : COL.line, { stroke: 0.9, a: (dk ? 0.75 : 0.8) * a, r: 2 });
+    this.rect(x, y, w, h, held ? 0x4a3a2c : 0x16100c, { a: (dk ? 0.5 : 0.28) * a, r: 1 });
+    this.rect(x + 0.4, y + 0.4, w - 0.8, h - 0.8, 0xe8d3a8, { stroke: 0.8, a: (held ? 0.6 : 0.30) * a, r: 1 });
   }
   var cx = x + w / 2, cy = y + h / 2 + (held ? 0.7 : 0);
   if (o.label) this.label(o.label, o.icon, cx, cy, size, tcol, st, w - 12, a, o.icol, o.ls);
@@ -1072,7 +1072,7 @@ UI.prototype.tab = function (x, y, w, h, label, sel, o) {
   var held = this.held(x, y, w, h), size = o.size || 14, dk = !!o.dk, cx = x + w / 2, cy = y + h / 2 - 1;
   var col = sel ? (dk ? COL.text : COL.ink) : (dk ? COL.dim : COL.soft);
   var tw = Math.min(w - 8, this.measure(label, size, o.st === undefined ? 2 : o.st) + (o.icon ? size * 1.72 : 0));
-  if (sel) this.brush('line', cx - tw / 2 - 5, cy + size * 0.62, tw + 14, 6.5, dk ? COL.redHi : COL.red, 0.95);
+  if (sel) this.rect(cx - tw / 2, cy + size * 0.95, tw, 2, COL.red);
   this.label(label, o.icon, cx, cy, size, held ? COL.redHi : col, o.st === undefined ? 2 : o.st, w - 8, sel ? 1 : 0.92);
   if (o.badge) this.badge(cx + tw / 2 + 7, cy - size * 0.55, o.badge);
   return this._press(x, y, w, h, true, o.snd);
@@ -1089,9 +1089,8 @@ UI.prototype.ageBadge = function (x, y, label, a) {
 
 /** Wax drop with a count (or true for a plain dot). */
 UI.prototype.badge = function (x, y, n) {
-  this.circle(x, y + 0.7, 7.6, 0x1c0b06, 0.4, 0, 1.4);
-  this.circle(x, y, 7.4, COL.redHi, 1);
-  this.circle(x, y, 7.4, 0xf9e3bb, 0.85, 0.9);
+  if (n === true) { this.circle(x, y, 3.6, COL.redHi, 1); return; }
+  this.circle(x, y, 7, COL.red, 1);
   if (n !== true) this.text(n > 9 ? '9+' : String(n), x, y, 9.5, 0xfff4e0, { al: 'c' });
 };
 
@@ -1099,20 +1098,20 @@ UI.prototype.badge = function (x, y, n) {
 UI.prototype.bar = function (x, y, w, h, t, col, o) {
   o = o || NONE;
   t = M.clamp01(t);
-  var dk = !!o.dk, over = h * 0.42;
-  this.rect(x, y, w, h, dk ? 0xe6d3b0 : 0x9c7d57, { r: h * 0.3, a: o.bga === undefined ? (dk ? 0.24 : 0.32) : o.bga });
-  if (o.lag > t) this.brush('plate', x - over, y - over, w * M.clamp01(o.lag) + over * 2, h + over * 2, o.lagc === undefined ? col : o.lagc, 0.4);
-  if (t > 0.004) this.brush(w * t > h * 7 ? 'stroke' : 'plate', x - over, y - over, Math.max(h * 0.9, w * t) + over * 2, h + over * 2, col, o.a === undefined ? 1 : o.a, o.c2);
+  // a hairline of light; what is done lies on it in full strength
+  var th = Math.max(2, Math.min(3.4, h * 0.5)), my = y + h / 2 - th / 2;
+  this.rect(x, my, w, th, 0xf0dcb8, { a: o.bga === undefined ? 0.17 : o.bga });
+  if (o.lag > t) this.rect(x, my, w * M.clamp01(o.lag), th, o.lagc === undefined ? col : o.lagc, { a: 0.45 });
+  if (t > 0.004) { this.rect(x, my, Math.max(2, w * t), th, col, { a: o.a === undefined ? 1 : o.a, c2: o.c2 }); this.rect(x + Math.max(2, w * t) - 1.2, my - 1.4, 1.6, th + 2.8, 0xfff0d4, { a: 0.85 * (o.a === undefined ? 1 : o.a) }); }
 };
 
 /** On/off slot, 44 x 22. Returns the new value. Under the finger the knob gives way a little. */
 UI.prototype.toggle = function (x, y, on, dk) {
   var w = 44, h = 22, held = this.held(x - 10, y - 11, w + 20, h + 22), kx = on ? x + w - (held ? 15 : 11) : x + (held ? 15 : 11);
-  this.rect(x, y, w, h, on ? 0x7a2a1c : (dk ? 0x0f0b0d : 0xb79b74), { r: 11, a: on ? 0.95 : 0.6 });
-  this.rect(x, y, w, h, dk ? COL.leaf2 : COL.line, { r: 11, a: 0.85, stroke: 0.9 });
-  this.circle(kx, y + 11.8, 8.4, 0x1c0b06, 0.35, 0, 1.4);
-  this.circle(kx, y + 11, 8.2, on ? 0xf6e2bc : 0xf2e3c8, 1);
-  if (on) this.icon('check', kx, y + 11, 9, COL.red);
+  this.rect(x, y + 5, w, 12, on ? 0xb93c25 : 0x0c0806, { r: 6, a: on ? 0.95 : 0.6 });
+  this.rect(x + 0.4, y + 5.4, w - 0.8, 11.2, 0xe8d3a8, { r: 5.6, a: on ? 0.25 : 0.4, stroke: 0.8 });
+  this.circle(kx, y + 11.8, 9, 0x050302, 0.45, 0, 2);
+  this.circle(kx, y + 11, 8.4, on ? 0xfdf0da : 0xb9a88c, 1);
   if (this.tapped(x - 10, y - 11, w + 20, h + 22)) { if (this.onClick) this.onClick('tap'); return !on; }
   return on;
 };
@@ -1124,12 +1123,11 @@ UI.prototype.slider = function (id, x, y, w, v, dk) {
     v = M.clamp01((p.x - x) / w); r = 10;
     p.moved = 99; // not a tap
   }
-  this.rect(x, y + 10, w, 2, dk ? COL.leaf2 : COL.line, { r: 1, a: 0.75 });
-  this.brush('plate', x - 3, y + 6.5, Math.max(8, w * v) + 6, 9, COL.red, 1);
-  this.circle(x + w * v, y + 12, r + 0.6, 0x1c0b06, 0.4, 0, 2);
-  this.circle(x + w * v, y + 11, r, COL.red, 1);
-  this.circle(x + w * v, y + 11, r, 0xf2d08a, 0.9, 1);
-  this.circle(x + w * v - 2, y + 9, 2.4, 0xffd9c2, 0.5);
+  this.rect(x, y + 10, w, 2, 0xe8d3a8, { a: 0.28 });
+  this.rect(x, y + 10, w * v, 2, COL.red);
+  this.circle(x + w * v, y + 12, r + 0.6, 0x050302, 0.45, 0, 2);
+  this.circle(x + w * v, y + 11, r, 0xfdf0da, 1);
+  this.circle(x + w * v, y + 11, 2.6, COL.red, 1);
   return v;
 };
 

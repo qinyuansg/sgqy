@@ -424,13 +424,16 @@ ActorView.prototype.draw = function (r, time, opts) {
     hang(k, r); this._dye(k);
     f = 1 - (a.spawnT || 0) / UNFOLD;
     B.fold = f > 0 ? f * f * (3 - 2 * f) : 0;
+    if (a.folded) B.fold = Math.max(B.fold, 0.035 + 0.02 * Math.sin(time * 9 + B.seed * 5) + 0.012 * Math.sin(time * 21 + B.seed));       // a soldier of paper is never quite still
+    if (a.veilT > 0) B.fold = Math.max(B.fold, 0.55 * Math.min(1, a.veilT * 3));
     B.flash = a.hitFlash > 0 ? Math.min(0.1, a.hitFlash) : 0;                              // more would turn a dark robe white
-    s = this.stage ? RIM.none : (a.friendly ? RIM.friend : RIM.foe); i = lift(r); edge(B, s, i); edge(W, s, i);
+    s = this.stage ? RIM.none : (a.friendly ? RIM.friend : (a.folded ? RIM.paper : RIM.foe)); i = lift(r); edge(B, s, i); edge(W, s, i);
     B.shadow = W.shadow = this.sash.shadow = this.only ? 2 : shade(B.fold);
     e = a.overT > 0 ? Math.min(1, a.overT * 2) * (0.7 + 0.3 * Math.sin(time * 9)) * i : 0;         // the crane's gift: warm light in the cloth
     this.glow[0] = 0.16 * e; this.glow[1] = 0.095 * e; this.glow[2] = 0.025 * e; B.em = e > 0 ? this.glow : null;
     if (k.cloth.fresh && this.depth < OUT && this.depth > -8) k.cloth.update(1 / 60, k.anim.bones, k.I.y, floor, true, k.I);      // the picture has just cut to him
-    r.drawSkin(k.skin, k.anim.bones, B);
+    if (a.folded) { B.tint = B.metalTint = null; r.drawSkin(sheet(r, k.skin), k.anim.bones, B); }
+    else r.drawSkin(k.skin, k.anim.bones, B);
     this._tails(r, k, B);
     /* what the hands hold */
     W.fold = B.fold;
@@ -903,6 +906,11 @@ function remains(r, me) {
 
 /** The fighter was defeated. (dx, dz) = direction of the final hit, power 4..9. */
 ActorView.prototype.defeat = function (fx, dx, dz, power) {
+  if (this.a.folded) {                                       // nothing falls: the sheet is simply gone, and scraps are left of it
+    if (fx.scatter) fx.scatter(this.a.x, this.a.y, this.a.z, dx * power, dz * power); else fx.fold(this.a.x, this.a.y + 1, this.a.z, dx, dz, 26);
+    if (this.kit && this.kit.owner === this) this.kit.cloth.sleep();
+    return;
+  }
   var k = this.kit;
   this.ghost = null;
   if (!k || k.owner !== this || !k.fall || k.used < tick - 3) { this.a.shatter(fx, dx, dz, power); return; }

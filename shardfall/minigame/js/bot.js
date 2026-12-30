@@ -91,6 +91,7 @@ Bot.prototype._remember = function (o, err) {
 /** Is a body in the field of view and not hidden? The feet do not count. */
 Bot.prototype._sees = function (o, d) {
   var a = this.a, w = this.m.world, ey = a.eyeY();
+  if (d > this.m.sight || (o.veilT > 0 && d > 2.5)) return false;             // a sandstorm, a veil of sand
   if (d > 2 && Math.abs(M.angleDiff(a.yaw, M.yawTo(o.x - a.x, o.z - a.z))) > (o === this.body ? 1.35 : 1.05)) return false;
   o.spot(true, _at);
   if (w.clear(a.x, ey, a.z, _at[0], _at[1], _at[2])) return true;

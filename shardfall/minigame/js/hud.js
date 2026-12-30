@@ -15,7 +15,7 @@ var T = require('./i18n');
 
 var C = UI.COL;
 var STICK_R = 50;
-var WASH = 0x140f0e, WHITE = 0xfbf1de, GOLD = 0xf0cd80, HOT = 0xff8a66;
+var WASH = 0x0c0806, WHITE = 0xf8efdd, GOLD = 0xe6c283, HOT = 0xff7a55;
 var _p = [0, 0, 0];
 
 /** Text options: alignment, style, outline, alpha, scale, letter spacing, greatest width. The object is shared. */
@@ -26,7 +26,7 @@ function tx(al, st, ol, a, sc, ls, maxW) {
 }
 var OL = { ol: 0.5 };                 // icons over the 3D view
 var _w = { r: 9, soft: 5, a: 1 };     // plain dark wash
-var _a = { a: 1 }, LINE = { a: 0.6, r: 1 }, BED = { a: 0.4, r: 2 };      // a tint over the whole view; the ground of the two health lines
+var _a = { a: 1 }, LINE = { a: 0.6, r: 1 };      // a tint over the whole view; the ground of the two health lines
 
 var ICON_OF = { frag: 'orb', stun: 'bell', medi: 'gourd', dash: 'echo' };
 
@@ -155,6 +155,7 @@ HUD.prototype.readInput = function (dt) {
   var cine = m.phase === 'intro' || m.phase === 'victory';
   var W = ui.W, H = ui.H;
 
+  if (m.phase === 'camp') { inp.mx = inp.my = 0; inp.fire = inp.ads = inp.crouch = false; return; }        // the slabs listen for themselves, see hud_run.js
   if (!m.paused) {
     for (i = 0; i < ev.length; i++) {
       e = ev[i];
@@ -333,6 +334,7 @@ HUD.prototype.update = function (dt) {
   if (this.death) this.death.t += dt;
   if (this.victory) this.victory.t += dt;
   for (var k in this.pressT) if (this.pressT[k] > 0) this.pressT[k] -= dt;
+  if (m.trek) this._runUpdate(dt);
   this.hpShown = M.damp(this.hpShown, p.hp, 14, dt);
   this.hpLag = p.hp > this.hpLag ? p.hp : M.damp(this.hpLag, p.hp, 2.2, dt);
   if (p.wade > 0.12 && p.alive) this.wadeT += dt; else this.wadeT = 0;
@@ -347,6 +349,9 @@ HUD.prototype.update = function (dt) {
 /* -------------------------------------------------------------------- draw */
 
 function teamCol(a) { return a.friendly ? C.ally : C.enemy; }
+/** Dark air behind a line of text in the middle of the picture; it has no edge anywhere. */
+function haze(ui, cx, y, w, h, a) { HAZE.a = a; HAZE.r = h / 2; ui.rect(cx - w / 2, y - h / 2, w, h, WASH, HAZE); }
+var HAZE = { a: 0.5, soft: 22, r: 16 };
 /** Soft dark ground under a readout. */
 function wash(ui, x, y, w, h, a) { _w.a = a; ui.rect(x, y, w, h, WASH, _w); }
 
@@ -368,21 +373,21 @@ HUD.prototype.draw = function () {
   }
   if (this.flashA > 0.01) { _a.a = Math.min(0.9, this.flashA); ui.rect(0, 0, W, H, this.flashCol, _a); }
 
+  if (phase === 'camp') { this._stopScreen(); this.hintR.w = 0; return; }
   if (fp && p.alive && phase !== 'countdown') this._crosshair(scoped, def);
   if (play) {
-    this._scoreboard();
+    if (m.trek) { this._runBoard(); this._runPointer(); } else this._scoreboard();
     this._events();
     if (p.alive) this._hurtArcs();
     this._feed();
     if (p.alive) { this._status(); if (!P.mouse.locked) this._controls(); }
-    else this._deathPanel();
+    else if (!m.trek) this._deathPanel();
     var pr = this.pauseR, px = pr.x + pr.w / 2, py = pr.y + pr.h / 2;
-    ui.circle(px, py, 17, WASH, 0.42, 0, 1); ui.circle(px, py, 16, GOLD, 0.55, 1);
-    ui.icon('pause', px, py, 16, WHITE, 0.95);
+    ui.icon('pause', px, py, 17, WHITE, 0.8, 0, OL);
   }
 
-  this._banners();
-  if (phase === 'intro') this._intro();
+  if (m.trek) this._runTitle(); else this._banners();
+  if (phase === 'intro') { if (m.trek) this._runIntro(); else this._intro(); }
   if (phase === 'victory') this._victory();
   this.hintR.w = 0;
   if (this.tut.step < 99 && phase === 'live' && p.alive && !m.paused) this._tutorial();
@@ -397,14 +402,16 @@ HUD.prototype._worldTags = function () {
     if (!a.alive || (a === p && m.fpView)) continue;
     var showEnemy = !a.friendly && a.lastHurtBy === p && a.lastHurtT < 2.5;
     // rivals in plain sight get a small marker, so friend and foe read at a glance on a phone
-    var mark = !a.friendly && !showEnemy && m.world.clear(cam.pos[0], cam.pos[1], cam.pos[2], a.x, a.y + a.h * 0.85, a.z);
-    if (!a.friendly && !showEnemy && !mark) continue;
+    var known = !a.friendly && a.markT > 0;               // a toll or a fold has given him away: his sign shows through walls
+    var mark = !a.friendly && !showEnemy && !known && m.world.clear(cam.pos[0], cam.pos[1], cam.pos[2], a.x, a.y + a.h * 0.85, a.z);
+    if (!a.friendly && !showEnemy && !mark && !known) continue;
     if (!a.friendly && this.tut.step < 99) this._standsIn(a);
     if (!cam.project(_p, a.x, a.y + a.h + 0.32, a.z)) continue;
     var x = _p[0] * W, y = _p[1] * H, k = M.clamp(9 / _p[2], 0.6, 1.1), col = teamCol(a);
     if (x < -40 || x > W + 40 || y < -20 || y > H + 20) continue;
     if (mark) { ui.icon('tri', x, y + 2 * k, 9 * k, col, 0.95, 0, OL); continue; }
-    var bw = 42 * k, f = a.hp / D.MAX_HP, dx = x - W / 2, dy = y - H / 2;
+    if (known && !showEnemy) { ui.icon('tri', x, y + 2 * k, 12 * k, HOT, 0.95 * M.clamp01(a.markT * 3), 0, OL); ui.circle(x, y + 2 * k, 9.5 * k, HOT, 0.6 * M.clamp01(a.markT * 3), 1); continue; }
+    var bw = 42 * k, f = a.hp / a.maxHp, dx = x - W / 2, dy = y - H / 2;
     if (a.friendly) ui.alpha = 0.25 + 0.75 * M.clamp01((Math.sqrt(dx * dx + dy * dy) - 18) / 30);      // a partner in the sights: keep them clear
     ui.rect(x - bw / 2 - 1, y - 2.6 * k, bw + 2, 4.4 * k, WASH, LINE);
     ui.rect(x - bw / 2, y - 1.7 * k, Math.max(1, bw * f), 2.6 * k, col);
@@ -492,7 +499,7 @@ HUD.prototype._crosshair = function (scoped, def) {
     ui.icon('climb', cx, cy, 24, WHITE, 0.9, 0, OL); ui.arc(cx, cy, 20, 2, 0, M.TAU * mt, GOLD, 0.9);
   } else if (p.drinkT > 0 || (p.reloading && def.reload)) {
     // both hands are busy: with the gourd or with the magazine
-    var tea = p.drinkT > 0, t = M.clamp01(1 - (tea ? p.drinkT / (p.util.def.drink || 1.2) : p.reloadT / def.reload));
+    var tea = p.drinkT > 0, t = M.clamp01(1 - (tea ? p.drinkT / (p.util.def.drink || 1.2) : p.reloadT * p.loadK / (def.reload * (m.reloadK || 1))));
     ui.arc(cx, cy, 24, 4, 0, M.TAU, 0x0c0807, 0.28);
     ui.arc(cx, cy, 24, 2, 0, M.TAU * t, GOLD, 0.95);
     ui.text(T(tea ? 'Drinking' : 'Reloading'), cx, cy + 39, 11, WHITE, tx('c', 1, 0.6, 0.9));
@@ -524,7 +531,7 @@ HUD.prototype._hurtArcs = function () {
 
 HUD.prototype._scoreboard = function () {
   var ui = this.ui, m = this.m, cx = ui.W / 2, y = 5, i, n = m.mode.target, na = m.teams.a.length, w = 118 + na * 34;
-  wash(ui, cx - w / 2, y, w, 35, 0.44);
+  ui.rect(cx - w / 2, y - 20, w, 52, WASH, BOARD);
   var sec = Math.max(0, Math.ceil(m.roundTime)), late = sec <= 10 && m.phase === 'live';
   if (sec !== this._sec) { this._sec = sec; this._clock = Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + (sec % 60); }
   ui.text(m.phase === 'countdown' ? '–:––' : this._clock, cx, y + 13, 16, late ? HOT : WHITE, tx('c', 2, 0.35));
@@ -542,7 +549,7 @@ HUD.prototype._scoreboard = function () {
     ui.icon(b.alive ? (b.courier || 'hart') : 'fold', cx + 67 + i * 17, y + 14, b.alive ? 18 : 14, b.alive ? C.enemy : WHITE, b.alive ? 1 : 0.4);
   }
 };
-var P1 = { a: 1 }, P0 = { a: 0.28 };
+var P1 = { a: 1 }, P0 = { a: 0.28 }, BOARD = { a: 0.40, soft: 22, r: 20 };
 
 /** How far down a list may reach at the left (-1) or right (1) edge: the buttons may lie on either side, and be large, and a hint may stand above them. */
 HUD.prototype._floor = function (side) {
@@ -568,8 +575,8 @@ HUD.prototype._events = function () {
     if (t < 0) continue;
     var label = T(d.name), tw = ui.measure(label, 13, 2) + 72, ox = (1 - M.easeOut(M.clamp01(t / 0.2))) * -40, k = M.clamp01(t / 0.18);
     ui.alpha = M.clamp01(t < 0.15 ? t / 0.15 : (t > 2.2 ? 1 - (t - 2.2) / 0.4 : 1));
-    wash(ui, mx + ox, y, tw, 24, 0.52);
-    ui.mark('sealr', mx + ox - 1 - (1 - k) * 5, y - 1 - (1 - k) * 5, 26 + (1 - k) * 10, 26 + (1 - k) * 10, d.tier > 2 ? 0xc08a2c : (d.tier > 1 ? C.red : 0x4a3a30), 1);
+    ui.fade(mx + ox, y, tw, 24, WASH, 0.5, 0);
+    if (d.tier > 1) ui.mark('sealr', mx + ox - 1 - (1 - k) * 5, y - 1 - (1 - k) * 5, 26 + (1 - k) * 10, 26 + (1 - k) * 10, d.tier > 2 ? 0xc08a2c : C.red, 1);
     ui.icon(d.icon, mx + ox + 12, y + 12, 15, 0xfbeed6);
     ui.text(label, mx + ox + 31, y + 12, 13, WHITE, tx('l', 2, 0.3));
     ui.text('+' + d.xp, mx + ox + tw - 8, y + 12, 11, GOLD, tx('r', 1, 0.3));
@@ -586,7 +593,7 @@ HUD.prototype._events = function () {
     else { title = T('Your partner has the crane'); sub = an.name; col = C.ally; }
     ui.alpha = M.clamp01((an.len - an.t) / 0.4) * M.clamp01(an.t / 0.12);
     var tw2 = ui.measure(title, 20, 2) + 40, bw = Math.max(220, tw2 + 60) * e;
-    ui.brush('plate', cx - bw / 2, ay - 19, bw, 38, WASH, 0.62);
+    haze(ui, cx, ay, bw, 34, 0.46);
     ui.icon('crane', cx - tw2 / 2 + 10, ay, 25, col);
     ui.text(title, cx + 15, ay, 20, col, tx('c', 2, 0.3, 1, 0, T.lang === 'zh' ? 2 : 0));
     if (sub) {
@@ -632,7 +639,7 @@ HUD.prototype._events = function () {
     var ok = M.clamp01(p.overT / D.OVERDRIVE.time);
     ui.icon('crane', sxx + 8, oy + 5, 19, GOLD, 1, 0, OL);
     ui.rect(sxx + 20, oy + 5, sw - 46, 1, GOLD, P0);
-    ui.brush('line', sxx + 18, oy + 0.5, (sw - 46) * ok + 4, 10, GOLD, 1, 0xd9822f);
+    ui.rect(sxx + 20, oy + 4, (sw - 46) * ok, 3, GOLD, P1);
     ui.text(p.overT.toFixed(1), sxx + sw, oy + 5, 13, GOLD, tx('r', 2, 0.55));
     oy -= 19;
   }
@@ -687,17 +694,19 @@ HUD.prototype._weaponSign = function (id, cx, cy, w, col, a) {
   else this.ui.icon(ICON_OF[id] || 'orb', cx, cy, w * 0.48, col, a);
 };
 
-/** Health, ammunition and the three weapon slips at the bottom centre. */
+/** Health, ammunition and the three weapons at the bottom centre: numbers and hairlines straight on the picture. */
 HUD.prototype._status = function () {
   var ui = this.ui, p = this.m.player, i, s0 = this.slotR[0], s2 = this.slotR[2], x0 = s0.x, x1 = s2.x + s2.w, y = s0.y - 17, r, sl, on;
   var hp = Math.max(0, this.hpShown), cur = p.cur(), col = hp > 75 ? WHITE : (hp > 40 ? GOLD : HOT);
-  wash(ui, x0 - 6, y - 11, x1 - x0 + 12, 24, 0.50);
+  wash(ui, x0 - 10, y - 8, x1 - x0 + 20, 60, 0.34);
   if (hp !== this._hpv) { this._hpv = hp; this._hps = String(Math.ceil(hp)); }
-  ui.text(this._hps, x0 + 28, y + 1, 18, col, tx('r', 2, 0.45));
-  var bx = x0 + 35, bw = x1 - bx - (cur.def.mag ? 56 : 30);
-  ui.rect(bx, y - 2.5, bw, 7, 0x0c0807, BED);
-  if (this.hpLag > hp + 0.5) ui.brush('plate', bx - 2, y - 5, (bw + 4) * M.clamp01(this.hpLag / D.MAX_HP), 12, 0x9a2c1c, 0.8);
-  if (hp > 0.5) ui.brush(hp > 60 ? 'stroke' : 'plate', bx - 3, y - 6, (bw + 6) * M.clamp01(hp / D.MAX_HP), 14, col, 1);
+  ui.text(this._hps, x0 + 30, y + 1, 20, col, tx('r', 2, 0.45));
+  var bx = x0 + 37, bw = x1 - bx - (cur.def.mag ? 58 : 30), full = p.maxHp || D.MAX_HP, shield = p.ward > 0 ? p.ward : 0;
+  ui.rect(bx, y, bw, 3, WHITE, HPBED);
+  if (this.hpLag > hp + 0.5) ui.rect(bx, y, bw * M.clamp01(this.hpLag / full), 3, HOT, LAG);
+  if (hp > 0.5) ui.rect(bx, y, bw * M.clamp01(hp / full), 3, col);
+  if (shield) ui.rect(bx, y - 3.6, Math.min(bw, bw * shield / full), 1.8, this.blockT > 0 ? WHITE : GOLD);
+  if (this.m.trek) for (i = 0; i < this.m.trek.run.refolds; i++) ui.icon('crane', bx + 6 + i * 13, y - 10, 12, GOLD, 0.95, 0, OL);
   if (cur.def.mag) {
     if (cur.ammo !== this._am) { this._am = cur.ammo; this._ams = String(cur.ammo); }
     var ms = this._mag === cur.def.mag ? this._mags : (this._mag = cur.def.mag, this._mags = '/ ' + cur.def.mag), mw = ui.measure(ms, 10.5, 1);
@@ -707,25 +716,24 @@ HUD.prototype._status = function () {
 
   for (i = 0; i < 3; i++) {
     r = this.slotR[i]; on = p.slot === i;
-    _w.a = on ? 0.62 : 0.48; ui.rect(r.x, r.y, r.w, r.h, this.pressT[SLOT[i]] > 0 ? 0x6a2a1c : WASH, _w);
-    ui.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, on ? GOLD : WHITE, on ? CARD1 : CARD0);
+    if (this.pressT[SLOT[i]] > 0) ui.rect(r.x, r.y, r.w, r.h, WHITE, CARD0);
+    ui.rect(r.x + 4, r.y + r.h - 2, r.w - 8, on ? 2 : 1, on ? C.redHi : WHITE, on ? P1 : P0);
   }
-  for (i = 0; i < 3; i++) { r = this.slotR[i]; Assets.drawIcon(ui, p.slots[i].id, r.x + 4, r.y + 3, r.w - 8, 0xffffff, p.slot === i ? 1 : 0.72); }
+  for (i = 0; i < 3; i++) { r = this.slotR[i]; Assets.drawIcon(ui, p.slots[i].id, r.x + 4, r.y + 3, r.w - 8, 0xffffff, p.slot === i ? 1 : 0.6); }
   for (i = 0; i < 3; i++) {
     r = this.slotR[i]; sl = p.slots[i]; on = p.slot === i;
     if (P.hasKeyboard) ui.text(KEYS[i], r.x + 6, r.y + 8, 9.5, on ? GOLD : C.dim, tx('l', 1, 0.5));
     if (sl.def.mag && !on) ui.text(String(sl.ammo), r.x + r.w - 5, r.y + r.h - 7, 10, sl.ammo === 0 ? HOT : SPARE, tx('r', 1, 0.6));
-    if (on) ui.brush('line', r.x + 5, r.y + r.h - 6, r.w - 8, 7, C.redHi, 1);
   }
 };
-var CARD1 = { a: 0.95, stroke: 1.2, r: 3 }, CARD0 = { a: 0.22, stroke: 0.9, r: 3 }, KEYS = ['1', '2', '3'], SLOT = ['slot0', 'slot1', 'slot2'], SPARE = 0xe9dcc2;
+var CARD0 = { a: 0.16, r: 2 }, HPBED = { a: 0.22 }, LAG = { a: 0.55 }, KEYS = ['1', '2', '3'], SLOT = ['slot0', 'slot1', 'slot2'], SPARE = 0xe9dcc2;
 
 /** Round control: ink wash, gold hairline, brush sign. */
 HUD.prototype._button = function (key, active) {
   var ui = this.ui, b = this.btn[key], down = this.pressT[key] > 0 || active, r = b.r * (down ? 0.95 : 1);
-  ui.circle(b.x, b.y, r, down ? 0x6a2a1c : WASH, down ? 0.62 : 0.42, 0, 1);
-  ui.circle(b.x, b.y, r - 0.5, down ? GOLD : WHITE, down ? 0.95 : 0.42, 1.1);
-  ui.icon(b.icon, b.x, b.y, b.r * 1.12, down ? 0xffe9bd : WHITE, 0.95, 0, OL);
+  ui.circle(b.x, b.y, r, down ? 0xb93c25 : WASH, down ? 0.55 : 0.26, 0, 1.5);
+  ui.circle(b.x, b.y, r - 0.5, WHITE, down ? 0.9 : 0.34, 0.9);
+  ui.icon(b.icon, b.x, b.y, b.r * 1.06, WHITE, 0.92, 0, OL);
 };
 
 HUD.prototype._controls = function () {
@@ -735,17 +743,16 @@ HUD.prototype._controls = function () {
     var full = st.dx * st.dx + st.dy * st.dy > STICK_R * STICK_R * 0.74;
     ui.circle(st.ox, st.oy, STICK_R + 6, WASH, 0.24, 0, 2);
     ui.circle(st.ox, st.oy, STICK_R + 5, WHITE, 0.42, 1.1);
-    ui.circle(st.ox + st.dx, st.oy + st.dy, 21, full ? 0xe7c072 : 0xe9dcc2, 0.62, 0, 1);
-    ui.circle(st.ox + st.dx, st.oy + st.dy, 20, WHITE, 0.85, 1.1);
+    ui.circle(st.ox + st.dx, st.oy + st.dy, 20, full ? 0xf3dcae : 0xe9dcc2, 0.8, 0, 1);
   } else {
     var hx = this.homeX, hy = this.homeY;
-    ui.circle(hx, hy, STICK_R, WASH, 0.16, 0, 2); ui.circle(hx, hy, STICK_R, WHITE, 0.26, 1.1);
-    ui.circle(hx, hy, 17, WHITE, 0.17, 0, 1);
+    ui.circle(hx, hy, STICK_R, WHITE, 0.2, 0.9);
+    ui.circle(hx, hy, 5, WHITE, 0.35, 0, 1);
   }
   // fire: the vermilion seal under the right thumb
   var f = this.btn.fire, fd = this.fireHeld || this.pressT.fire > 0, fr = f.r * (fd ? 0.95 : 1);
-  ui.circle(f.x, f.y, fr, fd ? 0xc23c26 : 0x7a2115, fd ? 0.78 : 0.58, 0, 1);
-  ui.circle(f.x, f.y, fr - 0.8, 0xffb99a, fd ? 1 : 0.8, 1.5); ui.circle(f.x, f.y, fr - 4.5, 0xffb99a, 0.32, 0.8);
+  ui.circle(f.x, f.y, fr, fd ? 0xd8482c : 0x9c2f1c, fd ? 0.86 : 0.6, 0, 1);
+  ui.circle(f.x, f.y, fr - 0.6, 0xffd9c0, fd ? 1 : 0.6, 1);
   ui.icon(def.kind === 'melee' ? 'blade' : 'fire', f.x, f.y, f.r * 1.026, WHITE, 1, 0, OL);
   this._button('jump', false);
   this._button('crouch', this.crouchOn || p.sliding);
@@ -799,5 +806,6 @@ HUD.sizeSlider = function (ui, settings, x, y, w) {
 };
 
 require('./hud2')(HUD);
+require('./hud_run')(HUD);
 
 module.exports = HUD;

@@ -57,10 +57,23 @@ function Actor(o) {
   this.hit = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, head: false, amount: 0, t: -99 };     // the last hit taken: flinching, falling
   this.bones = new Float32Array(POINTS);                  // see readBody()
   this.trail = this.util.def.kind === 'dash' ? new Float32Array(ECHO_N * ECHO_F) : null;    // the last 2.4 s of the owner's path
+  this.maxHp = o.maxHp || D.MAX_HP;
+  this.perk = null;                                       // folds of the Crossing, see perks.js
+  this.loadK = 1; this.airJumps = 0;                      // how fast he reloads; jumps he has in mid-air
+  this.pace0 = o.pace || 1; this.hitK = o.hitK || 0;      // his own speed and strength, 0 = ordinary
+  this.warden = !!o.warden;                               // stands stagger and sand better
   this.x = 0; this.y = 0; this.z = 0;
   this.reset(0, 0, 0, 0);
   this.twin = this.trail ? twin(this) : null;             // the paper double; actor.echo = twin while it is out
 }
+
+/** Another weapon in slot i. */
+Actor.prototype.arm = function (i, id, finish) {
+  var def = D.WEAPONS[id];
+  this.loadout[D.SLOTS[i]] = id; this.finishes[id] = finish || 'stock';
+  this.slots[i] = { id: id, def: def, ammo: def.mag || 0, rest: 0, mesh: Assets.weapon(id, this.finishes[id]) };
+  this.reloading = false; this.burstLeft = 0; this.meleeT = 0;
+};
 
 Actor.RAD = RAD;
 Actor.GRAV = GRAV;
@@ -78,13 +91,16 @@ Actor.prototype.reset = function (x, y, z, yaw) {
   this.airT = 0; this.jumpBuf = 0; this.leap = false;     // leap: left the ground by jumping, not by walking off an edge
   this.djumpT = 0;                                        // kept for the plain figure below: nobody jumps in mid-air
   this.overT = 0;
+  this.burnT = 0; this.burnC = 0; this.burnK = 0; this.burnBy = null; this.silt = 0; this.siltT = 0;     // fire and sand, see perks.js
+  this.ward = 0; this.wardMax = 0; this.wardBy = 'paper'; this.guardT = 0; this.veilT = 0; this.markT = 0;
+  this.paceK = this.pace0; this.handK = 1; this.airLeft = this.airJumps;
   this.crouching = false;
   this.sliding = false; this.slideT = 0; this.slideCd = 0;
   this.sprinting = false;
   this.mantle = null; this.pushT = 0;                     // { t, dur, y0, y1 } while climbing over a ledge
   this.wade = 0;                                          // water depth at the feet
   this.surf = 'stone'; this.ground = -1;                  // surface and index of the solid underfoot
-  this.hp = D.MAX_HP; this.alive = true;
+  this.hp = this.maxHp; this.alive = true;
   this.slot = 0;
   for (var i = 0; i < 3; i++) { this.slots[i].ammo = this.slots[i].def.mag || 0; this.slots[i].rest = 0; }
   this.util.cd = 0;
@@ -189,7 +205,7 @@ Actor.prototype._step = function (dt, w, game) {
   var inp = this.input, def = this.slots[this.slot].def, mx = inp.mx, mz = inp.mz, ml = Math.sqrt(mx * mx + mz * mz), g, k;
   if (this.mantle) { this._climb(dt, w, game); return; }
   if (ml > 0.001) { mx /= ml; mz /= ml; if (ml > 1) ml = 1; } else ml = 0;
-  var hs = Math.sqrt(this.vx * this.vx + this.vz * this.vz), sk = ((game && game.speedK) || 1) * (this.overT > 0 ? D.OVERDRIVE.speed : 1);
+  var hs = Math.sqrt(this.vx * this.vx + this.vz * this.vz), sk = ((game && game.speedK) || 1) * (this.overT > 0 ? D.OVERDRIVE.speed : 1) * this.paceK;
 
   /* ---- stance ---- */
   if (this.sliding) {
@@ -271,6 +287,11 @@ Actor.prototype._step = function (dt, w, game) {
     this.onGround = false; this.airT = 0; this.leap = true; this.jumpBuf = 0; this.lungeT = 0;
     if (this.sliding) this._endSlide(game);
     if (game) game.onActorEvent(this, 'jump');
+  } else if (this.jumpBuf > 0 && this.airLeft > 0 && !this.onGround && this.airT > 0.14 && this.stun <= 0) {
+    // the fold Second Step: once more from nothing but air, and with it a new direction
+    this.airLeft--; this.vy = JUMP_V * 0.92; this.airT = 0.13; this.jumpBuf = 0; this.djumpT = 0.3;
+    if (ml) { k = Math.max(hs, RUN * 0.9 * sk); this.vx = mx * k; this.vz = mz * k; }
+    if (game) game.onActorEvent(this, 'airjump');
   }
 
   /* ---- up and down ---- */
@@ -290,7 +311,7 @@ Actor.prototype._step = function (dt, w, game) {
     if (!this.onGround) { this.vy -= GRAV * dt; this.airT += dt; }
   }
   if (this.onGround) {
-    this.airT = 0; this.leap = false; this.baseY = this.y;
+    this.airT = 0; this.leap = false; this.baseY = this.y; this.airLeft = this.airJumps;
     this.ground = w.supI;
     if (w.supI >= 0) { k = w.surf[w.supI]; this.surf = game && game.lying ? game.lying(k, this.x, this.y, this.z) : k; }        // with the snow, sand, moss or gravel that lies on it
   }
@@ -524,7 +545,7 @@ Actor.prototype.startReload = function (game) {
   var s = this.slots[this.slot];
   if (this.reloading || !s.def.mag || s.ammo >= s.def.mag || this.swapT > 0 || this.drinkT > 0) return;
   this.reloading = true;
-  this.reloadT = s.def.reload * ((game && game.reloadK) || 1);
+  this.reloadT = s.def.reload * ((game && game.reloadK) || 1) / this.loadK;
   this.burstLeft = 0;
   if (game) game.onActorEvent(this, 'reload');
 };
@@ -543,7 +564,7 @@ Actor.prototype.updateWeapons = function (dt, game) {
 
 Actor.prototype._handle = function (dt, game) {
   var inp = this.input, s = this.slots[this.slot], def = s.def, i;
-  if (this.fireT > 0) this.fireT -= dt;
+  if (this.fireT > 0) this.fireT -= dt * this.handK;
   for (i = 0; i < 3; i++) if (this.slots[i].rest > 0) this.slots[i].rest -= dt;
   if (this.swapT > 0) this.swapT -= dt;
   if (this.util.cd > 0) this.util.cd -= dt;
@@ -569,7 +590,7 @@ Actor.prototype._handle = function (dt, game) {
   if (this.healLeft > 0 && this.drinkT < 0.8) {
     var h = Math.min(this.healLeft, this.healRate * dt);
     this.healLeft -= h;
-    this.hp = Math.min(D.MAX_HP, this.hp + h);
+    this.hp = Math.min(this.maxHp, this.hp + h);
   }
 
   // weapon switch

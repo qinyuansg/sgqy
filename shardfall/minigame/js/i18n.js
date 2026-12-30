@@ -17,20 +17,20 @@ var ZH = {
 
   /* ---- lobby */
   'Play': '出发',
-  'Duel': '单挑', 'Doubles': '双人', 'Trios': '三人', "Today's Twist": '今日奇局', 'The Letter of Eight Folds': '八折信',
+  'Duel': '单挑', 'Doubles': '双人', 'Trios': '三人', 'The Crossing': '远行', 'Paper soldier': '纸兵', "Today's Twist": '今日奇局', 'The Letter of Eight Folds': '八折信',
   'Ranked': '排位', 'Casual': '切磋',
   'Results change your renown': '胜负会影响名望',
   'Your renown stays as it is': '名望不会变化',
   'The first duel is not ranked': '第一场不计名望',
   'Next step at {n}': '名望满 {n} 升阶',
   'The highest tally': '已是最高一阶',
-  'Welcome, courier. Play one duel to get the feel of it.': '信使，欢迎。先去打一场，找找手感。',
-  'AI rivals': '电脑对手',
+ 
+ 
   'Level {n}': '{n} 级', 'XP': '经验', 'renown': '名望',
-  'Wins': '胜场', 'Folds per loss': '胜负比', 'Best streak': '最长连胜',
-  'The Letter': '八折信', 'A fold is open': '这一折，拆开了', 'All eight folds are open': '八折全开', 'Delivered': '已送达',
-  'Foldfire Book': '折火册', 'Armoury': '兵器架', 'Attire': '行装', 'Errands': '今日差事', 'Cases': '漆匣', 'Lacquer Cases': '漆匣',
-  'Settings': '设置', 'Guide': '指南', 'Credits': '致谢', 'Privacy': '隐私', 'Unwrapping the weapons...': '兵器正在拆封……',
+ 
+  'The Letter': '八折信', 'A fold is open': '这一折，拆开了', 'Delivered': '已送达',
+  'Foldfire Book': '折火册', 'Book of Folds': '折谱', 'Armoury': '兵器架', 'Attire': '行装', 'Errands': '今日差事', 'Cases': '漆匣', 'Lacquer Cases': '漆匣',
+  'Settings': '设置', 'Credits': '致谢', 'Privacy': '隐私', 'Unwrapping the weapons...': '兵器正在拆封……',
   '{n} to collect': '{n} 件待领取',
   "Maker's Seals unlock weapons. Levels, gifts, the book and the story bring them.": '匠印用来解锁兵器，升级、小礼、折火册和故事中都能获得。',
   'Stardust buys lacquer cases and robe dyes.': '星屑可以换漆匣和袍色。',

@@ -44,6 +44,7 @@ function Shot() {
   this.past = null;                             // paper lantern it has flown through
   this.mesh = null; this.hit = null; this.vat = null;  // thrown things: mesh, last body touched, vat they swim in
   this.hum = null; this.loop = ''; this.tick = 0;      // lasting sound and its id; metres to the next knock of what rolls
+  this.mul = 1; this.soft = ''; this.seek = null; this.bend = 0;       // folds of the Crossing: weight, kind of damage, whom it follows and how sharply (radians a metre)
 }
 
 function Ballistics(match) {
@@ -175,7 +176,7 @@ Ballistics.prototype.clear = function () {
 Ballistics.prototype._free = function (i) {
   var L = this.live, p = L[i];
   if (p.hum && Audio.loopStop) Audio.loopStop(p.loop);
-  p.owner = null; p.hit = null; p.past = null; p.vat = null;
+  p.owner = null; p.hit = null; p.past = null; p.vat = null; p.seek = null;
   L[i] = L[L.length - 1]; L.length--;
   this.pool.push(p);
 };
@@ -188,6 +189,7 @@ Ballistics.prototype._new = function (type, owner, def, x, y, z, vx, vy, vz) {
   p.ox = 0; p.oy = 0; p.oz = 0;
   p.glances = 0; p.wet = false; p.heard = false; p.roll = false; p.spin = Math.random() * 6; p.wob = Math.random() * 6;
   p.mesh = null;
+  p.mul = 1; p.soft = ''; p.seek = null; p.bend = 0;
   p.hum = HUM[def.id] || null;
   if (p.hum) p.loop = p.hum[0] + p.num;
   this.live.push(p);
@@ -240,6 +242,7 @@ Ballistics.prototype.update = function (dt) {
 Ballistics.prototype._fly = function (p, dt) {
   var g = this.m, w = g.world, left = dt, e;
   if (p.type === ROCKET) this._wobble(p, dt);
+  if (p.seek) this._steer(p, dt);
   for (e = 0; e < 6 && left > 1e-6; e++) {
     var vx = p.vx, vy = p.vy, vz = p.vz;
     step(p, left, this.windX || 0, this.windZ || 0);
@@ -312,6 +315,24 @@ Ballistics.prototype._wobble = function (p, dt) {
   p.vx = vx - vz * a; p.vz = vz + vx * a; p.vy += b * Math.sqrt(vx * vx + vz * vz);
 };
 
+/** The crosswind of an omen is over. */
+Ballistics.prototype.calm = function () { this.windX = this.windZ = undefined; };
+
+/** A dart with the fold Curving Flight turns towards the one it follows, a little with every metre, and flies on straight once it is past him. */
+Ballistics.prototype._steer = function (p, dt) {
+  var o = p.seek, v = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz), at = this.at, d, c, a, k;
+  if (!o.alive || v < 8) { p.seek = null; return; }
+  o.spot(false, at);
+  at[0] -= p.x; at[1] -= p.y; at[2] -= p.z; d = Math.sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]) || 1;
+  c = (at[0] * p.vx + at[1] * p.vy + at[2] * p.vz) / (d * v);
+  if (c < 0.3 || d < 0.7) { p.seek = null; return; }
+  a = Math.acos(Math.min(1, c));
+  if (a < 0.002) return;
+  k = Math.min(1, p.bend * v * dt / a);
+  p.vx += (at[0] / d * v - p.vx) * k; p.vy += (at[1] / d * v - p.vy) * k; p.vz += (at[2] / d * v - p.vz) * k;
+  k = v / (Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) || 1); p.vx *= k; p.vy *= k; p.vz *= k;
+};
+
 /** Distance along the ray to a water surface within maxT, or -1. */
 Ballistics.prototype._waterline = function (w, p, ux, uy, uz, maxT) {
   for (var i = 0; i < w.water.length; i++) {
@@ -357,7 +378,7 @@ function knock(name, p, nx, ny, nz, e) { Audio.play3d(name, p.x + nx * 0.1, p.y 
 /** Meets a wall: stand in soft material, glance off hard material at a flat angle, or break. True = flies on. */
 Ballistics.prototype._hitWall = function (p, surf, i, nx, ny, nz, ux, uy, uz) {
   var g = this.m, e = kinetic(p), w = g.world, v = ny > 0.5 ? vat(g, i) : null, into;
-  if (p.type === ROCKET) { g.explode(p.x + nx * 0.08, p.y + ny * 0.08, p.z + nz * 0.08, p.def, p.owner); return false; }
+  if (p.type === ROCKET) { g.explode(p.x + nx * 0.08, p.y + ny * 0.08, p.z + nz * 0.08, p.def, p.owner, p.mul); return false; }
   if (surf === 'air') return false;
   if (v && within(p, v)) {
     if (this._overRim(p, v, ux, uy, uz)) { this._dive(p, v.level, ux, uy, uz, e); return false; }
@@ -447,7 +468,7 @@ Ballistics.prototype._hitBody = function (p, o, head, zone, ux, uy, uz) {
   // an opening fan turns projectiles back to where its owner looks
   if (o.parryT > 0 && -(ux * -Math.sin(o.yaw) + uz * -Math.cos(o.yaw)) > 0.35) {
     var v = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) * 0.85, cp = Math.cos(o.pitch), r = M.rand(-0.012, 0.012);
-    p.owner = o; p.heard = false; p.ox = p.oy = p.oz = 0; p.s = 9;
+    p.owner = o; p.heard = false; p.ox = p.oy = p.oz = 0; p.s = 9; p.seek = null;
     p.vx = -Math.sin(o.yaw + r) * cp * v; p.vy = Math.sin(o.pitch + 0.01) * v; p.vz = -Math.cos(o.yaw + r) * cp * v;
     // from in front of his chest, but no farther than his body keeps clear of the walls
     p.x = o.x - Math.sin(o.yaw) * 0.29; p.z = o.z - Math.cos(o.yaw) * 0.29; p.y = o.eyeY() - 0.1;
@@ -456,12 +477,12 @@ Ballistics.prototype._hitBody = function (p, o, head, zone, ux, uy, uz) {
   }
   if (p.type === ROCKET) {
     g.hold = true;                                                             // blow and blast are one: see explode()
-    g.hitBody(o, p.owner, def, 1, 0, p.x, p.y, p.z, ux, uy, uz);
-    g.explode(p.x - ux * 0.05, p.y - uy * 0.05, p.z - uz * 0.05, def, p.owner);
+    g.hitBody(o, p.owner, def, 1, 0, p.x, p.y, p.z, ux, uy, uz, p.mul, p.soft);
+    g.explode(p.x - ux * 0.05, p.y - uy * 0.05, p.z - uz * 0.05, def, p.owner, p.mul);
     return false;
   }
   var q = (p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) / (def.v0 * def.v0);
-  g.hitBody(o, p.owner, def, q, head ? 1 : zone, p.x, p.y, p.z, ux, uy, uz);
+  g.hitBody(o, p.owner, def, q, head ? 1 : zone, p.x, p.y, p.z, ux, uy, uz, p.mul, p.soft);
   return false;
 };
 

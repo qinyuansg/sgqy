@@ -323,7 +323,7 @@ module.exports = function (T) {
       store = {}; S.load(); var d = S.d, scr = Object.create(Screens.prototype), ui = scr.ui = screen(812, 375), seen;
       scr.g = { fx: {}, r: {} }; scr.sel = { slot: 'primary', id: 'pulsar' }; scr.popups = []; scr.bar = [0, 0]; scr.lobby = { refresh: function () {} }; scr._hang = function () {};
       /** Weapons of the list with a price on a red slip. */
-      function look(slot) { scr.sel = { slot: slot, id: d.loadout[slot] }; seen = ui.show(function () { scr._loadout(); }); return (seen.match(/fibre\[[\d.]+,[\d.]+,40,16,/g) || []).length; }
+      function look(slot) { scr.sel = { slot: slot, id: d.loadout[slot] }; seen = ui.show(function () { scr._loadout(); }); return (seen.match(/rect\[[\d.]+,[\d.]+,40,16,/g) || []).length; }
       T.ok(d.cores === 2 && S.armouryNews(), 'a new player can have a weapon at once: the mark is there');
       same([look('primary'), look('secondary'), look('melee'), look('utility')], [2, 1, 0, 1], 'weapons for two seals');
       T.ok(!S.armouryNews(), 'he has seen them'); S.load(); T.ok(!S.armouryNews(), 'also after the next start'); d = S.d;

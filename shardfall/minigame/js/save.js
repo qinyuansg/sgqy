@@ -5,9 +5,12 @@
  */
 var P = require('./platform');
 var D = require('./data');
+var C = require('./crossing');
 
 var KEY = 'shardfall_save_v1';
 var COUNTS = ['xp', 'shards', 'cores', 'capsules', 'rating', 'peak', 'matches', 'wins', 'kills', 'deaths', 'headshots', 'streak', 'bestStreak', 'tutorial', 'shardsTaken', 'coresSeen'];
+
+var CROSS = ['runs', 'wins', 'best', 'wind', 'pick', 'fast', 'score', 'day', 'dayScore', 'dayStage', 'dayTries'];
 
 var S = { d: null, dirty: false };
 
@@ -47,6 +50,10 @@ function defaults() {
     season: { xp: 0, claimed: 0 },        // Foldfire Book: XP and pages collected
     medals: {},                           // lifetime counts of honours
     arcade: { date: '' },                 // last day the bonus for Today's Twist was paid
+    way: '',                              // which of the two ways the lobby shows: 'crossing' or 'duel'; '' until he has chosen
+    // the Crossing: runs, records, highest wind level open and the one picked, the Wind of the Day, folds met so far, best wind per
+    // weapon (one more than the level), and the run that waits to be taken up again, as text
+    crossing: { runs: 0, wins: 0, best: 0, wind: 0, pick: 0, fast: 0, score: 0, day: 0, dayScore: 0, dayStage: 0, dayTries: 0, seen: {}, arms: {}, run: '' },
     shardsTaken: 0,
     coresSeen: 0,                         // how many seals he had when he last looked into the armoury
     settings: { sens: 0.5, autoFire: true, aimAssist: true, sfx: 0.8, music: 0.5, haptics: true, motion: true, mirror: false, btnScale: 1, quality: -1, lang: '' }      // motion false: the view does not sway, roll, shake or zoom; mirror: stick right, buttons left
@@ -108,7 +115,12 @@ S.load = function () {
   d.login.day = whole(d.login.day, 0, 6);
   for (i = 0; i < COUNTS.length; i++) d[COUNTS[i]] = whole(d[COUNTS[i]], 0);
   d.peak = Math.max(d.peak, d.rating);
-  counts(d.mastery); counts(d.medals);
+  counts(d.mastery); counts(d.medals); counts(d.crossing.seen); counts(d.crossing.arms);
+  m = d.crossing;
+  for (i = 0; i < CROSS.length; i++) m[CROSS[i]] = whole(m[CROSS[i]], 0);
+  m.wind = Math.min(m.wind, C.LEVELS); m.pick = Math.min(m.pick, m.wind); m.best = Math.min(m.best, C.STAGES);
+  if (m.run && !C.unpack(m.run)) m.run = '';
+  if (d.way !== 'crossing' && d.way !== 'duel') d.way = '';
   for (i = 0; i < d.daily.list.length; i++) {
     m = d.daily.list[i];
     if (kind(m) === 'object') { m.prog = whole(m.prog, 0); m.claimed = m.claimed === true; }
@@ -435,24 +447,103 @@ S.applyMatch = function (res) {
     if (D.WEAPONS[id]) d.mastery[id] = (d.mastery[id] || 0) + res.byWeapon[id];
   }
 
-  // daily missions
-  S.refreshDaily();
-  var stat = {
-    wins: res.won ? 1 : 0, matches: 1, rounds: res.roundsWon, kills: res.kills, headshots: res.headshots, damage: Math.round(res.damage),
-    kills_primary: res.bySlot.primary || 0, kills_secondary: res.bySlot.secondary || 0, kills_melee: res.bySlot.melee || 0,
-    utility: res.utilityUsed || 0, flawless: res.flawless || 0, shards: res.shards || 0, medals: nMedals
-  };
-  for (var i = 0; i < d.daily.list.length; i++) {
-    var m = d.daily.list[i], def = S.missionDef(m.id);
-    if (!def || m.claimed) continue;
-    var before = m.prog;
-    m.prog = Math.min(def.goal, m.prog + (stat[def.type] || 0));
-    if (m.prog !== before) out.missions.push({ def: def, before: before, after: m.prog, done: m.prog >= def.goal });
-  }
+  errands(res, nMedals, res.won ? 1 : 0, 1, res.roundsWon, out);
 
   out.ups = S.addXp(out.xp);
   out.lvlAfter = d.lvl; out.xpAfter = d.xp;
   if (d.tutorial < 2) d.tutorial++;
+  S.save();
+  return out;
+};
+
+/** What a match has done for the errands of the day. */
+function errands(res, nMedals, wins, matches, rounds, out) {
+  var d = S.d, i, m, def, before, stat = {
+    wins: wins, matches: matches, rounds: rounds, kills: res.kills, headshots: res.headshots, damage: Math.round(res.damage),
+    kills_primary: res.bySlot.primary || 0, kills_secondary: res.bySlot.secondary || 0, kills_melee: res.bySlot.melee || 0,
+    utility: res.utilityUsed || 0, flawless: res.flawless || 0, shards: res.shards || 0, medals: nMedals
+  };
+  S.refreshDaily();
+  for (i = 0; i < d.daily.list.length; i++) {
+    m = d.daily.list[i]; def = S.missionDef(m.id);
+    if (!def || m.claimed) continue;
+    before = m.prog;
+    m.prog = Math.min(def.goal, m.prog + (stat[def.type] || 0));
+    if (m.prog !== before) out.missions.push({ def: def, before: before, after: m.prog, done: m.prog >= def.goal });
+  }
+}
+
+/* ------------------------------------------------------------ the Crossing */
+
+/** The run that waits, or null. */
+S.run = function () { return C.unpack(S.d.crossing.run); };
+
+/** Stores the run after every decision; a run that is over leaves nothing behind. */
+S.keepRun = function (run) { if (S.d) { S.d.crossing.run = C.pack(run); S.save(); } };
+
+/** A fold is in the player's hands: from now on it stands in the book of folds. */
+S.sawFold = function (id) { var c = S.d && S.d.crossing; if (c) c.seen[id] = (c.seen[id] || 0) + 1; };
+
+/** Wind level of the Wind of the Day, the same for everybody. */
+S.dayWind = function () { return 1 + S.dayNumber() % 5; };
+
+/** The best score of today, and how often he set out today. */
+S.dayRecord = function () { var c = S.d.crossing, on = c.day === S.dayNumber(); return { score: on ? c.dayScore : 0, stage: on ? c.dayStage : 0, tries: on ? c.dayTries : 0 }; };
+
+/** A new run is about to begin; daily: in the Wind of the Day. The seed of a free run comes from chance. */
+S.beginRun = function (daily) {
+  var c = S.d.crossing, day = S.dayNumber(), run;
+  run = C.begin({ seed: daily ? C.daySeed(day) : Math.floor(Math.random() * 4294967296) | 0, wind: daily ? S.dayWind() : c.pick, day: daily ? day : 0, primary: S.d.loadout.primary });
+  if (daily) { if (c.day !== day) { c.day = day; c.dayScore = c.dayStage = c.dayTries = 0; } c.dayTries++; }
+  c.runs++;
+  S.keepRun(run);
+  return run;
+};
+
+/** The player lays the stored run down for good: how far he came still counts. */
+S.dropRun = function () {
+  var c = S.d.crossing, run = S.run();
+  if (run) {
+    c.best = Math.max(c.best, run.best); c.score = Math.max(c.score, run.score);
+    if (run.day && run.day === c.day && run.score > c.dayScore) { c.dayScore = run.score; c.dayStage = run.best; }
+  }
+  c.run = ''; S.save();
+};
+
+/**
+ * After every court of a run, also when the player leaves in the middle: stages won since the last time are paid at once. When the run is
+ * over the records are kept. res as in applyMatch, res.crossing = { run, over, won, paper: soldiers among the defeats }.
+ */
+S.applyCrossing = function (res) {
+  var d = S.d, c = d.crossing, k = res.crossing, run = k.run, out = { xp: 0, shards: 0, ups: [], missions: [], lvlBefore: d.lvl, xpBefore: d.xp, wind: 0, record: false, fastest: false, arm: false, day: false }, st, mid, n = 0, id, paper = k.paper || 0, gate = 0, paid = run.paid || 0, first = paid;
+  for (st = paid + 1; st <= run.best; st++) {
+    out.xp += 40 + 12 * st + (st % C.ACT === 0 ? 60 : 0); out.shards += 8 + 3 * st;
+    if (st % C.ACT === 0) gate++;
+  }
+  run.paid = Math.max(paid, run.best);
+  out.xp = Math.round(out.xp * (1 + 0.05 * run.wind)) + Math.min(120, res.medalXp || 0);
+  if (k.won) { out.xp += 150; out.shards += 80 + 10 * run.wind; }
+  for (mid in (res.medals || {})) if (D.MEDALS[mid]) { d.medals[mid] = (d.medals[mid] || 0) + res.medals[mid]; n += res.medals[mid]; }
+  d.shardsTaken += res.shards || 0;
+  d.kills += Math.max(0, res.kills - paper); d.headshots += res.headshots;
+  for (id in res.byWeapon) if (D.WEAPONS[id]) d.mastery[id] = (d.mastery[id] || 0) + Math.ceil(res.byWeapon[id] / 2);
+  errands(res, n, gate, k.over ? 1 : 0, run.best - first, out);
+  if (k.over) {
+    d.matches++;
+    if (!k.won) d.deaths++; else { d.wins++; c.wins++; }
+    if (k.won && !run.day && run.wind >= c.wind && c.wind < C.LEVELS) { c.wind = run.wind + 1; c.pick = c.wind; out.wind = c.wind; }
+    if (run.best > c.best) { c.best = run.best; out.record = true; }
+    if (run.score > c.score) { out.record = c.score > 0; c.score = run.score; }
+    if (k.won && (!c.fast || run.time < c.fast)) { out.fastest = c.fast > 0; c.fast = Math.max(1, Math.round(run.time)); }
+    if (k.won && run.primary && run.wind + 1 > (c.arms[run.primary] || 0)) { c.arms[run.primary] = run.wind + 1; out.arm = true; }
+    if (run.day && run.day === c.day && run.score > c.dayScore) { out.day = c.dayScore > 0; c.dayScore = run.score; c.dayStage = run.best; }
+    c.run = '';
+  } else c.run = C.pack(run);
+  d.shards += out.shards;
+  out.ups = S.addXp(out.xp);
+  out.lvlAfter = d.lvl; out.xpAfter = d.xp;
+  if (d.tutorial < 2) d.tutorial = 2;
+  run.xp = (run.xp || 0) + out.xp; run.dust = (run.dust || 0) + out.shards;
   S.save();
   return out;
 };

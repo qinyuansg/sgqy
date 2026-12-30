@@ -1,8 +1,9 @@
 'use strict';
 /**
  * Everything outside a match. This file: the frame around all menu screens (transitions, header, popups, toast),
- * the lobby and the settings. screens2.js adds the story, the Foldfire Book and the results, screens3.js the armoury,
- * the attire, the lacquer cases and the errands. The 3D scene behind the lobby lives in lobby.js.
+ * the popups and the settings. screens2.js adds the story, the Foldfire Book and the results, screens3.js the armoury, the
+ * attire, the lacquer cases and the errands, screens4.js the lobby and what belongs to the Crossing. The 3D scene behind the
+ * lobby lives in lobby.js.
  */
 var M = require('./math');
 var D = require('./data');
@@ -18,14 +19,14 @@ var CREDITS = require('./texts').CREDITS;
 var SCANS = require('./credits').SCANS;
 
 var C = UI.COL, fmt = UI.fmt;
-var NIGHT = 0x120d13;
+var NIGHT = 0x0c0806;
 // texts: shown through T()
 var AGE_NOTE = 'SHARDFALL is a simple arena shooter for ages 12 and up, set in a fictional world of masked paper couriers. Whoever loses a duel folds into paper and drifts away; there is no realistic violence. There is no chat with strangers and no paid content. Minors should play in moderation, with a guardian\'s guidance.';
 // texts: shown through T()
 var ABOUT = 'SHARDFALL is a single-player game. Every rival and partner is an AI, and no personal data is collected. Lacquer cases are given for playing, or can be bought with Stardust earned in play; the odds are shown on their page.';
 
 // screens that lie on a painting; the others look into the 3D scene
-var GROUND = { missions: 'court', capsules: 'cloth', settings: 'duo', season: 'echo', story: 'hollow', results: 'crane' };
+var GROUND = { missions: 'court', capsules: 'cloth', settings: 'duo', season: 'echo', story: 'hollow', results: 'crane', run: 'gate', folds: 'cloth' };
 
 function Screens(g) {
   this.g = g; this.ui = g.ui; this.r = g.r; this.fx = g.fx;
@@ -80,6 +81,7 @@ Screens.prototype.back = function () {
   else if (this.capAnim) { if (this.capAnim.t > 1.6) this.capAnim = null; }
   else if (this.popups.length) this.popups.shift();
   else if (this.screen === 'results') this._leaveResults();
+  else if (this.screen === 'run') this._leaveRun();
   else if (this.from) this.go(this.from);
   else if (this.screen !== 'lobby') this.go('lobby');
 };
@@ -111,7 +113,7 @@ Screens.prototype.showResults = function (res, out) {
 
 Screens.prototype.update = function (dt) {
   var i;
-  this.time += dt;
+  this.time += dt; this.dt = dt;
   this.fade = Math.min(1, this.fade + dt * 5);
   if (this.toast) { this.toast.t += dt; if (this.toast.t > 2.6) this.toast = null; }
   if (this.showT > 0) this.showT -= dt;
@@ -129,6 +131,7 @@ Screens.prototype._groundArt = function () {
   if (this.capAnim && this.capAnim.t >= 1) return '';
   if (this.screen === 'story') return D.STORY[Math.max(0, Math.min(D.STORY.length - 1, this.storySel < 0 ? S.d.story.done : this.storySel))].art;
   if (this.screen === 'results' && this.result && !this.result.res.won) return 'echo';
+  if (this.screen === 'run' && this.runEnd && !this.runEnd.res.crossing.won) return 'echo';
   return GROUND[this.screen] || '';
 };
 
@@ -154,7 +157,7 @@ Screens.prototype.draw = function () {
     art = this._groundArt();
     if (art) {
       Art.pic(ui, art, 0, 0, W, H, { pan: this.time - this.since, a: this.fade });
-      ui.rect(0, 0, W, H, NIGHT, { a: 0.40 * this.fade, a2: 0.62 * this.fade });
+      ui.rect(0, 0, W, H, NIGHT, { a: 0.50 * this.fade, a2: 0.74 * this.fade });
     }
     ui.inputOn = !modal && this.fade > 0.4;
     ui.alpha = this.fade;
@@ -186,7 +189,7 @@ Screens.prototype._toast = function () {
 Screens.prototype._currencies = function (dkText) {
   var ui = this.ui, d = S.d, x = ui.capsule ? ui.capsule.l - 12 : ui.W - ui.safeR - 14, y = 25;
   // texts: hints
-  var items = [['core', 0xf08a72, d.cores, 'Maker\'s Seals unlock weapons. Levels, gifts, the book and the story bring them.'], ['shard', C.leaf, d.shards, 'Stardust buys lacquer cases and robe dyes.']];
+  var items = [['core', 0xe98a6c, d.cores, 'Maker\'s Seals unlock weapons. Levels, gifts, the book and the story bring them.'], ['shard', C.leaf, d.shards, 'Stardust buys lacquer cases and robe dyes.']];
   for (var i = 0; i < items.length; i++) {
     var txt = fmt(items[i][2]), w = ui.measure(txt, 15, 2) + 27;
     x -= w;
@@ -202,13 +205,12 @@ var OL = { ol: 0.35 };
 /** Title line of a sub-screen with the way back. keep: width needed behind the title. Returns the x where the title ends. */
 Screens.prototype._header = function (title, keep) {
   var ui = this.ui, x = ui.safeL + 14, zh = T.lang === 'zh';
-  ui.rect(0, 0, ui.W, 58, NIGHT, { a: 0.62, a2: 0 });
+  ui.rect(0, 0, ui.W, 64, NIGHT, { a: 0.6, a2: 0 });
   if (ui.iconBtn('back', x + 10, 25, 21, C.text, { snd: 'back', ol: 0.35 })) this.back();
   var free = this._currencies();
-  var w = ui.text(T(title), x + 34, 25, 21, C.text, { st: 2, ls: zh ? 3 : 0.3, sh: 0.6, maxW: free - x - 40 - (keep || 0) });
-  ui.brush('line', x + 31, 38, Math.max(46, w * 0.82), 7, C.redHi, 0.95);
-  this.bar[0] = x + 34 + w + (keep || 0); this.bar[1] = free;
-  return x + 34 + w;
+  var w = ui.text(T(title), x + 38, 25, 21, C.text, { st: 2, ls: zh ? 7 : 0.8, sh: 0.6, maxW: free - x - 44 - (keep || 0) });
+  this.bar[0] = x + 38 + w + (keep || 0); this.bar[1] = free;
+  return x + 38 + w;
 };
 
 /** Section heading on paper. */
@@ -243,12 +245,13 @@ function rewardItems(r) {
   if (r.xp) out.push(['bolt', C.green, '+' + fmt(r.xp) + ' ' + T('XP')]);
   if (r.shards) out.push(['shard', C.gold, '+' + fmt(r.shards)]);
   if (r.cores) out.push(['core', C.red, '+' + r.cores]);
-  if (r.capsules) out.push(['capsule', 0x6b3a22, '+' + r.capsules]);
+  if (r.capsules) out.push(['capsule', 0xc07a4e, '+' + r.capsules]);
   if (r.finish && D.FINISHES[r.finish]) out.push(['finish', 0, T(D.FINISHES[r.finish].name), D.FINISHES[r.finish]]);
   if (r.palette && D.PALETTES[r.palette]) out.push(['palette', 0, T(D.PALETTES[r.palette].name), D.PALETTES[r.palette]]);
   return out;
 }
 Screens.rewardItems = rewardItems;
+Screens.AGE_NOTE = AGE_NOTE;
 
 /** What a reward contains, in one centred line. o: { dk: on dark ground, al: 'l' } */
 Screens.prototype._rewardRow = function (r, cx, y, size, o) {
@@ -260,155 +263,11 @@ Screens.prototype._rewardRow = function (r, cx, y, size, o) {
     var it = items[i];
     if (it[0] === 'finish') this.chip(it[3], x + size * 0.95, y, size * 1.8, size * 1.2);
     else if (it[0] === 'palette') this.cloth(it[3], x + size * 0.95, y, size * 1.8, size * 1.2);
-    else ui.icon(it[0], x + size * 0.62, y, size * 1.3, dk ? (it[0] === 'core' ? 0xf08a72 : (it[0] === 'bolt' ? C.jade : C.leaf)) : it[1]);
+    else ui.icon(it[0], x + size * 0.62, y, size * 1.3, dk ? (it[0] === 'core' ? 0xe98a6c : (it[0] === 'bolt' ? C.jade : C.leaf)) : it[1]);
     ui.text(it[2], x + size * (it[3] ? 2.25 : 1.45), y, size, dk ? C.text : C.ink, { st: 2 });
     x += ws[i] + gap;
   }
   return w;
-};
-
-/* ------------------------------------------------------------------- lobby */
-
-Screens.prototype._lobby = function () {
-  var ui = this.ui, d = S.d, W = ui.W, H = ui.H, i, zh = T.lang === 'zh';
-  var L = ui.safeL + 14, R = W - ui.safeR - 14, lw = W < 740 ? 200 : 214, sw = W < 740 ? 214 : 238, extra = Math.max(0, H - 375);
-  ui.fade(0, 0, W * 0.46, H, NIGHT, 0.80, 0);
-  ui.rect(0, 0, W, 64, NIGHT, { a: 0.6, a2: 0 });
-  ui.rect(0, H - 104, W, 104, NIGHT, { a: 0, a2: 0.86 });
-
-  // the player: mask of the house, name, level
-  ui.mark('sealr', L - 2, 5, 44, 44, d.courier === 'hart' ? 0x3a4272 : C.red, 1);
-  ui.icon(d.courier, L + 20, 27, 33, 0xfbeed6);
-  var tw = lw - 100;
-  ui.text(T.who(d.name), L + 50, 18, 15, C.text, { st: 2, maxW: tw, sh: 0.5 });
-  ui.text(T('Level {n}', d.lvl), L + 50, 34, 10.5, C.leaf, { st: 1 });
-  var lvw = ui.measure(T('Level {n}', d.lvl), 10.5, 1) + 8;
-  ui.bar(L + 50 + lvw, 31.5, Math.max(30, Math.min(110, tw - lvw)), 5, d.xp / D.xpForLevel(d.lvl), C.leaf, { dk: 1 });
-  if (P.ageMark()) ui.ageBadge(L + lw - 41, 6, D.AGE_RATING);
-  if (P.ageMark() && ui.tapped(L + lw - 44, 2, 50, 50)) { Audio.play('tap', 0.6); this.popups.push({ type: 'info', title: T('Age rating') + ' ' + D.AGE_RATING, text: T(AGE_NOTE), t: 0 }); }
-  if (ui.tapped(L - 4, 2, lw - 40, 50)) { Audio.play('tap', 0.6); this.go('style'); return; }
-  this.bar[0] = L + lw + 8; this.bar[1] = this._currencies();
-
-  // the letter: where the story stands
-  var y = 60 + extra * 0.16, done = d.story.done, all = done >= D.STORY.length, ch = D.STORY[Math.min(done, D.STORY.length - 1)], sh = 76;
-  var held = ui.held(L, y, lw, sh);
-  ui.slip(L, y, lw, sh, { col: held ? 0xe3cfab : 0xf2e3c8 });
-  Art.pic(ui, all ? 'gate' : ch.art, L + 5, y + 5, 62, sh - 10, { r: 1 });
-  ui.rect(L + 5, y + 5, 62, sh - 10, C.leaf2, { stroke: 0.8, a: 0.9 });
-  ui.text(T('The Letter'), L + 76, y + 14, 11, C.red, { st: 1, ls: zh ? 1 : 0 });
-  var title = all ? T('Delivered') : T(ch.name), two = !zh && ui.measure(title, 14.5, 2) > (lw - 82) * 1.12 ? ui.wrap(title, 13, 2, lw - 82, true) : null, low = 0;
-  if (two && two.length === 2) { low = 4; ui.text(two[0], L + 76, y + 29, 13, C.ink, { st: 2 }); ui.text(two[1], L + 76, y + 43.5, 13, C.ink, { st: 2 }); }
-  else ui.text(title, L + 76, y + 34, zh ? 17 : 14.5, C.ink, { st: 2, maxW: lw - 82 });
-  ui.text(all ? T('All eight folds are open') : T('Fold {n}', T.num(done + 1)) + ' · ' + T(ch.warden), L + 76, y + 53 + low, 10.5, C.soft, { st: 0, maxW: lw - 84 });
-  for (i = 0; i < 8; i++) ui.rect(L + 76 + i * 9, y + 64 + low * 0.7, 6.5, 3, i < done ? C.red : C.line, { a: i < done ? 1 : 0.4 });
-  if (!done && d.matches > 0) ui.badge(L + lw - 6, y + 6, true);
-  if (ui.tapped(L, y, lw, sh)) { Audio.play('tap', 0.6); this.go('story'); return; }
-
-  // the Foldfire Book
-  y += sh + 8 + extra * 0.10;
-  var ss = S.seasonState();
-  held = ui.held(L, y, lw, 50);
-  ui.slip(L, y, lw, 50, { col: held ? 0xe3cfab : 0xf2e3c8 });
-  ui.icon('star', L + 24, y + 24, 30, C.red);
-  ui.text(T('Foldfire Book'), L + 47, y + 17, 15, C.ink, { st: 2, maxW: lw - 100 });
-  ui.text(ss.tier + ' / ' + ss.max, L + lw - 12, y + 17, 12, C.soft, { al: 'r', st: 1 });
-  ui.bar(L + 47, y + 32, lw - 60, 5, ss.tier >= ss.max ? 1 : ss.into / ss.per, C.gold);
-  if (ss.claimable) ui.badge(L + lw - 6, y + 6, ss.claimable);
-  if (ui.tapped(L, y, lw, 50)) { Audio.play('tap', 0.6); this.go('season'); return; }
-
-  // everything else
-  y += 50 + 10 + extra * 0.10;
-  var login = S.loginState(), gw = (lw - 12) / 3, gh = Math.min(60, Math.max(52, (H - y - 34) / 2 - 6));
-  // texts: labels
-  var nav = [['loadout', 'gun', 'Armoury', S.armouryNews()], ['style', 'paint', 'Attire', 0], ['missions', 'scroll', 'Errands', S.claimable() + (login.canClaim ? 1 : 0)],
-    ['capsules', 'capsule', 'Cases', d.capsules], ['settings', 'gear', 'Settings', 0], ['guide', 'info', 'Guide', d.matches === 0 ? true : 0]];
-  for (i = 0; i < nav.length; i++) {
-    var nx = L + (i % 3) * (gw + 6), ny = y + Math.floor(i / 3) * (gh + 6);
-    held = ui.held(nx, ny, gw, gh);
-    ui.fibre(nx, ny, gw, gh, held ? 0x4a3a3c : 0x221a20, { a: 0.72, deckle: 0.8, r: 2 });
-    ui.rect(nx + 0.5, ny + 0.5, gw - 1, gh - 1, C.leaf2, { stroke: 0.8, a: 0.6, r: 2 });
-    ui.icon(nav[i][1], nx + gw / 2, ny + gh * 0.36, 23, C.leaf);
-    ui.text(T(nav[i][2]), nx + gw / 2, ny + gh - 11.5, 11.5, C.text, { al: 'c', st: 1, maxW: gw - 4 });
-    if (nav[i][3]) ui.badge(nx + gw - 5, ny + 5, nav[i][3]);
-    if (ui.tapped(nx, ny, gw, gh)) {
-      Audio.play('tap', 0.6);
-      if (nav[i][0] === 'guide') this.popups.push({ type: 'guide', t: 0 }); else { this.go(nav[i][0]); return; }
-    }
-  }
-
-  this._challenge(R - sw, 52, sw, H - 52 - 10 - Math.min(ui.safeB, 8));
-
-  // between the two: how it is going, and a tip
-  var cx = (L + lw + R - sw) / 2, mw = R - sw - L - lw - 24, tip = T.of(D.TIPS[this.tip]), ty = H - 29 - Math.max(0, ui.wrap(tip, 10.5, 0, mw, true).length - 2) * 14;
-  var rs = d.matches > 0 ? 11 : 12, line = T('Welcome, courier. Play one duel to get the feel of it.'), rows;
-  if (d.matches > 0) {
-    var kd = d.deaths ? (d.kills / d.deaths).toFixed(2) : String(d.kills);
-    rows = [T('Wins') + ' ' + d.wins + '  ·  ' + T('Folds per loss') + ' ' + kd, T('Best streak') + ' ' + d.bestStreak]; line = rows.join('  ·  ');
-  } else rows = ui.wrap(line, rs, 1, mw, true);
-  if (ui.measure(line, rs, 1) < mw * 1.12) rows = [line];                       // too long for a narrow phone: two rows instead of small letters
-  for (i = 0; i < rows.length; i++) ui.text(rows[i], cx, ty - 17 - (rows.length - 1 - i) * 15, rs, C.leaf, { al: 'c', st: 1, sh: 0.7, maxW: mw });
-  ui.textWrap(tip, cx, ty, 10.5, C.text, mw, 14, { al: 'c', st: 0, sh: 0.7, bal: true });
-  // tap the courier for a greeting
-  if (ui.tapped(cx - 80, 66, 160, H - 130, true)) { this.lobby.emote(1.6); Audio.play('card', 0.5); }
-
-  if (!d.story.seen && !this.cards && this.fade >= 1) this.startCards(D.PROLOGUE, 'prologue');
-  else if (!this.loginSeen && login.canClaim && d.tutorial > 0 && !this.popups.length && !this.cards) { this.loginSeen = true; this.popups.push({ type: 'login', t: 0 }); }
-};
-
-/** The sheet on the right of the lobby: rank, mode, twist of the day, start. */
-Screens.prototype._challenge = function (x, y, w, h) {
-  var ui = this.ui, d = S.d, i, g = this.g, tier = D.tierOf(d.rating), ex = Math.max(0, h - 312), p = 14, zh = T.lang === 'zh';
-  ui.sheet(x, y, w, h, {});
-  // rank
-  var ry = y + 32 + ex * 0.08;
-  ui.mark('sealf', x + p - 4, ry - 21, 42, 42, tier.col, 0.9);
-  ui.icon('trophy', x + p + 17, ry, 27, tier.col);
-  // name and step leave room for the figure; in English they are one text, so that a narrow phone shrinks them alike
-  var figw = ui.text(fmt(d.rating), x + w - p, ry - 10, 15, C.ink, { al: 'r', st: 2 }), step = tier.next ? T('step' + (tier.div + 1)) : '';
-  var tnw = ui.text(T(tier.name) + (step && !zh ? ' ' + step : ''), x + p + 46, ry - 10, 16, tier.col, { st: 2, maxW: w - p * 2 - 54 - figw });
-  if (step && zh) ui.text(step, x + p + 51 + tnw, ry - 9, 11, tier.col, { st: 1 });
-  ui.bar(x + p + 46, ry + 2, w - p * 2 - 46, 5, tier.prog, tier.col);
-  var row = d.streak > 1 ? ui.text('×' + d.streak, x + w - p, ry + 16, 11, C.red, { al: 'r', st: 1 }) + 13 : 0;       // the running streak
-  if (row) ui.icon('flame', x + w - p - row + 6, ry + 15.5, 12, C.red);
-  ui.text(tier.next ? T('Next step at {n}', fmt(Math.ceil(tier.next))) : T('The highest tally'), x + p + 46, ry + 16, 10, C.soft, { st: 0, maxW: w - p * 2 - 46 - (row ? row + 4 : 0) });
-
-  // mode
-  var my = ry + 32 + ex * 0.08, mw = (w - p * 2) / 3;
-  ui.rule(x + w / 2, my - 2, w - p * 2, C.leaf2, 0.8);
-  for (i = 0; i < D.MODE_IDS.length; i++) {
-    var id = D.MODE_IDS[i], md = D.MODES[id], on = d.mode === id, mx = x + p + i * mw;
-    ui.text(T(md.name), mx + mw / 2, my + 17, zh ? 17 : 14.5, on ? C.red : C.soft, { al: 'c', st: 2, maxW: mw - 4 });
-    ui.text(md.tag, mx + mw / 2, my + 34, 10.5, on ? C.ink : C.faint, { al: 'c', st: 1 });
-    if (on) ui.brush('line', mx + mw * 0.14, my + 38, mw * 0.76, 7, C.red, 0.95);
-    if (ui.tapped(mx, my + 1, mw, 46)) { d.mode = id; S.save(); Audio.play('tap', 0.6); }
-  }
-
-  // ranked or casual
-  var ky = my + 52 + ex * 0.08;
-  ui.text(T(d.ranked ? 'Ranked' : 'Casual'), x + p, ky + 9, 13.5, C.ink, { st: 2 });
-  // the very first duel is a warm-up, see makeRoster()
-  ui.text(T(!d.ranked ? 'Your renown stays as it is' : (d.matches < 1 ? 'The first duel is not ranked' : 'Results change your renown')), x + p, ky + 25, 10, C.soft, { st: 0, maxW: w - p * 2 - 52 });
-  var nr = ui.toggle(x + w - p - 44, ky + 6, d.ranked);
-  if (nr !== d.ranked) { d.ranked = nr; S.save(); }
-
-  // start; its place at the bottom right is where the thumb rests
-  var bh = 50, by = y + h - bh - 13, gap = by - ky - 41 - ex * 0.08 - 58;
-  if (gap > 60) ui.icon('crane', x + w / 2, by - gap / 2 - 2, Math.min(84, gap - 14), C.line, 0.34);      // tall screens: a crane in faded ink fills the sheet
-  this._twist(x + p - 3, ky + 41 + ex * 0.08, w - p * 2 + 6, Math.min(58, by - ky - 41 - 10 - ex * 0.08));
-  if (ui.button(x + p, by, w - p * 2, bh, { label: T('Play'), size: zh ? 22 : 21, ls: zh ? 4 : 1, sub: T(D.MODES[d.mode].name) + ' · ' + T('AI rivals'), snd: 'tap' })) g.startMatch();
-};
-
-/** Today's Twist: one special rule per day, with a bonus for the first win. */
-Screens.prototype._twist = function (x, y, w, h) {
-  var ui = this.ui, d = S.d, mut = D.MUTATORS[D.arcadeOf(S.dayNumber())], held = ui.held(x, y, w, h), bonus = d.arcade.date !== S.today();
-  if (h < 34) return;
-  ui.fibre(x, y, w, h, held ? 0x1b2038 : 0x262b48, { deckle: 1, r: 2, c2: 0x1a1e36 });
-  ui.rect(x + 2.5, y + 2.5, w - 5, h - 5, C.leaf2, { stroke: 0.7, a: 0.7, r: 1 });
-  ui.icon(mut.icon, x + 25, y + h / 2, 27, C.leaf);
-  ui.text(T("Today's Twist") + (bonus ? '  ·  +150 ' + T('XP') : ''), x + 47, y + h * 0.27, 10, bonus ? C.leaf : C.dim, { st: 1, maxW: w - 72 });
-  ui.text(T(mut.name), x + 47, y + h * 0.66, 15.5, C.text, { st: 2, maxW: w - 74 });
-  ui.icon('next', x + w - 15, y + h / 2, 14, C.leaf);
-  if (ui.tapped(x, y, w, h)) { Audio.play('tap', 0.7); this.popups.push({ type: 'twist', mut: mut, bonus: bonus, t: 0 }); }
 };
 
 /* ---------------------------------------------------------------- settings */
@@ -495,8 +354,9 @@ var GUIDE = [
 Screens.prototype._letter = function (w, h, t, close) {
   var ui = this.ui, W = ui.W, H = ui.H, e = M.easeOut(M.clamp01(t / 0.28)), x = W / 2 - w / 2, y = H / 2 - h / 2 + (1 - e) * 22;
   ui.alpha = 1;
-  ui.rect(0, 0, W, H, 0x0b070b, { a: Math.min(0.72, t * 4) });
+  ui.rect(0, 0, W, H, 0x080504, { a: Math.min(0.78, t * 4) });
   ui.alpha = M.clamp01(t / 0.18);
+  ui.rect(x, y, w, h, 0x1b1511, { a: 0.94, r: 1 });
   ui.sheet(x, y, w, h, {});
   if (close) {
     var cap = ui.capsule, cx = x + w - 20;
@@ -618,5 +478,6 @@ Screens.prototype._popup = function () {
 
 require('./screens2')(Screens);
 require('./screens3')(Screens);
+require('./screens4')(Screens);
 
 module.exports = Screens;

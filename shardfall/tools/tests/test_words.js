@@ -112,41 +112,65 @@ module.exports = function (T) {
     });
   });
 
-  T.test('greeting and record in the lobby keep their size on narrow phones', function () {
-    var Screens = mod('screens'), Tr = mod('i18n'), S = mod('save');
+  /** A menu page on its own: scr with a screen that writes down what is drawn. */
+  function page(W, H) {
+    var scr = Object.create(mod('screens').prototype);
+    scr.ui = paper(W, H); scr.popups = []; scr.bar = [0, 0]; scr.tip = 1; scr.fade = 1; scr.time = 9; scr.since = 0; scr.dt = 0.016; scr.cards = {}; scr.loginSeen = true; scr.toast = null;
+    scr.g = { startMatch: function (o) { scr.started = o || {}; } }; scr.lobby = { emote: function () {}, refresh: function () {} };
+    return scr;
+  }
+  /** A run that has got as far as `stage`, taking whatever is offered first; fight: it stops before the fight, not at the fork. */
+  function walked(stage, wind, fight) {
+    var X = mod('crossing'), r = X.begin({ seed: 77 + stage, wind: wind || 0, day: 0, primary: 'pulsar' });
+    X.take(r, 0);
+    while (r.stage < stage) { X.clear(r, { hp: 130, time: 21.4, kills: 3, heads: 1, hurt: 20, clean: false, medals: 120 }); while (r.step === 'fold') X.take(r, 0); if (r.stage + 1 >= stage && !fight) break; X.choose(r, 0); }
+    return r;
+  }
+  function tidy(ui, at, least) {
+    same(ui.faults(), [], at);
+    ui.texts.forEach(function (t) { T.ok(t.size >= least, at + ': "' + t.str + '" shrinks to ' + t.size.toFixed(1)); });
+  }
+
+  T.test('the lobby is in good order on every screen: first visit, a run under way, a long record, the duel at any rank', function () {
+    var S = mod('save'), D = mod('data'), Tr = mod('i18n'), X = mod('crossing');
     S.load();
     try {
       everywhere(function (l, W, H, at) {
-        [0, 3, 1288].forEach(function (n) {
-          var scr = Object.create(Screens.prototype), ui = scr.ui = paper(W, H), rows;
-          scr.popups = []; scr.bar = [0, 0]; scr.tip = 1; scr.fade = 1; scr.cards = {}; scr.loginSeen = true; scr.g = {};
-          S.d.matches = n * 2; S.d.wins = n; S.d.kills = n * 7; S.d.deaths = n * 5; S.d.bestStreak = Math.min(n, 27);
-          scr._lobby();
-          rows = ui.texts.filter(function (t) { return (n ? [Tr('Wins') + ' ' + n, Tr('Best streak') + ' ' + S.d.bestStreak] : [l === 'zh' ? '\u627e\u627e\u624b\u611f' : 'the feel of it']).some(function (w) { return t.str.indexOf(w) >= 0; }); });
-          T.ok(rows.length >= 1, at + ', ' + n + ' wins: the line is missing');
-          rows.forEach(function (t) { T.ok(t.size >= (n ? 11 : 12) * 0.88, at + ': "' + t.str + '" shrinks to ' + t.size.toFixed(1)); });
-          same(ui.faults().filter(function (f) { return rows.some(function (t) { return f.indexOf(t.str) >= 0; }); }), [], at + ', ' + n + ' wins');
-        });
+        var scr, d = S.d, c = d.crossing, r;
+        d.way = ''; d.matches = 0; c.runs = 0; c.run = ''; c.wind = c.pick = 0;
+        scr = page(W, H); scr._lobby(); tidy(scr.ui, at + ', first visit', 8.95);
+        T.ok(scr._way() === 'duel', at + ': a new player begins with a duel'); d.matches = 1; T.ok(scr._way() === 'crossing', at + ': then the Crossing comes to the front');
+        scr = page(W, H); scr._lobby(); tidy(scr.ui, at + ', before the first run', 8.95);
+        d.matches = 2576; d.name = l === 'zh' ? '\u6298\u706b\u5bf9\u51b3\u4fe1\u4f7f' : 'Lantern Runner'; c.runs = 60; c.best = 9; c.wins = 14; c.score = 28450; c.fast = 401; c.wind = X.LEVELS;
+        for (r = 0; r <= X.LEVELS; r++) { c.pick = r; scr = page(W, H); scr._lobby(); tidy(scr.ui, at + ', wind ' + r, 8.95); }
+        [2, 5, 9].forEach(function (n) { c.run = X.pack(walked(n, 3)); T.ok(c.run, 'a run at stage ' + n); scr = page(W, H); scr._lobby(); tidy(scr.ui, at + ', resting before stage ' + n, 8.5); });
+        c.run = ''; d.way = 'duel';
+        for (r = 95; r < 2700; r += r < 1800 ? 100 : 800) {
+          d.streak = 12; d.rating = r; scr = page(W, H); scr._lobby(); tidy(scr.ui, at + ', rating ' + r, 8.95);
+          T.ok(scr.ui.texts.some(function (t) { return t.str.indexOf(Tr(D.tierOf(r).name)) === 0; }), at + ', ' + r + ': the rank is missing');
+        }
       });
     } finally { S.load(); }
   });
 
-  T.test('rank, step and renown lie side by side in the lobby, whatever the rank', function () {
-    var Screens = mod('screens'), Tr = mod('i18n'), D = mod('data'), S = mod('save'), lowest = 99;
+  T.test('the end of a run, the book of folds and the questions fit every screen', function () {
+    var S = mod('save'), X = mod('crossing'), F = mod('folds');
     S.load();
+    function res(r, won) { return { mode: 'crossing', kills: 31, paper: 18, headshots: 9, damage: 5200, deaths: won ? 0 : 1, bySlot: { primary: 20 }, byWeapon: { pulsar: 13 }, utilityUsed: 2, flawless: 1, medals: {}, medalXp: 300, shards: 0, crossing: { run: r, over: true, won: won } }; }
     try {
       everywhere(function (l, W, H, at) {
-        for (var r = 95; r < 2700; r += r < 1800 ? 100 : 800) {
-          var scr = Object.create(Screens.prototype), ui = scr.ui = paper(W, H), top, mine;
-          scr.popups = []; scr.g = {}; S.d.matches = 90; S.d.streak = 12; S.d.rating = r;
-          top = W - 14 - (W < 740 ? 214 : 238); scr._challenge(top, 52, W - 14 - top, H - 62);
-          mine = ui.texts.filter(function (t) { return t.y < 115; });
-          T.ok(mine.length >= 4 && mine.some(function (t) { return t.str.indexOf(Tr(D.tierOf(r).name)) === 0; }), at + ', ' + r + ': ' + mine.map(function (t) { return t.str; }));
-          mine.forEach(function (t) { lowest = Math.min(lowest, t.size); T.ok(t.size >= 8.95, at + ', ' + r + ': "' + t.str + '" shrinks to ' + t.size.toFixed(1)); });
-          same(ui.faults(), [], at + ', ' + r);
-        }
+        var scr, r, q;
+        [[2, 0], [5, 4], [9, 12]].forEach(function (c) {
+          r = walked(c[0], c[1], true); X.fall(r, { kills: 2, heads: 1, time: 12, medals: 40 });
+          scr = page(W, H); q = res(r, false); scr.runEnd = { res: q, out: S.applyCrossing(q), run: r, t: 9 }; scr._run(); tidy(scr.ui, at + ', folded at ' + c[0], 8.5);
+        });
+        r = walked(9, 7, true); Object.keys(F.FOLDS).slice(0, 9).forEach(function (id) { r.lv[id] = 3; }); X.clear(r, { hp: 40, time: 60, kills: 1, heads: 1, hurt: 80, clean: false, medals: 400 });
+        T.ok(r.won, 'nine stages are the whole way');
+        scr = page(W, H); q = res(r, true); scr.runEnd = { res: q, out: S.applyCrossing(q), run: r, t: 9 }; scr._run(); tidy(scr.ui, at + ', finished', 7.5);
+        F.FOLD_IDS.concat(F.DUO_IDS, F.PACT_IDS).forEach(function (id, i) { S.d.crossing.seen[id] = i % 4; });
+        F.FOLD_IDS.concat(F.DUO_IDS, F.PACT_IDS).forEach(function (id) { scr = page(W, H); scr.foldSel = id; scr._folds(); tidy(scr.ui, at + ', book at ' + id, 7.5); });
+        ['day', 'ask'].forEach(function (t) { scr = page(W, H); scr.popups = [{ type: t, t: 1, title: '\u653e\u4e0b\u8fd9\u4e00\u8d9f\uff1f', text: 'The 8 stages you have won still count. The folds stay behind.', yes: 'Leave it' }]; scr._popup(); tidy(scr.ui, at + ', question ' + t, 9); });
       });
-      T.info('smallest letters ' + lowest.toFixed(1));
     } finally { S.load(); }
   });
 
@@ -208,7 +232,7 @@ module.exports = function (T) {
         [[0, true], [0, false], [1, true], [1, false]].forEach(function (c) {
           var scr = Object.create(Screens.prototype), ui = scr.ui = paper(W, H), lines = ['Results change your renown', 'The first duel is not ranked', 'Your renown stays as it is'], said, warm;
           scr.popups = []; scr.bar = [0, 0]; scr.tip = 1; scr.fade = 1; scr.cards = {}; scr.loginSeen = true; scr.g = {};
-          S.d.matches = c[0]; S.d.ranked = c[1]; scr._lobby();
+          S.d.way = 'duel'; S.d.matches = c[0]; S.d.ranked = c[1]; scr._lobby();
           warm = Match.makeRoster(S.d, S.d.mode, c[1], {}).warmup;                     // such a match is not ranked, see test_rules.js
           said = lines.filter(function (t) { return ui.find(Tr(t)); });
           same(said, [lines[!c[1] ? 2 : (warm ? 1 : 0)]], at + ', ' + c[0] + ' matches, ' + (c[1] ? 'ranked' : 'casual'));

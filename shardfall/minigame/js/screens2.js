@@ -11,10 +11,11 @@ var Audio = require('./audio');
 var T = require('./i18n');
 
 var C = UI.COL, fmt = UI.fmt;
-var NIGHT = 0x120d13;
+var NIGHT = 0x0c0806;
 var PER_PAGE = 6;
 // the two faces of an accordion fold: one turned to the light, one away from it (left edge, right edge)
-var LEAF = [[0xf6e8cd, 0xe6d1ab], [0xd3b98e, 0xe9d6b2]];
+var LEAF = [[0xf0e2c8, 0xdac5a0], [0xcab28a, 0xe0ccaa]], PEN = 0x241a13, PEN2 = 0x6a5440, PEN3 = 0x9c8767;       // the letter is the one thing of paper in all the menus
+var STELE = [[0x2b221b, 0x15100c], [0x1f1813, 0x0e0a08]];
 var OPEN = ['\u201c', '\u201d'], OPEN_ZH = ['「', '」'];
 
 function quote(pair) { var q = T.lang === 'zh' ? OPEN_ZH : OPEN; return q[0] + T.of(pair) + q[1]; }
@@ -70,8 +71,7 @@ module.exports = function (Screens) {
     var head = c.kind === 'epilogue' ? 'Epilogue' : (c.kind === 'intro' || c.kind === 'fold' ? '' : 'Prologue');
     if (head && zh) ui.seal(ui.safeL + 40, 38, T(head).length > 1 ? 38 : 32, T(head), { a: 0.95 * a });
     else if (head) {
-      ui.brush('plate', ui.safeL + 12, 16, ui.measure(T(head), 14, 2) + 52, 30, NIGHT, 0.6 * a);
-      ui.text(T(head), ui.safeL + 37, 31, 14, C.leaf, { st: 2, ls: 0.5, a: a });
+      ui.text(T(head), ui.safeL + 26, 31, 14, C.leaf, { st: 2, ls: 1.5, sh: 0.6, a: a });
     }
 
     if (ln.fold >= 0) this._foldCard(ln, c.t, W, H);
@@ -83,8 +83,7 @@ module.exports = function (Screens) {
       if (ln.who >= 0) {
         // the rival speaks: mask of the other house, name, office
         var w = D.STORY[ln.who], nm = T(w.warden), of = T(w.title), nw = ui.measure(nm, 16, 2) + ui.measure(of, 11, 1) + 12, nx = W / 2 - nw / 2 + 18, ny = y - lh / 2 - 24;
-        ui.mark('sealr', nx - 47, ny - 18, 36, 36, C.red, ta);
-        ui.icon(other(S.d.courier), nx - 29, ny, 27, 0xfbeed6, ta);
+        ui.icon(other(S.d.courier), nx - 27, ny, 27, C.enemy, ta, 0, { ol: 0.4 });
         ui.text(nm, nx, ny, 16, C.leaf, { st: 2, sh: 0.6, a: ta });
         ui.text(of, nx + ui.measure(nm, 16, 2) + 12, ny + 1, 11, C.dim, { st: 1, sh: 0.6, a: ta });
       }
@@ -109,7 +108,7 @@ module.exports = function (Screens) {
       w = Math.max(3, cols) * cw + 44; h = Math.min(H - 70, 268); y = H / 2 - h / 2 - 10;
       this._openSheet(W / 2, y, w, h, k);
       if (ta <= 0) return;
-      for (i = 0; i < cols; i++) ui.textV(lines[i], W / 2 + ((cols - 1) / 2 - i) * cw, y + 24, sz, C.ink, { st: 3, gap: 0.08, a: M.clamp01((t - 0.6 - i * 0.35) / 0.6) });
+      for (i = 0; i < cols; i++) ui.textV(lines[i], W / 2 + ((cols - 1) / 2 - i) * cw, y + 24, sz, PEN, { st: 3, gap: 0.08, a: M.clamp01((t - 0.6 - i * 0.35) / 0.6) });
       ui.seal(W / 2 - w / 2 + 25, y + h - 27, 25, '第' + T.num(ln.fold + 1), { a: M.clamp01((t - 1.4) / 0.3) });
     } else {
       w = Math.min(W - 120, 470); h = 168; y = H / 2 - h / 2 - 12;
@@ -117,7 +116,7 @@ module.exports = function (Screens) {
       if (ta <= 0) return;
       ui.text(T('Fold {n}', T.num(ln.fold + 1)), W / 2, y + 30, 12, C.red, { al: 'c', st: 2, a: ta });
       var ls = ui.wrap(str, 20, 2, w - 80, true);
-      for (i = 0; i < ls.length; i++) ui.text(ls[i], W / 2, y + h / 2 + 8 + (i - (ls.length - 1) / 2) * 28, 20, C.ink, { al: 'c', st: 2, a: M.clamp01((t - 0.6 - i * 0.3) / 0.6) });
+      for (i = 0; i < ls.length; i++) ui.text(ls[i], W / 2, y + h / 2 + 8 + (i - (ls.length - 1) / 2) * 28, 20, PEN, { al: 'c', st: 2, a: M.clamp01((t - 0.6 - i * 0.3) / 0.6) });
       ui.seal(W / 2 + w / 2 - 27, y + h - 27, 25, '折', { a: M.clamp01((t - 1.4) / 0.3) });
     }
   };
@@ -144,14 +143,14 @@ module.exports = function (Screens) {
       var ch = D.STORY[i], fx = x + i * fw, cx = fx + fw / 2, open = i < done, next = i === done, sel = this.storySel === i, tone = LEAF[i % 2], dim = open || next ? 1 : 0.84;
       ui.leaf(fx, y0, fw + 0.6, h, i % 2 ? 6 : 0, i % 2 ? 0 : 6, ui._shade(tone[0], dim), { c2: ui._shade(tone[1], dim) });
       if (sel) { ui.rect(fx + 1.5, y0 + 8, fw - 3, h - 9, C.red, { stroke: 1.5, r: 2 }); ui.icon('tri', cx, y0 + h + 8, 10, C.redHi, 1, Math.PI); }
-      ui.text(zh ? '第' + T.num(i + 1) + '折' : ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][i], cx, y0 + 22, zh ? 12 : 13, open ? C.red : (next ? C.ink : C.faint), { al: 'c', st: 2, maxW: fw - 8 });
+      ui.text(zh ? '第' + T.num(i + 1) + '折' : ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][i], cx, y0 + 22, zh ? 12 : 13, open ? C.red : (next ? PEN : PEN3), { al: 'c', st: 2, maxW: fw - 8 });
       if (open) this._foldLine(T.of(ch.fold), cx, y0 + 38, fw, h - 84, zh);
       else if (next) {
         var p = 1 + Math.sin(this.time * 2.6) * 0.035;
         ui.seal(cx, y0 + h * 0.44, Math.min(42, fw - 6) * p, '折', { round: true });
-      } else ui.icon('lock', cx, y0 + h * 0.44, 17, C.faint, 0.75);
-      var two = ui.caption(T(ch.warden), cx, y0 + h - 14, fw < 54 ? 10 : 11, open || next ? C.ink : C.faint, fw - 6, 1) > 1;
-      ui.icon(them, cx, y0 + h - (two ? 40 : 35), Math.min(24, fw * 0.5), open || next ? C.ink : C.faint, open || next ? 0.9 : 0.5);
+      } else ui.icon('lock', cx, y0 + h * 0.44, 17, PEN3, 0.75);
+      var two = ui.caption(T(ch.warden), cx, y0 + h - 14, fw < 54 ? 10 : 11, open || next ? PEN : PEN3, fw - 6, 1) > 1;
+      ui.icon(them, cx, y0 + h - (two ? 40 : 35), Math.min(24, fw * 0.5), open || next ? PEN : PEN3, open || next ? 0.9 : 0.5);
       if (ui.tapped(fx, y0, fw, h) && !sel) { this.storySel = i; Audio.play('tap', 0.6); }
     }
     this._chapterSheet(this.storySel, R - gw, y0 - 4, gw, h + 10);
@@ -160,10 +159,10 @@ module.exports = function (Screens) {
   /** One line of the letter written on a leaf: in columns from right to left, or wrapped for Latin script. */
   Screens.prototype._foldLine = function (str, cx, y, w, h, zh) {
     var ui = this.ui, i;
-    if (!zh) { ui.textBox(str, cx, y, Math.min(11.5, w * 0.2), C.ink, w - 8, h, { al: 'c', st: 2, lh: 1.32, maxW: w - 7 }); return; }
+    if (!zh) { ui.textBox(str, cx, y, Math.min(11.5, w * 0.2), PEN, w - 8, h, { al: 'c', st: 2, lh: 1.32, maxW: w - 7 }); return; }
     var sz = Math.min(16, w * 0.27), l = ui.columns(str, Math.max(6, Math.min(10, Math.floor(h / (sz * 1.08)))));
     if (l.length > 2) sz = Math.min(sz, (w - 6) / (l.length * 1.3));
-    for (i = 0; i < l.length; i++) ui.textV(l[i], cx + ((l.length - 1) / 2 - i) * sz * 1.36 - sz * 0.08, y, sz, C.ink, { st: 3, gap: 0.08 });
+    for (i = 0; i < l.length; i++) ui.textV(l[i], cx + ((l.length - 1) / 2 - i) * sz * 1.36 - sz * 0.08, y, sz, PEN, { st: 3, gap: 0.08 });
   };
 
   /** Everything about the chosen chapter: rival, court, twist, reward, start. */
@@ -246,13 +245,14 @@ module.exports = function (Screens) {
     ui.rect(gx + 3, cy + 9, gw - 6, ch, 0x050305, { a: 0.55, soft: 9, r: 3 });
     for (i = 0; i < PER_PAGE; i++) {
       var ti = pg * PER_PAGE + i, r = tiers[ti], lx = gx + i * cw, cx = lx + cw / 2;
-      var claimed = ti < st.claimed, ready = !claimed && ti < st.tier, big = !!(r.finish || r.palette), tone = LEAF[i % 2], fade = claimed ? 0.5 : 1, iy = cy + ch * 0.35, ny = cy + ch * 0.56;
+      var claimed = ti < st.claimed, ready = !claimed && ti < st.tier, big = !!(r.finish || r.palette), tone = STELE[i % 2], fade = claimed ? 0.5 : 1, iy = cy + ch * 0.35, ny = cy + ch * 0.56;
       ui.leaf(lx, cy, cw + 0.6, ch, i % 2 ? 6 : 0, i % 2 ? 0 : 6, tone[0], { c2: tone[1] });
-      if (big) ui.frame(lx + 2, cy + 6, cw - 4, ch - 6, C.leaf2, 0.9, 4, 18);
+      if (big) ui.rect(lx + 2, cy + 2, cw - 4, ch * 0.55, 0xe8b45c, { a: 0.12, a2: 0 });
+      ui.fade(lx + 3, cy + (i % 2 ? 6 : 1), cw - 6, 1, big ? 0xffdf9a : 0xf3dfba, big ? 0.9 : 0.4, 0.05);
       ui.text(zh ? '第 ' + (ti + 1) + ' 页' : T('Page {n}', ti + 1), cx, cy + 22, 11, claimed ? C.faint : C.red, { al: 'c', st: 1, maxW: cw - 12 });
       if (r.finish) this.chip(D.FINISHES[r.finish], cx, iy, Math.min(56, cw * 0.62), 34, fade);
       else if (r.palette) this.cloth(D.PALETTES[r.palette], cx, iy, 48, 40, fade);
-      else ui.icon(r.capsules ? 'capsule' : (r.cores ? 'core' : 'shard'), cx, iy, 38, r.capsules ? 0x6b3a22 : (r.cores ? C.red : C.gold), fade);
+      else ui.icon(r.capsules ? 'capsule' : (r.cores ? 'core' : 'shard'), cx, iy, 38, r.capsules ? 0xc07a4e : (r.cores ? C.red : C.gold), fade);
       var big1 = r.finish ? T(D.FINISHES[r.finish].name) : (r.palette ? T(D.PALETTES[r.palette].name) : (r.capsules ? '×' + r.capsules : (r.cores ? '×' + r.cores : fmt(r.shards))));
       var small = r.finish ? T('Finish') : (r.palette ? T('Robe dye') : (r.capsules ? T('Lacquer case') : (r.cores ? T("Maker's Seal") : T('Stardust'))));
       if (!big) ui.text(big1, cx, ny, 16, C.ink, { al: 'c', st: 2, a: fade, maxW: cw - 10 });
@@ -260,9 +260,9 @@ module.exports = function (Screens) {
       if (r.capsules && (r.cores || r.finish)) {
         // the second part of a double reward
         var ex = r.finish ? 'capsule' : 'core';
-        ui.icon(ex, cx - 9, ny + 33, 14, ex === 'core' ? C.red : 0x6b3a22, fade); ui.text('×' + (r.finish ? r.capsules : r.cores), cx + 2, ny + 33, 10.5, C.ink, { st: 1, a: fade });
+        ui.icon(ex, cx - 9, ny + 33, 14, ex === 'core' ? C.red : 0xc07a4e, fade); ui.text('×' + (r.finish ? r.capsules : r.cores), cx + 2, ny + 33, 10.5, C.ink, { st: 1, a: fade });
       }
-      if (claimed) ui.seal(cx, iy + 3, 36, '收', { frame: true, a: 0.85 });
+      if (claimed) ui.icon('check', cx, cy + ch - 25, 13, C.leaf, 0.8);
       else if (ready) {
         // the whole leaf takes the tap, the button only shows it
         var hit = ui.tapped(lx, cy, cw, ch);
@@ -368,9 +368,9 @@ module.exports = function (Screens) {
     ui.text(T('Folded'), c1, hy, 10.5, C.soft, { al: 'r', st: 1 }); ui.text(T('Lost'), c2, hy, 10.5, C.soft, { al: 'r', st: 1 }); ui.text(T('Damage'), c3, hy, 10.5, C.soft, { al: 'r', st: 1 });
     var rh = M.clamp((ph - 46 - (res.medalXp > 0 ? 64 : 0)) / n, 20, 25), ry = y0 + 31;      // honours keep their place under six names
     for (i = 0; i < n; i++) {
-      var b = res.board[i], tc = b.team === 'a' ? 0x3f6f60 : C.red, my = ry + (rh - 3) / 2, fs = rh < 22 ? 11.5 : 12.5;
+      var b = res.board[i], tc = b.team === 'a' ? C.ally : C.enemy, my = ry + (rh - 3) / 2, fs = rh < 22 ? 11.5 : 12.5;
       if (i > 0 && res.board[i - 1].team !== b.team) { ry += 5; my += 5; }
-      ui.rect(x + 9, ry, pw - 18, rh - 3, b.isPlayer ? 0xd9b978 : 0x8a6a45, { a: b.isPlayer ? 0.55 : 0.14, r: 1.5 });
+      ui.rect(x + 9, ry, pw - 18, rh - 3, b.isPlayer ? 0xd9b978 : 0x8a6a45, { a: b.isPlayer ? 0.24 : 0.10, r: 1 });
       ui.rect(x + 9, ry, 2.8, rh - 3, tc, { r: 1 });
       var nw = ui.text(T.who(b.name), x + 19, my, fs, C.ink, { st: b.isPlayer ? 2 : 1, maxW: pw - 178 });
       if (!b.isPlayer) ui.text(T('AI'), x + 25 + nw, my + 1, 9, tc, { st: 1 });
@@ -439,10 +439,10 @@ module.exports = function (Screens) {
 
     if (res.ranked) {
       var rt = Math.round(M.lerp(out.ratingBefore, out.ratingAfter, k)), tier = D.tierOf(rt), dl = out.ratingAfter - out.ratingBefore;
-      ui.icon('trophy', x + p + 9, y, 18, tier.col);
-      ui.text(T(tier.name) + (tier.next ? ' · ' + T('step' + (tier.div + 1)) : ''), x + p + 24, y, 12.5, tier.col, { st: 2 });
+      ui.icon('trophy', x + p + 9, y, 18, tier.hi);
+      ui.text(T(tier.name) + (tier.next ? ' · ' + T('step' + (tier.div + 1)) : ''), x + p + 24, y, 12.5, tier.hi, { st: 2 });
       ui.text((dl >= 0 ? '+' : '−') + Math.abs(dl) + ' ' + T('renown'), x + pw - p, y, 12, dl >= 0 ? C.green : C.red, { al: 'r', st: 1 });
-      ui.bar(x + p + 24, y + 10, pw - p * 2 - 24, 4.5, tier.prog, tier.col);
+      ui.bar(x + p + 24, y + 10, pw - p * 2 - 24, 4.5, tier.prog, tier.hi);
       y += 25 + air;
     } else {
       ui.text(T('Your renown stays as it is'), x + p + 24, y - 2, 10.5, C.soft, { st: 0 });

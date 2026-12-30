@@ -88,6 +88,11 @@ function need() {
   for (k in D.MAPS) put('brush', T.ZH[D.MAPS[k].name], 'i18n.js');
   ['Victory', 'Defeat', 'Begin!', 'Draw', 'Round won', 'Round lost'].forEach(function (w) { put('brush', T.ZH[w], 'i18n.js'); });
   put('brush', '一二三对', 'hud2.js');
+  // the signs on the slabs of the Crossing
+  var R = require(path.join(JS, 'crossing.js')), F = require(path.join(JS, 'folds.js'));
+  [F.SCHOOLS, F.PACTS].forEach(function (o) { for (var k in o) put('brush', o[k].glyph || '', 'folds.js'); });
+  [R.KINDS, R.REWARDS, R.OMENS].forEach(function (o) { for (var k in o) put('brush', o[k].glyph || '', 'crossing.js'); });
+  put('brush', '远行折谱', 'screens.js');
   return set;
 }
 

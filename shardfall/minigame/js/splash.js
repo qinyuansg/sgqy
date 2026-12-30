@@ -83,19 +83,11 @@ Splash.loading = function (ui, t, prog, cfg, a) {
   ui.fade(0, 0, W * 0.5, H, INK, 0.55, 0);
   x = ui.safeL + 34; w = W - ui.safeR - 34 - x;
 
-  // the court's name hangs on the left like a scroll; Latin letters stay upright
-  var kicker = ch ? T('Fold {n}', T.num(cfg.story.index + 1)) + '  ·  ' + T(ch.name) : (cfg.mut && D.MUTATORS[cfg.mut] ? T("Today's Twist") + '  ·  ' + T(D.MUTATORS[cfg.mut].name) : T(D.MODES[cfg.mode].name) + '  ' + D.MODES[cfg.mode].tag);
-  if (zh) {
-    var n = T(map.name).length, sz = Math.min(38, (H - 150) / n / 1.06), sh = n * sz * 1.06 + 46;
-    ui.sheet(x, 0, 62, sh, { corner: 0 });
-    ui.textV(T(map.name), x + 31, 14, sz, C.ink, { st: 3 });
-    ui.seal(x + 31, sh - 18, 25, D.COURT_SEAL[cfg.map], {});
-  } else {
-    ui.rect(0, 0, W, 120, INK, { a: 0.62, a2: 0 });
-    ui.text(kicker, x, 32, 14, C.leaf, { st: 2, sh: 0.6, ls: 0.5 });
-    ui.text(T(map.name), x, 62, 34, 0xfff3dc, { st: 2, sh: 0.6 });
-    ui.brush('line', x - 4, 80, ui.measure(T(map.name), 34, 2) * 0.72, 9, C.redHi, 0.95);
-  }
+  var kicker = cfg.run ? T('The Crossing') + '  ·  ' + T.of(['第 ' + T.num(cfg.run.stage) + ' 程', 'Stage ' + cfg.run.stage]) : ch ? T('Fold {n}', T.num(cfg.story.index + 1)) + '  ·  ' + T(ch.name) : (cfg.mut && D.MUTATORS[cfg.mut] ? T("Today's Twist") + '  ·  ' + T(D.MUTATORS[cfg.mut].name) : T(D.MODES[cfg.mode].name) + '  ' + D.MODES[cfg.mode].tag);
+  // the court's name, wide and quiet
+  ui.text(kicker, x, H * 0.36 - 40, 12.5, C.leaf, { st: 1, sh: 0.6, ls: zh ? 3 : 0.6 });
+  ui.text(T(map.name), x, H * 0.36, zh ? 52 : 40, 0xfff3dc, { st: 2, sh: 0.7, ls: zh ? 22 : 4 });
+  ui.rect(x + 2, H * 0.36 + 42, 26, 2, C.redHi);
 
   y = H - 78;
   if (zh) ui.text(kicker, x, y - 30, 13, C.leaf, { st: 2, sh: 0.6, ls: 1 });

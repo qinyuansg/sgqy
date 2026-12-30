@@ -56,8 +56,8 @@ module.exports = function (HUD) {
   function verdict(ui, cx, y, word, size, score, col, line, e) {
     var zh = T.lang === 'zh', st = zh ? 3 : 2, ls = zh && word.length > 1 ? 7 : 1, ss = size * 0.76, ww = ui.measure(word, size, st) + word.length * ls, all = ww + 30 + ui.measure(score, ss, 2), h = size * 1.1 + 34;
     var w = Math.min(all + 190, Math.max(all + 70, ui.W - 2 * (ui.safeL + 176)));            // clear of the honours on the left
-    ui.brush('plate', cx - w / 2 * e, y - h / 2, w * e, h, WASH, 0.74);
-    ui.brush('line', cx - all / 2 - 6, y + h * 0.31, (all + 12) * e, 8.5, line, 0.95);
+    ui.rect(cx - w / 2 * e, y - h / 2, w * e, h, WASH, { a: 0.52, soft: 34, r: h / 2 });
+    ui.fade(cx - all / 2 * e, y + h * 0.36, all / 2 * e, 1.2, line, 0, 0.95); ui.fade(cx, y + h * 0.36, all / 2 * e, 1.2, line, 0.95, 0);
     ui.text(word, cx - all / 2 + ww / 2, y - 4, size, col, { al: 'c', st: st, ls: ls, sh: 0.6, sc: M.lerp(1.25, 1, e) });
     ui.text(score, cx + all / 2, y - 2, ss, WHITE, { al: 'r', st: 2, sh: 0.6 });
   }
@@ -69,7 +69,7 @@ module.exports = function (HUD) {
       var t = b.t, sc = t < 0.15 ? M.lerp(1.3, 1, t / 0.15) : 1, y = H * 0.665, label = T(b.combo >= 3 ? 'Triple Fold' : (b.combo === 2 ? 'Double Fold' : 'Rival folded'));
       ui.alpha = M.clamp01(t < 0.12 ? t / 0.12 : (t > 2 ? 1 - (t - 2) / 0.4 : 1));
       var lw = ui.measure(label, 17, 2), bw = Math.max(lw + 90, 190);
-      ui.brush('plate', cx - bw / 2, y - 22, bw, 46, WASH, 0.5);
+      ui.rect(cx - bw / 2, y - 20, bw, 42, WASH, { a: 0.4, soft: 20, r: 20 });
       ui.icon(b.head ? 'head' : 'fold', cx - lw / 2 - 9, y - 6, 19, b.head ? GOLD : HOT, 1, 0, OL);
       ui.text(label, cx + 8, y - 6, 17, b.head ? GOLD : WHITE, { al: 'c', st: 2, ol: 0.45, sc: sc });
       ui.text(b.name + (b.head ? '  ·  ' + T('Bullseye') : ''), cx, y + 12, 11.5, C.enemy, { al: 'c', st: 1, ol: 0.55 });
@@ -78,7 +78,7 @@ module.exports = function (HUD) {
     var last = m.score.a === m.mode.target - 1 || m.score.b === m.mode.target - 1;
     if (m.phase === 'countdown') {
       var n = Math.ceil(m.phaseT), fr = n - m.phaseT;
-      ui.brush('plate', cx - 105, H * 0.225 - 19, 210, 38, WASH, 0.6 * M.clamp01(m.phaseT));
+      ui.rect(cx - 100, H * 0.225 - 16, 200, 32, WASH, { a: 0.42 * M.clamp01(m.phaseT), soft: 26, r: 16 });
       ui.text(T('Round {n}', T.num(m.round)), cx, H * 0.225, 20, WHITE, { al: 'c', st: 2, ol: 0.3, ls: zh ? 4 : 1 });
       if (last) under(ui, T('This round can decide it'), cx, H * 0.225 + 31);
       else if (m.warmup && m.round === 1) under(ui, T('Your first duel is a warm-up: rivals go easy on you'), cx, H * 0.225 + 31);
@@ -108,13 +108,13 @@ module.exports = function (HUD) {
   };
 
   HUD.prototype._teamCard = function (x, y, w, list, right, k) {
-    var ui = this.ui, col = right ? C.red : 0x3f6f60, rh = 42;
+    var ui = this.ui, col = right ? C.enemy : C.ally, rh = 42;
     for (var i = 0; i < list.length; i++) {
       var a = list[i], tier = D.tierOf(a.rating || 0), yy = y + i * (rh + 6), xx = x + (1 - M.easeOut(M.clamp01(k * 1.6 - i * 0.15))) * (right ? 300 : -300);
       var al = right ? 'r' : 'l', tx = right ? xx + w - 52 : xx + 52, mx = right ? xx + w - 27 : xx + 27;
-      ui.sheet(xx, yy, w, rh, { frame: false });
-      ui.mark('sealr', mx - 17, yy + 4, 34, 34, col, 1);
-      ui.icon(a.courier || (right ? 'hart' : 'ibis'), mx, yy + 21, 26, 0xfbeed6);
+      ui.fade(right ? xx - 60 : xx, yy, w + 60, rh, WASH, right ? 0 : 0.66, right ? 0.66 : 0);
+      ui.rect(right ? xx + w - 2 : xx, yy + 6, 2, rh - 12, col);
+      ui.icon(a.courier || (right ? 'hart' : 'ibis'), mx, yy + 21, 26, col);
       ui.text(T.who(a.name), tx, yy + 15, 15.5, C.ink, { al: al, st: 2, maxW: w - 66 });
       ui.text((a.isPlayer ? T('You') : (a.title ? T(a.title) : T('AI'))) + ' · ' + T(tier.name), tx, yy + 32, 10.5, C.soft, { al: al, st: 1, maxW: w - 66 });
     }
@@ -122,28 +122,17 @@ module.exports = function (HUD) {
 
   HUD.prototype._intro = function () {
     var ui = this.ui, m = this.m, W = ui.W, H = ui.H, t = m.introT, vs = t - (m.introLen - m.vsLen), zh = T.lang === 'zh';
-    var mut = m.mutId ? D.MUTATORS[m.mutId] : null, st = m.story, map = D.MAPS[m.mapId], x = ui.safeL + 30;
+    var mut = m.mutId ? D.MUTATORS[m.mutId] : null, st = m.story, map = D.MAPS[m.mapId];
     var line = st ? T('Fold {n}', T.num(st.index + 1)) + '  ·  ' + T(st.chapter.name) : T(m.modeId === 'arcade' ? "Today's Twist" : (m.ranked ? 'Ranked' : 'Casual')) + '  ·  ' + T(m.modeId === 'arcade' ? 'Doubles' : m.mode.name) + ' ' + m.mode.tag;
     this._letterbox(M.easeOut(t / 0.5));
     if (vs < 0) {
-      // the court introduces itself on a hanging scroll (Latin script: on one line)
+      // the court says its name, wide and quiet in the middle of the picture
       ui.alpha = M.clamp01(t / 0.5) * M.clamp01(-vs / 0.3);
-      var drop = (1 - M.easeOut(t / 0.8)) * -60;
-      ui.rect(0, H * 0.5, W, H * 0.5, WASH, { a: 0, a2: 0.85 });
-      ui.rect(x - 60, H - 96, W * 0.62, 88, WASH, { a: 0.42, soft: 40, r: 40 });      // the lines may lie on snow
-      if (zh) {
-        var name = T(map.name), sh = name.length * 36 + 48;
-        ui.sheet(x, 30 + drop, 58, sh + 3, { corner: 0 });
-        ui.textV(name, x + 29, 44 + drop, 34, C.ink, { st: 3 });
-        ui.seal(x + 29, 30 + drop + sh - 17, 25, D.COURT_SEAL[m.mapId], {});
-        ui.text(line, x + 74, H - 68, 15, GOLD, { st: 2, sh: 0.6, ls: 1 });
-        ui.text(T.of(map.desc), x + 74, H - 46, 13, WHITE, { st: 2, sh: 0.6, maxW: W - x - 100 });
-      } else {
-        ui.text(line, x, H - 112, 13.5, GOLD, { st: 2, sh: 0.6 });
-        ui.text(T(map.name), x, H - 83, 34, WHITE, { st: 2, sh: 0.6 });
-        ui.brush('line', x - 4, H - 66, 210, 9, C.redHi, 0.95);
-        ui.text(T.of(map.desc), x, H - 46, 13, WHITE, { st: 2, sh: 0.6, maxW: W - x - 30 });
-      }
+      var name = T(map.name), wide = M.lerp(1.35, 1, M.easeOut(M.clamp01(t / 1.6)));
+      ui.rect(W / 2 - 230, H * 0.5 - 60, 460, 120, WASH, { a: 0.34, soft: 60, r: 50 });
+      ui.text(line, W / 2, H * 0.5 - 42, 12.5, GOLD, { al: 'c', st: 1, sh: 0.6, ls: 3 });
+      ui.text(name, W / 2, H * 0.5, zh ? 50 : 40, WHITE, { al: 'c', st: 2, sh: 0.7, ls: (zh ? 22 : 6) * wide, maxW: W - 120 });
+      ui.text(T.of(map.desc), W / 2, H * 0.5 + 43, 13, 0xe2d3b6, { al: 'c', st: 1, sh: 0.7, maxW: W - 120 });
       ui.alpha = 1;
     } else {
       var k = M.clamp01(vs / 0.8), cw = Math.min(250, W * 0.33), n = m.teams.a.length, th = n * 48 - 6, extra = (st ? 62 : 0) + (mut ? 40 : 0) + 24;
@@ -291,10 +280,10 @@ module.exports = function (HUD) {
 
   HUD.prototype._pause = function () {
     var ui = this.ui, m = this.m, W = ui.W, H = ui.H, s = m.settings, w = Math.min(540, W - ui.safeL - ui.safeR - 20), h = 300, x = W / 2 - w / 2, y = H / 2 - h / 2, p = 24, zh = T.lang === 'zh', before = JSON.stringify(s), was = s.btnScale, side = s.mirror;
-    ui.rect(0, 0, W, H, 0x0b070b, { a: 0.68 });
+    ui.rect(0, 0, W, H, 0x080504, { a: 0.74 });
     ui.sheet(x, y, w, h, {});
     ui.text(T('Paused'), W / 2, y + 27, 21, C.ink, { al: 'c', st: 2, ls: zh ? 6 : 1 });
-    ui.text(T('Take your time. Every rival here is an AI.'), W / 2, y + 48, 11, C.soft, { al: 'c', st: 0, maxW: w - 40 });
+    ui.text(m.trek && m.phase !== 'camp' ? T.of(['现在歇下，下次从这一程的开头接着走，气力少四分之一', 'Rest now and you start this stage again next time, with a quarter less health']) : T('Take your time. Every rival here is an AI.'), W / 2, y + 48, 11, C.soft, { al: 'c', st: 0, maxW: w - 40 });
     var ry = y + 68, cw = (w - p * 2 - 32) / 2, x2 = x + p + cw + 32, sl = Math.min(118, cw * 0.5), i, q, on, qx;
     ui.text(T('Look sensitivity'), x + p, ry + 11, 13.5, C.ink, { st: 1, maxW: cw - sl - 14 });
     s.sens = ui.slider('sens', x + p + cw - sl, ry, sl, s.sens);
@@ -310,9 +299,16 @@ module.exports = function (HUD) {
     if (JSON.stringify(s) !== before) this.unsaved = true;
     if (this.unsaved && !ui.ptr.down) { this.unsaved = false; m.g.saveSettings(); }      // once the finger has left the slider
     ry += 42;
-    if (ui.button(x + p, ry, w - p * 2, 42, { label: T('Back to the duel'), size: 17, ls: zh ? 2 : 0.3 })) m.setPaused(false);
+    if (ui.button(x + p, ry, w - p * 2, 42, { label: m.trek ? T.of(['接着走', 'Go on']) : T('Back to the duel'), size: 17, ls: zh ? 2 : 0.3 })) m.setPaused(false);
     ry += 51;
-    if (ui.ghost(x + p, ry, w - p * 2, 36, { label: T(this.confirmLeave ? 'Tap again: leaving counts as a loss' : 'Leave the duel'), icon: 'exit', tcol: this.confirmLeave ? 0xfcefd9 : C.red, sel: this.confirmLeave, size: 13, snd: 'back' })) {
+    if (m.trek) {
+      var hw = (w - p * 2 - 12) / 2;
+      if (ui.ghost(x + p, ry, hw, 36, { label: T.of(['存好，改日再走', 'Save and rest']), size: 13.5, snd: 'back' })) { m.paused = false; m.finish(true); return; }
+      if (ui.ghost(x + p + hw + 12, ry, hw, 36, { label: T.of(this.confirmLeave ? ['再按一次：就到这里', 'Tap again to end it here'] : ['结束这一趟', 'End this run']), tcol: this.confirmLeave ? 0xfcefd9 : C.rose, sel: this.confirmLeave, size: 13.5, snd: 'back' })) {
+        if (this.confirmLeave) { m.paused = false; m.trek.giveUp(); return; }
+        this.confirmLeave = true;
+      }
+    } else if (ui.ghost(x + p, ry, w - p * 2, 36, { label: T(this.confirmLeave ? 'Tap again: leaving counts as a loss' : 'Leave the duel'), icon: 'exit', tcol: this.confirmLeave ? 0xfcefd9 : C.red, sel: this.confirmLeave, size: 13, snd: 'back' })) {
       if (this.confirmLeave) { m.paused = false; m.finish(true); } else this.confirmLeave = true;
     }
     if (this.showT > 0) HUD.sample(ui, s, Math.min(1, this.showT / 0.4));

@@ -22,6 +22,8 @@ var HUD = require('./hud');
 var Assets = require('./assets');
 var Audio = require('./audio');
 
+var Trek = require('./trek');
+
 var T = require('./i18n');
 var ROUND_TIME = 90;
 var _m = m4.create(), _f = [0, 0, 0], _pr = [0, 0, 0], _aim = [0, 0, 0], _s = [0, 0, 0], _show = { emote: 0 };
@@ -52,6 +54,7 @@ function Match(game, cfg) {
   this.props = new Props(this.world);
   this.scene.props = this.props;
 
+  this.trek = cfg.run ? new Trek(this, cfg.run) : null;                       // the Crossing: other people at every stage, see trek.js
   this.actors = [];
   this.teams = { a: [], b: [] };
   this.player = null;
@@ -114,20 +117,25 @@ function Match(game, cfg) {
   this._drawVm = function (r) { self.fx.drawVm(r); };
 
   this._initEvents();
+  this._initOmens();
+  this._initPerks();
   this._placeAll();
   this.introLen = 0;
   for (i = 0; i < this.world.shots.length; i++) this.introLen += this.world.shots[i].dur;
   this.introLen += this.story ? 4.2 : 2.6;
   this.vsLen = this.story ? 4.2 : 2.6;
+  if (this.trek) this.trek.begin();
   // flight tables now rather than at the first shot
   for (i = 0; i < this.actors.length; i++) for (t = 0; t < 2; t++) Ballistics.table(this.actors[i].slots[t].def);
   Audio.setIntensity(0);
-  Audio.music(this.story ? 'boss' : 'battle');
+  Audio.music(this.trek ? 'road' : (this.story ? 'boss' : 'battle'));
   if (Audio.space) Audio.space(this.mapId);
   if (Audio.setOcclusion) Audio.setOcclusion(function (x, y, z) { return self._muffle(x, y, z); });
 }
 require('./combat')(Match);
 require('./events')(Match);
+require('./omens')(Match);
+require('./perks')(Match);
 
 /* ------------------------------------------------------------------ setup */
 
@@ -178,6 +186,7 @@ Match.makeRoster = function (profile, modeId, ranked, opts) {
     loadout: { primary: force || profile.loadout.primary, secondary: profile.loadout.secondary, melee: profile.loadout.melee, utility: profile.loadout.utility }, finishes: fin
   });
   var i;
+  if (opts.run) { roster.warmup = false; roster.skill = 0; return dress(); }                    // the Crossing brings its own people
   if (opts.chapter) {
     // a story duel: one named Warden with a fixed kit. After every duel lost at the fold that is next he is weaker: hardly after the
     // first, much after the fifth, so that everybody sees the end of the letter; nobody says so
@@ -241,7 +250,7 @@ Match.prototype.dispose = function () {
 Match.prototype.startRound = function () {
   this.round++;
   this._placeAll();
-  this.shots.clear();
+  this.shots.clear(); this._clearPerks();
   this.props.reset();
   this.phase = 'countdown';
   this.phaseT = this.round === 1 ? 3.6 : 2;                                  // a moment to arrive, later only to breathe in: "two, one"
@@ -254,8 +263,12 @@ Match.prototype.startRound = function () {
   this.view.reset(this.player);
   this.hud.onRoundStart();
   this._roundEvents();
+  this._roundOmen();
   for (var i = 0; i < this.actors.length; i++) this.actors[i].damagedThisRound = false;
 };
+
+/** Time runs k times as fast for t seconds of real time. */
+Match.prototype.slow = function (k, t) { if (this.slowT > 0 && this.timeScale < k) return; this.timeScale = k; this.slowT = t; };
 
 /** Warm-up, first round: nobody attacks a player who is still reading the hints, for half a minute at most and only until he attacks himself. */
 Match.prototype._hold = function () {
@@ -273,6 +286,7 @@ Match.prototype.aliveCount = function (team) {
 
 Match.prototype.checkRoundEnd = function () {
   if (this.phase !== 'live' || this.hold) return;
+  if (this.trek) { this.trek.check(); return; }
   var a = this.aliveCount('a'), b = this.aliveCount('b');
   if (a > 0 && b > 0) return;
   this.endRound(a > 0 ? 'a' : (b > 0 ? 'b' : null));                          // nobody is left after one blast: a draw
@@ -297,7 +311,7 @@ Match.prototype.endRound = function (winner) {
 
 /** A tap on the result of a round: the next one begins at once, or the winners are shown. Not in its first second, which belongs to the last blow. True if it did. */
 Match.prototype.skipRound = function () {
-  if (this.phase !== 'roundEnd' || this.paused || this.phaseT > (this.matchWinner ? 2.4 : 2.2)) return false;
+  if (this.phase !== 'roundEnd' || this.paused || (this.trek && this.phaseT > 1) || this.phaseT > (this.matchWinner ? 2.4 : 2.2)) return false;
   this.phaseT = 0;                                                           // the next update goes on, in its own order
   return true;
 };
@@ -383,7 +397,7 @@ Match.prototype._buildResult = function (quit) {
     roundsWon: this.score.a, roundsLost: this.score.b, kills: st.kills, deaths: st.deaths, headshots: st.headshots, damage: Math.round(st.damage),
     bySlot: st.bySlot, byWeapon: st.byWeapon, utilityUsed: st.utility, flawless: this.flawless, board: board,
     medals: this.medals, medalXp: this.medalXp, shards: this.shardsTaken, mut: this.mutId,
-    story: this.story ? this.story.index : -1
+    story: this.story ? this.story.index : -1, crossing: this.trek ? this.trek.result(quit) : null, paper: this.trek ? this.trek.paper : 0
   };
 };
 
@@ -396,7 +410,7 @@ Match.prototype.finish = function (quit) {
 };
 
 Match.prototype.setPaused = function (on) {
-  if (this.phase === 'victory' || this.done) on = false;
+  if (this.phase === 'victory' || this.phase === 'camp' || this.done) on = false;
   this.paused = on;
   this._level();
   for (var i = 0; i < this.actors.length; i++) if (this.actors[i].alive) this._loading(this.actors[i]);
@@ -420,12 +434,16 @@ Match.prototype.update = function (rawDt) {
 
   if (this.phase === 'intro') {
     this.introT += rawDt;
-    if (this.introT > this.introLen || (hud.inp.skip && this.introT > 0.6)) this.startRound();
+    if (this.introT > this.introLen || (hud.inp.skip && this.introT > 0.6)) { if (this.trek) this.trek.arrive(); else this.startRound(); }
   } else if (this.phase === 'countdown') {
     this.phaseT -= dt;
     var sec = Math.ceil(this.phaseT);
     if (sec !== this.lastBeep && sec >= 1 && sec <= 3) { this.lastBeep = sec; Audio.play('count', 0.7); }
-    if (this.phaseT <= 0) { this.phase = 'live'; this.phaseT = 0; Audio.play('go', 0.8); hud.onGo(); }
+    if (this.phaseT <= 0) { this.phase = 'live'; this.phaseT = 0; Audio.play('go', 0.8); hud.onGo(); if (this.trek) this.trek.go(); }
+  } else if (this.phase === 'live' && this.trek) {
+    this.trek.update(dt, rawDt);
+  } else if (this.phase === 'camp') {
+    this.trek.update(dt, rawDt);
   } else if (this.phase === 'live') {
     this.roundTime -= dt;
     if (this.truce) this._hold();
@@ -434,7 +452,7 @@ Match.prototype.update = function (rawDt) {
   } else if (this.phase === 'roundEnd') {
     this.phaseT -= rawDt;
     if (this.phaseT <= 0) {
-      if (this.matchWinner) this._startVictory(); else this.startRound();
+      if (this.trek) this.trek.after(); else if (this.matchWinner) this._startVictory(); else this.startRound();
     }
   } else if (this.phase === 'victory') {
     this.phaseT -= rawDt;
@@ -468,12 +486,14 @@ Match.prototype.update = function (rawDt) {
     this._separate();
     this.updateEchoes(dt);
     this.updateProjectiles(dt);
+    this._updatePerks(dt);
   } else if (this.phase === 'victory') {
     for (i = 0; i < this.actors.length; i++) { a = this.actors[i]; if (a.alive) { a.spawnT += dt; a.walkPhase += dt; } }
   }
 
   for (i = this.feed.length - 1; i >= 0; i--) { this.feed[i].t += rawDt; if (this.feed[i].t > 6) this.feed.splice(i, 1); }
 
+  this._updateOmens(dt);
   this._updateEvents(dt, rawDt);
   for (i = 0; i < this.actors.length; i++) { a = this.actors[i]; a.view.update(dt, w); if (a.alive) a.readBody(); if (a.echo) a.echo.readBody(); }
   if (!p.alive && sim) this._watch(rawDt);
@@ -693,6 +713,7 @@ Match.prototype._orbitCam = function (fx, fy, fz, yaw, pitch, dist, fov, out) {
 Match.prototype._setupCamera = function () {
   var cam = this.cam, p = this.player, w = this.world, i;
   this.fpView = false;
+  if (this.phase === 'camp' || (this.trek && this.phase === 'intro')) { this.camMode = 'intro'; this.trek.camera(cam); return; }
   if (this.phase === 'intro') {
     this.camMode = 'intro';
     var t = this.introT, shot = null, k = 0, vs = t - (this.introLen - this.vsLen);
@@ -768,6 +789,7 @@ Match.prototype.render = function () {
   this.fx.drawSolids(r);
   this.props.draw(r, this.time);
   this.drawProjectiles(r);
+  this._drawPerks(r);
   this._drawEvents(r);
   if (this.fpView) { r.setProbe(w.probe(_pr, cam.pos[0], cam.pos[1], cam.pos[2])); this.view.drawViewmodel(r, cam, p, this.fx); r.setProbe(null); }
   this.fx.pushLights(r);

@@ -22,6 +22,7 @@ var Match = require('./js/match');
 var Screens = require('./js/screens');
 var Splash = require('./js/splash');
 var Loader = require('./js/loader');
+var Crossing = require('./js/crossing');
 
 var C = UI.COL;
 /**
@@ -55,7 +56,8 @@ var G = {
   lobbyJob: null,
   court: { id: '', job: null, prog: 0, ready: false, error: false },
   nextMap: '', lastMap: '', lastOpts: null,
-  errors: 0, fatal: null
+  errors: 0, fatal: null,
+  ups: [], upsOf: null                                        // new levels of a run, shown at its end
 };
 
 var raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : function (f) { return setTimeout(function () { f(Date.now()); }, 16); };
@@ -177,6 +179,7 @@ function guessNext(won) {
   var d = S.d, o = G.lastOpts, ch = o && o.story >= 0 ? D.STORY[won ? d.story.done : o.story] : null, id;
   if (ch) return ch.map;
   if (d.matches === 0) return 'court';
+  if (d.way === 'crossing') { o = S.run(); if (o) return Crossing.mapOf(o); }
   do { id = M.pick(D.MAP_IDS); } while (id === G.lastMap && D.MAP_IDS.length > 1);
   return id;
 }
@@ -185,10 +188,12 @@ function guessNext(won) {
 
 /**
  * opts: none for the mode picked in the lobby, { arcade: true } for today's Arcade twist,
- * { story: n } for chapter n of the Ascent, { again: true } to replay whatever was played last.
+ * { story: n } for chapter n of the Ascent, { again: true } to replay whatever was played last, { run: run } for the next court of
+ * the Crossing.
  */
 G.startMatch = function (opts) {
   if (G.state !== 'menu') return;
+  if (opts && opts.run) { G.lastOpts = null; travel(opts.run); return; }
   var d = S.d, map, mode = d.mode, ranked = d.ranked, mut = '', story = null;
   if (opts && opts.again) opts = G.lastOpts;
   G.lastOpts = opts || null;
@@ -209,10 +214,36 @@ G.startMatch = function (opts) {
   if (Audio.space) Audio.space(map);                      // the sounds of the court unpack behind the loading screen
 };
 
+/** On to the court in which the run goes on. */
+function travel(run) {
+  var map = Crossing.mapOf(run);
+  G.lastMap = map;
+  G.pending = {
+    mode: 'crossing', ranked: false, map: map, mut: '', story: null, run: run,
+    roster: Match.makeRoster(S.d, 'crossing', false, { run: run }), settings: S.d.settings, firstMatch: false
+  };
+  G.state = 'load'; G.loadT = 0;
+  if (Audio.space) Audio.space(map);
+}
+
+/** A court of the Crossing is left behind: on to the next one, back to the lobby with the run in the bag, or the end of the road. */
+function endStage(res) {
+  var k = res.crossing, out = S.applyCrossing(res);
+  if (settingsQuality() === -1 && G.goal !== G.step) { applyQuality(G.goal); G.qSince = 0; }
+  G.ups = (k.run === G.upsOf ? G.ups : []).concat(out.ups); G.upsOf = k.run;
+  G.menuT = 0; G.retryAt = 0;
+  if (k.next) { travel(k.run); G.loadT = 0.3; return; }        // no menu in between: the loading picture stands at once
+  G.nextMap = guessNext(k.won);
+  G.state = 'menu'; G.fade = 1;
+  if (k.over) G.screens.showRun(res, out, G.ups); else { G.screens.enter('lobby'); G.screens.pushLevelUps(G.ups); }
+  G.ups = []; G.upsOf = null;
+}
+
 function endMatch() {
   var m = G.match, res = m.result;
   G.match = null;
   m.dispose();
+  if (res.crossing) { endStage(res); return; }
   var out = S.applyMatch(res);
   if (settingsQuality() === -1) {
     if (G.goal !== G.step) { applyQuality(G.goal); G.qSince = 0; }
