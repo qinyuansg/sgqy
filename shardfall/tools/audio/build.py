@@ -14,7 +14,8 @@ sfx.bin   'SND1', u32 length of the directory, directory (JSON, padded to 4 byte
             rooms   per place: gain that turns its ir.mp3 back into physical level, seconds of it, net = the delay network
                     that replaces it on phones (net.py), figures for people
 tail.bin  the same container with `tails`: kind -> [loudness below the event in dB, loudness dB, [clip, ...]] (tails.py)
-amb.mp3   28 s loop with the same margin; ir.mp3 stereo impulse response; score/*.mp3 stems with margin
+amb.mp3   28 s loop with the same margin; ir.mp3 stereo impulse response
+score/    the pieces of the music as loops with margin (score.py), `fold` and `mix` without; stings.bin is a container (stings.py)
 """
 import argparse
 import json
@@ -37,7 +38,7 @@ from dsp import KIT, N, SOUNDS, SR, hp, lin, lp, norm
 GAME = os.path.dirname(os.path.dirname(HERE))
 MARGIN = .08
 PEAK = -1.5                                       # dBFS; leaves room for what mp3 adds
-BUDGET = {'core/sfx.bin': 1540e3, 'amb.mp3': 350e3, 'ir.mp3': 45e3, 'tail.bin': 160e3, 'score': 1200e3}
+BUDGET = {'core/sfx.bin': 2228e3, 'amb.mp3': 350e3, 'ir.mp3': 45e3, 'tail.bin': 200e3, 'score': 2400e3}
 COURTS = ('court', 'foundry', 'hollow')
 
 
@@ -161,6 +162,32 @@ def bed(job):
     return name, dsp.mp3(dsp.wrap(y, MARGIN), 96, SR, None, 15000), look.figures(y.mean(1))
 
 
+def stem(job):
+    """One piece of the score."""
+    import score
+    kit, name = job
+    KIT['path'] = kit
+    f, loud, ch, kbps, top = score.STEMS[name]
+    y = score.stem(name, rng('score/' + name))
+    return name, y, dsp.mp3(dsp.wrap(y if ch == 2 else y.mean(1), MARGIN), kbps, SR, None, top)
+
+
+def gesture(job):
+    import stings
+    KIT['path'] = job[0]
+    f, sec, kbps, sr = stings.STINGS[job[1]]
+    y = stings.render(job[1], rng('sting/' + job[1])) * lin(PEAK)
+    return job[1], look.loudest(y, SR), (dsp.mp3(y, kbps, sr), round(len(y) / SR, 4), 0, sr)
+
+
+def stings(kit, pool):
+    import stings as s
+    bank, sounds = Bank(), {}
+    for name, loud, clip in pool.imap(gesture, [(kit, n) for n in s.STINGS]):
+        sounds[name] = [[0, round(float(loud), 2), [bank.put(*clip)]]]
+    return bank.bytes(sounds=sounds)
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument('kit')
@@ -208,18 +235,22 @@ def main():
                 save(name + '/amb.mp3', data, BUDGET['amb.mp3'])
         if 'score' in want:
             import score
-            v, f = score.stems()
-            save('score/veil.mp3', dsp.mp3(dsp.wrap(v, MARGIN), 112, SR, None, 15000), 450e3)
-            # drums have next to nothing on the sides (-12.6 dB); one channel saves 8 MB of decoded sound
-            save('score/foot.mp3', dsp.mp3(dsp.wrap(f.mean(1), MARGIN), 64, SR, None, 15000), 260e3)
-            b = score.boss(rng('boss'))
-            save('score/boss.mp3', dsp.mp3(dsp.wrap(b.mean(1), MARGIN), 64, SR, None, 14000), 90e3)
-            x = score.thread().mean(1)
+            stems, files = {}, []
+            for name, y, data in pool.imap_unordered(stem, [(kit, n) for n in score.STEMS]):
+                stems[name] = y
+                files.append((name, data))
+            KIT['path'] = kit
+            # the kit's own two pieces, and the ready mix for players without WebAudio
+            files.append(('veil', dsp.mp3(dsp.wrap(score.veil(), MARGIN), 96, SR, None, 14500)))
+            files.append(('fold', dsp.mp3(score.fold(), 96, SR, None, 15000)))
+            x = score.mix(stems).mean(1)
             m = N(.02)
             x[:m] *= np.linspace(0, 1, m)
             x[-m:] *= np.linspace(1, 0, m)
-            save('score/thread.mp3', dsp.mp3(x, 56, SR, None, 13500), 230e3)
-            save('score/fold.mp3', dsp.mp3(score.fold(), 96, SR, None, 15000), 125e3)
+            files.append(('mix', dsp.mp3(x, 48, 32000, None, 13000)))
+            for name, data in sorted(files):
+                save('score/%s.mp3' % name, data, 380e3)
+            save('score/stings.bin', stings(kit, pool), 260e3)
             assert sum(v for k, v in done.items() if k.startswith('score')) <= BUDGET['score']
     print('all done in %.0f s, %.2f MB' % (time.time() - t0, sum(done.values()) / 1e6))
 
