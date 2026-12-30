@@ -11,6 +11,10 @@ final class SaveStore {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         file = folder.appendingPathComponent("progress.json")
         values = (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))) ?? [:]
+        #if DEBUG
+        if Rehearsal.fresh { values = [:] }
+        if let text = Rehearsal.save { values["shardfall_save_v1"] = text }
+        #endif
     }
 
     /// What the page reads before the game starts.

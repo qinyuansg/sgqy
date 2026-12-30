@@ -1,4 +1,4 @@
-# Builds the iOS app of shardfall/ios on a Mac of GitHub and lets it play by itself in an iPhone simulator.
+# Builds the iOS app of shardfall/ios on Macs of GitHub and plays it in simulators: by itself, and with real touches (ios/check.sh).
 # A tag ios-<anything> also signs it and uploads it to App Store Connect; that needs the secrets and variables named in
 # shardfall/docs/appstore-publish-sop.md. Without them only the first job runs.
 name: SHARDFALL iOS
@@ -16,33 +16,76 @@ concurrency:
 env:
   PROJECT: shardfall/ios/SHARDFALL.xcodeproj
 jobs:
+  # Everything is built from the package that ios/make-package.sh puts together, so the package is known to build without the rest of the
+  # repository. Nothing in this job signs or uploads anything to Apple.
   try:
-    runs-on: macos-26
-    timeout-minutes: 40
+    name: ${{ matrix.what }} (${{ matrix.mac }})
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { what: places, mac: macos-26 }
+          - { what: touch-large, mac: macos-26, phone: iPhone 17 Pro Max }
+          - { what: touch-small, mac: macos-26, phone: iPhone SE (3rd generation) }
+          - { what: stress, mac: macos-26 }
+          - { what: pictures-zh, mac: macos-26, lang: zh }
+          - { what: pictures-en, mac: macos-26, lang: en }
+          - { what: touch-next, mac: xcode-27 }
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: shardfall }
-      - name: Newest Xcode 26 or later
+      - name: Xcode, and what this Mac has
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app | grep -vi beta | sort -V | tail -1)"
-          echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ')"
-      - name: Build for the store without signing it, to see that a release compiles
+          [ "${{ matrix.mac }}" = xcode-27 ] || sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app | grep -vi beta | sort -V | tail -1)"
+          echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ') on macOS $(sw_vers -productVersion); $(xcrun simctl list runtimes | grep iOS | cut -d'(' -f1 | tr '\n' ',') $(xcodebuild -showsdks | grep -oE 'iphoneos[0-9.]+' | tail -1)"
+          sh shardfall/ios/make-package.sh "$PWD/out/SHARDFALL-iOS"
+          echo "PACKED=$PWD/out/SHARDFALL-iOS/ios/SHARDFALL.xcodeproj" >> "$GITHUB_ENV"
+          echo "IOS=$PWD/out/SHARDFALL-iOS/ios" >> "$GITHUB_ENV"
+      - name: Build and archive for the store without signing, to see that a release compiles
+        if: matrix.what == 'places' || matrix.what == 'touch-next'
         run: |
           set -o pipefail
-          xcodebuild build -project $PROJECT -scheme SHARDFALL -configuration Release -destination 'generic/platform=iOS' -derivedDataPath out/device CODE_SIGNING_ALLOWED=NO 2>&1 | tee device.log | grep -E "error:|warning:|BUILD" || { tail -40 device.log; exit 1; }
-          A=out/device/Build/Products/Release-iphoneos/SHARDFALL.app
+          xcodebuild archive -project "$PACKED" -scheme SHARDFALL -destination 'generic/platform=iOS' -archivePath out/SHARDFALL.xcarchive -derivedDataPath out/device CODE_SIGNING_ALLOWED=NO 2>&1 | tee device.log | grep -E "error:|warning:|ARCHIVE" | sort -u || { tail -40 device.log; exit 1; }
+          A=out/SHARDFALL.xcarchive/Products/Applications/SHARDFALL.app
           ls "$A" "$A/www"
           test -f "$A/PrivacyInfo.xcprivacy" && test -f "$A/www/sub/arms/arms.bin" && test -f "$A/Assets.car"
-          echo "::notice title=App::$(du -sh "$A" | cut -f1), $(/usr/libexec/PlistBuddy -c 'Print DTPlatformName' -c 'Print DTSDKName' -c 'Print MinimumOSVersion' "$A/Info.plist" | tr '\n' ' ')"
+          if ls "$A/www" | grep -E "rehearsal|probe|pictures"; then echo "::error::test files in the app for the store"; exit 1; fi
+          echo "::notice title=Archive::$(du -sh "$A" | cut -f1), $(/usr/libexec/PlistBuddy -c 'Print DTPlatformName' -c 'Print DTSDKName' -c 'Print DTXcode' -c 'Print MinimumOSVersion' -c 'Print CFBundleShortVersionString' -c 'Print CFBundleVersion' "$A/Info.plist" | tr '\n' ' ') warnings: $(grep -c 'warning:' device.log || true) $(grep 'warning:' device.log | sort -u | head -5 | cut -c1-200 | tr '\n' ';'); linked: $(otool -L "$A/SHARDFALL" | grep -oE '[A-Za-z]+\.framework' | sort -u | tr '\n' ' ')"
       - name: Build for the simulator
         run: |
           set -o pipefail
-          xcodebuild build -project $PROJECT -scheme SHARDFALL -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath out/sim CODE_SIGNING_ALLOWED=NO 2>&1 | tee sim.log | grep -E "error:|warning:|BUILD" || { tail -40 sim.log; exit 1; }
+          xcodebuild build-for-testing -project "$PACKED" -scheme SHARDFALL -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath out/sim 2>&1 | tee sim.log | grep -E "error:|warning:|SUCCEEDED|FAILED" | sort -u || true
+          grep -q "SUCCEEDED" sim.log || { echo "::error title=Build::$(grep -E 'error:' sim.log | sort -u | head -12 | cut -c1-300 | tr '\n' ';') $(tail -5 sim.log | tr '\n' ';')"; exit 1; }
+          echo "APP=$PWD/out/sim/Build/Products/Debug-iphonesimulator/SHARDFALL.app" >> "$GITHUB_ENV"
+          mkdir -p out/result
       - name: Play
-        run: sh shardfall/ios/rehearse.sh out/sim/Build/Products/Debug-iphonesimulator/SHARDFALL.app out/pictures
+        run: |
+          case "${{ matrix.what }}" in
+            places) sh "$IOS/rehearse.sh" "$APP" out/result; CODE=$?;;
+            touch-*)
+              PHONE="${{ matrix.phone }}"; [ -n "$PHONE" ] || PHONE=$(xcrun simctl list devices available | grep -oE "iPhone [0-9]+ Pro Max" | sort -V | tail -1)
+              DERIVED=$PWD/out/sim sh "$IOS/check.sh" "$PHONE" out/result; CODE=$?
+              echo "::notice title=${{ matrix.what }}::$PHONE%0A$(grep -E '^NOTE|Test Case|error:' out/result/notes.txt | cut -c1-420 | head -90 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')";;
+            stress) sh "$IOS/stress.sh" "$APP" out/result; CODE=$?
+              echo "::notice title=stress::$(cut -c1-900 out/result/notes.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')";;
+            pictures-*) sh "$IOS/pictures.sh" "$APP" out/result ${{ matrix.lang }}; CODE=$?
+              echo "::notice title=${{ matrix.what }}::$(cut -c1-300 out/result/notes.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')";;
+          esac
+          exit $CODE
+      - name: Keep the app and the archive
+        if: always() && matrix.what == 'places'
+        run: |
+          mkdir -p out/keep
+          ditto -c -k --keepParent "$APP" out/keep/SHARDFALL-simulator.app.zip
+          ditto -c -k --keepParent out/SHARDFALL.xcarchive out/keep/SHARDFALL-unsigned.xcarchive.zip
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: pictures, path: out/pictures, if-no-files-found: ignore }
+        with: { name: '${{ matrix.what }}', path: "out/result/**\n!out/result/build/**\n!out/result/*.xcresult/**", if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.what == 'places'
+        with: { name: SHARDFALL-builds-unsigned, path: out/keep, if-no-files-found: ignore }
 
   store:
     if: startsWith(github.ref, 'refs/tags/ios-')

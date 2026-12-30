@@ -31,6 +31,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         configuration.preferences.isTextInteractionEnabled = false
         configuration.websiteDataStore = .nonPersistent()       // progress is kept by SaveStore, nothing by the page
         configuration.userContentController.add(self, name: "game")
+        #if DEBUG
+        Rehearsal.prepare(configuration)
+        #endif
 
         web = WKWebView(frame: view.bounds, configuration: configuration)
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -45,6 +48,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         if #available(iOS 16.4, *) { web.isInspectable = true }
         #endif
         view.addSubview(web)
+        #if DEBUG
+        Rehearsal.watch(web)
+        #endif
         web.load(URLRequest(url: GameFiles.home))
 
         let center = NotificationCenter.default

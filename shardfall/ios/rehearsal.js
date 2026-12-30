@@ -4,19 +4,20 @@
  *   __rehearse('menu' | 'court' | 'foundry' | ...)        the lobby, or a duel in that court
  *   __rehearse('storm' | 'eclipse')                       a duel in Whitebell Pass while that hangs over it
  *   __rehearse('run')                                     a Crossing at its fifth stage, the vigil at the lamp, played by the machine for a while
+ *   __rehearse('whole')                                   the machine plays duel after duel, court after court, through results and lobby
  *   __state()                                             JSON for the log. `pictures`: every picture of the loaded packages is read back from the
  *                                                         graphics memory and compared with its file; `wrong` must stay empty.
  */
 (function () {
   'use strict';
-  var app = window.__app, frames = 0, f0 = 0, t0 = 0, pictures = null;
+  var app = window.__app, frames = 0, f0 = 0, t0 = 0, pictures = null, played = 0;
   (function count() { frames++; requestAnimationFrame(count); })();
 
   window.__state = function () {
     var game = window.__game, m = game && game.match, now = performance.now(), n = frames - f0, s = (now - t0) / 1000;
     f0 = frames; t0 = now;
     return JSON.stringify({ state: game ? game.state : 'loading', phase: m ? m.phase : '', court: game && game.court ? game.court.id : '', quality: game ? game.quality : -1, fps: Math.round(n / s), size: [innerWidth, innerHeight, devicePixelRatio], inset: app.inset(),
-      sound: app.sounds.map(function (c) { return c.state; }), saved: Object.keys(app.saved), gl: game && game.r && game.r.gl ? game.r.gl.getParameter(game.r.gl.RENDERER) : '', errors: app.errors.slice(0, 5), pictures: pictures });
+      sound: app.sounds.map(function (c) { return c.state; }), saved: Object.keys(app.saved), gl: game && game.r && game.r.gl ? game.r.gl.getParameter(game.r.gl.RENDERER) : '', errors: app.errors.slice(0, 5), pictures: pictures, played: played });
   };
 
   var plain = WebGLRenderingContext.prototype.texImage2D;
@@ -117,6 +118,22 @@
     game.startMatch({ run: r });
   }
 
+  /** Duel after duel. The clock of the round is shortened a little, everything else is the game as it is. */
+  function whole(game) {
+    var seen = null, next = 0, courts = ['court', 'foundry', 'hollow', 'sunken'];
+    setInterval(function () {
+      var m = game.match, d = window.__req('js/save.js').d;
+      if (m && m !== seen && m.phase === 'live') { seen = m; var Bot = window.__req('js/bot.js'); new Bot(m.player, m, 0.8); m._playerInput = function () {}; }
+      if (m && seen === m && m.phase === 'live') m.roundTime = Math.min(m.roundTime, 45);
+      if (game.state === 'menu' && game.screens) {
+        if (seen) { seen = null; played++; }
+        game.screens.popups.length = 0; game.screens.cards = null; game.screens.loginSeen = true;
+        d.mode = 'duel'; d.ranked = false; game.startMatch();
+        if (game.pending) game.pending.map = courts[next++ % 4];
+      }
+    }, 3000);
+  }
+
   window.__rehearse = function (court) {
     var place = court, sky = { storm: 'sand', eclipse: 'eclipse' }[court];
     var timer = setInterval(function () {
@@ -127,6 +144,7 @@
       game.screens.cards = null; game.screens.popups.length = 0; game.screens.loginSeen = true;
       if (court === 'menu') game.screens.go('lobby');
       else if (place === 'run') crossing(game);
+      else if (place === 'whole') { whole(game); return; }
       else { d.mode = 'duel'; d.ranked = false; game.startMatch(); if (game.pending) game.pending.map = sky ? 'court' : court; }
       timer = setInterval(function () {
         if (court !== 'menu' && !(game.match && game.match.phase === 'live')) return;

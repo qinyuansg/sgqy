@@ -6,7 +6,18 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXContainerItemProxy section */
+		B1D0C0DE00000000000000A1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0FFD9B677633FA132B266045 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A47DEFB48EF8F296B8123F12;
+			remoteInfo = SHARDFALL;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		B1D0C0DE00000000000000A2 /* SHARDFALLUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SHARDFALLUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4D4F6D4C1A82A801A20CA347 /* SHARDFALL.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SHARDFALL.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		50635E0AD8E21205E8395DAB /* copy-game.sh */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.script.sh; path = "copy-game.sh"; sourceTree = "<group>"; };
 		7119C0A82C3E118EE366AD35 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -33,10 +44,22 @@
 			path = SHARDFALL;
 			sourceTree = "<group>";
 		};
+		B1D0C0DE00000000000000A3 /* SHARDFALLUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SHARDFALLUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		66EF1266DE520C606098764C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1D0C0DE00000000000000A4 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -50,6 +73,7 @@
 			isa = PBXGroup;
 			children = (
 				15900D7A5274BE2715DD2787 /* SHARDFALL */,
+				B1D0C0DE00000000000000A3 /* SHARDFALLUITests */,
 				296171F3FA1F8520DCF1FBB9 /* Products */,
 				7119C0A82C3E118EE366AD35 /* Info.plist */,
 				50635E0AD8E21205E8395DAB /* copy-game.sh */,
@@ -60,6 +84,7 @@
 			isa = PBXGroup;
 			children = (
 				4D4F6D4C1A82A801A20CA347 /* SHARDFALL.app */,
+				B1D0C0DE00000000000000A2 /* SHARDFALLUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -88,6 +113,27 @@
 			productReference = 4D4F6D4C1A82A801A20CA347 /* SHARDFALL.app */;
 			productType = "com.apple.product-type.application";
 		};
+		B1D0C0DE00000000000000A5 /* SHARDFALLUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1D0C0DE00000000000000AB /* Build configuration list for PBXNativeTarget "SHARDFALLUITests" */;
+			buildPhases = (
+				B1D0C0DE00000000000000A6 /* Sources */,
+				B1D0C0DE00000000000000A4 /* Frameworks */,
+				B1D0C0DE00000000000000A7 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B1D0C0DE00000000000000A8 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B1D0C0DE00000000000000A3 /* SHARDFALLUITests */,
+			);
+			name = SHARDFALLUITests;
+			productName = SHARDFALLUITests;
+			productReference = B1D0C0DE00000000000000A2 /* SHARDFALLUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -96,6 +142,12 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					B1D0C0DE00000000000000A5 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = A47DEFB48EF8F296B8123F12;
+					};
+				};
 			};
 			buildConfigurationList = 84EBD171E9C15E46B5E62B97 /* Build configuration list for PBXProject "SHARDFALL" */;
 			compatibilityVersion = "Xcode 16.0";
@@ -114,12 +166,20 @@
 			projectRoot = "";
 			targets = (
 				A47DEFB48EF8F296B8123F12 /* SHARDFALL */,
+				B1D0C0DE00000000000000A5 /* SHARDFALLUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		475646568B956AA18AB44A2F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1D0C0DE00000000000000A7 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -158,7 +218,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1D0C0DE00000000000000A6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B1D0C0DE00000000000000A8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A47DEFB48EF8F296B8123F12 /* SHARDFALL */;
+			targetProxy = B1D0C0DE00000000000000A1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		1C85FC4EE906C680CBE7434B /* Release */ = {
@@ -330,6 +405,42 @@
 			};
 			name = Debug;
 		};
+		B1D0C0DE00000000000000A9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.shardfall.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SHARDFALL;
+			};
+			name = Debug;
+		};
+		B1D0C0DE00000000000000AA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.shardfall.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SHARDFALL;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -347,6 +458,15 @@
 			buildConfigurations = (
 				9F90E2C4775D2D6E2CBEB3DE /* Debug */,
 				53239999088B3322444E4372 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1D0C0DE00000000000000AB /* Build configuration list for PBXNativeTarget "SHARDFALLUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1D0C0DE00000000000000A9 /* Debug */,
+				B1D0C0DE00000000000000AA /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
