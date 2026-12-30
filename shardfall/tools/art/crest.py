@@ -25,7 +25,7 @@ B = 'sub/core/'
 EYE = np.array([0.3, 1.0, 4.6])                                # where the views stand: the far picture is right from here
 GATE = 1.5                                                     # azimuth of the gap in the wall
 SUN = D.towards(GATE + 3.4, 8.0)
-SUNCOL = (4.2, 3.05, 1.85)
+SUNCOL = (3.4, 2.62, 1.72)
 WIND = 128.0                                                   # azimuth the wind blows to on the crest
 AIR = D.Air(SUN)
 FAZ, FEL, FR, FK = (-50.0, 50.0), (-16.0, 34.0), 60.0, 2.6     # the far picture: azimuths, heights, distance of its sheet, light a white pixel stands for
@@ -44,7 +44,7 @@ def far_view():
     c, ax = EYE[[0, 2]] + 470 * np.array([math.sin(g), -math.cos(g)]), np.array([math.cos(g), math.sin(g)])
 
     def wing(side, half, off, top, gap=56, **k):
-        return D.Block(tuple(c + ax * side * (gap + half + off)), (half, 46), -48, top, GATE, lean=(8, 8, 9, 9), **k)
+        return D.Block(tuple(c + ax * side * (gap + half + off)), (half, 46), -48, top, GATE, lean=(8, 8, 9, 9), worn=1.8, **k)
     B_ = [wing(-1, 150, 0, 130, tip=-7), wing(1, 96, 0, 124, tip=4, seed=3, door=(-84, 3.2, -34)), wing(1, 60, 150, 52, tip=30, seed=5)]
     v = D.View(EYE, AIR, h, cell=2.0, wind=75, shift=SHIFT, base=-50, blocks=B_, clear=(110, -15, 0.05))
     # the causeway goes on below the sand: its posts, seven metres high, lead to the gap
@@ -100,9 +100,9 @@ def sheet():
 # ------------------------------------------------------------------ close by
 
 def tiles():
-    n = D.sand_tile(os.path.join(mat.OUT, B + 'lobby_sand'), 512, 2.0, (0.47, 0.345, 0.215), 7, 16, 0.009, 78, 82)
+    n = D.sand_tile(os.path.join(mat.OUT, B + 'lobby_sand'), 512, 2.0, (0.46, 0.35, 0.23), 7, 16, 0.009, 78, 82)
     a, nr, r, h = img.scan(ph.tex('sandstone_cracks'), 512, ao=0.6)
-    a = img.recolor(a, (0.42, 0.312, 0.205), 0.5, 1.15)
+    a = img.recolor(a, (0.38, 0.295, 0.205), 0.45, 1.15)
     n += img.save_set(os.path.join(mat.OUT, B + 'lobby_stone'), a, img.scale_n(nr, 1.2), np.clip(r, 0.6, 1), 76, 80)
     ph.used_for('sandstone_cracks', 'lobby and Sunken Bell court: stone slabs and blocks')
     print('[tiles] %.0f KB' % (n / 1024))

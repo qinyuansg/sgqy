@@ -62,12 +62,12 @@ module.exports = {
     ['sub/core/ibis.bin', 227662],
     ['sub/core/ibis_a.jpg', 131629],
     ['sub/core/ibis_n.jpg', 130783],
-    ['sub/core/lm_lobby.jpg', 24819],
-    ['sub/core/lobby.bin', 102447],
-    ['sub/core/lobby_far_a.jpg', 63386],
-    ['sub/core/lobby_sand_a.jpg', 15782],
+    ['sub/core/lm_lobby.jpg', 24006],
+    ['sub/core/lobby.bin', 102460],
+    ['sub/core/lobby_far_a.jpg', 61550],
+    ['sub/core/lobby_sand_a.jpg', 15105],
     ['sub/core/lobby_sand_n.jpg', 33252],
-    ['sub/core/lobby_stone_a.jpg', 49664],
+    ['sub/core/lobby_stone_a.jpg', 51315],
     ['sub/core/lobby_stone_n.jpg', 139633],
     ['sub/core/macro_lobby.jpg', 9181],
     ['sub/core/prop_set_a.jpg', 35228],
@@ -77,8 +77,8 @@ module.exports = {
     ['sub/core/scarf_ibis_a.jpg', 18936],
     ['sub/core/scarf_ibis_n.jpg', 17993],
     ['sub/core/sfx.bin', 1528172],
-    ['sub/core/sky_lobby.jpg', 11177],
-    ['sub/core/sun_lobby.jpg', 66198]
+    ['sub/core/sky_lobby.jpg', 11146],
+    ['sub/core/sun_lobby.jpg', 72063]
   ] },
   court: { files: [
     ['sub/court/amb.mp3', 338233],

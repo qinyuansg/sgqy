@@ -127,9 +127,9 @@ class Air:
 
 class Block:
     """A convex mass whose walls lean back; openings are gaps between blocks. at = (x, z) of the middle, half = (a, b) = half its size at the height foot, top = height,
-    turn = degrees, lean = degrees of the four sides (+a, -a, +b, -b), tip = how far the top falls from -a to +a, metres; door = (a, half its width, height of its lintel)."""
-    def __init__(self, at, half, foot, top, turn=0, lean=(8, 8, 8, 8), tip=0, col=(0.40, 0.285, 0.18), step=7.0, seed=0, door=None):
-        self.at, self.foot, self.top, self.col, self.step, self.seed, self.door = at, foot, top, np.array(col), step, seed, door
+    turn = degrees, lean = degrees of the four sides (+a, -a, +b, -b), tip = how far the top falls from -a to +a, metres; door = (a, half its width, height of its lintel), worn = depth of the bites in the crown."""
+    def __init__(self, at, half, foot, top, turn=0, lean=(8, 8, 8, 8), tip=0, col=(0.40, 0.285, 0.18), step=7.0, seed=0, door=None, worn=0.0):
+        self.at, self.foot, self.top, self.col, self.step, self.seed, self.door, self.worn = at, foot, top, np.array(col), step, seed, door, worn
         c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
         self.A, self.B = np.array([c, 0, s]), np.array([-s, 0, c])
         t = [math.tan(math.radians(x)) for x in lean]
@@ -159,6 +159,12 @@ class Block:
         q, e = self.local(o), np.stack([d @ self.A, d[..., 1], d @ self.B], -1)
         t0, t1, i0 = self.span(self.P, q, e)
         ok = (t1 > t0) & (t0 > 0)
+        if self.worn:                                         # the crown has crumbled: bites along the upper edge
+            p = q + e * t0[..., None]
+            c = img.noise(512, 24, 90 + self.seed, 5)
+            b = map_coordinates(c, [np.zeros(p.shape[:-1]) + 100, (p[..., 0] * 0.9) % 512], order=1, mode='grid-wrap')
+            b2 = map_coordinates(c, [np.zeros(p.shape[:-1]) + 300, (p[..., 0] * 0.17) % 512], order=1, mode='grid-wrap')
+            ok &= p[..., 1] < self.top - self.worn * np.clip(0.4 + b + 1.6 * np.clip(b2, 0, 1), 0, 3)
         n = np.array([n for n, _ in self.P])[i0]
         w = n[..., :1] * self.A + n[..., 1:2] * np.array([0, 1.0, 0]) + n[..., 2:] * self.B
         return np.where(ok, t0, 1e9), w, q + e * np.where(ok, t0, 0)[..., None]
@@ -185,12 +191,12 @@ class Block:
         w = p[..., 0] + p[..., 2] * 0.73
         u, v = w / self.step, p[..., 1] / self.step
         at = lambda y, x: map_coordinates(n, [y % 512, x % 512], order=1, mode='grid-wrap')
-        a, b, c = at(v * 34, u * 13), at(v * 3.2, u * 44 + 200), at(v * 9 + 60, u * 6 + 90)
+        a, b, c = at(v * 26, u * 15), at(v * 3.2, u * 44 + 200), at(v * 11 + 60, u * 7 + 90)
         rows = np.floor(v)
         tone = at(rows * 77.7, rows * 31.3 + u * 1.5)                                     # every lift was rammed from another load of earth
         course = np.exp(-((v % 1 - 0.5) / 0.05) ** 2)
         hole = np.exp(-(((u * 1.0) % 1 - 0.5) / 0.055) ** 2 - ((v % 1 - 0.78) / 0.055) ** 2)
-        k = 1 + 0.30 * a + 0.34 * b + 0.30 * c + 0.30 * tone - 0.30 * course - 0.75 * hole
+        k = 1 + 0.16 * a + 0.30 * b + 0.42 * c + 0.22 * tone - 0.16 * course - 0.75 * hole
         if self.door:
             k = np.where((np.abs(p[..., 0] - self.door[0]) < self.door[1]) & (p[..., 1] < self.door[2]) & (p[..., 2] > 0), 0.12, k)
         return self.col * np.clip(k, 0.05, 2)[..., None]
