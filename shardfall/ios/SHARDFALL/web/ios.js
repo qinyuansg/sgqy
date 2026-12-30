@@ -51,28 +51,8 @@
 
   wx.__expose = function (g) { game = window.__game = g; send({ do: 'ready' }); };
 
-  /* For the rehearsal of test builds (Rehearsal.swift). */
-  var errors = [];
-  window.addEventListener('error', function (e) { errors.push(String(e.message)); });
-  window.addEventListener('unhandledrejection', function (e) { errors.push(String(e.reason)); });
-  window.__state = function () {
-    var m = game && game.match, now = performance.now(), n = frames - (window.__f0 || 0), s = (now - (window.__t0 || 0)) / 1000;
-    window.__f0 = frames; window.__t0 = now;
-    return JSON.stringify({ state: game ? game.state : 'loading', phase: m ? m.phase : '', court: game && game.court ? game.court.id : '', quality: game ? game.quality : -1, fps: Math.round(n / s), size: [innerWidth, innerHeight, devicePixelRatio], inset: inset,
-      sound: sounds.map(function (c) { return c.state; }), saved: Object.keys(saved), gl: game && game.r && game.r.gl ? game.r.gl.getParameter(game.r.gl.RENDERER) : '', errors: errors.slice(0, 5) });
-  };
-  var frames = 0;
-  (function count() { frames++; requestAnimationFrame(count); })();
-  window.__rehearse = function (court) {
-    var wait = setInterval(function () {
-      if (!game || game.state !== 'menu' || !game.screens) return;
-      clearInterval(wait);
-      game.screens.popups.length = 0; game.screens.loginSeen = true;
-      if (court === 'menu') { game.screens.go('lobby'); return; }
-      var d = window.__req('js/save.js').d;
-      d.mode = 'duel'; d.ranked = false; d.tutorial = 2;
-      game.startMatch();
-      if (game.pending) game.pending.map = court;
-    }, 200);
-  };
+  /* For the rehearsal of test builds (ios/rehearsal.js). */
+  window.__app = { sounds: sounds, saved: saved, inset: function () { return inset; }, errors: [] };
+  window.addEventListener('error', function (e) { window.__app.errors.push(String(e.message)); });
+  window.addEventListener('unhandledrejection', function (e) { window.__app.errors.push(String(e.reason)); });
 })();

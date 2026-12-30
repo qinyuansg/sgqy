@@ -12,4 +12,5 @@ cp "$HERE/../preview/game.bundle.js" "$HERE/../preview/wx-shim.js" "$HERE/SHARDF
   mkdir -p "$OUT/$(dirname "$f")"
   cp "$GAME/$f" "$OUT/$f"
 done
+[ "$CONFIGURATION" = Release ] || cp "$HERE/rehearsal.js" "$OUT/"      # test builds can play by themselves
 echo "$(find "$OUT" -type f | wc -l | tr -d ' ') files in $OUT"
