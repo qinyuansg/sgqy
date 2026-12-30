@@ -93,7 +93,7 @@ module.exports = function (T) {
       Tr.ADVICE.forEach(function (line) { var q = ui.find(line); T.ok(q && q.size >= 9 && q.a >= 0.8, at + ': the advice is missing: ' + line); });
       same(ui.faults(), [], at);
     });
-    var g = fs.readFileSync(path.join(ROOT, 'minigame', 'game.js'), 'utf8'), hold = +(/if \(ready && sound >= 1 && G\.bootT > ([\d.]+)\)/.exec(g) || [])[1], first = +(/if \(dt > ([\d.]+)\) dt = \1;/.exec(g) || [])[1];
+    var g = fs.readFileSync(path.join(ROOT, 'minigame', 'game.js'), 'utf8'), hold = +(/if \(ready && sound >= 1 && G\.bootT > ([\d.]+)\)/.exec(g) || [])[1], first = +(/dt = dt > ([\d.]+) \? \1 : pace/.exec(g) || [])[1];
     T.ok(hold - first >= 2.45, 'the title screen stands ' + (hold - first).toFixed(2) + ' s, too little for 2.4 s in every case: the longest first step, ' + first + ' s, is over before it is drawn');
   });
 

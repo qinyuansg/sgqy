@@ -2110,7 +2110,7 @@ S.applyCrossing = function (res) {
   for (mid in (res.medals || {})) if (D.MEDALS[mid]) { d.medals[mid] = (d.medals[mid] || 0) + res.medals[mid]; n += res.medals[mid]; }
   d.shardsTaken += res.shards || 0;
   d.kills += Math.max(0, res.kills - paper); d.headshots += res.headshots;
-  for (id in res.byWeapon) if (D.WEAPONS[id]) d.mastery[id] = (d.mastery[id] || 0) + Math.ceil(res.byWeapon[id] / 2);
+  for (id in res.byWeapon) if (D.WEAPONS[id]) d.mastery[id] = (d.mastery[id] || 0) + Math.min(14, Math.ceil(res.byWeapon[id] / 2));        // paper soldiers of a vigil never end
   errands(res, n, gate, k.over ? 1 : 0, run.best - first, out);
   if (k.over) {
     d.matches++;
@@ -31912,6 +31912,36 @@ Splash.loading = function (ui, t, prog, cfg, a) {
 module.exports = Splash;
 
 }, {"./platform":"js/platform.js","./math":"js/math.js","./data":"js/data.js","./ui":"js/ui.js","./i18n":"js/i18n.js","./art":"js/art.js","./loader":"js/loader.js"}];
+defs["js/pace.js"] = [function (require, module, exports) {
+'use strict';
+/**
+ * Even steps. The screen shows its pictures at equal intervals, but the clock a script reads at the start of each one wobbles
+ * by a millisecond or two, and a camera that turns by that clock trembles. So the time between two pictures is taken as a whole
+ * number of beats of the screen, whose length is learnt on the way (60, 90, 120 in a second, whatever the phone has); what the
+ * real clock says more or less is worked off in portions nobody sees. A picture that really came late is counted as it was.
+ */
+function Pace() { this.beat = 1 / 60; this.err = 0; this.odd = 0; this.mean = 0; this.good = 0; }
+
+Pace.prototype.step = function (dt) {
+  var n, want, fix;
+  if (!(dt > 0.003 && dt < 0.07)) { this.err = 0; return dt; }
+  n = Math.max(1, Math.round(dt / this.beat)); want = n * this.beat;
+  if (n > 4 || Math.abs(dt - want) > this.beat * 0.45) {
+    // not in time. If it stays so, the screen has another beat than thought
+    this.mean += dt;
+    if (++this.odd > 15) { this.beat = Math.min(1 / 30, Math.max(1 / 144, this.mean / this.odd)); this.odd = this.mean = 0; }
+    return dt;
+  }
+  if (this.odd && ++this.good > 6) this.odd = this.mean = this.good = 0;
+  this.beat += (dt / n - this.beat) * 0.03;
+  this.err += dt - want;
+  fix = Math.max(-0.0005, Math.min(0.0005, this.err * 0.12)); this.err -= fix;
+  return want + fix;
+};
+
+module.exports = Pace;
+
+}, {}];
 defs["game.js"] = [function (require, module, exports) {
 'use strict';
 /**
@@ -31936,6 +31966,7 @@ var Assets = require('./js/assets');
 var Match = require('./js/match');
 var Screens = require('./js/screens');
 var Splash = require('./js/splash');
+var pace = new (require('./js/pace'))();
 var Loader = require('./js/loader');
 var Crossing = require('./js/crossing');
 
@@ -32330,7 +32361,7 @@ function frame() {
   last = now;
   if (G.hidden || G.fatal) return;
   if (!(dt > 0)) dt = 0.001;
-  if (dt > 0.1) dt = 0.1;
+  dt = dt > 0.1 ? 0.1 : pace.step(dt);
   try {
     if (waitForGraphics(dt)) return;
     G.r.time += dt;
@@ -32371,7 +32402,7 @@ function boot() {
 
 boot();
 
-}, {"./js/platform":"js/platform.js","./js/math":"js/math.js","./js/data":"js/data.js","./js/save":"js/save.js","./js/i18n":"js/i18n.js","./js/renderer":"js/renderer.js","./js/scene":"js/scene.js","./js/ui":"js/ui.js","./js/fx":"js/fx.js","./js/audio":"js/audio.js","./js/assets":"js/assets.js","./js/match":"js/match.js","./js/screens":"js/screens.js","./js/splash":"js/splash.js","./js/loader":"js/loader.js","./js/crossing":"js/crossing.js"}];
+}, {"./js/platform":"js/platform.js","./js/math":"js/math.js","./js/data":"js/data.js","./js/save":"js/save.js","./js/i18n":"js/i18n.js","./js/renderer":"js/renderer.js","./js/scene":"js/scene.js","./js/ui":"js/ui.js","./js/fx":"js/fx.js","./js/audio":"js/audio.js","./js/assets":"js/assets.js","./js/match":"js/match.js","./js/screens":"js/screens.js","./js/splash":"js/splash.js","./js/pace":"js/pace.js","./js/loader":"js/loader.js","./js/crossing":"js/crossing.js"}];
 if (typeof window !== "undefined") window.__req = load;   // preview only: used by automated tests
 load("game.js");
 })();

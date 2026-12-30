@@ -21,6 +21,7 @@ var Assets = require('./js/assets');
 var Match = require('./js/match');
 var Screens = require('./js/screens');
 var Splash = require('./js/splash');
+var pace = new (require('./js/pace'))();
 var Loader = require('./js/loader');
 var Crossing = require('./js/crossing');
 
@@ -415,7 +416,7 @@ function frame() {
   last = now;
   if (G.hidden || G.fatal) return;
   if (!(dt > 0)) dt = 0.001;
-  if (dt > 0.1) dt = 0.1;
+  dt = dt > 0.1 ? 0.1 : pace.step(dt);
   try {
     if (waitForGraphics(dt)) return;
     G.r.time += dt;

@@ -526,7 +526,7 @@ S.applyCrossing = function (res) {
   for (mid in (res.medals || {})) if (D.MEDALS[mid]) { d.medals[mid] = (d.medals[mid] || 0) + res.medals[mid]; n += res.medals[mid]; }
   d.shardsTaken += res.shards || 0;
   d.kills += Math.max(0, res.kills - paper); d.headshots += res.headshots;
-  for (id in res.byWeapon) if (D.WEAPONS[id]) d.mastery[id] = (d.mastery[id] || 0) + Math.ceil(res.byWeapon[id] / 2);
+  for (id in res.byWeapon) if (D.WEAPONS[id]) d.mastery[id] = (d.mastery[id] || 0) + Math.min(14, Math.ceil(res.byWeapon[id] / 2));        // paper soldiers of a vigil never end
   errands(res, n, gate, k.over ? 1 : 0, run.best - first, out);
   if (k.over) {
     d.matches++;
