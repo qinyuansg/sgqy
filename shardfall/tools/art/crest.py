@@ -22,6 +22,7 @@ import dunes as D
 
 mat.OUT = os.path.join(GAME, 'minigame')
 B = 'sub/core/'
+LICENCES = os.path.join(GAME, 'docs', 'licences', 'crest.json')
 EYE = np.array([0.3, 1.0, 4.6])                                # where the views stand: the far picture is right from here
 GATE = 1.5                                                     # azimuth of the gap in the wall
 SUN = D.towards(GATE + 3.4, 8.0)
@@ -100,11 +101,12 @@ def sheet():
 # ------------------------------------------------------------------ close by
 
 def tiles():
-    n = D.sand_tile(os.path.join(mat.OUT, B + 'lobby_sand'), 512, 2.0, (0.46, 0.35, 0.23), 7, 16, 0.009, 78, 82)
+    n = D.sand_tile(os.path.join(mat.OUT, B + 'lobby_sand'), 512, 2.0, (0.46, 0.35, 0.23), 7, 16, 0.009, 78, 82, WIND)
     a, nr, r, h = img.scan(ph.tex('sandstone_cracks'), 512, ao=0.6)
     a = img.recolor(a, (0.38, 0.295, 0.205), 0.45, 1.15)
     n += img.save_set(os.path.join(mat.OUT, B + 'lobby_stone'), a, img.scale_n(nr, 1.2), np.clip(r, 0.6, 1), 76, 80)
-    ph.used_for('sandstone_cracks', 'lobby and Sunken Bell court: stone slabs and blocks')
+    ph.used_for('sandstone_cracks', 'lobby: stone slabs and blocks')
+    ph.licence(LICENCES)
     print('[tiles] %.0f KB' % (n / 1024))
 
 
@@ -157,7 +159,7 @@ def build():
         b = float(zf(x))
         Z[:47, i] = 6.0 + (b - 6.0) * (1 - (1 - s) ** 1.35)
         Z[47:, i] = b - np.array([0.06, 0.16, 0.3, 0.6, 1.0, 1.6, 2.5, 3.6, 5.0, 6.8, 9.0])
-    O.append(D.terrain('ground', X[::-1], Z[::-1], ground(X, Z)[::-1], sand, WIND, 2.0, lm='top', lmg='ground', fl=0))
+    O.append(D.terrain('ground', X[::-1], Z[::-1], ground(X, Z)[::-1], sand, 0, 2.0, lm='top', lmg='ground', fl=0))
     # what is left of the causeway: slabs in rows, the last ones broken and tilted
     S, z = [], 5.6
     while z > -2.4:
@@ -267,9 +269,10 @@ def export(spp):
     r4 = lambda v: [round(float(x), 4) for x in v]
     env = {'sunDir': r4(SUN), 'sunCol': list(SUNCOL), 'sky': [0.30, 0.232, 0.155], 'ground': [0.20, 0.147, 0.092], 'fog': FOG, 'exposure': 1.0,
            'grade': {'sat': 1.0, 'con': 1.0, 'tint': [1, 1, 1], 'vig': 0.25}, 'wind': r4(np.array([math.sin(math.radians(WIND)), -math.cos(math.radians(WIND))]) * 3.2)}
-    em = [{'kind': 'smoke', 'p': r4((x, ground(x, brink(x)) + 0.05, brink(x))), 'rate': 0.0} for x in ()]
+    # the wind carries sand over the crest: grains that run over the ground, and smoke where the edge is sharpest
+    em = [{'kind': 'sand', 'rate': 1, 'y': -0.13}, {'kind': 'dust', 'rate': 0.7}]
+    em += [{'kind': 'drift', 'r': 1.6, 'p': r4((x, float(ground(x, brink(x))) - 0.05, float(brink(x)) - 0.3)), 'rate': k} for x, k in ((-7, 1), (-4.2, 0.8), (3.6, 0.7), (6.6, 1))]
     bake.export('lobby', lay, res, env, base='sub/core', macro={'img': B + 'macro_lobby.jpg', 'rect': MACRO}, sky={'img': B + 'sky_lobby.jpg', 'el0': -14, 'el1': 62, 'yaw': 0}, emit=em, cells=1, name='lobby.bin', extra={'eye': [0.3, 1.2, 1.2]})
-    ph.licence(os.path.join(GAME, 'docs', 'licences', 'crest.json'))
     size = {f: os.path.getsize(os.path.join(mat.OUT, B, f)) for f in sorted(os.listdir(os.path.join(mat.OUT, B))) if 'lobby' in f}
     for f in size:
         print('   %-22s %6.1f KB' % (f, size[f] / 1024))

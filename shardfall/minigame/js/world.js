@@ -335,13 +335,8 @@ World.prototype.probe = function (out) { out[0] = 0; out[1] = 0; out[2] = 0; ret
 var LOBBY = {
   half: [9, 9], radius: 12, spawns: { a: [[0, 0, 0, 0]], b: [] },
   solids: [
-    { k: 'box', min: [-9, -0.6, -9], max: [9, 0, 9], surf: 'wood', role: 'floor' },
-    { k: 'box', min: [-3.4, 0, -4.3], max: [3.4, 2.3, -4.2], surf: 'paper', role: 'wall' },
-    { k: 'box', min: [-3.6, 2.3, -4.36], max: [3.6, 2.46, -4.14], surf: 'wood', role: 'wall' },
-    { k: 'cyl', x: -3.5, z: -4.25, r: 0.14, y0: 0, y1: 3.2, surf: 'wood', role: 'column' },
-    { k: 'cyl', x: 3.5, z: -4.25, r: 0.14, y0: 0, y1: 3.2, surf: 'wood', role: 'column' },
-    { k: 'cyl', x: -5.4, z: -2.6, r: 0.32, y0: 0, y1: 1.9, surf: 'stone', role: 'lantern' },
-    { k: 'cyl', x: 5.4, z: -2.6, r: 0.32, y0: 0, y1: 1.9, surf: 'stone', role: 'lantern' }
+    { k: 'box', min: [-1.75, -0.6, -2.6], max: [2.1, 0, 9], surf: 'sandstone', role: 'floor' },
+    { k: 'box', min: [-9, -0.8, -3.6], max: [9, -0.12, 9], surf: 'sand', role: 'floor' }
   ]
 };
 

@@ -27,7 +27,7 @@ SIL Open Font License：可嵌入、可子集化，不可单独出售字体本�
 
 | 素材 Asset | 作者 Author | 许可 Licence | 用途 Used for |
 |---|---|---|---|
-| [Ma Shan Zheng (typeface)](https://github.com/googlefonts/mashanzheng) | The MaShanZheng Project Authors | SIL Open Font License 1.1 | lobby: outlines of the characters on screen, letters, map and seals, drawn into a picture; Moonfall Orchard court: outlines of the poem on the stele, drawn into a picture; Saffron Works court: outline of one character printed on a yellow cloth, drawn into a picture; minigame/art/fold_brush.ttf (from npm @fontsource/ma-shan-zheng 6.0.0, subset as FoldBrush): the Chinese title, court names, the lines of the letter, round results |
+| [Ma Shan Zheng (typeface)](https://github.com/googlefonts/mashanzheng) | The MaShanZheng Project Authors | SIL Open Font License 1.1 | Moonfall Orchard court: outlines of the poem on the stele, drawn into a picture; Saffron Works court: outline of one character printed on a yellow cloth, drawn into a picture; minigame/art/fold_brush.ttf (from npm @fontsource/ma-shan-zheng 6.0.0, subset as FoldBrush): the Chinese title, court names, the lines of the letter, round results |
 | [Noto Sans SC, weight 500 (npm @fontsource/noto-sans-sc 6.0.0), subset as FoldSans](https://fonts.google.com/noto/specimen/Noto+Sans+SC) | Adobe, Google | SIL Open Font License 1.1 | minigame/art/fold_sans.ttf: labels, small text and long descriptions |
 | [Noto Serif SC, weight 700 (npm @fontsource/noto-serif-sc 6.0.0), subset as FoldSerif](https://fonts.google.com/noto/specimen/Noto+Serif+SC) | Adobe, Google | SIL Open Font License 1.1 | minigame/art/fold_serif.ttf: names, headings, numbers and story cards |
 | [Noto Serif SC, weight 900 (typeface)](https://fonts.google.com/noto/specimen/Noto+Serif+SC) | Adobe, Google | SIL Open Font License 1.1 | Whitebell Pass: outline of the three characters on the gate plaque, drawn into a picture; the typeface itself is not shipped with it |
@@ -52,9 +52,7 @@ SIL Open Font License：可嵌入、可子集化，不可单独出售字体本�
 | [Crepe Georgette (Poly Haven texture)](https://polyhaven.com/a/crepe_georgette) | colormass, Rico Cilliers | CC0 1.0 | arms: weave of the silk on the Inkneedle grip |
 | [Dark Rock 02 (Poly Haven texture)](https://polyhaven.com/a/dark_rock_02) | Amal Kumar | CC0 1.0 | paving slate, roof tiles, stele |
 | [Dark Wooden Planks (Poly Haven texture)](https://polyhaven.com/a/dark_wooden_planks) | Amal Kumar | CC0 1.0 | Whitebell Pass: gallery deck boards |
-| [Fine Grained Wood (Poly Haven texture)](https://polyhaven.com/a/fine_grained_wood) | Rob Tuytel | CC0 1.0 | lobby: wood under the vermilion lacquer |
 | [Ganges River Pebbles (Poly Haven texture)](https://polyhaven.com/a/ganges_river_pebbles) | Amal Kumar | CC0 1.0 | stream bed |
-| [Glasshouse Sunset (Poly Haven HDRI)](https://polyhaven.com/a/glasshouse_sunset) | Jarod Guest, Greg Zaal | CC0 1.0 | lobby: evening sky of the mountain panorama and its light |
 | [Goegap (Poly Haven HDRI)](https://polyhaven.com/a/goegap) | Greg Zaal | CC0 1.0 | light for preview pictures only, not part of the game files |
 | [Gravelly Sand (Poly Haven texture)](https://polyhaven.com/a/gravelly_sand) | Dario Barresi | CC0 1.0 | Saffron Works court: drifted sand |
 | [Grey Roof Tiles (Poly Haven texture)](https://polyhaven.com/a/grey_roof_tiles) | Rob Tuytel | CC0 1.0 | Whitebell Pass: roof tile variation |
@@ -75,7 +73,7 @@ SIL Open Font License：可嵌入、可子集化，不可单独出售字体本�
 | [Red Plaster Weathered (Poly Haven texture)](https://polyhaven.com/a/red_plaster_weathered) | Amal Kumar | CC0 1.0 | Saffron Works court: mud plaster |
 | [Rock 05 (Poly Haven texture)](https://polyhaven.com/a/rock_05) | Rob Tuytel | CC0 1.0 | Saffron Works court: pits and grain of the paving |
 | [Rock 08 (Poly Haven texture)](https://polyhaven.com/a/rock_08) | Rob Tuytel | CC0 1.0 | Whitebell Pass: slate slabs, plaster |
-| [Rock Face 03 (Poly Haven texture)](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | CC0 1.0 | lobby: stone plinths, kerb and roof tiles; cliffs of the panorama; Whitebell Pass: cliffs and boulders |
+| [Rock Face 03 (Poly Haven texture)](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | CC0 1.0 | cliffs of the panorama; Whitebell Pass: cliffs and boulders |
 | [Rock Moss Set 01 (Poly Haven model)](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen | CC0 1.0 | boulders, cliffs of the panorama |
 | [Rock Moss Set 02 (Poly Haven model)](https://polyhaven.com/a/rock_moss_set_02) | Kless Gyzen | CC0 1.0 | boulders, cliffs of the panorama |
 | [Rock Wall 02 (Poly Haven texture)](https://polyhaven.com/a/rock_wall_02) | Rob Tuytel | CC0 1.0 | garden rocks |
@@ -83,14 +81,13 @@ SIL Open Font License：可嵌入、可子集化，不可单独出售字体本�
 | [Rough Wood (Poly Haven texture)](https://polyhaven.com/a/rough_wood) | Rob Tuytel | CC0 1.0 | grain of the mallet head of Toll (recoloured, baked); lantern frames; Saffron Works court: all timber; Whitebell Pass: aged timber grain |
 | [Rusty Metal 02 (Poly Haven texture)](https://polyhaven.com/a/rusty_metal_02) | Rob Tuytel | CC0 1.0 | Whitebell Pass: surface of old bronze |
 | [Rusty Metal 04 (Poly Haven texture)](https://polyhaven.com/a/rusty_metal_04) | Amal Kumar | CC0 1.0 | arms: shape of the patina on the Bellmouth |
-| [Sandstone Cracks (Poly Haven texture)](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | CC0 1.0 | Saffron Works court: paving, steps, vats, masonry |
+| [Sandstone Cracks (Poly Haven texture)](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | CC0 1.0 | lobby: stone slabs and blocks; Saffron Works court: paving, steps, vats, masonry |
 | [Seaside Rock (Poly Haven texture)](https://polyhaven.com/a/seaside_rock) | Dimitrios Savva | CC0 1.0 | Whitebell Pass: grain of the slate slabs |
 | [Smoke Speckled Veneer (Poly Haven texture)](https://polyhaven.com/a/smoke_speckled_veneer) | Jenelle van Heerden | CC0 1.0 | streaks of the ebony grips and stocks (recoloured, baked) |
 | [Smoked Walnut Veneer (Poly Haven texture)](https://polyhaven.com/a/smoked_walnut_veneer) | Jenelle van Heerden | CC0 1.0 | arms: grain of the Inkneedle scope tube |
 | [Snow 02 (Poly Haven texture)](https://polyhaven.com/a/snow_02) | Rob Tuytel | CC0 1.0 | Whitebell Pass: snow |
 | [Snowy Hillside 02 (Poly Haven HDRI)](https://polyhaven.com/a/snowy_hillside_02) | Andreas Mischok | CC0 1.0 | light for preview pictures only, not part of the game files |
-| [Weathered Planks (Poly Haven texture)](https://polyhaven.com/a/weathered_planks) | Dario Barresi, Dimitrios Savva | CC0 1.0 | lobby: deck boards, dark timber |
 | [White Rough Plaster (Poly Haven texture)](https://polyhaven.com/a/white_rough_plaster) | Rob Tuytel | CC0 1.0 | garden wall plaster |
-| [Wood Peeling Paint Weathered (Poly Haven texture)](https://polyhaven.com/a/wood_peeling_paint_weathered) | Rob Tuytel, Dimitrios Savva | CC0 1.0 | lobby: chips and cracks of the lacquer; Whitebell Pass: chipped lacquer mask |
+| [Wood Peeling Paint Weathered (Poly Haven texture)](https://polyhaven.com/a/wood_peeling_paint_weathered) | Rob Tuytel, Dimitrios Savva | CC0 1.0 | Whitebell Pass: chipped lacquer mask |
 | [Worn Mossy Plasterwall (Poly Haven texture)](https://polyhaven.com/a/worn_mossy_plasterwall) | Amal Kumar | CC0 1.0 | garden wall plaster |
 

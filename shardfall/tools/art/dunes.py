@@ -363,14 +363,16 @@ class View:
 
 # ------------------------------------------------------------------ sand close by
 
-def ripples(size=512, waves=17, seed=0, spread=2.2):
-    """Tileable wind ripples, 0..1: noise with one wavelength only, so they fork and end like real ones. The wind blows up the picture (v), crests run along u."""
+def ripples(size=512, waves=17, seed=0, spread=2.2, turn=0.0):
+    """Tileable wind ripples, 0..1: noise with one wavelength only, so they fork and end like real ones. The wind blows to the azimuth `turn` (0 = up the picture = -z)."""
     rng = np.random.default_rng(seed)
     f = np.fft.fft2(rng.normal(size=(size, size)))
     ky, kx = np.meshgrid(np.fft.fftfreq(size) * size, np.fft.fftfreq(size) * size, indexing='ij')
-    f *= np.exp(-((np.abs(ky) - waves) / spread) ** 2 - (kx / 3.4) ** 2)
+    t = math.radians(turn)
+    along, across = kx * math.sin(t) - ky * math.cos(t), kx * math.cos(t) + ky * math.sin(t)
+    f *= np.exp(-((np.abs(along) - waves) / spread) ** 2 - (across / 3.4) ** 2)
     a = np.fft.ifft2(f)
-    r, q = np.real(a), np.real(np.fft.ifft2(f * -1j * np.sign(ky)))
+    r, q = np.real(a), np.real(np.fft.ifft2(f * 1j * np.sign(along)))
     ph_, amp = np.arctan2(q, r), np.hypot(r, q)
     amp = np.clip(amp / amp.mean(), 0, 1.4)
     # long back, short steep front
@@ -378,9 +380,9 @@ def ripples(size=512, waves=17, seed=0, spread=2.2):
     return (0.5 + (s - 0.5) * np.clip(amp, 0.25, 1)).astype(np.float32)
 
 
-def sand_tile(base, size=512, m=2.0, mean=(0.50, 0.375, 0.24), seed=0, waves=17, high=0.008, qa=80, qn=82):
+def sand_tile(base, size=512, m=2.0, mean=(0.50, 0.375, 0.24), seed=0, waves=17, high=0.008, qa=80, qn=82, turn=0.0):
     """Tile set of rippled sand, m metres across. Returns its size in bytes."""
-    rip = ripples(size, waves, seed)
+    rip = ripples(size, waves, seed, turn=turn)
     big, fine = img.noise(size, 3, seed + 5, 3), img.noise(size, 128, seed + 6, 2)
     h = rip * high + big * 0.004 + fine * 0.00045
     nrm = img.normal_from_height(h, size / m)

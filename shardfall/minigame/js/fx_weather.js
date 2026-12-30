@@ -1,13 +1,15 @@
 'use strict';
 /**
- * Weather: snow, dust in the sun and drifting petals fill the air around the camera. A buffer of random numbers is made
- * once; the vertex shader moves the flakes inside a box that travels with the camera, so they cost the game code nothing.
+ * Weather: snow, dust in the sun and drifting petals fill the air around the camera, and grains of sand run over the ground with
+ * the wind. A buffer of random numbers is made once; the vertex shader moves the flakes inside a box that travels with the camera,
+ * so they cost the game code nothing.
  *
  *   W = new Weather(sprites)
  *   W.share                      0..1, for players who want a calm picture
- *   W.set(scene, world)          choose what scene.emit asks for ({kind:'snow'|'dust'|'petals', rate}, no place) and forget the old roofs
+ *   W.set(scene, world)          choose what scene.emit asks for ({kind:'snow'|'dust'|'petals', rate}, no place) and forget the old roofs;
+ *                                {kind:'sand', rate, y} comes on top of these: y = height of the ground it runs over
  *   W.update(dt, wx, wz)         wind in m/s; also looks at a few more places from above until it knows every roof
- *   W.draw(r)                    one draw call, inside the particles callback after sprites.begin()
+ *   W.draw(r)                    one draw call for each of the two, inside the particles callback after sprites.begin()
  *
  * Nothing falls under a roof: a small map of the court from above holds the height of the topmost surface. The solids of a court
  * have no roofs, but its baked light knows them: the sky is much darker there. Where the renderer has a shadow map of the court,
@@ -16,11 +18,13 @@
 var Sprites = require('./sprites');
 var GL = Sprites.glsl;
 
-/** n: how many on tiers 0..2; box in metres; size of half a flake; fall and sway in m/s and metres; wind = share of the wind; glint = how much brighter against the sun. */
+/** n: how many on tiers 0..2; box in metres; size of half a flake; fall and sway in m/s and metres; wind = share of the wind; glint = how much brighter against the sun; low = stays near the ground, long = drawn out along the wind so many times. */
 var KINDS = {
   snow:   { n: [120, 330, 540], box: [12, 7, 12], size: [0.007, 0.019], fall: 1.05, wind: 0.75, sway: 0.16, pic: ['flak0', 'dot', 'flak1', 'dot'], op: 0.9, dim: 1, glint: 1.4, tumble: 0, col: [0.92, 0.95, 1] },
   dust:   { n: [70, 280, 480], box: [8, 4.4, 8], size: [0.0025, 0.007], fall: 0.015, wind: 0.1, sway: 0.3, pic: ['dot', 'dot', 'flak0', 'dot'], op: 0.8, dim: 0.12, glint: 3.2, tumble: 0, col: [1, 0.86, 0.68] },
-  petals: { n: [44, 130, 210], box: [12, 6, 12], size: [0.010, 0.018], fall: 0.7, wind: 0.5, sway: 0.42, pic: ['petal0', 'petal1', 'petal2', 'petal3'], op: 1, dim: 1, glint: 0.4, tumble: 1, col: [1, 0.82, 0.86] }
+  petals: { n: [44, 130, 210], box: [12, 6, 12], size: [0.010, 0.018], fall: 0.7, wind: 0.5, sway: 0.42, pic: ['petal0', 'petal1', 'petal2', 'petal3'], op: 1, dim: 1, glint: 0.4, tumble: 1, col: [1, 0.82, 0.86] },
+  // saltation: most grains hop within a hand's breadth of the ground and are streaks for the eye
+  sand:   { n: [110, 300, 520], box: [13, 1.1, 13], size: [0.003, 0.0075], fall: 0, wind: 1, sway: 0.05, pic: ['dot', 'dot', 'dot', 'dot'], op: 0.9, dim: 0.5, glint: 0.9, tumble: 0, low: 1, long: 20, col: [1, 0.76, 0.50] }
 };
 var N = 64, X0 = -16, Z0 = -18, W = 32, D = 36, LOW = -2, RANGE = 16;       // map of the roofs: metres covered, heights a byte can hold
 
@@ -29,13 +33,15 @@ var VS = [
   GL.FRAME, GL.GRADE, GL.tone('EXPO'),
   'uniform vec4 uO[4];',                                     // how far each of four groups has drifted
   'uniform vec4 uW[4];',                                     // box, time; middle of the box, tumbling; sizes, sway, opacity; colour, glint
-  'uniform vec4 uA[6];', 'uniform vec4 uD[2];', 'uniform vec4 uI[4];',
+  'uniform vec4 uA[6];', 'uniform vec4 uD[2];', 'uniform vec4 uI[4];',   // uD: the camera's right and up; w = wind times length of a streak, 0 = none
   '#ifdef STILL', 'uniform mat4 uSV;', 'varying vec3 vS;', '#endif',
   'varying vec4 vA;\nvarying vec4 vB;\nvarying vec4 vM;',
   'void main() {',
   '  int g = int(aS.w * 3.999);',
   '  float t = uW[0].w, ph = aS.w * 311.0 + aS.x * 57.0;',
   '  vec3 b = uW[0].xyz, p = uW[1].xyz + mod(aS.xyz * b + uO[g].xyz - uW[1].xyz, b) - b * 0.5;',
+  '  float st = abs(uD[0].w) + abs(uD[1].w), hy = clamp((p.y - uW[1].y) / b.y + 0.5, 0.0, 1.0);',
+  '  if (st > 0.0) p.y = uW[1].y + b.y * (hy * hy * hy - 0.5);',     // thickest right over the ground
   '  p += uW[2].z * vec3(sin(t * 1.1 + ph), 0.3 * sin(t * 1.7 + ph * 2.0), cos(t * 0.9 + ph * 1.3));',
   // the size must not hang on the height, or the big ones come down together like a curtain; x43 has nothing to do with place or group
   '  float z = fract(aS.w * 43.0), w = max((uVP * vec4(p, 1.0)).w, 0.05), s = mix(uW[2].x, uW[2].y, z * z), k = max(1.0, PIX * 0.9 * w / s);',
@@ -44,10 +50,13 @@ var VS = [
   '  if (uW[1].w > 0.5) {',                                  // petals turn over while they fall
   '    float c1 = cos(a * 1.3), s1 = sin(a * 1.3), c2 = cos(a * 0.7 + ph), s2 = sin(a * 0.7 + ph);',
   '    r = vec3(c2, s1 * s2, c1 * s2); u = vec3(0.0, c1, -s1);',
+  '  } else if (st > 0.0) {',
+  '    r = vec3(uD[0].w, 0.09 * st * sin(ph), uD[1].w); u = normalize(cross(r, p - EYE) + vec3(0.0, 0.0001, 0.0));',
   '  } else { float c = cos(a * 0.6), q = sin(a * 0.6); r = uD[0].xyz * c + uD[1].xyz * q; u = uD[1].xyz * c - uD[0].xyz * q; }',
   '  vec3 P = p + (r * aC.x + u * aC.y) * (s * k), d = P - EYE;',
   '  gl_Position = uVP * vec4(P, 1.0);',
   '  vec3 e = abs(p - uW[1].xyz) / b;',
+  '  if (st > 0.0) e.y = 0.0;',
   '  float op = uW[2].w * mix(2.6, 1.0, clamp(s * k / (PIX * w * 9.0), 0.0, 1.0)) / k * (1.0 - smoothstep(0.38, 0.5, max(e.x, max(e.y, e.z)))) * clamp((w - 0.25) * 3.0, 0.0, 1.0);',
   '  vec3 am = (uA[0].rgb + uA[1].rgb + uA[2].rgb + uA[3].rgb + uA[4].rgb + uA[5].rgb) * 0.1667;',
   '  float f = max(dot(d, SUN) / (length(d) + 0.001), 0.0);',
@@ -85,8 +94,8 @@ var FS = [
 var ATTRIBS = ['aS', 'aC'];
 
 function Weather(sprites) {
-  this.S = sprites; this.kind = null; this.rate = 1; this.share = 1; this.t = 0; this.fade = 0;
-  this.off = new Float32Array(16); this.w4 = new Float32Array(16); this.amb = new Float32Array(24); this.dir = new Float32Array(8); this.rects = new Float32Array(16);
+  this.S = sprites; this.kind = null; this.sand = null; this.rate = 1; this.share = 1; this.t = 0; this.fade = 0;
+  this.off = new Float32Array(16); this.run = new Float32Array(16); this.wx = this.wz = 0; this.w4 = new Float32Array(16); this.amb = new Float32Array(24); this.dir = new Float32Array(8); this.rects = new Float32Array(16);
   this.map = new Uint8Array(N * N * 4); this.cur = N * N; this.map2 = null; this.mapTex = null; this.dirty = false;
   this.pr = new Float32Array(18);
   this.r = null; this.vbo = null; this.progs = [];
@@ -96,8 +105,8 @@ function Weather(sprites) {
 Weather.prototype.set = function (scene, world) {
   var E = scene && scene.emit ? scene.emit : [], i, k = null, q, L;
   if (scene === this.scene && world === this.world) return;
-  this.scene = scene; this.world = world; this.rate = 1;
-  for (i = 0; i < E.length; i++) if (!E[i].p && KINDS[E[i].kind] && !k) { k = E[i].kind; this.rate = E[i].rate || 1; }
+  this.scene = scene; this.world = world; this.rate = 1; this.sand = null;
+  for (i = 0; i < E.length; i++) if (E[i].kind === 'sand') this.sand = E[i]; else if (!E[i].p && KINDS[E[i].kind] && !k) { k = E[i].kind; this.rate = E[i].rate || 1; }
   this.use(k);
   for (i = 0; i < N * N; i++) { this.map[i * 4] = 0; this.map[i * 4 + 1] = 255; }
   this.cur = 0; this.dirty = true; this.open = 0;
@@ -113,13 +122,21 @@ Weather.prototype.set = function (scene, world) {
 Weather.prototype.use = function (name) { this.kind = name ? KINDS[name] : null; this.fade = 0; };
 
 Weather.prototype.update = function (dt, wx, wz) {
-  var k = this.kind, i, o, f, O = this.off, b;
+  var k = this.kind || (this.sand && KINDS.sand);
   if (!k) return;
   this.t = (this.t + dt) % 6283.18530718;
   if (this.cur < N * N) this._look(this.open > 0 ? 48 : 96);
   else if (this.fade < 1) this.fade = Math.min(1, this.fade + dt * 1.5);
-  for (i = 0; i < 4; i++) {                                  // four groups with their own speed: near flakes and far ones slide past each other
-    o = i * 4; f = 0.72 + i * 0.19; b = k.box;
+  this.wx = wx; this.wz = wz;
+  if (this.kind) this._blow(this.kind, this.off, dt, wx, wz);
+  if (this.sand) this._blow(KINDS.sand, this.run, dt, wx, wz);
+};
+
+/** Four groups with their own speed: near flakes and far ones slide past each other. */
+Weather.prototype._blow = function (k, O, dt, wx, wz) {
+  var i, o, f, b = k.box;
+  for (i = 0; i < 4; i++) {
+    o = i * 4; f = 0.72 + i * 0.19;
     O[o] = (O[o] + wx * k.wind * f * dt) % b[0];
     O[o + 1] = (O[o + 1] - k.fall * f * dt) % b[1];
     O[o + 2] = (O[o + 2] + wz * k.wind * f * dt) % b[2];
@@ -185,9 +202,20 @@ Weather.prototype._program = function (r, still) {
 };
 
 Weather.prototype.draw = function (r, vp) {
-  var k = this.kind, S = this.S, gl = r.gl, sc = r.scene, n, p, still, was, i, c, W4 = this.w4, b, A = this.amb, P = this.pr;
-  if (!k || this.fade <= 0) return;
-  n = Math.min(KINDS.snow.n[2], Math.round(k.n[r.tier === undefined ? 1 : r.tier] * this.rate * this.share));
+  if (this.fade <= 0) return;
+  if (this.kind) this._paint(r, vp, this.kind, this.off, this.rate, 0);
+  if (this.sand) this._paint(r, vp, KINDS.sand, this.run, this.sand.rate || 1, this.sand.y || 0);
+};
+
+/** One draw call: flakes of kind k that have drifted by off; y = ground that those of a low kind run over. */
+Weather.prototype._paint = function (r, vp, k, off, rate, y) {
+  var S = this.S, gl = r.gl, sc = r.scene, n, p, still, was, i, c, W4 = this.w4, b, A = this.amb, P = this.pr, l = 0;
+  if (k.long) {
+    l = Math.sqrt(this.wx * this.wx + this.wz * this.wz);
+    if (l < 0.3) return;                                      // no wind, no sand
+    l = k.long * Math.min(1, l / 4) / l;
+  }
+  n = Math.min(KINDS.snow.n[2], Math.round(k.n[r.tier === undefined ? 1 : r.tier] * rate * this.share));
   if (n <= 0 || !S.bind(r, 'fx_a.jpg', 'fx_b.jpg')) return;
   still = S.still(r);
   was = r._pg;
@@ -196,6 +224,8 @@ Weather.prototype.draw = function (r, vp) {
   b = k.box;
   W4[0] = b[0]; W4[1] = b[1]; W4[2] = b[2]; W4[3] = this.t;
   for (i = 0; i < 3; i++) { W4[4 + i] = S.eye[i] + S.fwd[i] * b[i] * 0.3; W4[12 + i] = k.col[i]; this.dir[i] = S.right[i]; this.dir[4 + i] = S.upv[i]; }
+  if (k.low) W4[5] = y + b[1] * 0.5;
+  this.dir[3] = this.wx * l; this.dir[7] = this.wz * l;
   W4[7] = k.tumble; W4[8] = k.size[0]; W4[9] = k.size[1]; W4[10] = k.sway; W4[11] = k.op * this.fade; W4[15] = k.glint;
   if (sc && sc.probe) {
     sc.probe(P, W4[4], Math.max(S.eye[1], 1), W4[6]);
@@ -203,7 +233,7 @@ Weather.prototype.draw = function (r, vp) {
   } else for (i = 0; i < 24; i++) A[i] = 0.5;
   for (i = 0; i < 4; i++) { c = (S.pics[k.pic[i]] || 0) * 4; for (b = 0; b < 4; b++) this.rects[i * 4 + b] = S.rect[c + b]; }
   gl.uniformMatrix4fv(p.u.uVP, false, vp || r._vp);
-  gl.uniform4fv(p.u.uF, S.uF); gl.uniform4fv(p.u.uG, S.uG); gl.uniform4fv(p.u.uO, this.off); gl.uniform4fv(p.u.uW, W4);
+  gl.uniform4fv(p.u.uF, S.uF); gl.uniform4fv(p.u.uG, S.uG); gl.uniform4fv(p.u.uO, off); gl.uniform4fv(p.u.uW, W4);
   gl.uniform4fv(p.u.uA, A); gl.uniform4fv(p.u.uD, this.dir); gl.uniform4fv(p.u.uI, this.rects);
   if (still) gl.uniformMatrix4fv(p.u.uSV, false, r._stLV);
   gl.uniform4f(p.u.uX, k.dim, r.F ? r.F[31] : 0.001, 0, 0);
