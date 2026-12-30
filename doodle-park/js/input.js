@@ -14,7 +14,7 @@ export class Input {
   clear() { if (this.a) clearTimeout(this.a.timer); this.a = null; }
   xy(e) { const r = this.el.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r.width]; }
   down(e) {
-    if (!this.h || (e.pointerType === 'mouse' && e.button !== 0)) return; e.preventDefault(); if (e.timeStamp < mute) return; const [x, y, w] = this.xy(e); this.clear(); this.n++; try { this.el.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    if (!this.h || (e.pointerType === 'mouse' && e.button !== 0)) return; e.preventDefault(); if (e.timeStamp < mute) return; const [x, y, w] = this.xy(e); this.clear(); this.n++; this.seen?.(e.clientX, e.clientY); try { this.el.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
     const a = this.a = { id: e.pointerId, t: e.timeStamp, x0: x, y0: y, x, y, w, base: this.h.lane?.() ?? 1, mode: 'wait', edge: x * w < EDGE || (1 - x) * w < EDGE };
     if (this.h.raw) { a.mode = 'raw'; this.h.raw('down', x, y); return; }
     if (!a.edge) a.timer = setTimeout(() => { if (this.a === a && a.mode === 'wait') { a.mode = 'press'; a.fx = x; this.h?.tap(x, y); } }, 85);

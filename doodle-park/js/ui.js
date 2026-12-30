@@ -20,7 +20,7 @@ ui.insertAdjacentHTML('beforeend', `
 <div id="steps"></div><div id="plan"></div><div id="bubble"><p></p><small></small><div class="loud"><i></i><i></i><i></i></div></div><div id="arrows">${btn('lf', 'lf', '往左', 'sky')}${btn('up', 'up', '往上', 'sun')}${btn('rt', 'rt', '往右', 'pink')}</div></section>
 <section id="res"><div class="card"></div></section>
 <section id="scene"><div class="row top"><span></span>${btn('leave', 'x', '回乐园')}</div><div class="breath"></div><div class="tray" hidden></div></section>
-<div id="hand"><i></i><svg viewBox="0 0 64 72"><use href="#i-hand"/></svg></div><section id="pan" role="dialog" aria-modal="true"></section>`);
+<i id="tap"></i><div id="hand"><i></i><svg viewBox="0 0 64 72"><use href="#i-hand"/></svg></div><section id="pan" role="dialog" aria-modal="true"></section>`);
 ui.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; A.unlock(); const f = b.dataset.a; if (f === 'close') { A.fx.tap(); hush(); closePanel(); return; } if (f !== 'ear') A.fx.tap(); on[f]?.(b); });
 ui.addEventListener('contextmenu', e => e.preventDefault());
 // ---- pages ----
@@ -55,6 +55,8 @@ export function stars(n, quiet) { const k = n === 0 ? 0 : (n - 1) % 10 + 1; ten.
 let fixT; export function fix(k) { clearTimeout(fixT); const S = $$('svg', fixEl).slice(1); if (k === null) { fixEl.classList.remove('on'); return; } const n = k === 'done' ? 3 : k; S.forEach((s, i) => s.classList.toggle('y', i < n)); fixEl.classList.add('on'); if (k === 'done') fixT = setTimeout(() => fixEl.classList.remove('on'), 1500); }
 export function ask(c) { if (c === null) { ask_.classList.remove('on', 'right', 'no', 'again'); return; } if (c === 'ok') { ask_.classList.remove('no', 'again'); ask_.classList.add('right'); return; } if (c === 'no' || c === 'again') { ask_.classList.remove('no', 'again'); void ask_.offsetWidth; ask_.classList.add(c); return; } ask_.classList.remove('right', 'no', 'again'); const p = $('.pic', ask_); p.replaceChildren(c); ask_.classList.add('on'); }
 export function replay(f) { earF = f; earB.classList.toggle('off', !f); } on.ear = () => { earF?.(); };
+/** Every touch is answered at once, wherever it lands. */
+let ringN = 0; export function ring(x, y) { const r = $('#tap'); r.style.setProperty('--x', round(x) + 'px'); r.style.setProperty('--y', round(y) + 'px'); r.className = ++ringN & 1 ? 'a' : 'b'; }
 let handN = 0; export function hand(x, y) { handN++; if (x == null) { H.classList.remove('on'); return; } x = max(34, min(innerWidth - 60, x)); y = max(20, min(innerHeight - 96, y)); H.style.transform = `translate(${round(x)}px,${round(y)}px)`; H.classList.add('on'); }
 /** Point at a page element. Positions come from the layout, so a bubble that is still growing is found too. */
 export function handOn(id) { if (!id) return hand(null); if (id === 'bubble') return hand(innerWidth > innerHeight ? bub.offsetLeft + bub.offsetWidth / 2 : innerWidth / 2, bub.offsetTop + bub.offsetHeight * .74); const r = $(`#arrows [data-a=${id.slice(2)}]`).getBoundingClientRect(); hand(r.left + r.width * .5, r.top + r.height * .45); }
@@ -65,7 +67,7 @@ export function arrows(seq, k, cb, want) { const P = $('#plan'), B = $('#arrows'
 export async function result(r, L, o) {
   const c = $('#res .card'), J = save.jar, step = 25, left = J % step; c.innerHTML = `<h2>${esc(L.party ? '大家都来啦！' : '又一张画醒来了！')}</h2><div class="got">${[['hug', '抱到朋友'], ['star', `收到 ${r.n} 颗星`], ['car', r.hits ? r.goals.car ? '小车修好了' : '朋友帮忙修' : '小车好好的']].map(([k, t]) => `<div>${ic(k)}${t}</div>`).join('')}</div><p class="why"></p><div class="box"><span>星星罐</span><div class="tube"><i style="width:${max(0, left - r.n) / step * 100}%"></i></div><span>${left}/${step}</span><i class="cr" style="background:${o.nextColor}"></i></div><div class="btns">${btn('again', 'again', '再玩一次')}${btn('onward', 'right', '继续', 'leaf big')}${btn('move', 'jump', '动一动', 'pink')}</div>`; show('res'); const D = $$('.got div', c), my = result.my = {}; const say = [['rs_hug'], [r.goals.stars ? 'rs_star' : 'rs_more'], [r.fixes && r.goals.car ? 'fixed' : 'rs_fix']]; await wait(420);
   for (let i = 0; i < 3; i++) { if (result.my !== my) return; const y = [r.goals.hug, r.goals.stars, r.goals.car][i]; if (y) { D[i].classList.add('y'); A.fx.star(i * 2 + 2); } if (i < 2 || y) await A.talk(say[i], .7); }
-  if (result.my !== my) return; const why = $('.why', c), W = r.tries ? ['cloud', '你试了好几次，都没有放弃！', 'rs_try'] : r.fixes ? ['giraffe', '撞到了也不怕，你把它修好了！', 'brave1'] : r.taught ? ['sun', '你还教会了小星星！', 'rs_teach'] : ['zebra', '你看得真仔细！', 'good2']; why.innerHTML = F(W[0]) + `<span>${W[1]}</span>`; faces(why); $('.tube i', c).style.width = left / step * 100 + '%'; await A.talk([W[2]], .8); if (r.gift && result.my === my) { A.fx.twinkle(); await A.talk(['level'], .8); }
+  if (result.my !== my) return; const why = $('.why', c), W = r.tries ? ['你试了好几次，都没有放弃！', 'rs_try'] : r.fixes ? ['撞到了也不怕，你把它修好了！', 'brave1'] : r.taught ? ['你还教会了小星星！', 'rs_teach'] : ['你看得真仔细！', 'good2']; why.innerHTML = F(L.id) + `<span>${W[0]}</span>`; faces(why); $('.tube i', c).style.width = left / step * 100 + '%'; await A.talk([W[1]], .8); if (r.gift && result.my === my) { A.fx.twinkle(); await A.talk(['level'], .8); }
 }
 export const resultStop = () => { result.my = null; };
 // ---- panels ----
