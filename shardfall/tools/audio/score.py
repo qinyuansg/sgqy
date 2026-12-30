@@ -21,9 +21,8 @@ same moment comes back. Pieces that hold one harmony (sand, pulse, war, eclipse)
 import numpy as np
 
 import orchestra as O
-from bodies import cloth, gong, small_bell, temple_bell, wood
-from dsp import (KIT, N, SR, add, axis, bp, burst, colour, drift, edges, hp, hump, kit_wav, lin, lp, norm, reso, rms1, sat,
-                 shelf, swell, thump, zeros)
+from bodies import temple_bell
+from dsp import KIT, N, SR, add, axis, burst, colour, drift, edges, hp, hump, kit_wav, lin, lp, norm, sat, swell, zeros
 
 BAR = 1.25
 E = BAR / 6                                                                    # an eighth note

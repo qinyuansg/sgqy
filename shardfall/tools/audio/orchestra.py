@@ -9,8 +9,7 @@ MIDI numbers and may lie between the keys. `r` is a numpy Generator, times are s
 import numpy as np
 
 from bodies import clink, drum, wood
-from dsp import (N, SR, add, axis, bp, burst, colour, contact, decay, drift, edges, hp, hump, lin, lp, modal, norm, reso,
-                 rms1, sat, shelf, swell, thump, zeros)
+from dsp import N, SR, add, axis, bp, burst, colour, contact, drift, edges, hp, hump, lp, modal, norm, reso, rms1, sat, swell, thump, zeros
 
 
 def hz(m):

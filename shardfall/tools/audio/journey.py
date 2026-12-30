@@ -5,10 +5,9 @@ powers that burn, toll and fly, and the wardens.
 import numpy as np
 
 import orchestra as O
-from bodies import clink, cloth, creak, drum, flap, paper, punch, small_bell, splash, stone, temple_bell, whoosh, wood
-from blows import drop, tear
-from dsp import (N, add, axis, bp, burst, colour, crackle, decay, drift, edges, finish, hump, loop, lp, mic, modal, norm, rms1, sat, sound, swell,
-                 thump, zeros)
+from bodies import clink, cloth, creak, drum, flap, paper, punch, small_bell, stone, temple_bell, whoosh, wood
+from blows import drop
+from dsp import N, add, axis, bp, burst, colour, crackle, drift, edges, finish, hump, loop, mic, norm, rms1, sat, sound, swell, thump, zeros
 
 
 def crease(r, sec=.13, stiff=1.0, press=.5):

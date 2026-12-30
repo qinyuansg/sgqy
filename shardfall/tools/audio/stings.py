@@ -6,8 +6,8 @@ eighth note. All of them stand on D and A, which fits every chord of the score. 
 import numpy as np
 
 import orchestra as O
-from bodies import paper, small_bell, temple_bell, whoosh
-from dsp import N, SR, add, axis, bp, burst, colour, drift, edges, hp, hump, lin, lp, norm, rms1, sat, swell, thump, zeros
+from bodies import paper, small_bell, temple_bell
+from dsp import N, SR, add, axis, colour, drift, edges, hp, hump, norm, rms1, sat, swell, thump, zeros
 from score import E, flat, hit
 
 STINGS = {}

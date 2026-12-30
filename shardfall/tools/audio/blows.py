@@ -4,9 +4,8 @@ short, says one thing, and leaves the top end to the thing it says. What has a p
 """
 import numpy as np
 
-from bodies import clink, creak, drum, flap, paper, punch, small_bell, solid, stone, whoosh, wood
-from dsp import (N, add, bp, burst, colour, contact, crackle, drift, edges, finish, hump, lp, mic, modal, norm, rms1, sat, sound, swell, thump,
-                 zeros)
+from bodies import clink, drum, flap, paper, punch, small_bell, stone, wood
+from dsp import N, add, burst, colour, contact, crackle, drift, finish, hump, lp, mic, modal, norm, rms1, sat, sound, thump, zeros
 
 
 def tear(r, sec, stiff=1.0, late=.5):

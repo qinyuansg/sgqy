@@ -6,9 +6,7 @@ import numpy as np
 
 import orchestra as O
 from bodies import creak, flap, stone, temple_bell, wood
-from blows import drop
-from dsp import (N, SR, add, axis, bp, burst, colour, crackle, drift, edges, finish, hp, hump, loop, lp, mic, modal, norm, reso, rms1, sat, sound, swell,
-                 thump, zeros)
+from dsp import N, SR, add, axis, burst, colour, crackle, drift, edges, finish, hump, loop, lp, mic, norm, reso, rms1, sat, sound, swell, thump, zeros
 from journey import grains
 
 
