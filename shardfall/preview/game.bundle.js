@@ -3585,8 +3585,8 @@ defs["js/manifest.js"] = [function (require, module, exports) {
 module.exports = {
   art: { main: true, files: [
     ['art/icon_ink.png', 152694],
-    ['art/key1_title.jpg', 196984],
-    ['art/key5_duo.jpg', 94764]
+    ['art/key1_title.jpg', 194489],
+    ['art/key5_duo.jpg', 93179]
   ] },
   arms: { files: [
     ['sub/arms/arm_bell_a.jpg', 114352],
@@ -3785,11 +3785,11 @@ module.exports = {
     ['sub/hollow/wood_n.jpg', 7568]
   ] },
   keys: { files: [
-    ['sub/keys/key2_court.jpg', 164436],
-    ['sub/keys/key3_foundry.jpg', 182251],
-    ['sub/keys/key4_hollow.jpg', 174433],
-    ['sub/keys/key7_echo.jpg', 119423],
-    ['sub/keys/key8_fan.jpg', 161176]
+    ['sub/keys/key2_court.jpg', 159487],
+    ['sub/keys/key3_foundry.jpg', 179664],
+    ['sub/keys/key4_hollow.jpg', 167203],
+    ['sub/keys/key7_echo.jpg', 118411],
+    ['sub/keys/key8_fan.jpg', 156450]
   ] },
   score: { files: [
     ['sub/score/blaze.mp3', 241580],
@@ -31964,6 +31964,7 @@ var UI = require('./ui');
 var T = require('./i18n');
 var Art = require('./art');
 var Loader = require('./loader');
+var F = require('./folds');
 
 var C = UI.COL;
 var INK = 0x120c10;
@@ -32025,7 +32026,7 @@ Splash.boot = function (ui, dt, t, prog) {
  * t = seconds since the start, prog 0..1, cfg = { map, mode, story, mut } and a = fade 0..1.
  */
 Splash.loading = function (ui, t, prog, cfg, a) {
-  var W = ui.W, H = ui.H, zh = T.lang === 'zh', map = D.MAPS[cfg.map], ch = cfg.story && cfg.story.chapter, tip, x, y, w, bw;
+  var W = ui.W, H = ui.H, zh = T.lang === 'zh', map = D.MAPS[cfg.map], ch = cfg.story && cfg.story.chapter, tip, x, y, w, bw, id, f, k;
   WEATHER_T += ui.dt;
   // the weapons travel in a package of their own: the thread shows the slower of the two
   if (Loader.coming && Loader.coming('arms')) prog = Math.min(prog, Loader.need('arms').prog);
@@ -32036,7 +32037,7 @@ Splash.loading = function (ui, t, prog, cfg, a) {
   Art.weather(ui, cfg.map, WEATHER_T, 0.9);
   ui.rect(0, H * 0.42, W, H * 0.58 + 1, INK, { a: 0, a2: 0.95 });
   ui.fade(0, 0, W * 0.5, H, INK, 0.55, 0);
-  x = ui.safeL + 34; w = W - ui.safeR - 34 - x;
+  x = ui.safeL + 34; w = W - ui.safeR - 34 - x; k = x;
 
   var kicker = cfg.run ? T('The Crossing') + '  ·  ' + T.of(['第 ' + T.num(cfg.run.stage) + ' 程', 'Stage ' + cfg.run.stage]) : ch ? T('Fold {n}', T.num(cfg.story.index + 1)) + '  ·  ' + T(ch.name) : (cfg.mut && D.MUTATORS[cfg.mut] ? T("Today's Twist") + '  ·  ' + T(D.MUTATORS[cfg.mut].name) : T(D.MODES[cfg.mode].name) + '  ' + D.MODES[cfg.mode].tag);
   // the court's name, wide and quiet
@@ -32045,7 +32046,8 @@ Splash.loading = function (ui, t, prog, cfg, a) {
   ui.rect(x + 2, H * 0.36 + 42, 26, 2, C.redHi);
 
   y = H - 78;
-  if (zh) ui.text(kicker, x, y - 30, 13, C.leaf, { st: 2, sh: 0.6, ls: 1 });
+  // what a runner carries with him
+  if (cfg.run) for (id in cfg.run.lv) if ((f = F.get(id)) && k < x + w - 70) { ui.text(T.of(f.name), k, y - 32, 12.5, F.SCHOOLS[f.school] ? F.SCHOOLS[f.school].col : C.leaf, { st: 2, sh: 0.6 }); k += ui.measure(T.of(f.name), 12.5, 2) + 16; }
   ui.text(T.of(map.desc), x, y - 6, 15, 0xfaf0dd, { st: 2, sh: 0.5, maxW: w });          // one line: a second one would run into the tip
   ui.text(T('Tip'), x, y + 23, 11, C.leaf, { st: 2 });
   ui.text(tip, x + ui.measure(T('Tip'), 11, 2) + 10, y + 23, 11, C.dim, { st: 0, maxW: w - 40 });
@@ -32056,7 +32058,7 @@ Splash.loading = function (ui, t, prog, cfg, a) {
 
 module.exports = Splash;
 
-}, {"./platform":"js/platform.js","./math":"js/math.js","./data":"js/data.js","./ui":"js/ui.js","./i18n":"js/i18n.js","./art":"js/art.js","./loader":"js/loader.js"}];
+}, {"./platform":"js/platform.js","./math":"js/math.js","./data":"js/data.js","./ui":"js/ui.js","./i18n":"js/i18n.js","./art":"js/art.js","./loader":"js/loader.js","./folds":"js/folds.js"}];
 defs["js/pace.js"] = [function (require, module, exports) {
 'use strict';
 /**

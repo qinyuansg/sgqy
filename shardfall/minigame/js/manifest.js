@@ -3,8 +3,8 @@
 module.exports = {
   art: { main: true, files: [
     ['art/icon_ink.png', 152694],
-    ['art/key1_title.jpg', 196984],
-    ['art/key5_duo.jpg', 94764]
+    ['art/key1_title.jpg', 194489],
+    ['art/key5_duo.jpg', 93179]
   ] },
   arms: { files: [
     ['sub/arms/arm_bell_a.jpg', 114352],
@@ -203,11 +203,11 @@ module.exports = {
     ['sub/hollow/wood_n.jpg', 7568]
   ] },
   keys: { files: [
-    ['sub/keys/key2_court.jpg', 164436],
-    ['sub/keys/key3_foundry.jpg', 182251],
-    ['sub/keys/key4_hollow.jpg', 174433],
-    ['sub/keys/key7_echo.jpg', 119423],
-    ['sub/keys/key8_fan.jpg', 161176]
+    ['sub/keys/key2_court.jpg', 159487],
+    ['sub/keys/key3_foundry.jpg', 179664],
+    ['sub/keys/key4_hollow.jpg', 167203],
+    ['sub/keys/key7_echo.jpg', 118411],
+    ['sub/keys/key8_fan.jpg', 156450]
   ] },
   score: { files: [
     ['sub/score/blaze.mp3', 241580],

@@ -41,6 +41,22 @@ KEYS = {
 FIRST = ('key1_title', 'key5_duo')         # stay in the main package, the others go to sub/keys
 
 
+def no_blue(im, amount=1.0):
+    """The world of this edition has no blue: skies turn to bone, shadows to ash, night to silver. Red, gold, skin and blossom stay as they were painted."""
+    a = np.asarray(im, np.float32) / 255
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    l = a @ np.array([0.30, 0.55, 0.15], np.float32)
+    cold = np.clip((b - np.maximum(r * 0.985, g * 0.985)) / 0.10, 0, 1)                      # blue and violet
+    pink = np.clip((r - g) / 0.16, 0, 1) * np.clip((r - b + 0.10) / 0.10, 0, 1)              # blossom keeps its red
+    k = ndi.gaussian_filter(np.clip(cold * (1 - pink) + 0.55 * np.clip((b - r) / 0.12, 0, 1), 0, 1), 1.1) * amount
+    x = np.array([0, 0.25, 0.5, 0.75, 1.0])
+    ash = np.stack([np.interp(l, x, v) for v in ((0.035, 0.262, 0.522, 0.782, 1.0), (0.030, 0.242, 0.486, 0.740, 0.972), (0.027, 0.230, 0.462, 0.706, 0.940))], -1)
+    out = a * (1 - k[..., None]) + ash * k[..., None]
+    out[..., 2] = np.minimum(out[..., 2], np.maximum(out[..., 0], out[..., 1]) * (1.0 + 0.10 * (1 - amount)))
+    out = out * np.array([1.0, 0.985, 0.945])                                               # and a little of the late sun over everything
+    return Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8))
+
+
 def build_keys(folder, out):
     total = 0
     for name, (num, w, q, sat, con) in KEYS.items():
@@ -49,6 +65,7 @@ def build_keys(folder, out):
             raise SystemExit('painting %s_*.png not found in %s' % (num, folder))
         im = Image.open(src[0]).convert('RGB')
         im = im.resize((w, round(w * im.height / im.width)), Image.LANCZOS)
+        im = no_blue(im)
         im = ImageEnhance.Contrast(ImageEnhance.Color(im).enhance(sat)).enhance(con)
         buf = io.BytesIO()
         im.save(buf, 'JPEG', quality=q, optimize=True, subsampling=2)
