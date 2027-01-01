@@ -6,6 +6,7 @@ import WebKit
 ///   -probe           what is on the screen and what the game is doing, readable for DoodleParkUITests (probe.js)
 ///   -play 0,1,2      plays these rides by itself, one after another, with the auto-player of the other tests (test/bot.js)
 ///   -fresh           begins without the stored progress          -save <json>   begins with this progress
+///   -strict          sound has to wait for a touch, as in a browser
 enum Probe {
     private static let list = ProcessInfo.processInfo.arguments
     private static let on = list.contains("-probe")
@@ -33,6 +34,7 @@ enum Probe {
     /// It has to be in the page before anything else.
     static func prepare(_ configuration: WKWebViewConfiguration) {
         guard on else { return }
+        if list.contains("-strict") { configuration.mediaTypesRequiringUserActionForPlayback = .all }
         let text = ["probe", "bot"].compactMap { Bundle.main.url(forResource: $0, withExtension: "js", subdirectory: "www") }.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
         configuration.userContentController.addUserScript(WKUserScript(source: text + "\nwindow.rides = [\(value("-play") ?? "")];", injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }

@@ -22,7 +22,7 @@ ui.insertAdjacentHTML('beforeend', `
 <section id="scene"><div class="row top"><span></span>${btn('leave', 'x', '回乐园')}</div><div class="breath"></div><div class="tray" hidden></div></section>
 <i id="tap"></i><div id="hand"><i></i><svg viewBox="0 0 64 72"><use href="#i-hand"/></svg></div><section id="pan" role="dialog" aria-modal="true"></section>`);
 ui.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; A.unlock(); const f = b.dataset.a; if (f === 'close') { A.fx.tap(); hush(); closePanel(); return; } if (f !== 'ear') A.fx.tap(); on[f]?.(b); });
-ui.addEventListener('contextmenu', e => e.preventDefault()); addEventListener('click', () => A.unlock(), true);      // some browsers let sound begin with a click only
+ui.addEventListener('contextmenu', e => e.preventDefault()); for (const t of ['click', 'touchend']) addEventListener(t, () => A.unlock(), { capture: true, passive: true });      // browsers let sound begin only now, and not all of them for every kind of press
 // ---- pages ----
 export const shown = n => $('#' + n).classList.contains('on');
 export function show(n) { for (const s of $$('#ui>section')) if (s.id !== 'pan') s.classList.toggle('on', s.id === n); if (n !== 'hud') { hand(null); } }

@@ -378,10 +378,13 @@ final class PlayTests: XCTestCase {
 
     /// A small child presses long, and the finger slides while it presses. A browser does not call that a click; here every button has to count it, and once only.
     func testH_SmallHands() {
-        start(["-save", Self.veteran(#""sun":3,"zebra":3,"cloud":3"#)])
+        start(["-strict", "-save", Self.veteran(#""sun":3,"zebra":3,"cloud":3"#)])
         until("the title", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
         sleep(1)
+        note("before the first touch: \(look().line("sound"))")
         press("start", 2.2) { $0.mode == "hub" && $0.still }
+        let heard = until("sound after one long press") { $0.text("sound.state") == "running" }
+        note("sound waits for a touch here, as in a browser; after one long press: \(heard.line("sound"))")
         sleep(1)
         let here = look().number("at")
         press("prev", 1.6) { $0.number("at") == here - 1 }
