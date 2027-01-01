@@ -111,5 +111,6 @@ export function rig(scene, o = {}) {
 }
 export function renderer(canvas, dpr) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }); r.setPixelRatio(dpr); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0;
+  Object.defineProperty(r.debug, 'checkShaderErrors', { get: () => location.hash === '#test' && !r.getContext().isContextLost() });   // players need no compiler report; without graphics memory there is none
   r.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id); return r;   // near things first: what is hidden is never painted
 }

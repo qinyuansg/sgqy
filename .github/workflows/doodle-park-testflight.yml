@@ -1,0 +1,46 @@
+# Signs the iPhone app of doodle-park/ios and sends it to TestFlight (doodle-park/ios/README.md says what Apple and GitHub need first).
+# It starts with a tag doodle-ios-<anything>, or by hand: Actions > Doodle Park TestFlight > Run workflow. Nothing else starts it.
+# What it uploads goes to App Store Connect only; the signed app is not kept here.
+name: Doodle Park TestFlight
+on:
+  push:
+    tags: ['doodle-ios-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: doodle-park-testflight
+jobs:
+  send:
+    name: send
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      TEAM: ${{ vars.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+      ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+      BUNDLE: ${{ vars.DOODLE_BUNDLE_ID || 'com.huahuaxingla.doodlepark' }}
+    steps:
+      - name: Is everything there that Apple needs?
+        env: { KEY: '${{ secrets.APPSTORE_KEY_P8 }}' }
+        run: |
+          umask 077; MISSING=""
+          [ -n "$TEAM" ] || MISSING="$MISSING variable APPLE_TEAM_ID,"
+          [ -n "$KEY_ID" ] || MISSING="$MISSING secret APPSTORE_KEY_ID,"
+          [ -n "$ISSUER_ID" ] || MISSING="$MISSING secret APPSTORE_ISSUER_ID,"
+          [ -n "$KEY" ] || MISSING="$MISSING secret APPSTORE_KEY_P8,"
+          [ -z "$MISSING" ] || { echo "::error title=Not set yet::$MISSING see doodle-park/ios/README.md"; exit 1; }
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: doodle-park }
+      - name: Archive
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app | grep -vi beta | sort -V | tail -1)"; xcodebuild -version
+          xcodebuild archive -project doodle-park/ios/DoodlePark.xcodeproj -scheme DoodlePark -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/DoodlePark.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE" DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" > archive.log 2>&1 || { tail -60 archive.log; exit 1; }
+          grep -E " files, |warning:|SUCCEEDED" archive.log | sort -u
+      - name: Sign and send
+        run: KEY_FILE="$RUNNER_TEMP/key.p8" sh doodle-park/ios/testflight.sh "$RUNNER_TEMP/DoodlePark.xcarchive" "$RUNNER_TEMP/sent"
+      - name: Forget the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/key.p8" "$RUNNER_TEMP/sent"

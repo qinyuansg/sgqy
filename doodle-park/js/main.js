@@ -30,7 +30,12 @@ const theStage = () => { if (!stage) { stage = app.stage = new Stage(); app.fx =
 // ---- start ----
 async function again3(f) { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i > 1) throw e; await new Promise(r => setTimeout(r, 700 * (i + 1))); } }
 async function boot() {
-  UI.calmClass(); document.fonts?.load('40px Doodle', '画').catch(() => { }); try { R = app.R = renderer(cv, 1); } catch { UI.loading(0, window.phone ? '这台设备打不开 3D 画面。如果开了“锁定模式”，请为这个 App 关掉它。' : '这台设备打不开 3D 画面，请换个浏览器试试。'); return; }
+  UI.calmClass(); document.fonts?.load('40px Doodle', '画').catch(() => { }); try { R = app.R = renderer(cv, 1); } catch {
+    // Taken away in this very moment, or not there at all. Twice more from the beginning, then say so.
+    cv.addEventListener('webglcontextrestored', e => e.stopImmediatePropagation(), true); const n = history.state?.again || 0; if (n < 2) { history.replaceState({ again: n + 1 }, ''); setTimeout(() => location.reload(), 700 * (n + 1)); return; }
+    UI.loading(0, window.phone ? '这台设备打不开 3D 画面。如果开了“锁定模式”，请为这个 App 关掉它。' : '这台设备打不开 3D 画面，请换个浏览器试试。'); return;
+  }
+  if (history.state?.again) history.replaceState(null, '');
   // Phones sometimes take the graphics away in the background. The ride waits and the picture comes back by itself; a fresh start is only the last resort.
   let lost = 0; const giveUp = () => { lost = document.hidden ? setTimeout(giveUp, 3000) : (persist(), location.reload()); }; cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (ride && !busy) on.pause(); clearTimeout(lost); lost = setTimeout(giveUp, 6000); }); cv.addEventListener('webglcontextrestored', () => { clearTimeout(lost); Q?.hold(2); fit(); }); let n = 0; const all = [...LEVELS.map(l => loadImg('tiny', l.paper)), ...['sun', 'monkey'].map(k => again3(() => loadFriend(k)))]; all.forEach(p => p.then(() => UI.loading(.08 + ++n / all.length * .86), () => { })); await Promise.all(all);
   if (ARTIST && !me().name && save.players[0] === me()) me().name = ARTIST; hub = app.hub = new Hub(app); Q = new Quality(save.tier || 0, tier); if (save.paint) wearPaint(save.paint); fit(); hub.title(); hub.update(.016); draw(); UI.setFaces(portrait); by(); UI.loading(1); mode = 'title'; UI.show('title'); busy = false; requestAnimationFrame(tick); A.prime('hey', save.story ? ['title', 'mood'] : ['s1', 's2']);
@@ -38,7 +43,7 @@ async function boot() {
 }
 const by = () => { const n = save.players[0].name; document.querySelector('#title .by').innerHTML = n ? `<span>小画家 ${UI.esc(n)} 的画</span>` : ''; };
 // A round portrait of each friend; until the model is here, the drawing itself.
-const P = {}; function portrait(id) { if (P[id]) return P[id]; if (R && friendReady(id)) { const f = new Friend(id), o = thing(id); f.dispose(); o.userData.friend?.setMood('happy', 9).update(.02, {}); P[id] = photo(R, o, 98, 98, { yaw: .12, size: id === 'rocket' ? 2.2 : 1.85 }); o.userData.friend?.dispose(); return P[id]; } const im = image('tiny', LEVELS.find(l => l.id === id)?.paper); if (!im?.width) return null; const c = document.createElement('canvas'), s = min(im.width, im.height); c.width = c.height = 98; c.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 98, 98); return c; }
+const P = {}; function portrait(id) { if (P[id]) return P[id]; if (R && friendReady(id) && !R.getContext().isContextLost()) { const f = new Friend(id), o = thing(id); f.dispose(); o.userData.friend?.setMood('happy', 9).update(.02, {}); P[id] = photo(R, o, 98, 98, { yaw: .12, size: id === 'rocket' ? 2.2 : 1.85 }); o.userData.friend?.dispose(); return P[id]; } const im = image('tiny', LEVELS.find(l => l.id === id)?.paper); if (!im?.width) return null; const c = document.createElement('canvas'), s = min(im.width, im.height); c.width = c.height = 98; c.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 98, 98); return c; }
 
 // ---- fingers: one owner at a time ----
 let g = null; const hands = {

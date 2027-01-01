@@ -7,7 +7,7 @@
 #   family/name.txt       the name of the little painter, shown on the first page
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd); GAME=$(cd "$HERE/.." && pwd)
-OUT=${1:-$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/www}
+OUT=${1:-${TARGET_BUILD_DIR:?Xcode runs this, or give a new folder}/$UNLOCALIZED_RESOURCES_FOLDER_PATH/www}
 rm -rf "$OUT"; mkdir -p "$OUT"
 cp -R "$GAME/css" "$GAME/js" "$GAME/assets" "$HERE/phone.js" "$OUT/"
 sed 's#<script type="importmap">#<script src="saved.js"></script><script src="phone.js"></script>&#' "$GAME/index.html" > "$OUT/index.html"

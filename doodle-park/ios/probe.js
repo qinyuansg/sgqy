@@ -10,6 +10,7 @@
   // Loudness of everything together, at the last stage before the loudspeaker.
   setInterval(() => { const b = window.game?.A.buses(); if (!b) return; if (!ear) { ear = b.C.createAnalyser(); ear.fftSize = 2048; b.out.connect(ear); } const d = new Float32Array(2048); ear.getFloatTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); loud = Math.max(m, loud * .8); if (m < .0005) hush += .1; else hush = 0; }, 100);
   (function count() { frames++; requestAnimationFrame(count); })();
+  const said = []; new MutationObserver(() => { const c = document.querySelector('#tale.on .cap')?.textContent; if (c && said.at(-1) !== c) said.push(c); }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
   const box = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width, r.height]; }, seen = e => { const [x, y, w, h] = box(e); if (w < 2 || getComputedStyle(e).visibility === 'hidden') return false; const t = document.elementFromPoint(x, y); return !!t && (t === e || e.contains(t)); };
   /** Where a finger would go next in a ride: the lane a careful child would choose, the right door, or wherever the hand on the screen points. */
   function next(r) {
@@ -23,7 +24,7 @@
   window.look = () => {
     const g = window.game, r = g?.ride, c = g?.A.buses()?.C, v = visualViewport; if (!ready && g?.mode === 'title') ready = +((performance.now() - T0) / 1000).toFixed(1); const n = r && !r.paused && next(r), p = g?.save.players[0];
     return JSON.stringify({
-      ready, mode: g?.mode ?? 'load', busy: !!g?.busy, at: g?.hub?.i ?? -1, studio: g ? g.LEVELS.length : 0, size: [innerWidth, innerHeight, devicePixelRatio], safe: safe(), frames, view: [scrollX, scrollY, v.offsetTop, v.scale, v.height].map(Math.round), caption: document.querySelector('#tale.on .cap')?.textContent || '',
+      ready, mode: g?.mode ?? 'load', busy: !!g?.busy, at: g?.hub?.i ?? -1, studio: g ? g.LEVELS.length : 0, size: [innerWidth, innerHeight, devicePixelRatio], safe: safe(), frames, view: [scrollX, scrollY, v.offsetTop, v.scale, v.height].map(Math.round), caption: document.querySelector('#tale.on .cap')?.textContent || '', said,
       ride: r ? { id: r.L.id, state: r.lesson ? 'lesson' : r.state, lane: r.lane, stars: r.n, hits: r.hits, fixes: r.fixes, paused: !!r.paused, t: +r.t.toFixed(1), next: n ? n.map(Math.round) : null } : null,
       panel: g?.UI.panelOn() ? document.querySelector('#pan h2')?.textContent || 'panel' : '', sound: { state: c?.state || 'none', t: +(c?.currentTime || 0).toFixed(2), kind: navigator.audioSession?.type || 'unknown', loud: +loud.toFixed(3), voice: +(g?.A.level() || 0).toFixed(3), quiet: +hush.toFixed(1), speaking: !!g?.A.speaking() },
       speed: g?.Q?.stats() ?? null, saved: p ? { name: p.name, stars: p.stars, pals: g.save.pals.length, story: g.save.story, log: g.save.log.length, first: window.phone?.saved == null } : null, sent, fingers, errors, rides: window.rides,

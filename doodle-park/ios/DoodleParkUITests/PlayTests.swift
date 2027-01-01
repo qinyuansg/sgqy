@@ -110,7 +110,7 @@ final class PlayTests: XCTestCase {
 
     private func park(_ arguments: [String]) -> Look {
         start(arguments)
-        until("the title", Self.cold) { $0.mode == "title" && $0.still }
+        until("the title", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
         tap("start")
         return until("the park", 60) { $0.mode == "hub" && $0.still }
     }
@@ -138,11 +138,11 @@ final class PlayTests: XCTestCase {
 
     func testA_FirstVisit() {
         start(["-fresh"])
-        let title = until("the title", Self.cold) { $0.mode == "title" && $0.still }
+        let title = until("the title", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
         XCTAssertTrue(title.yes("saved.first"), "there was progress before the first day")
         sleep(1)
         keep("01-title")
-        fits(title, "title")
+        fits(look(), "title")
         tap("start")
         until("the story", 30) { $0.mode == "tale" }
         hear("the story")
@@ -155,7 +155,9 @@ final class PlayTests: XCTestCase {
             if Date().timeIntervalSince(from) > 90 { keep("failed"); XCTFail("the story did not end. \(now.short)"); return }
             usleep(150_000)
         }
-        XCTAssertGreaterThanOrEqual(seen.count, 6, "sentences of the story are missing")
+        let said = look().at("said") as? [String] ?? []
+        note("the story had \(said.count) sentences: \(said.joined(separator: " / "))")
+        XCTAssertEqual(said.count, 7, "sentences of the story are missing")
         let hub = until("the park") { $0.button("play") != nil }
         sleep(2)
         keep("03-park")
@@ -176,7 +178,7 @@ final class PlayTests: XCTestCase {
 
         app.terminate()
         start([])
-        let again = until("the title after a new start", Self.cold) { $0.mode == "title" && $0.still }
+        let again = until("the title after a new start", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
         XCTAssertFalse(again.yes("saved.first"), "the progress is gone")
         XCTAssertEqual(again.number("saved.stars.sun"), end.number("saved.stars.sun"), "the stars are gone")
         tap("start")
@@ -242,7 +244,7 @@ final class PlayTests: XCTestCase {
 
     func testC_ParentsAndName() {
         start(["-save", Self.veteran(#""sun":2"#)])
-        let title = until("the title", Self.cold) { $0.mode == "title" && $0.still }
+        let title = until("the title", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
         guard let gear = title.button("parents") else { return XCTFail("no gear. \(title.short)") }
         spot(gear.frame.midX, gear.frame.midY).tap()
         sleep(1)
@@ -277,7 +279,7 @@ final class PlayTests: XCTestCase {
         keep("title-with-name")
         app.terminate()
         start([])
-        let again = until("the title after a new start", Self.cold) { $0.mode == "title" && $0.still }
+        let again = until("the title after a new start", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
         XCTAssertEqual(again.text("saved.name"), after.text("saved.name"), "the name is gone")
     }
 
@@ -303,7 +305,7 @@ final class PlayTests: XCTestCase {
         XCTAssertEqual(look().number("saved.pals"), 1, "the drawing was not kept")
         app.terminate()
         start([])
-        let again = until("the title after a new start", Self.cold) { $0.mode == "title" && $0.still }
+        let again = until("the title after a new start", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
         XCTAssertEqual(again.number("saved.pals"), 1, "the drawing is gone")
     }
 
