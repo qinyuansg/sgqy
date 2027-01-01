@@ -2,7 +2,7 @@
 const L = require('./lib.js'), wait = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const T0 = Date.now(), { b, p, errs, base } = await L.open({ page: 'test/blank.html', hash: '' }); let bad = 0; const say = (ok, t) => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', t); };
-  await p.addInitScript(L.EARS); await p.addInitScript(s => localStorage.setItem('doodle-park-v1', s), JSON.stringify(L.save({ stars: { sun: 2, zebra: 2 }, s: { sound: true, tier: 4, moods: [], mode: 'play', taught: { lane: 1, gate: 1, guess: 1 } } })));
+  await p.addInitScript(L.EARS); await p.addInitScript(s => localStorage.setItem('doodle-park-v1', s), JSON.stringify(L.save({ stars: { sun: 2, zebra: 2 }, s: { sound: true, tier: 5, moods: [], mode: 'play', taught: { lane: 1, gate: 1, guess: 1 } } })));
   await p.goto(base + '#test'); await p.waitForSelector('#title.on', { timeout: 40000 }); await wait(1000); await p.evaluate(bot => { Object.defineProperty(window, 'ride', { get: () => game.ride, configurable: true }); (0, eval)(`(()=>{const lazy=false,wrong=false;${bot}})()`); game.on.start(); }, L.BOT);
   await p.waitForFunction('game.mode==="hub"&&!game.busy', null, { timeout: 40000 }); await p.evaluate(() => { game.UI.closePanel(); game.hub.home(2, true); game.on.play(); }); await p.waitForFunction('game.ride&&!game.busy', null, { timeout: 40000 });
   // stepped time; words still take their real time, so the steps wait for them

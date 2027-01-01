@@ -18,8 +18,8 @@ export function unlock() {
 let asked = -1e4, queue = 0; const nearly = () => C && C.state !== 'running' && !held && wanted() && performance.now() - asked < 700, blink = () => new Promise(r => setTimeout(r, 15)), room = () => !!C && (C.state === 'running' ? (queue = 0, true) : queue++ < 3);
 // Safari lets sound begin only after a short, quiet tap; a long or a sliding press is none. The app needs no tap.
 const shy = () => C.state !== 'running' && !window.phone?.loud && navigator.userActivation?.hasBeenActive === false;
-/** True when the press that has just ended began everything but the sound. */
-export async function needsTap() { const end = performance.now() + 300, q = () => !!C && save.sound && shy(); while (q() && performance.now() < end) await blink(); return q(); }
+/** True when the press that has just ended began everything but the sound. What counts is whether sound begins: a web view can claim a tap that never was, and wireless headphones may need half a second. */
+export async function needsTap() { const t0 = performance.now(), q = () => !!C && C.state !== 'running' && save.sound && !held && !window.phone?.loud; while (q() && performance.now() - t0 < (shy() ? 300 : 900)) await blink(); return q(); }
 // Three separate volumes, 0 (off) to 3, plus one switch for everything.
 const MUS = [0, .13, .24, .36], SFX = [0, .2, .38, .58], VOX = [0, .55, .85, 1.2]; const mv = () => MUS[save.vol.music] ?? .24, sv = () => SFX[save.vol.sfx] ?? .38, av = () => [0, .6, 1, 1.5][save.vol.sfx] ?? 1;
 export function applyVolumes() { if (!C) return; master.gain.value = save.sound ? 1 : 0; back(0); vox.gain.value = VOX[save.vol.voice] ?? .85; }

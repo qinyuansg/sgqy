@@ -2,7 +2,7 @@
 const L = require('./lib.js'); let bad = 0; const T = (ok, s, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', s, more); };
 (async () => {
   const t = new Date(), day = [t.getFullYear(), t.getMonth() + 1, t.getDate()].join('-');
-  const S = () => L.save({ stars: { sun: 3, zebra: 3, cloud: 3, dino: 3 }, s: { moods: [[day, 'happy']], tier: 4 } }), { c, p, errs, b } = await L.open({ touch: true, save: S() }), d = await c.newCDPSession(p); await p.waitForSelector('#title.on'); await p.waitForFunction('!game.busy');
+  const S = () => L.save({ stars: { sun: 3, zebra: 3, cloud: 3, dino: 3 }, s: { moods: [[day, 'happy']], tier: 5 } }), { c, p, errs, b } = await L.open({ touch: true, save: S() }), d = await c.newCDPSession(p); await p.waitForSelector('#title.on'); await p.waitForFunction('!game.busy');
   const at = s => p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; }, s), ev = (type, ...P) => d.send('Input.dispatchTouchEvent', { type, touchPoints: P.map(([x, y, id = 1]) => ({ x, y, id })) }), wait = ms => p.waitForTimeout(ms), hub = s => `#hub [data-a=${s}]`;
   const count = () => p.evaluate(() => { for (const k of ['nextst', 'prev', 'studio', 'play']) if (!game.on[k].n) { const f = game.on[k], g = game.on[k] = (...a) => { g.n++; return f(...a); }; g.n = 0; } else game.on[k].n = 0; }), n = k => p.evaluate(k => game.on[k].n, k), place = () => p.evaluate(() => game.hub.i);
   const press = async (s, ms, dx = 0, dy = 0) => { const [x, y] = await at(s); await ev('touchStart', [x, y]); for (let i = 1; i <= 6; i++) { await wait(ms / 6); if (dx || dy) await ev('touchMove', [x + dx * i / 6, y + dy * i / 6]); } await ev('touchEnd'); await wait(120); };

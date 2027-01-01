@@ -52,6 +52,7 @@ final class PlayTests: XCTestCase {
 
     private static let paper = FileManager.default.temporaryDirectory.appendingPathComponent("probe.json").path
     private var byLabel = false
+    private var taken = Date.distantPast
 
     private func start(_ arguments: [String]) {
         try? FileManager.default.removeItem(atPath: Self.paper)
@@ -457,11 +458,15 @@ final class PlayTests: XCTestCase {
         until("the road", 90) { s in if let p = s.next { spot(p.x, p.y).tap() }; return s.text("ride.state") == "ride" && s.number("ride.stars") > 0 }
         take("in a ride") { $0.yes("ride.paused") && $0.button("resume") != nil }
         goOn("after that")
-        take("behind another app", home: true) { $0.yes("ride.paused") && $0.button("resume") != nil }
-        goOn("after coming back")
-        hear("with new graphics", 60)
-        tap("pause")
-        tap("quit")
+        if take("behind another app", home: true, { $0.yes("ride.paused") && $0.button("resume") != nil }) {
+            goOn("after coming back")
+            hear("with new graphics", 60)
+            tap("pause")
+            tap("quit")
+        } else {
+            tap("start")
+            hear("after the page began again")
+        }
         until("the park after the ride", 60) { $0.mode == "hub" && $0.still }
 
         tap("studio")
@@ -483,13 +488,26 @@ final class PlayTests: XCTestCase {
         until("the park with a painted monkey", 60) { $0.mode == "hub" && $0.still }
     }
 
-    private func take(_ place: String, home: Bool = false, _ ready: (Look) -> Bool) {
-        let before = look(), full = colours(), lost = before.number("lost")
+    /// Behind another app the system may end the whole page instead. Then the app begins it again on the title page, and the answer is false.
+    @discardableResult
+    private func take(_ place: String, home: Bool = false, _ ready: (Look) -> Bool) -> Bool {
+        while Date().timeIntervalSince(taken) < 35 { usleep(500_000) }         // never three times in half a minute: no phone does that
+        let before = look(), full = colours(), lost = before.number("lost"), page = before.line("before")
         if home { XCUIDevice.shared.press(.home); sleep(3) }
+        taken = Date()
         note("TAKE THE GRAPHICS AWAY, \(place)")
         let from = Date()
         if home { sleep(8); app.activate() }
-        let now = until("the graphics are back \(place)", 90) { $0.number("lost") > lost && $0.number("back") >= $0.number("lost") && !$0.yes("dark") && ready($0) }
+        let now = until("the graphics are back \(place)", 90) {
+            home && $0.line("before") != page && $0.mode == "title" && $0.still && $0.button("start") != nil
+                || $0.number("lost") > lost && $0.number("back") >= $0.number("lost") && !$0.yes("dark") && ready($0)
+        }
+        if now.mode == "title", before.mode != "title" {
+            note("\(place): the system ended the whole page, and the app began it again after \(Int(Date().timeIntervalSince(from))) s; before: \(now.line("before"))")
+            keep("began-again-\(place.replacingOccurrences(of: " ", with: "-"))")
+            XCTAssertEqual(now.line("saved.stars"), before.line("saved.stars"), "progress is missing")
+            return false
+        }
         sleep(1)
         let n = colours()
         keep("graphics-back-\(place.replacingOccurrences(of: " ", with: "-"))")
@@ -498,6 +516,7 @@ final class PlayTests: XCTestCase {
         let small = until("the small pictures \(place)", 20) { $0.number("small.times") > before.number("small.times") }
         note("\(place): \(before.line("small.n")) small pictures before, \(small.line("small.gone")) empty when the graphics came back, \(small.line("small.left")) of \(small.line("small.n")) empty a moment later")
         XCTAssertEqual(small.number("small.left"), 0, "small pictures are missing \(place)")
+        return true
     }
 
     private func goOn(_ what: String) {

@@ -1,5 +1,6 @@
 // Smooth motion first. Frame times are measured on the device itself; pixels go before shadows.
 // A phone that is held at 30 frames by its battery mode gains nothing from fewer pixels, so a step that does not help is taken back.
+// Every start begins one step better than the last one ended: one hot afternoon must not blur the game for ever.
 export const TIERS = [[2, 1024], [1.5, 1024], [1.25, 1024], [1, 512], [1, 0]];
 export class Quality {
   constructor(start, apply) { this.t = Math.max(0, Math.min(TIERS.length - 1, start | 0)); this.apply = apply; this.buf = []; this.wait = 1.5; this.done = false; this.before = 0; this.all = []; apply(this.t, TIERS[this.t]); }

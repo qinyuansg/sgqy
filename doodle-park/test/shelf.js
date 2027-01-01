@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), L = require('./lib.js'); let bad = 0; const T = (ok, s, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', s, more); };
 (async () => {
   const F = new Set(fs.readdirSync(path.join(L.ROOT, 'assets/voice')).map(f => f.replace('.mp3', '')));
-  const { b, p, errs } = await L.open({ save: L.save({ stars: Object.fromEntries('sun zebra cloud dino giraffe teapot snow rocket glove monkey'.split(' ').map(k => [k, 2])), s: { sound: true, moods: [], tier: 4, all: true } }) });
+  const { b, p, errs } = await L.open({ save: L.save({ stars: Object.fromEntries('sun zebra cloud dino giraffe teapot snow rocket glove monkey'.split(' ').map(k => [k, 2])), s: { sound: true, moods: [], tier: 5, all: true } }) });
   const asked = [], none = []; p.on('response', r => { const u = decodeURIComponent(r.url()), k = u.split('/').pop(); if (!u.includes('assets/voice')) return; asked.push(k); if (!r.ok()) none.push(k); });
   const lists = await p.evaluate(async () => { const R = await import('./js/ride.js'), { LEVELS, MODES } = await import('./js/levels.js'), out = {}; for (const L of LEVELS) for (const m in MODES) for (const taught of [{}, { lane: 1 }, { lane: 1, gate: 1 }, { lane: 1, gate: 1, guess: 1 }]) for (const en of [false, true]) out[[L.id, m, Object.keys(taught).join('+') || 'new', en ? 'en' : 'zh'].join(' ')] = R.words(L, MODES[m], taught, en); return out; });
   const wrong = Object.entries(lists).map(([k, l]) => [k, l.filter(w => typeof w !== 'string' || !F.has(w))]).filter(([, l]) => l.length); T(Object.keys(lists).length > 200 && !wrong.length, `${Object.keys(lists).length} lists, every name has its file`, wrong.slice(0, 3).map(([k, l]) => k + ': ' + JSON.stringify(l)).join(' | '));
