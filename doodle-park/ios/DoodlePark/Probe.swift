@@ -13,6 +13,17 @@ enum Probe {
     static let save = value("-save")
     static let home = on ? URL(string: "doodle://app/index.html#test")! : GameFiles.home
     private static let label = UILabel()
+    private static let paper = ProcessInfo.processInfo.environment["PROBE_FILE"]      // in a simulator the tests read a file, which costs them nothing; a label on the screen has to be looked up every time
+    private static let begin = Date()
+    private static var diary: [String] = []                     // what happened to the page so far: begun, graphics lost, process ended
+
+    static func note(_ text: String) { if diary.count < 40 { diary.append(String(format: "%.1f s ", Date().timeIntervalSince(begin)) + text) } }
+
+    /// For the next page, at the end of `saved.js`.
+    static var script: String {
+        guard on, let list = try? JSONSerialization.data(withJSONObject: diary) else { return "" }
+        return "window.before = \(String(decoding: list, as: UTF8.self));"
+    }
 
     private static func value(_ name: String) -> String? {
         guard let i = list.firstIndex(of: name), i + 1 < list.count else { return nil }
@@ -41,7 +52,10 @@ enum Probe {
 
     private static func ask(_ web: WKWebView) {
         web.evaluateJavaScript("window.look ? look() : ''") { answer, _ in
-            if let text = answer as? String, !text.isEmpty { label.accessibilityLabel = text }
+            if let text = answer as? String, !text.isEmpty {
+                label.accessibilityLabel = text
+                if let paper { try? text.write(toFile: paper, atomically: true, encoding: .utf8) }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { ask(web) }
         }
     }

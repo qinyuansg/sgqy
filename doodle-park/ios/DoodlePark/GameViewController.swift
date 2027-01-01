@@ -86,6 +86,10 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
             }
         case "awake":
             stayAwake()
+        #if DEBUG
+        case "note":
+            Probe.note(body["text"] as? String ?? "")
+        #endif
         case "ready":
             restarts = 0
             if !inFront { tell() }
@@ -111,6 +115,9 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     /// Phones with little memory take the page away, mostly in the background. It begins again with the stored progress.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        #if DEBUG
+        Probe.note("the process of the page ended")
+        #endif
         restarts += 1
         guard restarts < 4 else { return }
         if inFront { begin() } else { lost = true }

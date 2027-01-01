@@ -6,24 +6,34 @@ HERE=$(cd "$(dirname "$0")" && pwd); WANT=$1; OUT=$2; shift 2; mkdir -p "$OUT"; 
 for t in "$@"; do ONLY="$ONLY -only-testing:DoodleParkUITests/PlayTests/$t"; done
 ID=$(sh "$HERE/simulator.sh" "$WANT") || { echo "::error::no simulator $WANT"; exit 1; }
 echo "simulator $(xcrun simctl list devices | grep "$ID" | head -1 | sed 's/^ *//'), up at $(date +%T)"
-TEST_RUNNER_KILLER=yes xcodebuild test -project "$HERE/DoodlePark.xcodeproj" -scheme DoodlePark -destination "platform=iOS Simulator,id=$ID" -derivedDataPath "${DERIVED:-$OUT/build}" -resultBundlePath "$OUT/tests.xcresult" \
+touch "$OUT/begin"                                                      # what WebKit itself says about its processes: ended, crashed, graphics gone
+xcrun simctl spawn "$ID" log stream --style compact --predicate 'subsystem == "com.apple.WebKit" AND (eventMessage CONTAINS "xited" OR eventMessage CONTAINS "erminat" OR eventMessage CONTAINS "rash" OR eventMessage CONTAINS "nresponsive" OR eventMessage CONTAINS "ontext lost" OR eventMessage CONTAINS "ost context")' > "$OUT/webkit.txt" 2>/dev/null &
+SAYS=$!
+[ -n "$DERIVED" ] || { DERIVED="$OUT/build"; xcodebuild build-for-testing -project "$HERE/DoodlePark.xcodeproj" -scheme DoodlePark -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" > "$OUT/build.txt" 2>&1 || { grep "error:" "$OUT/build.txt" | sort -u | head; exit 1; }; }
+T=0; while [ "$(sysctl -n vm.loadavg | awk '{ print ($2 > 9) }')" = 1 ] && [ $T -lt 240 ]; do sleep 10; T=$((T + 10)); done; echo "waited $T s for the Mac to calm down after the start of the simulator, load $(sysctl -n vm.loadavg | cut -d' ' -f2)"
+TEST_RUNNER_KILLER=yes xcodebuild test-without-building -parallel-testing-enabled NO -project "$HERE/DoodlePark.xcodeproj" -scheme DoodlePark -destination "platform=iOS Simulator,id=$ID" -derivedDataPath "$DERIVED" -resultBundlePath "$OUT/tests.xcresult" \
   -collect-test-diagnostics never -test-timeouts-enabled YES -default-test-execution-time-allowance 1500 -maximum-test-execution-time-allowance 1500 $ONLY > "$OUT/log.txt" 2>&1 &
-X=$!; T=0; LOOKS=0                                                     # a test that hangs has to say so instead of using up the Mac
+X=$!; T=0; LOOKS=0; STUCK=0                                                     # a test that hangs has to say so instead of using up the Mac
 while kill -0 $X 2>/dev/null; do
   sleep 5; T=$((T + 5))
   [ -f "$OUT/taken" ] || ! grep -q "^NOTE .*TAKE THE PAGE AWAY" "$OUT/log.txt" || { pkill -9 -f com.apple.WebKit.WebContent; date +%T > "$OUT/taken"; echo "the page's process was ended"; }   # testF
+  OLD=$(tail -1 "$OUT/log.txt" | sed -nE 's/.*Terminate com\.huahuaxingla\.doodlepark:([0-9]+)$/\1/p')      # between two tests the app is closed; a busy Mac sometimes does not manage it
+  if [ -n "$OLD" ]; then STUCK=$((STUCK + 1)); [ $STUCK != 5 ] || { kill -9 "$OLD" 2>/dev/null; echo "the app did not close within 20 seconds and was ended"; }; else STUCK=0; fi
   if [ $((T % 30)) = 0 ]; then                                         # does it talk to anybody, and how much memory does it take?
     P=$(pgrep -f 'DoodlePark.app/DoodlePark|com.apple.WebKit' | tr '\n' ','); APP=$(pgrep -f 'DoodlePark.app/DoodlePark')
     [ -z "$APP" ] || { LOOKS=$((LOOKS + 1)); lsof -nP -i -a -p "${P%,}" 2>/dev/null | tail -n +2 >> "$OUT/net.txt"; ps -axo rss=,comm= | awk '/WebKit.WebContent/ { a += $1 } /WebKit.GPU/ { b += $1 } /DoodlePark.app\/DoodlePark$/ { c += $1 } END { printf "%d %d %d\n", a / 1024, b / 1024, c / 1024 }' >> "$OUT/memory.txt"; }
   fi
-  [ $((T % 60)) != 0 ] || echo "$(date +%T) $(grep -E '^NOTE|Test Case|error:' "$OUT/log.txt" | tail -1 | cut -c1-260)"
+  [ $((T % 60)) != 0 ] || echo "$(date +%T) load $(sysctl -n vm.loadavg | cut -d' ' -f2), memory free $(memory_pressure 2>/dev/null | tail -1 | grep -oE '[0-9]+%') $(grep -E '^NOTE|Test Case|error:' "$OUT/log.txt" | tail -1 | cut -c1-260)"
   [ $T -lt "${LIMIT:-2400}" ] || { echo "error: stopped after $T seconds" >> "$OUT/log.txt"; kill $X; sleep 5; kill -9 $X 2>/dev/null; }
 done
 wait $X; CODE=$?
+kill $SAYS 2>/dev/null
 grep -E "^NOTE|Test Case .*(passed|failed)|error:|Executed" "$OUT/log.txt" | awk '!seen[$0]++' | cut -c1-1500 > "$OUT/notes.txt"
 touch "$OUT/net.txt" "$OUT/memory.txt"
 echo "NOTE network: $LOOKS looks, $(sort -u "$OUT/net.txt" | wc -l | tr -d ' ') connections $(sort -u "$OUT/net.txt" | head -5 | cut -c1-160 | tr '\n' ';')" >> "$OUT/notes.txt"
 echo "NOTE memory in MB, page graphics app, every half minute: $(tr '\n' ',' < "$OUT/memory.txt")" >> "$OUT/notes.txt"
+{ echo "NOTE WebKit says:"; grep -v "^Filtering\|^Timestamp" "$OUT/webkit.txt" | cut -c1-330 | head -40; } >> "$OUT/notes.txt"
+find ~/Library/Logs/DiagnosticReports -name '*.ips' -newer "$OUT/begin" 2>/dev/null | head -6 | python3 "$HERE/crash.py" >> "$OUT/notes.txt"
 [ $CODE = 0 ] || tail -40 "$OUT/log.txt" | cut -c1-500 >> "$OUT/notes.txt"
 xcrun xcresulttool export attachments --path "$OUT/tests.xcresult" --output-path "$OUT/pictures" > /dev/null 2>&1
 rm -f "$OUT"/pictures/*.mp4 "$OUT"/pictures/*.mov          # films of the whole test, hundreds of megabytes; they stay in tests.xcresult

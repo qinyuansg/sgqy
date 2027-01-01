@@ -70,7 +70,7 @@ async function tale() { mode = 'tale'; hold(); UI.caption(''); UI.show('tale'); 
 on.skiptale = () => { if (mode !== 'tale') return; mode = 'x'; hub.mode = 'hub'; A.hushVoice(); save.story = true; persist(); curtain(SOFT, () => goHub(startAt())); };
 on.story = () => curtain(SOFT, async () => { hub.leaveNook(); hub.leaveTitle(); hub.buildBook(); hub.ring.visible = false; hub.fam.visible = true; hub.mode = 'story'; for (const id of IDS) { hub.climb(id, true); } hub.shot('title', true); UI.show(null); }).then(tale);
 on.prev = () => { if (mode === 'hub' && hub.i > 0) { A.fx.swing(-.4); hub.go(hub.i - 1); idle = 0; } }; on.nextst = () => { if (mode === 'hub' && hub.i < STUDIO) { A.fx.swing(.4); hub.go(hub.i + 1); idle = 0; } }; on.studio = () => { if (mode === 'hub') { A.fx.swing(.4); hub.go(STUDIO); } };
-on.who = () => UI.who(); on.family = () => UI.family(); on.parents = () => { note('parents'); UI.parents(); }; on.settings = () => { hub.refresh(); by(); cur = -1; for (const d in P) if (!friendReady(d)) delete P[d]; };
+on.who = () => UI.who(); on.family = () => UI.family(); on.parents = () => { note('parents'); UI.parents(); }; on.named = by; on.settings = () => { hub.refresh(); by(); cur = -1; for (const d in P) if (!friendReady(d)) delete P[d]; };
 on.switched = love => { hub.refresh(); cur = -1; hub.go(startAt()); if (love) { A.say('love', 1); hub.fx.burst('heart', 0, 2.4, 2, 14, { up: 2.6, g: .2, spread: 2.4, color: [0xff5f7e, 0xffb3c4, 0xffffff] }); } };
 // Once a day, never on the very first one: how are you today?
 const MOODS = [['happy', '开心'], ['calm', '平静'], ['sad', '难过'], ['angry', '生气']], facePic = {};

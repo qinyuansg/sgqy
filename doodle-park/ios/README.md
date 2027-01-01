@@ -18,6 +18,7 @@ What the app adds to the page:
 | `copy-game.sh` | build phase: copies the game into the app |
 | `DoodleParkUITests/`, `check.sh` | plays the app with real touches in a simulator |
 | `Probe.swift`, `probe.js` | tells the tests what is on the screen; only in test builds |
+| `crash.py` | says in a few lines why a program ended, when one did |
 | `inspect.sh` | looks at an archive before it goes to Apple |
 | `testflight.sh` | signs an archive and sends it to TestFlight |
 | `pack.py` | packs all that Xcode needs into one zip |
@@ -36,7 +37,7 @@ Needed once: a membership in the [Apple Developer Program](https://developer.app
 6. [App Store Connect](https://appstoreconnect.apple.com/apps) > the app > TestFlight > the + next to Internal Testing: make a group, switch on automatic distribution, invite yourself.
 7. On the iPhone: install TestFlight from the App Store, accept the invitation, install.
 
-For every later build raise the number in General > Identity > Build.
+For every later build repeat steps 4 and 5. If Apple says that the build number was used before, raise it in General > Identity > Build.
 
 ### Without a Mac
 

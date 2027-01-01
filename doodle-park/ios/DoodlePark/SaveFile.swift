@@ -27,6 +27,14 @@ final class SaveFile {
 
     /// `saved.js`: what the page reads before the game starts.
     var script: String {
+        #if DEBUG
+        return progress + Probe.script
+        #else
+        return progress
+        #endif
+    }
+
+    private var progress: String {
         guard let text, let quoted = try? JSONSerialization.data(withJSONObject: text, options: .fragmentsAllowed) else { return "window.saved = null;" }
         return "window.saved = \(String(decoding: quoted, as: UTF8.self));"
     }

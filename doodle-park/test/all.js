@@ -1,7 +1,7 @@
 // Runs the whole acceptance list, three tests at a time, and prints one line for each. node all.js [part of a name] [0-20: only these of the list]
 const { spawn } = require('child_process'), fs = require('fs'), path = require('path'); process.chdir(__dirname); fs.mkdirSync('out', { recursive: true });
 const LIST = [
-  ['words', 'every spoken line has its file, every file is used, words on the screen are the words spoken'], ['story', 'the opening story: seven sentences, two voices, then the park'], ['mix 1 40', 'the words stand well above music, effects and wind, measured while it plays'],
+  ['words', 'every spoken line has its file, every file is used, words on the screen are the words spoken'], ['story', 'the opening story: seven sentences, two voices, then the park'], ['mix 1 40', 'the words stand well above music, effects and wind, measured while it plays'], ['shelf 1', 'every word of a ride is fetched before it is needed; one ride in real time with sound'],
   ['fingers', 'tap, flick, follow, second finger, cancelled touches'],
   ['buttons touch pause 390 844 3', 'pause and go on from three lanes, by touch'], ['buttons mouse pause 700 560 2', 'pause and go on from three lanes, by mouse'], ['buttons touch rest 390 844', 'home, re-enter, edge swipes, by touch'], ['buttons mouse rest 700 560', 'home, re-enter, hover, by mouse'],
   ['result', 'double taps on every button of the result page'], ['doors out/d1 1 390 844 baby', 'wrong, wrong again, then right; a steering finger; an early answer'], ['doors out/d2 2 844 390 play', 'the same with three doors, on its side'],

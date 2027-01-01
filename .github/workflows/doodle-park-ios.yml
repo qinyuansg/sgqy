@@ -23,7 +23,7 @@ jobs:
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app | grep -vi beta | sort -V | tail -1)"
           echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ') on macOS $(sw_vers -productVersion)"
-          xcodebuild -help | sed -n '/Available keys for -exportOptionsPlist/,$p' | grep -A3 -E "^	(method|destination|teamID|signingStyle|manageAppVersion|uploadSymbols|testFlight)"
+          xcodebuild -help | sed -n '/Available keys for -exportOptionsPlist/,$p' | grep -cE 'destination : |teamID : |testFlightInternalTestingOnly : |signingStyle : |uploadSymbols : ' | grep -q 5 || echo '::warning title=Xcode::the options that testflight.sh uses have changed'
       - name: The app as it would go to the store, without a signature
         run: |
           mkdir -p out; xcodebuild archive -project doodle-park/ios/DoodlePark.xcodeproj -scheme DoodlePark -destination 'generic/platform=iOS' -archivePath out/store.xcarchive CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" > store.log 2>&1 || { grep -E "error:" store.log | sort -u | head -20; tail -30 store.log; exit 1; }
@@ -40,6 +40,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 4                     # with the archive that makes five Macs, as many as GitHub gives at once; a job that waits in its queue for too long is thrown out
       matrix:
         include:
           - { what: first-visit, mac: macos-26, phone: 'iPhone 17', tests: 'testA_FirstVisit' }
@@ -54,6 +55,7 @@ jobs:
         with: { sparse-checkout: doodle-park }
       - name: Xcode, and what this Mac has
         run: |
+          sudo mdutil -a -i off > /dev/null 2>&1 || true      # these Macs are small: no search index while they play
           [ "${{ matrix.mac }}" = xcode-27 ] || sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app | grep -vi beta | sort -V | tail -1)"
           echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ') on macOS $(sw_vers -productVersion); $(xcrun simctl list runtimes | grep iOS | cut -d'(' -f1 | tr '\n' ',')"
           xcrun simctl list devices available | grep -E "^--|iPhone|iPad" | cut -c1-60

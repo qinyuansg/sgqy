@@ -15,7 +15,6 @@ cat > "$OUT/options.plist" <<P
 <key>destination</key><string>upload</string>
 <key>signingStyle</key><string>automatic</string>
 <key>teamID</key><string>$TEAM</string>
-<key>manageAppVersionAndBuildNumber</key><false/>
 <key>uploadSymbols</key><true/>
 <key>testFlightInternalTestingOnly</key>$([ -n "$EXTERNAL" ] && echo '<false/>' || echo '<true/>')
 </dict></plist>

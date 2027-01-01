@@ -30,7 +30,7 @@ final class PlayTests: XCTestCase {
             guard let value = at(path), let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed]) else { return "-" }
             return String(decoding: data, as: UTF8.self)
         }
-        var short: String { "mode \(mode) busy \(line("busy")) at \(line("at")) panel '\(text("panel"))' ride \(line("ride")) sound \(line("sound")) saved \(line("saved")) sent \(line("sent")) buttons [\(buttons.map { $0.key.isEmpty ? $0.name : $0.key }.joined(separator: " "))] errors \(errors)" }
+        var short: String { "mode \(mode) busy \(line("busy")) at \(line("at")) panel '\(text("panel"))' ride \(line("ride")) sound \(line("sound")) saved \(line("saved")) sent \(line("sent")) buttons [\(buttons.map { $0.key.isEmpty ? $0.name : $0.key }.joined(separator: " "))] errors \(errors) before \(line("before"))" }
     }
 
     override func setUp() {
@@ -41,7 +41,7 @@ final class PlayTests: XCTestCase {
     override func tearDown() {
         guard app.state == .runningForeground else { return }
         let end = look()
-        note("end: speed \(end.line("speed")), fingers \(end.line("fingers")), sent \(end.line("sent")), first picture after \(end.line("ready")) s, errors \(end.errors)")
+        note("end: speed \(end.line("speed")), fingers \(end.line("fingers")), sent \(end.line("sent")), first picture after \(end.line("ready")) s, errors \(end.errors), before this page \(end.line("before"))")
         XCTAssertEqual(end.errors, [], "the page reported errors")
     }
 
@@ -49,13 +49,24 @@ final class PlayTests: XCTestCase {
 
     private func note(_ text: String) { print("NOTE \(name.split(separator: " ").last.map { String($0.dropLast()) } ?? ""): \(text)") }
 
+    private static let paper = FileManager.default.temporaryDirectory.appendingPathComponent("probe.json").path
+    private var byLabel = false
+
     private func start(_ arguments: [String]) {
+        try? FileManager.default.removeItem(atPath: Self.paper)
+        app.launchEnvironment["PROBE_FILE"] = Self.paper
         app.launchArguments = ["-probe"] + arguments
         app.launch()
+        #if targetEnvironment(simulator)
+        let end = Date().addingTimeInterval(120)
+        while !FileManager.default.fileExists(atPath: Self.paper), Date() < end { usleep(100_000) }
+        #endif
+        byLabel = !FileManager.default.fileExists(atPath: Self.paper)               // a real phone keeps apps apart; there the label is read
+        if byLabel { note("the app is read from its label") }
     }
 
     private func look() -> Look {
-        let words = app.staticTexts["probe"].label
+        let words = byLabel ? app.staticTexts["probe"].label : (try? String(contentsOfFile: Self.paper, encoding: .utf8)) ?? ""
         return Look(all: (try? JSONSerialization.jsonObject(with: Data(words.utf8))) as? [String: Any] ?? [:])
     }
 
@@ -195,7 +206,7 @@ final class PlayTests: XCTestCase {
         keep("park")
         tap("play")
         until("the ride", 60) { $0.riding }
-        var now = until("the road", 60) { s in if let p = s.next, s.text("ride.state") != "ride" { spot(p.x, p.y).tap() }; return s.text("ride.state") == "ride" && s.number("ride.stars") > 0 }
+        var now = until("the road", 60) { s in if let p = s.next { spot(p.x, p.y).tap() }; return s.text("ride.state") == "ride" && s.number("ride.stars") > 0 }
 
         for (way, name) in [(UIDeviceOrientation.landscapeLeft, "left"), (.landscapeRight, "right"), (.portrait, "up")] {
             XCUIDevice.shared.orientation = way
