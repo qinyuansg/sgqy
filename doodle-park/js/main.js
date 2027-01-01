@@ -25,7 +25,7 @@ function fit() { W = app.W = innerWidth; H = app.H = innerHeight; R.setSize(W, H
 let fitT; addEventListener('resize', () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fit); });
 function tier(t, [dpr, shadow]) { R.setPixelRatio(min(dpr, devicePixelRatio || 1)); const on_ = shadow > 0; for (const s of [hub, stage]) { const d = s?.light.d; if (!d) continue; if (d.shadow.mapSize.x !== shadow && on_) { d.shadow.mapSize.set(shadow, shadow); d.shadow.map?.dispose(); d.shadow.map = null; } d.castShadow = on_; } R.setSize(innerWidth, innerHeight, false); if (save.tier !== t) { save.tier = t; if (Q) persist(); } }
 // Always onto the screen: a drawing that broke off in the middle of a shadow would leave the next ones on a hidden sheet for ever.
-const onto = s => { R.setRenderTarget(null); R.render(s.scene, s.cam); }, draw = () => { R.shadowMap.autoUpdate = true; if (ride) onto(stage); else if (hub) onto(hub); };
+let bad = 0; const onto = s => { R.setRenderTarget(null); R.render(s.scene, s.cam); bad = 0; }, draw = () => { R.shadowMap.autoUpdate = true; if (ride) onto(stage); else if (hub) onto(hub); };
 const theStage = () => { if (!stage) { stage = app.stage = new Stage(); app.fx = stage.fx; tier(Q.t, TIERS[Q.t]); } return stage; };
 
 // ---- start ----
@@ -115,7 +115,8 @@ on.gallery = () => UI.gallery(save.pals, q => { hub.fx.burst('heart', 0, 2, 2, 8
 addEventListener('keydown', e => { if (e.key !== 'Escape' || e.repeat) return; if (ride) ride.paused ? on.resume() : on.pause(); else if (UI.panelOn()) UI.closePanel(); else if (mode === 'scene') on.leave(); });
 
 // ---- frame ----
-let last = 0, acc = 0, odd = false; function tick(now) { requestAnimationFrame(tick); const raw = (now - last) / 1000; last = now; if (document.hidden || app.manual || !(raw > 0)) return; frame(raw); }
+// One bad step is forgotten. A hundred without a single picture would be a game that stands still for ever: then it starts again, with all its stars.
+let last = 0, acc = 0, odd = false; function tick(now) { requestAnimationFrame(tick); const raw = (now - last) / 1000; last = now; if (document.hidden || app.manual || !(raw > 0)) return; try { frame(raw); } catch (e) { if (!bad) console.error(e); if (++bad > 99) { bad = 0; persist(); location.reload(); } } }
 function frame(raw) {
   if (R.getContext().isContextLost()) return;   // without a picture the world stands still
   const dt = min(.05, raw); if (ride) { if (ride.paused) return; played += dt; ride.update(dt); if (!ride) return; R.shadowMap.autoUpdate = true; if (!app.blind) onto(stage); Q.frame(raw * 1000); return; } if (!hub) return;
