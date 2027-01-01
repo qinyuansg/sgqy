@@ -3,11 +3,11 @@ import { U, renderer } from './mat.js';
 import { Hub, STUDIO } from './hub.js';
 import { Stage } from './stage.js';
 import { Ride } from './ride.js';
-import { Input } from './input.js';
+import { Input, hush } from './input.js';
 import { Quality, TIERS } from './quality.js';
 import { THEME } from './world.js';
 import { LEVELS } from './levels.js';
-import { Friend, IDS, loadFriend, friendReady, wearPaint } from './friend.js';
+import { Friend, IDS, loadFriend, friendReady, wearPaint, PAINT } from './friend.js';
 import { loadImg, image } from './paper.js';
 import { photo, thing } from './things.js';
 import { save, me, persist, calm, note, today } from './save.js';
@@ -15,6 +15,7 @@ import { ARTIST } from './artist.js';
 import * as A from './audio.js';
 import * as UI from './ui.js';
 import * as C from './corners.js';
+import { redraw } from './again.js';
 const { min, max, abs, floor } = Math, on = UI.on, cv = document.getElementById('c'), TEST = location.hash.startsWith('#test'), input = new Input(document.getElementById('touch')); input.seen = UI.ring;
 let R, Q, hub, stage, ride = null, mode = 'load', busy = true, W = 1, H = 1, played = 0, cur = -1, idle = 0, nags = 0, jar0 = 0, again = null, asked = false, told = false, gone = false;
 const hex = n => '#' + n.toString(16).padStart(6, '0'), SOFT = ['#9fdcf6', '#ffd23f', '#ffb3c4', '#a6dc7c'], cols = id => { const T = THEME[id]; return [hex(T.sky[1]), hex(T.land[0]), hex(T.side), '#ffd23f']; };
@@ -39,13 +40,13 @@ async function boot() {
   if (history.state?.again) history.replaceState(null, '');
   // Phones sometimes take the graphics away in the background. The ride waits and the picture comes back by itself. A fresh start is only the last resort:
   // when somebody has looked at nothing for seven seconds, whether the phone said a word about it or not.
-  cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (ride && !busy) on.pause(); }); cv.addEventListener('webglcontextrestored', () => { Q?.hold(2); fit(); }); let dark = 0; setInterval(() => { dark = !document.hidden && R.getContext().isContextLost() ? dark + 1 : 0; if (dark > 6) { dark = 0; persist(); location.reload(); } }, 1000); let n = 0; const all = [...LEVELS.map(l => loadImg('tiny', l.paper)), ...['sun', 'monkey'].map(k => again3(() => loadFriend(k)))]; all.forEach(p => p.then(() => UI.loading(.08 + ++n / all.length * .86), () => { })); await Promise.all(all);
+  cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (ride && !busy) on.pause(); }); cv.addEventListener('webglcontextrestored', () => { redraw(); Q?.hold(2); fit(); }); let dark = 0; setInterval(() => { dark = !document.hidden && R.getContext().isContextLost() ? dark + 1 : 0; if (dark > 6) { dark = 0; persist(); location.reload(); } }, 1000); let n = 0; const all = [...LEVELS.map(l => loadImg('tiny', l.paper)), ...['sun', 'monkey'].map(k => again3(() => loadFriend(k)))]; all.forEach(p => p.then(() => UI.loading(.08 + ++n / all.length * .86), () => { })); await Promise.all(all);
   if (ARTIST && !me().name && save.players[0] === me()) me().name = ARTIST; hub = app.hub = new Hub(app); Q = new Quality(save.tier || 0, tier); if (save.paint) wearPaint(save.paint); fit(); hub.title(); hub.update(.016); draw(); UI.setFaces(portrait); by(); UI.loading(1); mode = 'title'; UI.show('title'); busy = false; requestAnimationFrame(tick); A.prime('hey', save.story ? ['title', 'mood'] : ['s1', 's2']);
   const E = IDS.map(id => () => again3(() => loadFriend(id)).catch(() => { })); for (const f of E.splice(0, 4)) await f(); setTimeout(() => mode === 'title' && hub.warm(startAt()), 200); for (const f of E) await f(); setTimeout(theStage, 400);
 }
 const by = () => { const n = save.players[0].name; document.querySelector('#title .by').innerHTML = n ? `<span>小画家 ${UI.esc(n)} 的画</span>` : ''; };
 // A round portrait of each friend; until the model is here, the drawing itself.
-const P = {}; function portrait(id) { if (P[id]) return P[id]; if (R && friendReady(id) && !R.getContext().isContextLost()) { const f = new Friend(id), o = thing(id); f.dispose(); o.userData.friend?.setMood('happy', 9).update(.02, {}); P[id] = photo(R, o, 98, 98, { yaw: .12, size: id === 'rocket' ? 2.2 : 1.85 }); o.userData.friend?.dispose(); return P[id]; } const im = image('tiny', LEVELS.find(l => l.id === id)?.paper); if (!im?.width) return null; const c = document.createElement('canvas'), s = min(im.width, im.height); c.width = c.height = 98; c.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 98, 98); return c; }
+const P = {}; function portrait(id) { if (P[id]) return P[id]; if (R && friendReady(id) && !R.getContext().isContextLost()) { const f = new Friend(id), o = thing(id); f.dispose(); o.userData.friend?.setMood('happy', 9).update(.02, {}); const c = photo(R, o, 98, 98, { yaw: .12, size: id === 'rocket' ? 2.2 : 1.85 }); o.userData.friend?.dispose(); if (!R.getContext().isContextLost()) P[id] = c; return c; } const im = image('tiny', LEVELS.find(l => l.id === id)?.paper); if (!im?.width) return null; const c = document.createElement('canvas'), s = min(im.width, im.height); c.width = c.height = 98; c.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 98, 98); return c; }
 
 // ---- fingers: one owner at a time ----
 let g = null; const hands = {
@@ -92,8 +93,8 @@ function finish(i, r) {
   curtain(cols(L.id), async () => { endRide(); await hub.isles[i].build(); hub.win(i, first); mode = 'res'; UI.show(null); music(); }).then(() => { if (mode !== 'res') return; again = { i, all, first }; UI.result(r, L, { nextColor: C.PENS[min(C.PENS.length - 1, C.pensOpen())] }); });
 }
 on.again = () => { if (!again || busy) return; const i = again.i; note('again', LEVELS[i].id); A.hushVoice(); launch(i); };
-on.onward = () => { if (!again || busy) return; const a = again; again = null; UI.resultStop(); A.hushVoice(); leave(a); };
-on.move = () => { if (!again || busy) return; const a = again; again = null; UI.resultStop(); A.hushVoice(); mode = 'scene'; hold(); after = () => leave(a, true); C.move(hub, LEVELS[a.i].id, () => on.leave()); };
+on.onward = () => { if (!again || busy) return; hush(700); const a = again; again = null; UI.resultStop(); A.hushVoice(); leave(a); };
+on.move = () => { if (!again || busy) return; hush(700); const a = again; again = null; UI.resultStop(); A.hushVoice(); mode = 'scene'; hold(); after = () => leave(a, true); C.move(hub, LEVELS[a.i].id, () => on.leave()); };
 function leave(a, cut) { const go = () => { const n = hub.next(); C.stop(); hub.home(cut ? a.i : null, cut); hub.shot('hub'); hub.refresh(); mode = 'hub'; cur = -1; idle = 0; nags = 0; UI.show('hub'); hold(); hub.go(n >= 0 ? n : (a.i + 1) % LEVELS.length); if (a.first && n >= 0) A.say('next', 1); if (a.all) setTimeout(() => mode === 'hub' && UI.cert(), 900); else rest(); }; if (cut) curtain(SOFT, go); else go(); }
 /** Time to look out of the window. Only a grown-up starts the next round. */
 function rest() { if (!save.rest || played < save.rest * 60 || UI.panelOn()) return false; A.music(null); UI.rest(() => { played = 0; music(); }); return true; }
@@ -123,5 +124,5 @@ function frame(raw) {
   const still = UI.panelOn(); acc += dt; if (still && acc < .062) return; const d = acc; acc = 0; if (!still) played += dt; hub.update(d); R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = still || !(odd = !odd); if (!app.blind) onto(hub); if (!still) Q.frame(raw * 1000);
   if (mode !== 'hub') return; if (hub.i !== cur) { cur = hub.i; UI.hand(null); UI.hub(cur, hub.open(cur), STUDIO + 1); idle = 0; nags = 0; } if (still || busy) return; idle += dt; const fresh = !Object.keys(me().stars).length; if (idle > (nags ? 22 : fresh ? 2.2 : cur === STUDIO && !told ? 1.5 : 7) && nags < 3) { idle = 0; nags++; if (rest()) return; if (cur === STUDIO) { if (!told) { told = true; A.say('nook', 0); } } else if (hub.open(cur) && !me().stars[LEVELS[cur].id]) { A.say('go', 0); if (fresh) UI.handOn('play'); } }
 }
-if (TEST) window.game = { app, on, UI, A, save, LEVELS, C, input, launch, goHub, frame, get hub() { return hub; }, get ride() { return ride; }, get stage() { return stage; }, get mode() { return mode; }, get busy() { return busy; }, get R() { return R; }, get Q() { return Q; }, set played(v) { played = v; } };
+if (TEST) window.game = { app, on, UI, A, save, LEVELS, C, PAINT, input, launch, goHub, frame, get hub() { return hub; }, get ride() { return ride; }, get stage() { return stage; }, get mode() { return mode; }, get busy() { return busy; }, get R() { return R; }, get Q() { return Q; }, set played(v) { played = v; } };
 boot().catch(e => { console.error(e); UI.loading(1, '加载出错了，请刷新试试。'); });

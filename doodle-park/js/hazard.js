@@ -6,9 +6,10 @@ import { Kit, OUT, keep } from './kit.js';
 import { PROP, RB } from './props.js';
 import { LANE } from './world.js';
 import { damp, clamp, lerp } from './friend.js';
+import { again, blank } from './again.js';
 const { sin, cos, PI, abs, max, min } = Math;
 export const laneX = l => (l - 1) * LANE, FAR = 31;
-const can = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+const can = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; again(() => { f(blank(c), w, h); t.needsUpdate = true; })(); return t; };
 // Road signs painted on the lane: a hatched "not here" field with a round stop mark, and a row of friendly arrows.
 const T = {
   hatch: () => can(128, 256, (g, w, h) => { g.beginPath(); g.roundRect(8, 6, w - 16, h - 12, 26); g.clip(); g.fillStyle = 'rgba(255,255,255,.88)'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ff7a2e'; g.lineWidth = 19; for (let i = -6; i < 9; i++) { g.beginPath(); g.moveTo(-20, i * 46 + 70); g.lineTo(w + 20, i * 46 - 34); g.stroke(); } g.lineWidth = 12; g.strokeStyle = '#ff7a2e'; g.beginPath(); g.roundRect(8, 6, w - 16, h - 12, 26); g.stroke(); }),

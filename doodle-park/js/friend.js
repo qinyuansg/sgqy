@@ -4,6 +4,7 @@ import { load, ready, matOf } from './pack.js';
 import { Kit, OUT, keep, scrap } from './kit.js';
 import { clay } from './mat.js';
 import { talker, level } from './audio.js';
+import { remember } from './again.js';
 const { sin, cos, PI, max, min, abs, exp } = Math, INK = 0x261d33;
 export const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a = 0, b = 1) => max(a, min(b, v)), damp = (a, b, r, dt) => lerp(a, b, 1 - exp(-r * dt));
 // s: size when riding, c/y0: centre and sole in model units, yaw: turns the model so it faces the player.
@@ -36,7 +37,7 @@ const MK = { uPaint: { value: null }, uOn: { value: 0 } }; let faceMat; const pa
 export const PAINT = { canvas: null, tex: null };
 export async function wearPaint(url, always) {
   if (!url && !always) { MK.uOn.value = 0; return; } const c = PAINT.canvas ||= Object.assign(document.createElement('canvas'), { width: 500, height: 396 }), g = c.getContext('2d', { willReadFrequently: true }); if (!PAINT.tex) { PAINT.tex = new THREE.CanvasTexture(c); PAINT.tex.colorSpace = THREE.SRGBColorSpace; MK.uPaint.value = PAINT.tex; }
-  g.clearRect(0, 0, 500, 396); if (url) await new Promise(r => { const im = new Image(); im.onload = () => { g.drawImage(im, 0, 0, 500, 396); r(); }; im.onerror = r; im.src = url; }); PAINT.tex.needsUpdate = true; MK.uOn.value = 1;
+  g.clearRect(0, 0, 500, 396); if (url) await new Promise(r => { const im = new Image(); im.onload = () => { g.drawImage(im, 0, 0, 500, 396); r(); }; im.onerror = r; im.src = url; }); remember(c); PAINT.tex.needsUpdate = true; MK.uOn.value = 1;
 }
 export class Friend {
   constructor(id) {

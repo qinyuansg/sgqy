@@ -4,6 +4,7 @@ import { U, clay, flat, skyDome } from './mat.js';
 import { Kit, keep } from './kit.js';
 import { PROP, ARCH, RB, geoOf, packGeo } from './props.js';
 import { load } from './pack.js';
+import { again, blank } from './again.js';
 export const LAP = 96, LANE = 2, HALF = 3.05, NEAR = 10;
 const { sin, abs, max, min, PI } = Math, ss = (a, b, x) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const HILL = 'float hill( vec2 p ) { float a = abs( p.x ); return -.36 + smoothstep( 4.4, 15., a ) * ( 1.3 + .95 * sin( p.y * .19635 + p.x * .23 ) + .8 * sin( p.y * .1309 - p.x * .31 + 2.1 ) ) + max( 0., a - 13. ) * .07; }';
@@ -74,7 +75,7 @@ export function prop(k, P) {
   else { const [n, ...a] = k; r = { geo: keep(geoOf(PROP[n](...a))), s: 1, sway: { flower: .05, pom: .03, balloon: .014, ztree: .012, tree: .012, fern: .05, tuft: .2, acacia: .006 }[n] || 0, turn: { blocks: .3, house: .16, light: .2, signal: .3, bigN: .3, cup: .5, snowman: .4, tent: .2, planet: .3, coaster: .6, lolly: .3, fstar: .3 }[n] ?? 9, foot: { house: 1.4, tent: 1.5, cup: 1.1, planet: .5, balloon: .45, coaster: 1.2, crater: 0, swing: 1.1, stone: .5 }[n] ?? .7 }; }
   return cache[key] = r;
 }
-const blobTex = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.45, 'rgba(255,255,255,.72)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); };
+const blobTex = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const t = new THREE.CanvasTexture(c); again(() => { const g = blank(c), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.45, 'rgba(255,255,255,.72)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); t.needsUpdate = true; })(); return t; };
 export const BLOB = blobTex();
 const strip = (f, z0 = NEAR, z1 = -92, st = 2) => { const p = [], n = [], I = [], rows = Math.round((z0 - z1) / st); for (let j = 0; j <= rows; j++) for (const [x, y, nx, ny] of f) { p.push(x, y, z0 - j * st); n.push(nx, ny, 0); } const w = f.length; for (let j = 0; j < rows; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, b = a + 1, c = a + w, d = c + 1; I.push(a, b, d, a, d, c); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(I); return g; };
 

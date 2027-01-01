@@ -1,6 +1,7 @@
 // The ten original drawings. When a friend climbs out, its paper keeps a pale, dotted hole.
 import * as THREE from 'three';
 import { META } from './meta.js';
+import { again } from './again.js';
 const img = {}, set = {};
 export const src = (kind, n) => `assets/${kind}/${n}.${kind === 'mask' ? 'webp' : 'jpg'}`;
 export const loadImg = (kind, n) => img[kind + n] ||= new Promise(r => { const im = new Image(); im.onload = () => { img[kind + n].v = im; r(im); }; im.onerror = () => { img[kind + n].v = im; console.warn('missing', kind, n); r(im); }; im.src = src(kind, n); });
@@ -12,6 +13,7 @@ const ROT = { rocket: 26 * Math.PI / 180, flame: 26 * Math.PI / 180, gir_body: M
 // The seven squares pasted on the giraffe's page. They leave the paper together with it, as its neck.
 const NECK = [[.395, .817, .514, .722, .612, .787, .503, .879], [.352, .665, .487, .723, .392, .818, .257, .759], [.554, .725, .702, .766, .637, .867, .488, .827], [.244, .435, .410, .445, .389, .579, .227, .568], [.576, .468, .714, .420, .796, .518, .647, .575], [.416, .587, .543, .520, .632, .608, .505, .679], [.174, .587, .331, .576, .349, .687, .193, .699]];
 const holes = {};
+again(() => { for (const k in holes) delete holes[k]; for (const { L, empty } of Object.values(set)) { empty.image = hole(image('paper', L.paper), L.parts); empty.needsUpdate = true; } });
 /** The small picture of a drawing after its friend has climbed out. */
 export const holeOf = (L, kind) => holes[L.id + kind] ||= hole(image(kind, L.paper), L.parts);
 function hole(im, parts) {
@@ -27,5 +29,5 @@ const used = [];
 export function paperTex(L) {
   // only the last few big pictures stay on the graphics card
   const at = used.indexOf(L.id); if (at >= 0) used.splice(at, 1); used.push(L.id); while (used.length > 4) { const k = used.shift(), q = set[k]; q?.tex.dispose(); q?.empty.dispose(); delete set[k]; }
-  return set[L.id] ||= (() => { const im = image('paper', L.paper), P = L.parts.map(n => META.place[n]).filter(Boolean); let at = [.5, .46], fh = .42; if (P.length) { const x0 = Math.min(...P.map(p => p[0])), y0 = Math.min(...P.map(p => p[1])), x1 = Math.max(...P.map(p => p[0] + p[2])), y1 = Math.max(...P.map(p => p[1] + p[3])); at = [(x0 + x1) / 2, (y0 + y1) / 2]; fh = y1 - y0; } return { tex: tex(im), empty: tex(hole(im, L.parts)), w: im.width || 7, h: im.height || 10, at, fh }; })();
+  return set[L.id] ||= (() => { const im = image('paper', L.paper), P = L.parts.map(n => META.place[n]).filter(Boolean); let at = [.5, .46], fh = .42; if (P.length) { const x0 = Math.min(...P.map(p => p[0])), y0 = Math.min(...P.map(p => p[1])), x1 = Math.max(...P.map(p => p[0] + p[2])), y1 = Math.max(...P.map(p => p[1] + p[3])); at = [(x0 + x1) / 2, (y0 + y1) / 2]; fh = y1 - y0; } return { L, tex: tex(im), empty: tex(hole(im, L.parts)), w: im.width || 7, h: im.height || 10, at, fh }; })();
 }

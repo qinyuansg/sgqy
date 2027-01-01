@@ -1,0 +1,45 @@
+// A phone that takes the graphics away empties every small canvas as well: faces, road signs, the painted monkey, a half-finished drawing.
+// The 3D picture comes back by itself, and these have to be drawn again. node smalls.js [folder for pictures]
+const { chromium } = require('playwright'), L = require('./lib.js'); let bad = 0; const T = (ok, s, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', s, more); };
+/** In the page before everything else: every canvas that is drawn on is known, but not kept alive. */
+const WATCH = () => {
+  const all = [], get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { const g = get.call(this, t, ...a); if (t === '2d' && g && !this.known) { this.known = all.push(new WeakRef(this)); this.from = new Error().stack.split('\n').slice(2, 4).map(l => l.match(/js\/(\w+)\.js/)?.[1]).filter(Boolean)[0] || '?'; } return g; };
+  const px = c => get.call(c, '2d').getImageData(0, 0, c.width, c.height).data, mean = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); return d / a.length; }, full = d => d.some((v, i) => i % 4 === 3 && v > 8);
+  const alive = () => { gc(); return all.map(r => r.deref()).filter(c => c && c.id !== 'wipe' && c.width > 1); }, name = c => `${c.from} ${c.width}x${c.height}${document.contains(c) ? ' on the page' : ''}`;
+  window.note2d = async () => { await new Promise(r => setTimeout(r, 30)); window.was = alive().map(c => ({ c, px: px(c) })).filter(q => full(q.px)); return was.length; };
+  window.empty2d = () => { for (const c of alive()) get.call(c, '2d').putImageData(new ImageData(c.width, c.height), 0, 0); return was.filter(q => full(px(q.c))).length; };
+  /** What had something on it before and is still in use: how many are empty now, or look different? */
+  window.look2d = async () => { const W = was.map(q => ({ r: new WeakRef(q.c), px: q.px })); window.was = null; await new Promise(r => setTimeout(r, 60)); gc(); const A = W.map(q => ({ c: q.r.deref(), px: q.px })).filter(q => q.c), E = A.filter(q => !full(px(q.c))), D = A.filter(q => full(px(q.c)) && mean(px(q.c), q.px) > 2.5); return { n: A.length, empty: E.map(q => name(q.c)), other: D.map(q => name(q.c) + ' ' + mean(px(q.c), q.px).toFixed(1)) }; };
+};
+(async () => {
+  const b = await chromium.launch({ args: [...L.ARGS, '--js-flags=--expose-gc'] }), out = process.argv[2] || 'out', { p, errs, said } = await (async () => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }), p = await c.newPage(), errs = [], said = {}; p.on('pageerror', e => errs.push('PAGEERROR ' + e.message + ' ' + (e.stack || '').slice(0, 500))); p.on('console', m => { const t = m.text(); if (m.type() !== 'error' && m.type() !== 'warning' || /GPU stall|GL Driver|willReadFrequently/.test(t)) return; const k = t.match(/WebGL: (.*)/)?.[1].slice(0, 90); if (k) said[k] = (said[k] || 0) + 1; else errs.push(m.type() + ': ' + t.slice(0, 300)); }); return { p, errs, said }; })();
+  await p.addInitScript(WATCH); const base = await L.serve();
+  // Two drawn friends and a painted monkey, as a child would have left them.
+  await p.goto(base + 'test/blank.html'); const art = await p.evaluate(() => { const A = []; for (const [f, s] of [['#f2453d', 60], ['#3d9bf0', 90]]) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = f; g.beginPath(); g.arc(128, 128, s, 0, 7); g.fill(); g.fillStyle = '#ffd23f'; g.fillRect(100, 150, 60, 14); A.push(c.toDataURL()); } const c = document.createElement('canvas'); c.width = 500; c.height = 396; const g = c.getContext('2d'); g.fillStyle = '#4fc06a'; g.beginPath(); g.arc(150, 190, 40, 0, 7); g.arc(350, 190, 40, 0, 7); g.fill(); A.push(c.toDataURL()); return A; });
+  await p.evaluate(s => localStorage.setItem('doodle-park-v1', s), JSON.stringify(L.save({ stars: { sun: 2, zebra: 2, cloud: 1 }, s: { moods: [], tier: 0, paint: art[2], pals: art.slice(0, 2).map(png => ({ png, t: 1 })) } })));
+  await p.goto(base + '#test'); await p.waitForSelector('#title.on'); await p.waitForTimeout(3200);
+  const ready = () => p.waitForFunction('!game.busy', null, { timeout: 30000 });
+  /** Takes the graphics away, empties the small canvases, gives the graphics back, and looks at everything that is still in use. */
+  const trial = async (name, more) => {
+    await p.screenshot({ path: `${out}/sm_${name}_1.png` }); const n = await p.evaluate(() => note2d()), left = await p.evaluate(() => { window.WL = game.R.getContext().getExtension('WEBGL_lose_context') || window.WL; WL.loseContext(); return empty2d(); }); await p.waitForTimeout(250); await p.evaluate(() => WL.restoreContext()); await p.waitForTimeout(1300); await p.screenshot({ path: `${out}/sm_${name}_2.png` });
+    const r = await p.evaluate(() => look2d()); T(n > 0 && left === 0 && !r.empty.length && !r.other.length, name, `${n} small pictures, ${r.n} of them still in use, empty: ${r.empty.join(', ') || 0}, different: ${r.other.join(', ') || 0}`); if (more) await more();
+  };
+  await trial('title');
+  await p.evaluate(() => game.on.start()); await p.waitForFunction('game.mode==="hub"&&!game.busy', null, { timeout: 20000 }); await p.waitForTimeout(1200); await trial('mood'); await p.evaluate(() => { game.UI.closePanel(); game.hub.home(1, true); }); await p.waitForTimeout(900); await trial('park');
+  await p.evaluate(() => game.on.who()); await p.waitForTimeout(500); await trial('faces'); await p.evaluate(() => { game.UI.closePanel(); game.hub.home(game.hub.isles.length, true); }); await p.waitForTimeout(1500); await trial('corner');
+
+  // A drawing that is not finished yet: what was there when the finger left the paper has to be there again.
+  await p.evaluate(() => game.on.draw()); await p.waitForTimeout(500); const q = await p.evaluate(() => { const r = document.querySelector('.easel canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }), line = async (x0, y0, x1, y1) => { await p.mouse.move(q[0] + q[2] * x0, q[1] + q[3] * y0); await p.mouse.down(); await p.mouse.move(q[0] + q[2] * x1, q[1] + q[3] * y1, { steps: 9 }); await p.mouse.up(); };
+  await line(.2, .3, .8, .3); await line(.5, .2, .5, .8); await trial('drawing'); await line(.2, .7, .8, .7); await trial('drawing, one line more'); await p.evaluate(() => game.UI.closePanel());
+
+  // The monkey is being painted: one dab, one sticker.
+  await p.evaluate(() => game.on.makeup()); await p.waitForFunction('game.mode==="scene"&&!game.busy', null, { timeout: 20000 }); await p.waitForTimeout(1500); await p.evaluate(() => { const H = game.hub.hands; H('down', .5, .42); H('move', .56, .42); H('up', .56, .42); document.querySelector('.tray [data-s=star]').click(); H('down', .42, .36); H('up', .42, .36); }); await p.waitForTimeout(400); await trial('painting'); await p.evaluate(() => game.on.leave()); await p.waitForFunction('game.mode==="hub"&&!game.busy', null, { timeout: 20000 });
+
+  // A ride with things on the road and their signs, then the doors, then the paper with the hole.
+  await p.evaluate(() => { game.hub.home(2, true); game.on.play(); }); await p.waitForFunction('!!game.ride&&!game.busy', null, { timeout: 30000 }); await p.waitForTimeout(600);
+  const until = (what, most) => p.evaluate(async ([what, most]) => { const g = game, f = new Function('r', 'return ' + what); g.app.manual = true; g.app.blind = true; let k = 0; while (k++ < most * 30 && !f(g.ride)) { if (g.ride.state !== 'ride') g.ride.onTap?.(.5, .5); g.frame(1 / 30); await null; await null; if (k % 4 === 0) await new Promise(r => setTimeout(r)); } g.app.blind = false; g.frame(1 / 30); return k; }, [what, most]), go = () => p.evaluate(() => { if (game.ride.paused) game.on.resume(); });
+  const paper = await p.evaluate(() => { const U = new Set(); game.stage.scene.traverse(m => { const c = m.material?.map?.image; if (c instanceof HTMLCanvasElement) U.add(c.width + 'x' + c.height); }); return [...U]; });
+  await until('r.state==="wake"&&r.t>9||r.state==="ride"', 60); await trial('woken'); await go(); await until('r.state==="ride"&&r.haz.L.filter(h=>h.m-r.dist>3&&h.m-r.dist<16).length>0', 90); await p.waitForTimeout(100); await trial('road'); await go(); await until('r.state==="gate"&&!!r.onTap', 120); await p.waitForTimeout(100); await trial('doors');
+  // What was drawn before is tidied away after its graphics are gone. That is only said, up to the limit of the browser, and nothing is wrong.
+  const odd = Object.keys(said).filter(k => !/^(INVALID_OPERATION: delete\w*: object does not belong to this context|too many errors)/.test(k)); errs.push(...odd); console.log('canvases on the road:', paper.join(' ')); console.log('the browser about WebGL:', JSON.stringify(said)); console.log('errors:', errs.slice(0, 6).join('\n') || 'none'); console.log(`${bad + errs.length} bad`); await b.close(); process.exit(bad + errs.length ? 1 : 0);
+})().catch(e => { console.log('FAIL', e.message.slice(0, 500)); process.exit(1); });

@@ -14,6 +14,12 @@ look() {                                                                # how mu
   ps -axo pcpu=,comm= -r | head -14 | awk '{ c = $1; $1 = ""; s = /RuntimeRoot/ ? "sim:" : ""; sub(/^.*\//, ""); sub(/^ */, ""); print c, s $0 }' >> "$OUT/busy.txt"; top -l 2 -n 0 -s "$1" | awk '/^CPU usage/ { i = $7 } END { print int(i) }'
 }
 busy() { awk -v n="$1" '{ c = $1; $1 = ""; s[$0] += c } END { for (p in s) printf "%d%s\n", s[p] / n, p }' "$OUT/busy.txt" 2>/dev/null | sort -rn | head -"$2" | tr '\n' ','; : > "$OUT/busy.txt"; }
+if [ -n "$CI" ]; then                                                   # a Mac of GitHub has three processors, and collecting logs and waiting for push messages takes one of them; your own Mac is left alone
+  sudo launchctl unload -w /System/Library/LaunchDaemons/com.apple.diagnosticd.plist > "$OUT/off.txt" 2>&1
+  for d in diagnosticd apsd; do for D in system "user/$(id -u)"; do for c in disable bootout; do xcrun simctl spawn "$ID" launchctl $c "$D/com.apple.$d"; done; done; done >> "$OUT/off.txt" 2>&1
+  sudo killall -9 diagnosticd 2>/dev/null; pkill -9 -f 'RuntimeRoot/.*/apsd'; sleep 5
+  echo "switched off: log collectors and push messages; still running: $(pgrep -fl 'diagnosticd|/apsd' | sed 's#/.*/RuntimeRoot/#sim:#' | cut -c1-90 | tr '\n' ',') answers: $(sort "$OUT/off.txt" | uniq -c | cut -c1-170 | tr '\n' ',')"
+fi
 T=$(date +%s); CALM=0; IDLE=""; N=0                                     # a new simulator keeps the Mac busy for minutes: wait until a third of it has nothing to do, twice in a row
 while [ $CALM -lt 2 ] && [ $(($(date +%s) - T)) -lt "${PATIENCE:-240}" ]; do give_way; I=$(look 8); N=$((N + 1)); IDLE="$IDLE $I"; [ "${I:-0}" -ge 33 ] && CALM=$((CALM + 1)) || CALM=0; done
 echo "waited $(($(date +%s) - T)) s for the Mac to calm down after the start of the simulator, load $(sysctl -n vm.loadavg | cut -d' ' -f2), idle in percent:$IDLE"

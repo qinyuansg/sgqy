@@ -299,8 +299,17 @@ final class PlayTests: XCTestCase {
         spot(gear.frame.midX, gear.frame.midY).tap()
         sleep(1)
         XCTAssertEqual(look().text("panel"), "", "a short tap opened the page for parents")
-        spot(gear.frame.midX, gear.frame.midY).press(forDuration: 2.4)
-        let page = until("the page for parents", 10) { !$0.text("panel").isEmpty }
+        var page = look()
+        for seconds in [2.4, 4, 6] {                                            // a busy Mac sometimes hands on a long press as a short one; then the finger comes again and stays longer
+            spot(gear.frame.midX, gear.frame.midY).press(forDuration: seconds)
+            let end = Date().addingTimeInterval(8)
+            repeat { usleep(120_000); page = look() } while page.text("panel").isEmpty && Date() < end
+            let seen = page.number("fingers.long") / 1000
+            let opened = !page.text("panel").isEmpty
+            note("a press of \(seconds) s on the gear: the page saw \(seen) s, the page for parents opened: \(opened)")
+            if opened || seen >= 1.6 { break }
+        }
+        XCTAssertFalse(page.text("panel").isEmpty, "the page for parents stayed closed. \(page.short)")
         keep("parents")
         let size = page.list("size")
         var field: Look.Button?
@@ -401,14 +410,21 @@ final class PlayTests: XCTestCase {
         let clicks = until("button \(name)") { $0.still && $0.button(name) != nil }.number("fingers.click")
         tap(name, hold: hold, slide: slide)
         let now = until("what \(name) does, pressed for \(hold) s\(slide == 0 ? "" : " and slid \(Int(slide)) points")", 90, done)
-        note("\(name), pressed for \(hold) s, slid \(Int(slide)) points: it counted; the browser sent \(Int(now.number("fingers.click") - clicks)) clicks")
+        let seen = now.number("fingers.long") / 1000
+        let sent = Int(now.number("fingers.click") - clicks)
+        note("\(name), pressed for \(hold) s, the page saw \(seen) s, slid \(Int(slide)) points: it counted; the browser sent \(sent) clicks")
     }
 
     /// check.sh ends the process that draws, as the system does when memory is short or while another app is in front. The picture has to come back
     /// by itself, in the same page, and a ride has to wait for it.
     func testG_GraphicsTakenAway() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["KILLER"] != nil, "only with check.sh")
-        _ = park(["-save", Self.veteran(#""sun":2,"zebra":1"#)])
+        start(["-save", Self.veteran(#""sun":2,"zebra":1"#)])
+        until("the title", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
+        sleep(4)
+        take("on the title page") { $0.mode == "title" && $0.button("start") != nil }
+        tap("start")
+        until("the park", 60) { $0.mode == "hub" && $0.still }
         sleep(2)
         take("in the park") { $0.mode == "hub" && $0.still }
         go()
@@ -418,10 +434,31 @@ final class PlayTests: XCTestCase {
         take("behind another app", home: true) { $0.yes("ride.paused") && $0.button("resume") != nil }
         goOn("after coming back")
         hear("with new graphics", 60)
+        tap("pause")
+        tap("quit")
+        until("the park after the ride", 60) { $0.mode == "hub" && $0.still }
+
+        tap("studio")
+        tap("draw")
+        let paper = until("the paper", 15) { $0.button("bin") != nil }.list("size")
+        let x = paper[0] * 0.5, y = paper[1] * 0.34, r = min(paper[0], paper[1]) * 0.2
+        spot(x - r, y).press(forDuration: 0.02, thenDragTo: spot(x + r, y), withVelocity: .default, thenHoldForDuration: 0)
+        spot(x, y - r).press(forDuration: 0.02, thenDragTo: spot(x, y + r), withVelocity: .default, thenHoldForDuration: 0)
+        sleep(1)
+        take("over a half-finished drawing") { $0.button("bin") != nil }
+        tap("close")
+        tap("makeup")
+        until("the monkey waits for paint", 60) { $0.mode == "scene" && $0.still && $0.button("leave") != nil }
+        sleep(2)
+        spot(paper[0] * 0.4, paper[1] * 0.4).press(forDuration: 0.02, thenDragTo: spot(paper[0] * 0.6, paper[1] * 0.4), withVelocity: .default, thenHoldForDuration: 0)
+        sleep(1)
+        take("while the monkey is being painted") { $0.mode == "scene" && $0.still }
+        tap("leave")
+        until("the park with a painted monkey", 60) { $0.mode == "hub" && $0.still }
     }
 
     private func take(_ place: String, home: Bool = false, _ ready: (Look) -> Bool) {
-        let full = colours(), lost = look().number("lost")
+        let before = look(), full = colours(), lost = before.number("lost")
         if home { XCUIDevice.shared.press(.home); sleep(3) }
         note("TAKE THE GRAPHICS AWAY, \(place)")
         let from = Date()
@@ -432,6 +469,9 @@ final class PlayTests: XCTestCase {
         keep("graphics-back-\(place.replacingOccurrences(of: " ", with: "-"))")
         note("\(place): graphics taken away, back after \(Int(Date().timeIntervalSince(from))) s, \(n) colours on the screen, \(full) before; \(now.line("events"))")
         XCTAssertGreaterThan(n, 65, "no picture \(place)")
+        let small = until("the small pictures \(place)", 20) { $0.number("small.times") > before.number("small.times") }
+        note("\(place): \(before.line("small.n")) small pictures before, \(small.line("small.gone")) empty when the graphics came back, \(small.line("small.left")) of \(small.line("small.n")) empty a moment later")
+        XCTAssertEqual(small.number("small.left"), 0, "small pictures are missing \(place)")
     }
 
     private func goOn(_ what: String) {

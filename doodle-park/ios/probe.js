@@ -1,15 +1,21 @@
 // Test builds of the iPhone app only (Probe.swift puts it into the page before anything else). It changes nothing in the game. It says what is
 // on the screen, where a finger would go next, whether anything is really heard, and every error. DoodleParkUITests answers with real touches.
 (() => {
-  const errors = [], events = [], sent = {}, fingers = { down: 0, up: 0, taken: 0, click: 0 }, T0 = performance.now(), at = () => ((performance.now() - T0) / 1000).toFixed(1) + ' s ', dark = () => !!window.game?.R?.getContext().isContextLost();
+  const errors = [], events = [], sent = {}, fingers = { down: 0, up: 0, taken: 0, click: 0, long: 0 }, T0 = performance.now(), at = () => ((performance.now() - T0) / 1000).toFixed(1) + ' s ', dark = () => !!window.game?.R?.getContext().isContextLost();
   // While the system has taken the graphics away, what the page says about it is a remark and not an error.
   const oops = t => { const L = dark() ? events : errors; if (L.length < 30) L.push(at() + String(t).slice(0, 300)); }; let ready = 0, ear = null, loud = 0, hush = 0, frames = 0;
   addEventListener('error', e => oops(e.message || 'did not load: ' + (e.target.src || e.target.href)), true); addEventListener('unhandledrejection', e => oops('promise: ' + (e.reason?.message || e.reason)));
   for (const k of ['error', 'warn']) { const f = console[k]; console[k] = (...a) => { oops(k + ': ' + a.map(String).join(' ')); f.apply(console, a); }; }
-  for (const [t, k] of [['pointerdown', 'down'], ['pointerup', 'up'], ['pointercancel', 'taken']]) addEventListener(t, () => { fingers[k]++; }, { capture: true, passive: true }); addEventListener('click', e => { if (e.isTrusted) fingers.click++; }, true);
+  let came = 0; for (const [t, k] of [['pointerdown', 'down'], ['pointerup', 'up'], ['pointercancel', 'taken']]) addEventListener(t, e => { fingers[k]++; if (k === 'down') came = e.timeStamp; else fingers.long = Math.round(e.timeStamp - came); }, { capture: true, passive: true }); addEventListener('click', e => { if (e.isTrusted) fingers.click++; }, true);
   // The app keeps this diary, because a page that starts again knows nothing of the one before.
   const diary = t => { events.push(at() + t); window.webkit?.messageHandlers?.phone?.postMessage({ do: 'note', text: t }); }; diary('a page begins'); addEventListener('pagehide', () => diary('the page leaves'));
   for (const [t, w] of [['webglcontextlost', 'graphics lost'], ['webglcontextrestored', 'graphics back']]) addEventListener(t, () => diary(`${w}, ${window.game?.mode || 'loading'}, tier ${window.game?.save.tier}`), true);
+  // Small pictures: faces on the page, road signs, the pages of the book, a child's own drawing. The system empties them together with the graphics, and the game has to draw them again.
+  const small = { n: 0, empty: 0, gone: 0, left: -1, times: 0 }, count = () => {
+    const g = window.game, L = new Set([...document.querySelectorAll('canvas'), g?.PAINT?.canvas]); for (const s of [g?.hub?.scene, g?.stage?.scene]) s?.traverse(m => { for (const q of [m.material].flat()) L.add(q?.map?.image); }); const A = [...L].filter(c => c instanceof HTMLCanvasElement && c.width && c.id !== 'c' && c.id !== 'wipe');
+    small.n = A.length; return small.empty = A.filter(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 8) return false; return true; }).length;
+  };
+  setInterval(() => { if (window.game && !dark() && small.left) count(); }, 10000); addEventListener('webglcontextrestored', () => { small.gone = count(); small.left = -1; diary(`${small.gone} of ${small.n} small pictures are empty`); setTimeout(() => { small.left = count(); small.times++; diary(`a moment later ${small.left} of ${small.n}`); }, 1500); }, true);
   const get = window.fetch; window.fetch = (...a) => get(...a).then(r => { if (!r.ok) oops(r.status + ' ' + a[0]); return r; }, e => { oops('fetch ' + a[0] + ' ' + e.message); throw e; });
   addEventListener('DOMContentLoaded', () => { const p = window.phone; for (const k of ['keep', 'buzz']) { const f = p[k]; p[k] = a => { const n = k === 'buzz' ? 'buzz ' + a : k; sent[n] = (sent[n] || 0) + 1; return f(a); }; } const m = p.front; p.front = y => { const n = y ? 'front' : 'behind'; sent[n] = (sent[n] || 0) + 1; m(y); }; });
   // Loudness of everything together, at the last stage before the loudspeaker.
@@ -32,7 +38,7 @@
       ready, mode: g?.mode ?? 'load', busy: !!g?.busy, at: g?.hub?.i ?? -1, studio: g ? g.LEVELS.length : 0, size: [innerWidth, innerHeight, devicePixelRatio], safe: safe(), frames, view: [scrollX, scrollY, v.offsetTop, v.scale, v.height].map(Math.round), caption: document.querySelector('#tale.on .cap')?.textContent || '', said,
       ride: r ? { id: r.L.id, state: r.lesson ? 'lesson' : r.state, lane: r.lane, stars: r.n, hits: r.hits, fixes: r.fixes, paused: !!r.paused, t: +r.t.toFixed(1), next: n ? n.map(Math.round) : null } : null,
       panel: g?.UI.panelOn() ? document.querySelector('#pan h2')?.textContent || 'panel' : '', sound: { state: c?.state || 'none', t: +(c?.currentTime || 0).toFixed(2), kind: navigator.audioSession?.type || 'unknown', loud: +loud.toFixed(3), voice: +(g?.A.level() || 0).toFixed(3), quiet: +hush.toFixed(1), speaking: !!g?.A.speaking() },
-      speed: g?.Q?.stats() ?? null, saved: p ? { name: p.name, stars: p.stars, pals: g.save.pals.length, story: g.save.story, log: g.save.log.length, first: window.phone?.saved == null } : null, sent, fingers, errors, events, dark: dark(), lost: events.filter(e => e.includes('graphics lost')).length, back: events.filter(e => e.includes('graphics back')).length, rides: window.rides, before: window.before || [],
+      speed: g?.Q?.stats() ?? null, saved: p ? { name: p.name, stars: p.stars, pals: g.save.pals.length, story: g.save.story, log: g.save.log.length, first: window.phone?.saved == null } : null, sent, fingers, small, errors, events, dark: dark(), lost: events.filter(e => e.includes('graphics lost')).length, back: events.filter(e => e.includes('graphics back')).length, rides: window.rides, before: window.before || [],
       buttons: [...document.querySelectorAll('button,input')].filter(seen).map(b => { const [x, y, w, h] = box(b); return { t: b.getAttribute('aria-label') || b.textContent.trim().slice(0, 30), a: b.dataset.a || b.dataset.hold || b.dataset.x || b.dataset.n || '', x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }; }),
     });
   };

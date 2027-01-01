@@ -6,6 +6,7 @@ import { PROP } from './props.js';
 import { load, piece } from './pack.js';
 import { loadFriend, Friend, IDS } from './friend.js';
 import { HEX } from './levels.js';
+import { remember } from './again.js';
 const { PI } = Math, INK = 0x33304a, G = {};
 const geo = (k, f) => G[k] ||= (() => { const q = new Kit(); f(q); return keep(q.geo()); })();
 const mesh = g => { const m = new THREE.Mesh(g, clay()); m.castShadow = m.receiveShadow = true; return m; };
@@ -50,6 +51,6 @@ let S, C, RT; export function photo(R, o, w, h, { size = 2.1, yaw = 0, pitch = .
   const D = size / 2 / Math.tan(PI / 18) * Math.max(1, h / w); C.aspect = w / h; C.updateProjectionMatrix(); C.position.set(Math.sin(yaw) * D, y + Math.sin(pitch) * D, Math.cos(yaw) * Math.cos(pitch) * D); C.lookAt(0, y, 0); S.add(o); const bend = photo.U.uBend.value.x; photo.U.uBend.value.x = 0; const px = new Uint8Array(W * H * 4);
   try { R.shadowMap.autoUpdate = false; R.setRenderTarget(RT); R.setClearColor(0, 0); R.clear(); R.render(S, C); R.readRenderTargetPixels(RT, 0, 0, W, H, px); } finally { R.setRenderTarget(A[0]); R.setClearColor(A[2], A[3]); R.shadowMap.autoUpdate = A[1]; photo.U.uBend.value.x = bend; S.remove(o); keep?.add(o); RT.dispose(); }
   for (let i = 0; i < px.length; i++) if ((i & 3) !== 3) px[i] = LUT[px[i]];   // the target encodes once more than the screen does
-  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H); for (let q = 0; q < H; q++) im.data.set(px.subarray((H - 1 - q) * W * 4, (H - q) * W * 4), q * W * 4); for (let i = 0; i < im.data.length; i += 4) { const a = im.data[i + 3]; if (a && a < 255) { im.data[i] = Math.min(255, im.data[i] * 255 / a); im.data[i + 1] = Math.min(255, im.data[i + 1] * 255 / a); im.data[i + 2] = Math.min(255, im.data[i + 2] * 255 / a); } } g.putImageData(im, 0, 0); { const b = document.createElement('canvas'); b.width = W / 2; b.height = H / 2; const q = b.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, W / 2, H / 2); c.width = W / 2; c.height = H / 2; g.drawImage(b, 0, 0); } c.style.width = w + 'px'; c.style.height = h + 'px'; return c;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H); for (let q = 0; q < H; q++) im.data.set(px.subarray((H - 1 - q) * W * 4, (H - q) * W * 4), q * W * 4); for (let i = 0; i < im.data.length; i += 4) { const a = im.data[i + 3]; if (a && a < 255) { im.data[i] = Math.min(255, im.data[i] * 255 / a); im.data[i + 1] = Math.min(255, im.data[i + 1] * 255 / a); im.data[i + 2] = Math.min(255, im.data[i + 2] * 255 / a); } } g.putImageData(im, 0, 0); { const b = document.createElement('canvas'); b.width = W / 2; b.height = H / 2; const q = b.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, W / 2, H / 2); c.width = W / 2; c.height = H / 2; g.drawImage(b, 0, 0); } c.style.width = w + 'px'; c.style.height = h + 'px'; return remember(c);
 }
 import { U } from './mat.js'; photo.U = U;
