@@ -2,7 +2,7 @@ import XCTest
 
 /// Plays the installed app with real touches: in Xcode with Product > Test (Command-U), or with check.sh.
 /// The test build says what is on the screen and where a finger would go next (probe.js). Nothing is called inside the game:
-/// whatever happens in tests A to D is what a finger can do. The tour E plays all ten rides by itself, in real time and with sound.
+/// whatever happens in the tests is what a finger can do. Only the tour E plays all ten rides by itself, in real time and with sound.
 final class PlayTests: XCTestCase {
     private let app = XCUIApplication()
 
@@ -84,9 +84,20 @@ final class PlayTests: XCTestCase {
 
     private func spot(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
 
-    private func tap(_ name: String, _ seconds: Double = 30) {
-        let now = until("button \(name)", seconds) { $0.still && $0.button(name) != nil }
-        if let b = now.button(name) { spot(b.frame.midX, b.frame.midY).tap() }
+    /// A finger on a button: a tap, a long press, or a press that slides. On a busy Mac a touch sometimes gets lost before it reaches the page; then the finger comes
+    /// again. A finger that did reach the page has to count the first time.
+    private func tap(_ name: String, _ seconds: Double = 30, hold: Double = 0, slide: Double = 0) {
+        var fingers = -1.0
+        for turn in 1...3 {
+            let now = until("button \(name)", seconds) { ($0.still && $0.button(name) != nil) || (turn > 1 && $0.number("fingers.down") != fingers) }
+            guard let b = now.button(name), turn == 1 || now.number("fingers.down") == fingers else { return }
+            fingers = now.number("fingers.down")
+            let place = spot(b.frame.midX, b.frame.midY)
+            if slide != 0 { place.press(forDuration: hold, thenDragTo: spot(b.frame.midX + slide, b.frame.midY + slide / 2)) } else if hold > 0 { place.press(forDuration: hold) } else { place.tap() }
+            let end = Date().addingTimeInterval(8)
+            while Date() < end { if look().number("fingers.down") != fingers { return }; usleep(100_000) }
+            note("the finger on \(name) did not reach the page, try \(turn)")
+        }
     }
 
     private func keep(_ name: String) {
@@ -363,6 +374,31 @@ final class PlayTests: XCTestCase {
         tap("start")
         until("the park", 60) { $0.mode == "hub" && $0.still }
         hear("after the page was taken away")
+    }
+
+    /// A small child presses long, and the finger slides while it presses. A browser does not call that a click; here every button has to count it, and once only.
+    func testH_SmallHands() {
+        start(["-save", Self.veteran(#""sun":3,"zebra":3,"cloud":3"#)])
+        until("the title", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
+        sleep(1)
+        press("start", 2.2) { $0.mode == "hub" && $0.still }
+        sleep(1)
+        let here = look().number("at")
+        press("prev", 1.6) { $0.number("at") == here - 1 }
+        press("nextst", 0.2, slide: 16) { $0.number("at") == here }
+        press("prev", 0.05) { $0.number("at") == here - 1 }
+        sleep(1)
+        XCTAssertEqual(look().number("at"), here - 1, "one press was more than one step")
+        press("play", 1.2, slide: 14) { $0.riding }
+        press("pause", 1.5) { $0.yes("ride.paused") }
+        press("resume", 0.3, slide: -14) { $0.riding && !$0.yes("ride.paused") }
+    }
+
+    private func press(_ name: String, _ hold: Double, slide: Double = 0, _ done: (Look) -> Bool) {
+        let clicks = until("button \(name)") { $0.still && $0.button(name) != nil }.number("fingers.click")
+        tap(name, hold: hold, slide: slide)
+        let now = until("what \(name) does, pressed for \(hold) s\(slide == 0 ? "" : " and slid \(Int(slide)) points")", 90, done)
+        note("\(name), pressed for \(hold) s, slid \(Int(slide)) points: it counted; the browser sent \(Int(now.number("fingers.click") - clicks)) clicks")
     }
 
     /// check.sh ends the process that draws, as the system does when memory is short or while another app is in front. The picture has to come back

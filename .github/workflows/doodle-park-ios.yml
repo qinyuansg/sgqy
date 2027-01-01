@@ -22,7 +22,8 @@ jobs:
       - name: Xcode
         run: |
           echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ') on macOS $(sw_vers -productVersion)"
-          xcodebuild -help | sed -n '/Available keys for -exportOptionsPlist/,$p' | grep -cE 'destination : |teamID : |testFlightInternalTestingOnly : |signingStyle : |uploadSymbols : ' | grep -q 5 || echo '::warning title=Xcode::the options that testflight.sh uses have changed'
+          xcodebuild -help 2>&1 | sed -n '/eys for -exportOptionsPlist/,$p' | grep -v '^ *$' | cut -c1-240 > keys.txt; wc -l keys.txt
+          for k in method destination teamID testFlightInternalTestingOnly signingStyle uploadSymbols; do grep -E -A2 "^[[:space:]]*$k[[:space:]:]" keys.txt | head -3 | grep . || echo "::warning title=Xcode::testflight.sh uses $k, and the help of this Xcode does not know it"; done
       - name: The app as it would go to the store, without a signature
         run: |
           mkdir -p out; xcodebuild archive -project doodle-park/ios/DoodlePark.xcodeproj -scheme DoodlePark -destination 'generic/platform=iOS' -archivePath out/store.xcarchive CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" > store.log 2>&1 || { grep -E "error:" store.log | sort -u | head -20; tail -30 store.log; exit 1; }
@@ -33,7 +34,8 @@ jobs:
             DRY=$d TEAM=ABCDE12345 sh doodle-park/ios/testflight.sh out/store.xcarchive "$RUNNER_TEMP/dry-$d" > dry.log 2>&1 && echo "== $d: went through" || echo "== $d: stopped"
             grep -E "error:|EXPORT|rror Domain" dry.log | awk '!seen[$0]++' | cut -c1-500 | head -12
           done
-          xcrun altool --help 2>&1 | grep -iE -A2 'upload-app|upload-package|api-?key|api-?issuer|private_keys' | cut -c1-260 | head -60
+          DRY=send TEAM=ABCDE12345 sh doodle-park/ios/testflight.sh out/store.xcarchive "$RUNNER_TEMP/dry-send" > dry.log 2>&1 && echo "== altool: went through" || echo "== altool: stopped"
+          cut -c1-500 dry.log | head -20; echo "== what altool can do"; xcrun altool --help 2>&1 | grep -iE -A1 'upload-app|--type|-t,|api-?key|api-?issuer' | cut -c1-200 | head -40
       - name: The packed project, unpacked somewhere else, with a stand-in for the voices of a family
         run: |
           cd doodle-park/ios; mkdir -p family/voice; cp ../assets/voice/*.mp3 family/voice/; echo Mia > family/name.txt; python3 pack.py "$RUNNER_TEMP/pack.zip"; rm -rf family
@@ -50,12 +52,13 @@ jobs:
       matrix:
         include:
           - { what: first-visit, mac: macos-26, phone: 'iPhone 17', tests: 'testA_FirstVisit' }
-          - { what: big-phone, mac: macos-26, phone: 'iPhone 17 Pro Max', tests: 'testB_PauseHomeAndTurning testC_ParentsAndName testF_PageTakenAway testG_GraphicsTakenAway' }
-          - { what: small-phone, mac: macos-26, phone: 'iPhone SE (3rd generation)', tests: 'testA_FirstVisit testD_DrawAFriend' }
+          - { what: small-phone, mac: macos-26, phone: 'iPhone SE (3rd generation)', tests: 'testA_FirstVisit testD_DrawAFriend testH_SmallHands' }
+          - { what: newest-system, mac: xcode-27, phone: 'iPhone 18 Pro Max', tests: 'testA_FirstVisit testB_PauseHomeAndTurning testH_SmallHands' }
+          - { what: taken-away, mac: xcode-27, phone: 'iPhone 17', tests: 'testF_PageTakenAway testG_GraphicsTakenAway' }
+          - { what: big-phone, mac: macos-26, phone: 'iPhone 17 Pro Max', tests: 'testB_PauseHomeAndTurning testC_ParentsAndName' }
           - { what: tablet, mac: macos-26, phone: 'iPad (A16)', tests: 'testB_PauseHomeAndTurning testD_DrawAFriend' }
-          - { what: newest-system, mac: xcode-27, phone: 'iPhone 18 Pro Max', tests: 'testA_FirstVisit testB_PauseHomeAndTurning' }
           - { what: rides-1-5, mac: macos-26, phone: 'iPhone 17', tests: 'testE_TourOne' }
-          - { what: rides-6-10, mac: macos-26, phone: 'iPhone 17', tests: 'testE_TourTwo' }
+          - { what: rides-6-10, mac: xcode-27, phone: 'iPhone 17', tests: 'testE_TourTwo' }
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: doodle-park }

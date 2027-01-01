@@ -9,6 +9,7 @@ const LIST = [
   ['endings 0,1,2 hand', 'endings 1-3, following the hand'], ['endings 3,4,5 hand', 'endings 4-6'], ['endings 6,7 hand', 'endings 7-8'], ['endings 8,9 hand', 'endings 9-10'], ['endings 1,6 none', 'endings when nobody taps'], ['endings 2,5,8 wild', 'endings with taps anywhere'],
   ...['rotate', 'background', 'nostore', 'players', 'volumes', 'rest', 'calm'].map(k => ['settings ' + k, k]),
   ['pal', 'twelve drawings become friends: each has a body, and the eyes stand on it'],
+  ['press', 'small hands: long presses, sliding fingers, a thumb on the glass; one press is one action'],
   ['idle', 'a child who does nothing'], ['graphics', 'graphics taken away and given back'], ['early', 'graphics taken away at twelve moments of the start'], ['phone', 'the page inside the iPhone app, with a stand-in for the app'], ['sandbox', 'strict sandbox and content policy'], ['memory 0,1,2,0,1,2', 'the same rides twice: nothing piles up'],
   ['readable 0 baby 390 844', 'free lane, warning time, card over doors, car at the edge'], ['readable 7 play 320 568', 'the same on a small screen'], ['readable 9 brave 390 844', 'the same in the hardest mode'], ['arches 390 844 1,2,4,6,7,8', 'arches never hide the friend at the end of the road, or the car'],
   ['fits 390 844', 'talk and endings: everybody in the picture, nothing under a card'], ['fits 844 390 1,4,6,7', 'the same on its side'], ['fits 320 568 0,5,7', 'the same on a small screen'],

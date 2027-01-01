@@ -1,12 +1,12 @@
 // Test builds of the iPhone app only (Probe.swift puts it into the page before anything else). It changes nothing in the game. It says what is
 // on the screen, where a finger would go next, whether anything is really heard, and every error. DoodleParkUITests answers with real touches.
 (() => {
-  const errors = [], events = [], sent = {}, fingers = { down: 0, up: 0, taken: 0 }, T0 = performance.now(), at = () => ((performance.now() - T0) / 1000).toFixed(1) + ' s ', dark = () => !!window.game?.R?.getContext().isContextLost();
+  const errors = [], events = [], sent = {}, fingers = { down: 0, up: 0, taken: 0, click: 0 }, T0 = performance.now(), at = () => ((performance.now() - T0) / 1000).toFixed(1) + ' s ', dark = () => !!window.game?.R?.getContext().isContextLost();
   // While the system has taken the graphics away, what the page says about it is a remark and not an error.
   const oops = t => { const L = dark() ? events : errors; if (L.length < 30) L.push(at() + String(t).slice(0, 300)); }; let ready = 0, ear = null, loud = 0, hush = 0, frames = 0;
   addEventListener('error', e => oops(e.message || 'did not load: ' + (e.target.src || e.target.href)), true); addEventListener('unhandledrejection', e => oops('promise: ' + (e.reason?.message || e.reason)));
   for (const k of ['error', 'warn']) { const f = console[k]; console[k] = (...a) => { oops(k + ': ' + a.map(String).join(' ')); f.apply(console, a); }; }
-  for (const [t, k] of [['pointerdown', 'down'], ['pointerup', 'up'], ['pointercancel', 'taken']]) addEventListener(t, () => { fingers[k]++; }, { capture: true, passive: true });
+  for (const [t, k] of [['pointerdown', 'down'], ['pointerup', 'up'], ['pointercancel', 'taken']]) addEventListener(t, () => { fingers[k]++; }, { capture: true, passive: true }); addEventListener('click', e => { if (e.isTrusted) fingers.click++; }, true);
   // The app keeps this diary, because a page that starts again knows nothing of the one before.
   const diary = t => { events.push(at() + t); window.webkit?.messageHandlers?.phone?.postMessage({ do: 'note', text: t }); }; diary('a page begins'); addEventListener('pagehide', () => diary('the page leaves'));
   for (const [t, w] of [['webglcontextlost', 'graphics lost'], ['webglcontextrestored', 'graphics back']]) addEventListener(t, () => diary(`${w}, ${window.game?.mode || 'loading'}, tier ${window.game?.save.tier}`), true);

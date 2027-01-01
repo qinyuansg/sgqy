@@ -31,4 +31,17 @@ export class Input {
 }
 /** Panels that open or close swallow the very same press and a quick second one, so one tap can never do two things. */
 let mute = 0; export const hush = (ms = 400) => { mute = performance.now() + ms; };
-addEventListener('click', e => { if (e.isTrusted && e.timeStamp < mute && !e.target.closest?.('[data-now]')) { e.stopPropagation(); e.preventDefault(); } }, true);
+/** Small hands press long, slide while they press, or rest the other thumb on the glass, and a browser sends no click for any of these.
+ *  Here a button counts when the finger leaves it, however long it was there. The browser's own click for a finger is dropped; keys still send theirs. */
+const held = new Map(), early = e => e.timeStamp < mute, near = (v, a, b) => Math.max(a, Math.min(b, v));
+for (const [t, f] of Object.entries({
+  pointerdown(e) { const b = e.button === 0 && e.target.closest?.('button'); if (b) held.set(e.pointerId, [b, e.clientX, e.clientY]); else held.delete(e.pointerId); },
+  pointercancel(e) { held.delete(e.pointerId); },
+  pointerup(e) {
+    const [b, x0, y0] = held.get(e.pointerId) || []; held.delete(e.pointerId); if (!b?.isConnected || early(e)) return; const r = b.getBoundingClientRect();
+    if (Math.hypot(e.clientX - x0, e.clientY - y0) > Math.max(32, Math.min(r.width, r.height) * .45)) return;      // a swipe, or a finger that changed its mind
+    const x = near(e.clientX, r.left, r.right), y = near(e.clientY, r.top, r.bottom), X = (r.left + r.right) / 2, Y = (r.top + r.bottom) / 2;
+    if (b.contains(document.elementFromPoint(X + (x - X) * .6, Y + (y - Y) * .6))) b.click();                      // unless something lies over the button by now
+  },
+  click(e) { if (!e.isTrusted) return; const b = e.target.closest?.('button'); if ((b && e.detail > 0) || early(e)) { e.stopPropagation(); e.preventDefault(); } },
+})) addEventListener(t, f, true);
