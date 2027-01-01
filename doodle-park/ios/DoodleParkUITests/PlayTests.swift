@@ -122,7 +122,14 @@ final class PlayTests: XCTestCase {
             sheet?.interpolationQuality = .none
             sheet?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
-        return Set(stride(from: 0, to: dots.count, by: 4).map { Int(dots[$0] >> 4) << 8 | Int(dots[$0 + 1] >> 4) << 4 | Int(dots[$0 + 2] >> 4) }).count
+        var kinds = Set<Int>()
+        for i in stride(from: 0, to: dots.count, by: 4) {
+            let red = Int(dots[i]) / 16
+            let green = Int(dots[i + 1]) / 16
+            let blue = Int(dots[i + 2]) / 16
+            kinds.insert(red * 256 + green * 16 + blue)
+        }
+        return kinds.count
     }
 
     /// The big green button. When the system takes the graphics away in that very moment the park comes back, and a child taps once more.
