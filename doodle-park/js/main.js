@@ -24,7 +24,8 @@ const app = { UI, input, calm, save, persist, W, H, quick: false };
 function fit() { W = app.W = innerWidth; H = app.H = innerHeight; R.setSize(W, H, false); hub?.resize(W, H); ride?.resize(W, H); Q?.hold(1); draw(); }
 let fitT; addEventListener('resize', () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fit); });
 function tier(t, [dpr, shadow]) { R.setPixelRatio(min(dpr, devicePixelRatio || 1)); const on_ = shadow > 0; for (const s of [hub, stage]) { const d = s?.light.d; if (!d) continue; if (d.shadow.mapSize.x !== shadow && on_) { d.shadow.mapSize.set(shadow, shadow); d.shadow.map?.dispose(); d.shadow.map = null; } d.castShadow = on_; } R.setSize(innerWidth, innerHeight, false); if (save.tier !== t) { save.tier = t; if (Q) persist(); } }
-const draw = () => { R.shadowMap.autoUpdate = true; if (ride) R.render(stage.scene, stage.cam); else if (hub) R.render(hub.scene, hub.cam); };
+// Always onto the screen: a drawing that broke off in the middle of a shadow would leave the next ones on a hidden sheet for ever.
+const onto = s => { R.setRenderTarget(null); R.render(s.scene, s.cam); }, draw = () => { R.shadowMap.autoUpdate = true; if (ride) onto(stage); else if (hub) onto(hub); };
 const theStage = () => { if (!stage) { stage = app.stage = new Stage(); app.fx = stage.fx; tier(Q.t, TIERS[Q.t]); } return stage; };
 
 // ---- start ----
@@ -36,8 +37,9 @@ async function boot() {
     UI.loading(0, window.phone ? '这台设备打不开 3D 画面。如果开了“锁定模式”，请为这个 App 关掉它。' : '这台设备打不开 3D 画面，请换个浏览器试试。'); return;
   }
   if (history.state?.again) history.replaceState(null, '');
-  // Phones sometimes take the graphics away in the background. The ride waits and the picture comes back by itself; a fresh start is only the last resort.
-  let lost = 0; const giveUp = () => { lost = document.hidden ? setTimeout(giveUp, 3000) : (persist(), location.reload()); }; cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (ride && !busy) on.pause(); clearTimeout(lost); lost = setTimeout(giveUp, 6000); }); cv.addEventListener('webglcontextrestored', () => { clearTimeout(lost); Q?.hold(2); fit(); }); let n = 0; const all = [...LEVELS.map(l => loadImg('tiny', l.paper)), ...['sun', 'monkey'].map(k => again3(() => loadFriend(k)))]; all.forEach(p => p.then(() => UI.loading(.08 + ++n / all.length * .86), () => { })); await Promise.all(all);
+  // Phones sometimes take the graphics away in the background. The ride waits and the picture comes back by itself. A fresh start is only the last resort:
+  // when somebody has looked at nothing for seven seconds, whether the phone said a word about it or not.
+  cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (ride && !busy) on.pause(); }); cv.addEventListener('webglcontextrestored', () => { Q?.hold(2); fit(); }); let dark = 0; setInterval(() => { dark = !document.hidden && R.getContext().isContextLost() ? dark + 1 : 0; if (dark > 6) { dark = 0; persist(); location.reload(); } }, 1000); let n = 0; const all = [...LEVELS.map(l => loadImg('tiny', l.paper)), ...['sun', 'monkey'].map(k => again3(() => loadFriend(k)))]; all.forEach(p => p.then(() => UI.loading(.08 + ++n / all.length * .86), () => { })); await Promise.all(all);
   if (ARTIST && !me().name && save.players[0] === me()) me().name = ARTIST; hub = app.hub = new Hub(app); Q = new Quality(save.tier || 0, tier); if (save.paint) wearPaint(save.paint); fit(); hub.title(); hub.update(.016); draw(); UI.setFaces(portrait); by(); UI.loading(1); mode = 'title'; UI.show('title'); busy = false; requestAnimationFrame(tick); A.prime('hey', save.story ? ['title', 'mood'] : ['s1', 's2']);
   const E = IDS.map(id => () => again3(() => loadFriend(id)).catch(() => { })); for (const f of E.splice(0, 4)) await f(); setTimeout(() => mode === 'title' && hub.warm(startAt()), 200); for (const f of E) await f(); setTimeout(theStage, 400);
 }
@@ -60,7 +62,7 @@ on.panel = open => { if (ride) return; if (open) input.disable(); else { g = nul
 // ---- playground ----
 const music = () => { A.music('park', 0); A.setHeat(0); };
 /** Change scenes behind the crayon curtain. Nothing can be pressed until it has opened again. */
-async function curtain(c, f) { busy = true; hold(); try { await UI.wipe(c, async () => { await f(); Q.hold(); draw(); }); } catch (e) { console.error(e); if (ride) endRide(); goHub(hub.i); } busy = false; hold(); if (gone) away(); }
+async function curtain(c, f) { busy = true; hold(); try { await UI.wipe(c, async () => { await f(); Q.hold(); draw(); }); } catch (e) { (R.getContext().isContextLost() ? console.log : console.error)(e); if (ride) endRide(); goHub(hub.i); } busy = false; hold(); if (gone) away(); }
 function goHub(i) { C.stop(); hub.hands = null; UI.tray(''); UI.breath(''); hub.home(i, true); hub.refresh(); mode = 'hub'; cur = -1; idle = 0; nags = 0; UI.show('hub'); music(); A.prime(mooded() ? [] : ['mood', ...MOODS.map(m => 'md_' + m[0])], 'go', [i, i + 1, i - 1].map(j => LEVELS[j] && 'w_' + LEVELS[j].id), 'next', 'love', 'lock', 'jar', 'who'); }
 on.start = () => { if (busy || mode !== 'title') return; A.unlock(); A.applyVolumes(); music(); if (!save.story) tale(); else { const hi = A.talk(mooded() ? ['hey', 'title'] : ['hey'], .2); curtain(SOFT, () => goHub(startAt())).then(() => hello(hi)); } };
 const startAt = () => { const n = hub.next(); return n >= 0 ? n : 0; };
@@ -115,8 +117,9 @@ addEventListener('keydown', e => { if (e.key !== 'Escape' || e.repeat) return; i
 // ---- frame ----
 let last = 0, acc = 0, odd = false; function tick(now) { requestAnimationFrame(tick); const raw = (now - last) / 1000; last = now; if (document.hidden || app.manual || !(raw > 0)) return; frame(raw); }
 function frame(raw) {
-  const dt = min(.05, raw); if (ride) { if (ride.paused) return; played += dt; ride.update(dt); if (!ride) return; R.shadowMap.autoUpdate = true; if (!app.blind) R.render(stage.scene, stage.cam); Q.frame(raw * 1000); return; } if (!hub) return;
-  const still = UI.panelOn(); acc += dt; if (still && acc < .062) return; const d = acc; acc = 0; if (!still) played += dt; hub.update(d); R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = still || !(odd = !odd); if (!app.blind) R.render(hub.scene, hub.cam); if (!still) Q.frame(raw * 1000);
+  if (R.getContext().isContextLost()) return;   // without a picture the world stands still
+  const dt = min(.05, raw); if (ride) { if (ride.paused) return; played += dt; ride.update(dt); if (!ride) return; R.shadowMap.autoUpdate = true; if (!app.blind) onto(stage); Q.frame(raw * 1000); return; } if (!hub) return;
+  const still = UI.panelOn(); acc += dt; if (still && acc < .062) return; const d = acc; acc = 0; if (!still) played += dt; hub.update(d); R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = still || !(odd = !odd); if (!app.blind) onto(hub); if (!still) Q.frame(raw * 1000);
   if (mode !== 'hub') return; if (hub.i !== cur) { cur = hub.i; UI.hand(null); UI.hub(cur, hub.open(cur), STUDIO + 1); idle = 0; nags = 0; } if (still || busy) return; idle += dt; const fresh = !Object.keys(me().stars).length; if (idle > (nags ? 22 : fresh ? 2.2 : cur === STUDIO && !told ? 1.5 : 7) && nags < 3) { idle = 0; nags++; if (rest()) return; if (cur === STUDIO) { if (!told) { told = true; A.say('nook', 0); } } else if (hub.open(cur) && !me().stars[LEVELS[cur].id]) { A.say('go', 0); if (fresh) UI.handOn('play'); } }
 }
 if (TEST) window.game = { app, on, UI, A, save, LEVELS, C, input, launch, goHub, frame, get hub() { return hub; }, get ride() { return ride; }, get stage() { return stage; }, get mode() { return mode; }, get busy() { return busy; }, get R() { return R; }, get Q() { return Q; }, set played(v) { played = v; } };

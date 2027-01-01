@@ -111,6 +111,7 @@ export function rig(scene, o = {}) {
 }
 export function renderer(canvas, dpr) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }); r.setPixelRatio(dpr); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0;
-  Object.defineProperty(r.debug, 'checkShaderErrors', { get: () => location.hash === '#test' && !r.getContext().isContextLost() });   // players need no compiler report; without graphics memory there is none
+  // Players need no compiler report. Tests read it, and a phone that takes the graphics away at that moment answers with nothing at all.
+  const gl = r.getContext(), test = location.hash === '#test'; r.debug.checkShaderErrors = test; if (test) for (const k of ['getProgramInfoLog', 'getShaderInfoLog']) { const f = gl[k].bind(gl); gl[k] = s => f(s) ?? ''; }
   r.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id); return r;   // near things first: what is hidden is never painted
 }

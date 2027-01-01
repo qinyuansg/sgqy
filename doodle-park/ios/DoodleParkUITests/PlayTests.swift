@@ -30,7 +30,7 @@ final class PlayTests: XCTestCase {
             guard let value = at(path), let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed]) else { return "-" }
             return String(decoding: data, as: UTF8.self)
         }
-        var short: String { "mode \(mode) busy \(line("busy")) at \(line("at")) panel '\(text("panel"))' ride \(line("ride")) sound \(line("sound")) saved \(line("saved")) sent \(line("sent")) buttons [\(buttons.map { $0.key.isEmpty ? $0.name : $0.key }.joined(separator: " "))] errors \(errors) before \(line("before"))" }
+        var short: String { "mode \(mode) busy \(line("busy")) at \(line("at")) panel '\(text("panel"))' ride \(line("ride")) sound \(line("sound")) saved \(line("saved")) sent \(line("sent")) buttons [\(buttons.map { $0.key.isEmpty ? $0.name : $0.key }.joined(separator: " "))] errors \(errors) events \(line("events")) before \(line("before"))" }
     }
 
     override func setUp() {
@@ -41,7 +41,7 @@ final class PlayTests: XCTestCase {
     override func tearDown() {
         guard app.state == .runningForeground else { return }
         let end = look()
-        note("end: speed \(end.line("speed")), fingers \(end.line("fingers")), sent \(end.line("sent")), first picture after \(end.line("ready")) s, errors \(end.errors), before this page \(end.line("before"))")
+        note("end: speed \(end.line("speed")), fingers \(end.line("fingers")), sent \(end.line("sent")), first picture after \(end.line("ready")) s, errors \(end.errors), events \(end.line("events")), before this page \(end.line("before"))")
         XCTAssertEqual(end.errors, [], "the page reported errors")
     }
 
@@ -112,6 +112,29 @@ final class PlayTests: XCTestCase {
         note("\(what): a voice is heard after \(Int(Date().timeIntervalSince(from))) s, \(now.line("sound"))")
     }
 
+    /// How many colours the screen really shows, on a coarse grid. Buttons alone make a few dozen, the game more than a hundred.
+    private func colours() -> Int {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return 0 }
+        let w = 24, h = 48
+        var dots = [UInt8](repeating: 0, count: w * h * 4)
+        dots.withUnsafeMutableBytes { bytes in
+            let sheet = CGContext(data: bytes.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            sheet?.interpolationQuality = .none
+            sheet?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        return Set(stride(from: 0, to: dots.count, by: 4).map { Int(dots[$0] >> 4) << 8 | Int(dots[$0 + 1] >> 4) << 4 | Int(dots[$0 + 2] >> 4) }).count
+    }
+
+    /// The big green button. When the system takes the graphics away in that very moment the park comes back, and a child taps once more.
+    private func go() {
+        tap("play")
+        let now = until("the ride", 150) { $0.riding || ($0.mode == "hub" && $0.still && $0.number("lost") > 0 && !$0.yes("dark") && $0.button("play") != nil) }
+        guard !now.riding else { return }
+        note("the graphics went away at the start of the ride: \(now.line("events"))")
+        tap("play")
+        until("the ride after one more tap", 150) { $0.riding }
+    }
+
     /// A simulator that has just been made needs minutes for its first picture.
     private static let cold = 240.0
     private static let day: String = { let c = Calendar.current.dateComponents([.year, .month, .day], from: Date()); return "\(c.year!)-\(c.month!)-\(c.day!)" }()
@@ -173,8 +196,7 @@ final class PlayTests: XCTestCase {
         sleep(2)
         keep("03-park")
         fits(hub, "park")
-        tap("play")
-        until("the ride", 60) { $0.riding }
+        go()
         from = Date()
         let end = play(300, pictures: "04-first")
         note("first ride with real fingers: \(Int(Date().timeIntervalSince(from))) s")
@@ -204,8 +226,7 @@ final class PlayTests: XCTestCase {
         _ = park(["-save", Self.veteran(#""sun":2,"zebra":1"#)])
         sleep(1)
         keep("park")
-        tap("play")
-        until("the ride", 60) { $0.riding }
+        go()
         var now = until("the road", 60) { s in if let p = s.next { spot(p.x, p.y).tap() }; return s.text("ride.state") == "ride" && s.number("ride.stars") > 0 }
 
         for (way, name) in [(UIDeviceOrientation.landscapeLeft, "left"), (.landscapeRight, "right"), (.portrait, "up")] {
@@ -326,8 +347,8 @@ final class PlayTests: XCTestCase {
     func testF_PageTakenAway() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["KILLER"] != nil, "only with check.sh")
         _ = park(["-save", Self.veteran(#""sun":2,"zebra":1"#)])
-        tap("play")
-        let ride = until("the ride", 60) { $0.riding }
+        go()
+        let ride = look()
         note("TAKE THE PAGE AWAY")
         let again = until("the title after the page was taken away", 180) { $0.mode == "title" && $0.still && $0.button("start") != nil }
         keep("came-back")
@@ -335,6 +356,42 @@ final class PlayTests: XCTestCase {
         tap("start")
         until("the park", 60) { $0.mode == "hub" && $0.still }
         hear("after the page was taken away")
+    }
+
+    /// check.sh ends the process that draws, as the system does when memory is short or while another app is in front. The picture has to come back
+    /// by itself, in the same page, and a ride has to wait for it.
+    func testG_GraphicsTakenAway() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["KILLER"] != nil, "only with check.sh")
+        _ = park(["-save", Self.veteran(#""sun":2,"zebra":1"#)])
+        sleep(2)
+        take("in the park") { $0.mode == "hub" && $0.still }
+        go()
+        until("the road", 90) { s in if let p = s.next { spot(p.x, p.y).tap() }; return s.text("ride.state") == "ride" && s.number("ride.stars") > 0 }
+        take("in a ride") { $0.yes("ride.paused") && $0.button("resume") != nil }
+        goOn("after that")
+        take("behind another app", home: true) { $0.yes("ride.paused") && $0.button("resume") != nil }
+        goOn("after coming back")
+        hear("with new graphics", 60)
+    }
+
+    private func take(_ place: String, home: Bool = false, _ ready: (Look) -> Bool) {
+        let full = colours(), lost = look().number("lost")
+        if home { XCUIDevice.shared.press(.home); sleep(3) }
+        note("TAKE THE GRAPHICS AWAY, \(place)")
+        let from = Date()
+        if home { sleep(8); app.activate() }
+        let now = until("the graphics are back \(place)", 90) { $0.number("lost") > lost && $0.number("back") >= $0.number("lost") && !$0.yes("dark") && ready($0) }
+        sleep(1)
+        let n = colours()
+        keep("graphics-back-\(place.replacingOccurrences(of: " ", with: "-"))")
+        note("\(place): graphics taken away, back after \(Int(Date().timeIntervalSince(from))) s, \(n) colours on the screen, \(full) before; \(now.line("events"))")
+        XCTAssertGreaterThan(n, 65, "no picture \(place)")
+    }
+
+    private func goOn(_ what: String) {
+        let t = look().number("ride.t")
+        tap("resume")
+        until("the ride goes on \(what)", 60) { !$0.yes("ride.paused") && $0.number("ride.t") > t + 1 && $0.text("sound.state") == "running" }
     }
 
     // MARK: all ten rides, by themselves, in real time

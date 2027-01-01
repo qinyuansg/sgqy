@@ -10,13 +10,20 @@ touch "$OUT/begin"                                                      # what W
 xcrun simctl spawn "$ID" log stream --style compact --predicate 'subsystem == "com.apple.WebKit" AND (eventMessage CONTAINS "xited" OR eventMessage CONTAINS "erminat" OR eventMessage CONTAINS "rash" OR eventMessage CONTAINS "nresponsive" OR eventMessage CONTAINS "ontext lost" OR eventMessage CONTAINS "ost context")' > "$OUT/webkit.txt" 2>/dev/null &
 SAYS=$!
 [ -n "$DERIVED" ] || { DERIVED="$OUT/build"; xcodebuild build-for-testing -project "$HERE/DoodlePark.xcodeproj" -scheme DoodlePark -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" > "$OUT/build.txt" 2>&1 || { grep "error:" "$OUT/build.txt" | sort -u | head; exit 1; }; }
-T=0; while [ "$(sysctl -n vm.loadavg | awk '{ print ($2 > 9) }')" = 1 ] && [ $T -lt 240 ]; do sleep 10; T=$((T + 10)); done; echo "waited $T s for the Mac to calm down after the start of the simulator, load $(sysctl -n vm.loadavg | cut -d' ' -f2)"
+T=$(date +%s); CALM=0; IDLE=""                                          # a new simulator keeps the Mac busy for minutes: wait until a third of it has nothing to do, twice in a row
+while [ $CALM -lt 2 ] && [ $(($(date +%s) - T)) -lt "${PATIENCE:-240}" ]; do I=$(top -l 2 -n 0 -s 8 | awk '/^CPU usage/ { i = $7 } END { print int(i) }'); IDLE="$IDLE $I"; [ "${I:-0}" -ge 33 ] && CALM=$((CALM + 1)) || CALM=0; done
+echo "waited $(($(date +%s) - T)) s for the Mac to calm down after the start of the simulator, load $(sysctl -n vm.loadavg | cut -d' ' -f2), idle in percent:$IDLE"
+take_away() {                                                           # only from simulators: a browser on this Mac keeps what it has
+  P=$(pgrep -f "CoreSimulator.*com.apple.WebKit.$1"); [ -n "$P" ] || [ -z "$CI" ] || P=$(pgrep -f "com.apple.WebKit.$1")
+  [ -n "$P" ] || { echo "no process $1 to take away"; return; }
+  echo "$(date +%T) taken away: $(ps -o comm= -p "$(echo $P | tr ' ' ',')" | sort -u | sed 's#.*/\(CoreSimulator\)#\1#' | cut -c1-200 | tr '\n' ' ')"; kill -9 $P
+}
 TEST_RUNNER_KILLER=yes xcodebuild test-without-building -parallel-testing-enabled NO -project "$HERE/DoodlePark.xcodeproj" -scheme DoodlePark -destination "platform=iOS Simulator,id=$ID" -derivedDataPath "$DERIVED" -resultBundlePath "$OUT/tests.xcresult" \
   -collect-test-diagnostics never -test-timeouts-enabled YES -default-test-execution-time-allowance 1500 -maximum-test-execution-time-allowance 1500 $ONLY > "$OUT/log.txt" 2>&1 &
-X=$!; T=0; LOOKS=0; STUCK=0                                                     # a test that hangs has to say so instead of using up the Mac
+X=$!; T=0; LOOKS=0; STUCK=0; TAKEN=0                                                     # a test that hangs has to say so instead of using up the Mac
 while kill -0 $X 2>/dev/null; do
   sleep 5; T=$((T + 5))
-  [ -f "$OUT/taken" ] || ! grep -q "^NOTE .*TAKE THE PAGE AWAY" "$OUT/log.txt" || { pkill -9 -f com.apple.WebKit.WebContent; date +%T > "$OUT/taken"; echo "the page's process was ended"; }   # testF
+  N=$(grep -c "^NOTE .*TAKE THE [PG]" "$OUT/log.txt"); if [ "$N" -gt $TAKEN ]; then TAKEN=$N; case "$(grep "^NOTE .*TAKE THE [PG]" "$OUT/log.txt" | tail -1)" in *"THE PAGE"*) take_away WebContent ;; *) take_away GPU ;; esac; fi      # testF and testG
   OLD=$(tail -1 "$OUT/log.txt" | sed -nE 's/.*Terminate com\.huahuaxingla\.doodlepark:([0-9]+)$/\1/p')      # between two tests the app is closed; a busy Mac sometimes does not manage it
   if [ -n "$OLD" ]; then STUCK=$((STUCK + 1)); [ $STUCK != 5 ] || { kill -9 "$OLD" 2>/dev/null; echo "the app did not close within 20 seconds and was ended"; }; else STUCK=0; fi
   if [ $((T % 30)) = 0 ]; then                                         # does it talk to anybody, and how much memory does it take?

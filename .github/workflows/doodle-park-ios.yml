@@ -14,14 +14,13 @@ concurrency:
 jobs:
   archive:
     name: archive
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: doodle-park }
       - name: Xcode
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app | grep -vi beta | sort -V | tail -1)"
           echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ') on macOS $(sw_vers -productVersion)"
           xcodebuild -help | sed -n '/Available keys for -exportOptionsPlist/,$p' | grep -cE 'destination : |teamID : |testFlightInternalTestingOnly : |signingStyle : |uploadSymbols : ' | grep -q 5 || echo '::warning title=Xcode::the options that testflight.sh uses have changed'
       - name: The app as it would go to the store, without a signature
@@ -51,7 +50,7 @@ jobs:
       matrix:
         include:
           - { what: first-visit, mac: macos-26, phone: 'iPhone 17', tests: 'testA_FirstVisit' }
-          - { what: big-phone, mac: macos-26, phone: 'iPhone 17 Pro Max', tests: 'testB_PauseHomeAndTurning testC_ParentsAndName testF_PageTakenAway' }
+          - { what: big-phone, mac: macos-26, phone: 'iPhone 17 Pro Max', tests: 'testB_PauseHomeAndTurning testC_ParentsAndName testF_PageTakenAway testG_GraphicsTakenAway' }
           - { what: small-phone, mac: macos-26, phone: 'iPhone SE (3rd generation)', tests: 'testA_FirstVisit testD_DrawAFriend' }
           - { what: tablet, mac: macos-26, phone: 'iPad (A16)', tests: 'testB_PauseHomeAndTurning testD_DrawAFriend' }
           - { what: newest-system, mac: xcode-27, phone: 'iPhone 18 Pro Max', tests: 'testA_FirstVisit testB_PauseHomeAndTurning' }
@@ -73,10 +72,16 @@ jobs:
           grep -E "error:|warning:|SUCCEEDED|FAILED| files, " sim.log | sort -u | cut -c1-400
           grep -q "SUCCEEDED" sim.log || { echo "::error title=Build::$(grep -E 'error:' sim.log | sort -u | head -12 | cut -c1-300 | tr '\n' ';') $(tail -5 sim.log | tr '\n' ';')"; exit 1; }
       - name: Play
+        env: { PATIENCE: "${{ matrix.mac == 'xcode-27' && 900 || 240 }}" }      # the newest simulator needs much longer until it is quiet
         run: DERIVED=$PWD/out/sim sh doodle-park/ios/check.sh "${{ matrix.phone }}" out/result ${{ matrix.tests }}
       - name: Pictures, in the log
         if: always()
         run: sh doodle-park/ios/show.sh out/result/pictures
+      - name: The app for the store, with this older Xcode
+        if: always() && matrix.what == 'first-visit'
+        run: |
+          xcodebuild archive -project doodle-park/ios/DoodlePark.xcodeproj -scheme DoodlePark -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/store.xcarchive" CODE_SIGNING_ALLOWED=NO > store.log 2>&1 || { grep -E "error:" store.log | sort -u | head -20; exit 1; }
+          sh doodle-park/ios/inspect.sh "$RUNNER_TEMP/store.xcarchive" store.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: '${{ matrix.what }}', path: "out/result/**\n!out/result/**/*.xcresult/**", if-no-files-found: ignore }
