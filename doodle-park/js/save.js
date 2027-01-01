@@ -1,5 +1,5 @@
 // Progress lives on this device only. Every read tolerates missing or old data; games saved by the first version keep working.
-const KEY = 'doodle-park-v1';
+const KEY = 'doodle-park-v1', phone = window.phone;             // phone: only inside the iPhone app (ios/phone.js), which keeps the progress in a file of its own
 const fresh = () => ({
   v: 1,
   players: [
@@ -15,10 +15,10 @@ const fresh = () => ({
 });
 let S = fresh();
 const fill = s => { const d = fresh(); for (const k in d) if (s[k] === undefined) s[k] = d[k]; s.vol ||= { voice: s.voice === false ? 0 : 3, music: s.music === false ? 0 : 2, sfx: 3 }; if (!Array.isArray(s.players) || !s.players.length) s.players = d.players; for (const p of s.players) { p.stars ||= {}; p.goals ||= {}; p.love ||= 0; p.score ||= 0; p.best ||= {}; } for (const k of ['moods', 'pals', 'log']) if (!Array.isArray(s[k])) s[k] = []; if (!s.taught || typeof s.taught !== 'object') s.taught = {}; return s; };
-try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) S = j; } catch { /* private mode */ }
+try { const j = JSON.parse((phone ? phone.saved : localStorage.getItem(KEY)) || 'null'); if (j && j.v === 1) S = j; } catch { /* private mode */ }
 fill(S);
 export const save = S;
-export function persist() { S.music = S.vol.music > 0; S.voice = S.vol.voice > 0; try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch { return false; /* full or blocked */ } }
+export function persist() { S.music = S.vol.music > 0; S.voice = S.vol.voice > 0; try { const t = JSON.stringify(S); if (phone) phone.keep(t); else localStorage.setItem(KEY, t); return true; } catch { return false; /* full or blocked */ } }
 export function reset() { for (const k in S) delete S[k]; Object.assign(S, fresh()); fill(S); persist(); }
 export const me = () => S.players.find(p => p.id === S.cur) || S.players[0];
 export const starSum = p => Object.values(p.stars || {}).reduce((a, b) => a + b, 0);

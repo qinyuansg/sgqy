@@ -1,0 +1,338 @@
+import XCTest
+
+/// Plays the installed app with real touches: in Xcode with Product > Test (Command-U), or with check.sh.
+/// The test build says what is on the screen and where a finger would go next (probe.js). Nothing is called inside the game:
+/// whatever happens in tests A to D is what a finger can do. The tour E plays all ten rides by itself, in real time and with sound.
+final class PlayTests: XCTestCase {
+    private let app = XCUIApplication()
+
+    private struct Look {
+        let all: [String: Any]
+        func at(_ path: String) -> Any? { path.split(separator: ".").reduce(all as Any?) { ($0 as? [String: Any])?[String($1)] } }
+        func number(_ path: String) -> Double { (at(path) as? NSNumber)?.doubleValue ?? 0 }
+        func text(_ path: String) -> String { at(path) as? String ?? "" }
+        func yes(_ path: String) -> Bool { (at(path) as? NSNumber)?.boolValue ?? false }
+        func list(_ path: String) -> [Double] { (at(path) as? [NSNumber])?.map(\.doubleValue) ?? [] }
+        var mode: String { text("mode") }
+        var still: Bool { !yes("busy") }
+        var riding: Bool { at("ride.state") != nil && still }
+        var next: CGPoint? { let p = list("ride.next"); return p.count == 2 ? CGPoint(x: p[0], y: p[1]) : nil }
+        var errors: [String] { at("errors") as? [String] ?? [] }
+        struct Button { let name: String, key: String, frame: CGRect }
+        var buttons: [Button] {
+            (all["buttons"] as? [[String: Any]] ?? []).map { b in
+                let n = { (k: String) in (b[k] as? NSNumber)?.doubleValue ?? 0 }
+                return Button(name: b["t"] as? String ?? "", key: b["a"] as? String ?? "", frame: CGRect(x: n("x") - n("w") / 2, y: n("y") - n("h") / 2, width: n("w"), height: n("h")))
+            }
+        }
+        func button(_ name: String) -> Button? { buttons.first { $0.key == name } ?? buttons.first { $0.name.hasPrefix(name) } }
+        func line(_ path: String) -> String {
+            guard let value = at(path), let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed]) else { return "-" }
+            return String(decoding: data, as: UTF8.self)
+        }
+        var short: String { "mode \(mode) busy \(line("busy")) at \(line("at")) panel '\(text("panel"))' ride \(line("ride")) sound \(line("sound")) saved \(line("saved")) sent \(line("sent")) buttons [\(buttons.map { $0.key.isEmpty ? $0.name : $0.key }.joined(separator: " "))] errors \(errors)" }
+    }
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    override func tearDown() {
+        guard app.state == .runningForeground else { return }
+        let end = look()
+        note("end: speed \(end.line("speed")), fingers \(end.line("fingers")), sent \(end.line("sent")), first picture after \(end.line("ready")) s, errors \(end.errors)")
+        XCTAssertEqual(end.errors, [], "the page reported errors")
+    }
+
+    // MARK: tools
+
+    private func note(_ text: String) { print("NOTE \(name.split(separator: " ").last.map { String($0.dropLast()) } ?? ""): \(text)") }
+
+    private func start(_ arguments: [String]) {
+        app.launchArguments = ["-probe"] + arguments
+        app.launch()
+    }
+
+    private func look() -> Look {
+        let words = app.staticTexts["probe"].label
+        return Look(all: (try? JSONSerialization.jsonObject(with: Data(words.utf8))) as? [String: Any] ?? [:])
+    }
+
+    @discardableResult
+    private func until(_ what: String, _ seconds: Double = 30, _ test: (Look) -> Bool) -> Look {
+        let end = Date().addingTimeInterval(seconds)
+        var now = look()
+        while !test(now) {
+            if Date() > end { keep("failed"); XCTFail("waited \(Int(seconds)) s for: \(what). \(now.short)"); return now }
+            usleep(120_000)
+            now = look()
+        }
+        return now
+    }
+
+    private func spot(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+
+    private func tap(_ name: String, _ seconds: Double = 30) {
+        let now = until("button \(name)", seconds) { $0.still && $0.button(name) != nil }
+        if let b = now.button(name) { spot(b.frame.midX, b.frame.midY).tap() }
+    }
+
+    private func keep(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// Every button lies inside the safe area, away from the camera island and the line at the bottom.
+    private func fits(_ s: Look, _ place: String) {
+        let size = s.list("size"), safe = s.list("safe")                     // top, right, bottom, left
+        guard size.count == 3, safe.count == 4 else { return XCTFail("no size on \(place)") }
+        for b in s.buttons where b.frame.minX < safe[3] - 1 || b.frame.maxX > size[0] - safe[1] + 1 || b.frame.minY < safe[0] - 1 || b.frame.maxY > size[1] - safe[2] + 1 {
+            XCTFail("\(place): button \(b.key) \(b.name) \(b.frame) lies outside the safe area \(safe) of \(size)")
+        }
+        note("\(place): \(s.buttons.count) buttons inside the safe area \(safe) of \(size)")
+    }
+
+    private func hear(_ what: String, _ seconds: Double = 30) {
+        let from = Date()
+        let now = until("a voice: \(what)", seconds) { $0.text("sound.state") == "running" && $0.number("sound.voice") > 0.03 && $0.number("sound.loud") > 0.01 }
+        note("\(what): a voice is heard after \(Int(Date().timeIntervalSince(from))) s, \(now.line("sound"))")
+    }
+
+    /// A simulator that has just been made needs minutes for its first picture.
+    private static let cold = 240.0
+    private static let day: String = { let c = Calendar.current.dateComponents([.year, .month, .day], from: Date()); return "\(c.year!)-\(c.month!)-\(c.day!)" }()
+    private static func veteran(_ stars: String) -> String {
+        #"{"v":1,"story":true,"sound":true,"all":true,"taught":{"lane":1},"moods":[["\#(day)","happy"]],"rest":0,"players":[{"id":"p1","face":"zebra","name":"","stars":{\#(stars)},"score":0,"best":{},"love":0},{"id":"p2","face":"teapot","name":"妈妈","stars":{},"score":0,"best":{},"love":0}],"cur":"p1"}"#
+    }
+
+    private func park(_ arguments: [String]) -> Look {
+        start(arguments)
+        until("the title", Self.cold) { $0.mode == "title" && $0.still }
+        tap("start")
+        return until("the park", 60) { $0.mode == "hub" && $0.still }
+    }
+
+    /// Plays the ride that is on the screen to its end, as a careful child would: where the game asks for a finger, a finger goes. Taps and swipes take turns.
+    private func play(_ seconds: Double, pictures: String) -> Look {
+        let end = Date().addingTimeInterval(seconds)
+        var last = "", turn = 0, now = look()
+        while now.mode != "res" {
+            if Date() > end { keep("failed"); XCTFail("the ride did not end in \(Int(seconds)) s. \(now.short)"); return now }
+            let state = now.text("ride.state")
+            if state != last, !state.isEmpty { last = state; note("\(pictures): \(state) at \(now.line("ride.t")) s, \(now.line("ride.stars")) stars, \(now.line("ride.hits")) bumps"); usleep(700_000); keep("\(pictures)-\(state)"); now = look() }
+            if let p = now.next {
+                turn += 1
+                let lane = now.number("ride.lane"), to = (p.x / max(1, now.list("size").first ?? 1) - 0.17) / 0.33
+                if state == "ride", turn % 2 == 0, abs(to - lane) < 1.5 { spot(p.x - (to - lane) * 90, p.y).press(forDuration: 0, thenDragTo: spot(p.x + (to - lane) * 20, p.y), withVelocity: .fast, thenHoldForDuration: 0) } else { spot(p.x, p.y).tap() }
+            }
+            usleep(150_000)
+            now = look()
+        }
+        return until("the result", 30) { $0.mode == "res" && $0.still }
+    }
+
+    // MARK: a child's first visit
+
+    func testA_FirstVisit() {
+        start(["-fresh"])
+        let title = until("the title", Self.cold) { $0.mode == "title" && $0.still }
+        XCTAssertTrue(title.yes("saved.first"), "there was progress before the first day")
+        sleep(1)
+        keep("01-title")
+        fits(title, "title")
+        tap("start")
+        until("the story", 30) { $0.mode == "tale" }
+        hear("the story")
+        var seen = Set<String>(), from = Date()
+        while true {
+            let now = look()
+            if now.mode == "hub", now.still { break }
+            let words = now.text("caption")
+            if !words.isEmpty, seen.insert(words).inserted { note("story \(Int(Date().timeIntervalSince(from))) s: \(words)"); usleep(500_000); keep("02-story-\(seen.count)") }
+            if Date().timeIntervalSince(from) > 90 { keep("failed"); XCTFail("the story did not end. \(now.short)"); return }
+            usleep(150_000)
+        }
+        XCTAssertGreaterThanOrEqual(seen.count, 6, "sentences of the story are missing")
+        let hub = until("the park") { $0.button("play") != nil }
+        sleep(2)
+        keep("03-park")
+        fits(hub, "park")
+        tap("play")
+        until("the ride", 60) { $0.riding }
+        from = Date()
+        let end = play(300, pictures: "04-first")
+        note("first ride with real fingers: \(Int(Date().timeIntervalSince(from))) s")
+        sleep(9)
+        keep("05-result")
+        fits(look(), "result")
+        XCTAssertGreaterThan(end.number("saved.stars.sun"), 0, "no star for the first ride")
+        XCTAssertGreaterThan(end.number("sent.buzz soft"), 0, "no star was felt")
+        XCTAssertGreaterThan(end.number("sent.keep"), 0, "the progress was not handed to the app")
+        tap("onward")
+        until("the park again", 30) { $0.mode == "hub" && $0.still }
+
+        app.terminate()
+        start([])
+        let again = until("the title after a new start", Self.cold) { $0.mode == "title" && $0.still }
+        XCTAssertFalse(again.yes("saved.first"), "the progress is gone")
+        XCTAssertEqual(again.number("saved.stars.sun"), end.number("saved.stars.sun"), "the stars are gone")
+        tap("start")
+        let back = until("the park without the story", 30) { ($0.mode == "hub" && $0.still) || $0.mode == "tale" }
+        XCTAssertEqual(back.mode, "hub", "the story came a second time")
+        note("closed and opened again: the progress is there, \(back.line("saved"))")
+    }
+
+    // MARK: pause, home, turning the phone, edges
+
+    func testB_PauseHomeAndTurning() {
+        _ = park(["-save", Self.veteran(#""sun":2,"zebra":1"#)])
+        sleep(1)
+        keep("park")
+        tap("play")
+        until("the ride", 60) { $0.riding }
+        var now = until("the road", 60) { s in if let p = s.next, s.text("ride.state") != "ride" { spot(p.x, p.y).tap() }; return s.text("ride.state") == "ride" && s.number("ride.stars") > 0 }
+
+        for (way, name) in [(UIDeviceOrientation.landscapeLeft, "left"), (.landscapeRight, "right"), (.portrait, "up")] {
+            XCUIDevice.shared.orientation = way
+            now = until("the picture turned to \(name)", 20) { let z = $0.list("size"); return z.count == 3 && (way == .portrait) == (z[1] > z[0]) }
+            sleep(1)
+            now = look()
+            keep("turned-\(name)")
+            if now.riding { fits(now, "turned \(name)") }
+            XCTAssertEqual(now.list("view"), [0, 0, 0, 1, now.list("size")[1]], "the page slipped while turning")
+        }
+        if now.riding, !now.yes("ride.paused") { tap("pause") }
+        now = until("the pause page", 20) { $0.yes("ride.paused") && $0.button("resume") != nil }
+        keep("pause")
+        fits(now, "pause")
+        let t = now.number("sound.t")
+        sleep(3)
+        now = look()
+        XCTAssertLessThan(now.number("sound.t") - t, 0.5, "the sound went on behind the pause page")
+        tap("resume")
+        until("the ride goes on") { !$0.yes("ride.paused") && $0.text("sound.state") == "running" }
+
+        let before = look()
+        XCUIDevice.shared.press(.home)
+        sleep(7)
+        note("seven seconds after the home button the app is \(app.state == .runningForeground ? "in front" : "behind")")
+        app.activate()
+        now = until("the pause page after coming back", 40) { $0.yes("ride.paused") && $0.button("resume") != nil && $0.number("sent.front") > before.number("sent.front") }
+        keep("back-from-home")
+        XCTAssertGreaterThan(now.number("sent.behind"), before.number("sent.behind"), "the page was not told that the app left the screen")
+        tap("resume")
+        let on = until("the ride goes on after home") { !$0.yes("ride.paused") && $0.text("sound.state") == "running" }
+        until("the clock of the sound runs", 15) { $0.number("sound.t") > on.number("sound.t") + 1 }
+        hear("after coming back", 60)
+
+        let size = look().list("size")                                       // a hand that slips over the lower edge stays in the game
+        spot(size[0] * 0.5, size[1] - 2).press(forDuration: 0.01, thenDragTo: spot(size[0] * 0.5, size[1] * 0.35), withVelocity: .fast, thenHoldForDuration: 0)
+        sleep(2)
+        note("after one swipe from the lower edge the app is \(app.state == .runningForeground ? "still in front" : "gone")")
+        XCTAssertEqual(app.state, .runningForeground, "one swipe from the edge left the game")
+        if !look().yes("ride.paused") { tap("pause") }
+        tap("quit")
+        until("the park", 30) { $0.mode == "hub" && $0.still }
+    }
+
+    // MARK: the page for parents, and typing a name
+
+    func testC_ParentsAndName() {
+        start(["-save", Self.veteran(#""sun":2"#)])
+        let title = until("the title", Self.cold) { $0.mode == "title" && $0.still }
+        guard let gear = title.button("parents") else { return XCTFail("no gear. \(title.short)") }
+        spot(gear.frame.midX, gear.frame.midY).tap()
+        sleep(1)
+        XCTAssertEqual(look().text("panel"), "", "a short tap opened the page for parents")
+        spot(gear.frame.midX, gear.frame.midY).press(forDuration: 2.4)
+        let page = until("the page for parents", 10) { !$0.text("panel").isEmpty }
+        keep("parents")
+        let size = page.list("size")
+        var field: Look.Button?
+        for _ in 0..<40 {
+            field = look().buttons.first { $0.key == "p1" && $0.name == "名字" && $0.frame.maxY < size[1] * 0.9 }
+            if field != nil { break }
+            spot(size[0] * 0.5, size[1] * 0.75).press(forDuration: 0.02, thenDragTo: spot(size[0] * 0.5, size[1] * 0.3), withVelocity: .default, thenHoldForDuration: 0.1)
+        }
+        guard let field else { keep("failed"); return XCTFail("no field for the name. \(look().short)") }
+        spot(field.frame.midX, field.frame.midY).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "no keyboard")
+        sleep(1)
+        for letter in ["M", "i", "a"] { let key = app.keyboards.keys[letter].exists ? app.keyboards.keys[letter] : app.keyboards.keys[letter.lowercased()]; if key.exists { key.tap() } }
+        keep("name-typed")
+        note("with the keyboard: view \(look().line("view")), size \(look().line("size"))")
+        for name in ["return", "Return", "done", "Done", "完成", "换行"] where app.keyboards.buttons[name].exists { app.keyboards.buttons[name].tap(); break }
+        if app.keyboards.firstMatch.exists { for name in ["Done", "完成", "done"] where app.toolbars.buttons[name].exists { app.toolbars.buttons[name].tap(); break } }
+        sleep(2)
+        let after = look()
+        keep("name-done")
+        note("the name is '\(after.text("saved.name"))', keyboard \(app.keyboards.firstMatch.exists ? "still there" : "gone"), view \(after.line("view"))")
+        XCTAssertFalse(after.text("saved.name").isEmpty, "the name was not taken")
+        XCTAssertEqual(after.list("view"), [0, 0, 0, 1, after.list("size")[1]], "the page stayed shifted after the keyboard")
+        tap("close")
+        until("the title") { $0.text("panel").isEmpty }
+        keep("title-with-name")
+        app.terminate()
+        start([])
+        let again = until("the title after a new start", Self.cold) { $0.mode == "title" && $0.still }
+        XCTAssertEqual(again.text("saved.name"), after.text("saved.name"), "the name is gone")
+    }
+
+    // MARK: a new friend, drawn with a finger
+
+    func testD_DrawAFriend() {
+        _ = park(["-save", Self.veteran(#""sun":2,"zebra":1"#)])
+        tap("studio")
+        until("the studio", 20) { $0.number("at") == $0.number("studio") && $0.button("draw") != nil }
+        sleep(1)
+        keep("studio")
+        tap("draw")
+        let paper = until("the paper", 15) { !$0.text("panel").isEmpty || $0.button("bin") != nil }
+        let size = paper.list("size"), x = size[0] * 0.5, y = size[1] * 0.34, r = min(size[0], size[1]) * 0.2
+        for (a, b) in [((-1.0, -1.0), (1.0, -1.0)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1)), ((-0.4, -0.3), (-0.3, -0.2)), ((0.4, -0.3), (0.5, -0.2)), ((-0.5, 0.5), (0.5, 0.5))] {
+            spot(x + a.0 * r, y + a.1 * r).press(forDuration: 0.02, thenDragTo: spot(x + b.0 * r, y + b.1 * r), withVelocity: .default, thenHoldForDuration: 0)
+        }
+        keep("drawing")
+        tap("ok")
+        until("the new friend stands up", 30) { $0.mode == "scene" && $0.still }
+        sleep(4)
+        keep("new-friend")
+        XCTAssertEqual(look().number("saved.pals"), 1, "the drawing was not kept")
+        app.terminate()
+        start([])
+        let again = until("the title after a new start", Self.cold) { $0.mode == "title" && $0.still }
+        XCTAssertEqual(again.number("saved.pals"), 1, "the drawing is gone")
+    }
+
+    // MARK: all ten rides, by themselves, in real time
+
+    private func tour(_ rides: [Int]) {
+        let list = rides.map(String.init).joined(separator: ",")
+        start(["-save", Self.veteran(#""sun":2,"zebra":1"#), "-play", list])
+        until("the title", Self.cold) { $0.mode == "title" }
+        var last = "", left = rides.count, from = Date(), heard = 0.0, silent = 0
+        let end = Date().addingTimeInterval(Double(rides.count) * 190)
+        while left > 0 {
+            let now = look(), id = now.text("ride.id"), state = now.text("ride.state"), here = "\(id)-\(state)"
+            heard = max(heard, now.number("sound.voice"))
+            if now.number("sound.quiet") > 4 { silent += 1 }
+            if !state.isEmpty, here != last {
+                last = here
+                usleep(state == "ride" ? 9_000_000 : 1_600_000)
+                keep(here)
+            }
+            let rest = (now.at("rides") as? [Any])?.count ?? 0
+            if now.mode == "res", last != "res", now.still { last = "res"; sleep(3); keep("\(rides[rides.count - left])-result"); note("ride \(rides[rides.count - left]): \(Int(Date().timeIntervalSince(from))) s, loudest voice \(heard), speed \(now.line("speed")), stars \(now.line("saved.stars")), errors \(now.errors)"); from = Date(); XCTAssertGreaterThan(heard, 0.05, "nobody spoke"); heard = 0 }
+            if rest < left { left = rest }
+            if Date() > end { keep("failed"); XCTFail("the tour did not end, \(left) rides left. \(now.short)"); return }
+            usleep(200_000)
+        }
+        note("tour \(list) done, moments of silence longer than 4 s: \(silent)")
+    }
+
+    func testE_TourOne() { tour([0, 1, 2, 3, 4]) }
+    func testE_TourTwo() { tour([5, 6, 7, 8, 9]) }
+}

@@ -16,7 +16,7 @@ import * as A from './audio.js';
 import * as UI from './ui.js';
 import * as C from './corners.js';
 const { min, max, abs, floor } = Math, on = UI.on, cv = document.getElementById('c'), TEST = location.hash.startsWith('#test'), input = new Input(document.getElementById('touch')); input.seen = UI.ring;
-let R, Q, hub, stage, ride = null, mode = 'load', busy = true, W = 1, H = 1, played = 0, cur = -1, idle = 0, nags = 0, jar0 = 0, again = null, asked = false, told = false;
+let R, Q, hub, stage, ride = null, mode = 'load', busy = true, W = 1, H = 1, played = 0, cur = -1, idle = 0, nags = 0, jar0 = 0, again = null, asked = false, told = false, gone = false;
 const hex = n => '#' + n.toString(16).padStart(6, '0'), SOFT = ['#9fdcf6', '#ffd23f', '#ffb3c4', '#a6dc7c'], cols = id => { const T = THEME[id]; return [hex(T.sky[1]), hex(T.land[0]), hex(T.side), '#ffd23f']; };
 const app = { UI, input, calm, save, persist, W, H, quick: false };
 
@@ -30,7 +30,7 @@ const theStage = () => { if (!stage) { stage = app.stage = new Stage(); app.fx =
 // ---- start ----
 async function again3(f) { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i > 1) throw e; await new Promise(r => setTimeout(r, 700 * (i + 1))); } }
 async function boot() {
-  UI.calmClass(); document.fonts?.load('40px Doodle', '画').catch(() => { }); try { R = app.R = renderer(cv, 1); } catch { UI.loading(0, '这台设备打不开 3D 画面，请换个浏览器试试。'); return; }
+  UI.calmClass(); document.fonts?.load('40px Doodle', '画').catch(() => { }); try { R = app.R = renderer(cv, 1); } catch { UI.loading(0, window.phone ? '这台设备打不开 3D 画面。如果开了“锁定模式”，请为这个 App 关掉它。' : '这台设备打不开 3D 画面，请换个浏览器试试。'); return; }
   // Phones sometimes take the graphics away in the background. The ride waits and the picture comes back by itself; a fresh start is only the last resort.
   let lost = 0; const giveUp = () => { lost = document.hidden ? setTimeout(giveUp, 3000) : (persist(), location.reload()); }; cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (ride && !busy) on.pause(); clearTimeout(lost); lost = setTimeout(giveUp, 6000); }); cv.addEventListener('webglcontextrestored', () => { clearTimeout(lost); Q?.hold(2); fit(); }); let n = 0; const all = [...LEVELS.map(l => loadImg('tiny', l.paper)), ...['sun', 'monkey'].map(k => again3(() => loadFriend(k)))]; all.forEach(p => p.then(() => UI.loading(.08 + ++n / all.length * .86), () => { })); await Promise.all(all);
   if (ARTIST && !me().name && save.players[0] === me()) me().name = ARTIST; hub = app.hub = new Hub(app); Q = new Quality(save.tier || 0, tier); if (save.paint) wearPaint(save.paint); fit(); hub.title(); hub.update(.016); draw(); UI.setFaces(portrait); by(); UI.loading(1); mode = 'title'; UI.show('title'); busy = false; requestAnimationFrame(tick); A.prime('hey', save.story ? ['title', 'mood'] : ['s1', 's2']);
@@ -55,7 +55,7 @@ on.panel = open => { if (ride) return; if (open) input.disable(); else { g = nul
 // ---- playground ----
 const music = () => { A.music('park', 0); A.setHeat(0); };
 /** Change scenes behind the crayon curtain. Nothing can be pressed until it has opened again. */
-async function curtain(c, f) { busy = true; hold(); try { await UI.wipe(c, async () => { await f(); Q.hold(); draw(); }); } catch (e) { console.error(e); if (ride) endRide(); goHub(hub.i); } busy = false; hold(); }
+async function curtain(c, f) { busy = true; hold(); try { await UI.wipe(c, async () => { await f(); Q.hold(); draw(); }); } catch (e) { console.error(e); if (ride) endRide(); goHub(hub.i); } busy = false; hold(); if (gone) away(); }
 function goHub(i) { C.stop(); hub.hands = null; UI.tray(''); UI.breath(''); hub.home(i, true); hub.refresh(); mode = 'hub'; cur = -1; idle = 0; nags = 0; UI.show('hub'); music(); A.prime(mooded() ? [] : ['mood', ...MOODS.map(m => 'md_' + m[0])], 'go', [i, i + 1, i - 1].map(j => LEVELS[j] && 'w_' + LEVELS[j].id), 'next', 'love', 'lock', 'jar', 'who'); }
 on.start = () => { if (busy || mode !== 'title') return; A.unlock(); A.applyVolumes(); music(); if (!save.story) tale(); else { const hi = A.talk(mooded() ? ['hey', 'title'] : ['hey'], .2); curtain(SOFT, () => goHub(startAt())).then(() => hello(hi)); } };
 const startAt = () => { const n = hub.next(); return n >= 0 ? n : 0; };
@@ -93,7 +93,8 @@ function rest() { if (!save.rest || played < save.rest * 60 || UI.panelOn()) ret
 on.pause = () => { if (!ride || busy || ride.paused || ride.state === 'load') return; ride.pause(); note('pause', ride.state); A.suspend(true); UI.pause(); };
 on.resume = () => { if (!ride?.paused) return; UI.closePanel(); A.suspend(false); ride.resume(); Q.hold(.6); };
 on.quit = () => { if (!ride || busy) return; const i = LEVELS.indexOf(ride.L); note('quit', ride.state); UI.closePanel(); A.suspend(false); A.hushVoice(); persist(); curtain(cols(LEVELS[i].id), () => { endRide(); goHub(i); }); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (ride && !busy) on.pause(); A.suspend(true); persist(); } else { last = performance.now(); Q?.hold(1.5); if (!ride?.paused) A.suspend(false); } });
+const away = () => { gone = true; if (ride && !busy) on.pause(); A.suspend(true); persist(); }, back = () => { gone = false; last = performance.now(); Q?.hold(1.5); if (!ride?.paused) A.suspend(false); };
+document.addEventListener('visibilitychange', () => document.hidden ? away() : back()); window.phone?.meet(away, back); // an app is also told about calls and the control centre
 addEventListener('pagehide', () => persist());
 
 // ---- studio ----

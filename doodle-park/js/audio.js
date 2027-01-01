@@ -1,10 +1,13 @@
 // All music and effects are synthesised; only the spoken words are files.
-import { save } from './save.js';
+import { save, calm } from './save.js';
 let C, master, mus, sfx, vox, air, dip, ear, lim, cap, noise, hiss; const buf = {}; const N = 22050;
 export const now = () => C ? C.currentTime : performance.now() / 1000;
 export function unlock() {
   if (!C) {
-    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; C = new A(); lim = C.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; lim.knee.value = 8; lim.attack.value = .004; lim.release.value = .16;
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    // The words are the guide for a child who cannot read: an iPhone plays them even with the switch at its side on silent, like a film. Volume keys and the switches on the page for parents still work.
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older phones */ }
+    C = new A(); setInterval(wake, 2000); lim = C.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; lim.knee.value = 8; lim.attack.value = .004; lim.release.value = .16;
     // The last stage rounds off the rare peak that slips past the limiter, so that a small loudspeaker never crackles.
     cap = C.createWaveShaper(); cap.curve = Float32Array.from({ length: 2049 }, (_, i) => { const x = i / 1024 - 1, a = Math.abs(x); return a < .75 ? x : Math.sign(x) * (.75 + .22 * Math.tanh((a - .75) / .22)); }); lim.connect(cap); cap.connect(C.destination);
     master = C.createGain(); master.connect(lim); mus = C.createGain(); sfx = C.createGain(); vox = C.createGain(); air = C.createGain(); air.connect(master); dip = C.createBiquadFilter(); dip.type = 'peaking'; dip.frequency.value = 2100; dip.Q.value = .6; mus.connect(dip); dip.connect(master); sfx.connect(master); vox.connect(master); ear = C.createAnalyser(); ear.fftSize = 512; vox.connect(ear); applyVolumes(); bake();
@@ -60,6 +63,8 @@ export const fx = {
   hush: () => { play(buf.marimba, 0, st(3), .3); play(buf.marimba, T() + .12, st(0), .28); }, chime: n => play(buf.bell, 0, st([0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19][n % 12]), .34), key: n => { play(buf.marimba, 0, st([0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19][n % 12] + 5), .8); play(buf.bell, 0, st([0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19][n % 12] + 5), .16); }, brake: () => whoosh(700, 260, .3, .3), breeze: up => whoosh(up ? 260 : 620, up ? 620 : 220, 3.2, .16),
   slide: () => sweep('sine', 1200, 240, .7, .25), up: () => sweep('sine', 260, 1200, .4, .25), boing: () => { sweep('sine', 180, 480, .1, .5); sweep('sine', 480, 220, .18, .4, .1); }, twinkle: () => { for (let i = 0; i < 6; i++) play(buf.bell, T() + i * .05, st([12, 16, 19, 24, 28, 31][i] - 7), .16); }, wood: () => play(buf.marimba, 0, st(-7), .7),
 };
+// Inside the iPhone app a star, a bump and a right answer can also be felt. It goes with the effects: off when they are off, and with less motion.
+if (window.phone) for (const [k, how] of [['star', 'soft'], ['cut', 'bump'], ['right', 'yes'], ['fanfare', 'yes']]) { const f = fx[k]; fx[k] = (...a) => { if (save.sound && save.vol.sfx > 0 && !calm()) phone.buzz(how); return f(...a); }; }
 // ---- Being there: a very soft bed of sound for each world. Noise through a filter that drifts like real wind; now and then a bird, a drop or a bubble, never while someone speaks. ----
 const BED = { wind: ['bandpass', 430, .6, .042, .5, 800], gust: ['bandpass', 640, 1, .042, .8, 1100], rain: ['bandpass', 2600, .5, .016, .2, 5200], road: ['lowpass', 220, .4, .05, .3, 600], water: ['bandpass', 820, .8, .022, .4, 1300], space: ['lowpass', 150, .7, .085, .4, 400] }; // filter, its middle, how narrow, volume, how much it drifts, nothing above
 const LAND = { park: 'wind bird', sun: 'wind bird', zebra: 'road wind', cloud: 'rain drop', dino: 'wind bird', giraffe: 'wind bird', teapot: 'water bubble', snow: 'gust ice', rocket: 'space ping', glove: 'wind road', monkey: 'wind bird' };
@@ -140,4 +145,7 @@ function tick() {
     step++; nextT += spb;
   }
 }
-export function suspend(on) { if (!C) return; if (on) C.suspend().catch(() => { }); else C.resume().catch(() => { }); }
+let held = false, clock = -1;
+export function suspend(on) { held = on; if (!C) return; if (on) C.suspend().catch(() => { }); else C.resume().catch(() => { }); }
+/** A call or an alarm stops the sound, and phones do not always start it again; some say that it runs while its clock stands still. Looked at every two seconds. */
+function wake() { if (held || document.hidden) { clock = -1; return; } const t = C.currentTime; if (C.state !== 'running') { clock = -1; C.resume().catch(() => { }); } else if (t !== clock) clock = t; else { clock = -1; C.suspend().then(() => held || C.resume()).catch(() => { }); } }
