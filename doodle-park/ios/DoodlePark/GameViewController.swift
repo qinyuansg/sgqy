@@ -119,7 +119,6 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
         Probe.note("the process of the page ended")
         #endif
         restarts += 1
-        guard restarts < 4 else { return }
-        if inFront { begin() } else { lost = true }
+        if inFront && restarts < 4 { begin() } else { lost = true }      // several times in a row: the next try is when somebody comes back to the app
     }
 }

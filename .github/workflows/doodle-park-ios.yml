@@ -34,6 +34,7 @@ jobs:
             DRY=$d TEAM=ABCDE12345 sh doodle-park/ios/testflight.sh out/store.xcarchive "$RUNNER_TEMP/dry-$d" > dry.log 2>&1 && echo "== $d: went through" || echo "== $d: stopped"
             grep -E "error:|EXPORT|rror Domain" dry.log | awk '!seen[$0]++' | cut -c1-500 | head -12
           done
+          xcrun altool --help 2>&1 | grep -iE -A2 'upload-app|upload-package|api-?key|api-?issuer|private_keys' | cut -c1-260 | head -60
       - name: The packed project, unpacked somewhere else, with a stand-in for the voices of a family
         run: |
           cd doodle-park/ios; mkdir -p family/voice; cp ../assets/voice/*.mp3 family/voice/; echo Mia > family/name.txt; python3 pack.py "$RUNNER_TEMP/pack.zip"; rm -rf family

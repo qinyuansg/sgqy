@@ -10,7 +10,8 @@ for t in json.load(open('manifest.json')):
 P
 for f in *.png *.jpg *.jpeg *.heic; do
   [ -f "$f" ] || continue
-  sips -Z 760 -s format jpeg -s formatOptions 55 "$f" --out small.jpg > /dev/null 2>&1 || continue
+  case "$f" in 0[1-5]-*) Z=1400; Q=70 ;; *) Z=760; Q=55 ;; esac          # the first visit in more detail
+  sips -Z $Z -s format jpeg -s formatOptions $Q "$f" --out small.jpg > /dev/null 2>&1 || continue
   echo "@@PICTURE ${f%.*}"; base64 -b 2000 -i small.jpg; echo "@@END"
 done
 rm -f small.jpg

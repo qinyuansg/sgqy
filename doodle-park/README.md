@@ -124,7 +124,7 @@
 
 ## 性能与测试
 
-`test/` 里是全部验收脚本，运行 `node test/all.js`（需要 Node 和 Playwright 的 Chromium，约 6 分钟）。截图和日志写在 `test/out`。`node test/voices.js 0` 会开着声音真跑一次第一次试玩（约 3 分钟），列出每句话什么时候说、有没有被打断；`node test/mix.js 1` 量人声和音乐各有多响。
+`test/` 里是全部验收脚本，运行 `node test/all.js`（需要 Node 和 Playwright 的 Chromium，约 7 分钟）。截图和日志写在 `test/out`。`node test/voices.js 0` 会开着声音真跑一次第一次试玩（约 3 分钟），列出每句话什么时候说、有没有被打断；`node test/mix.js 1` 量人声和音乐各有多响。
 
 下面是在无显卡的 Linux 容器里、用无头 Chromium 的软件渲染测出来的数字。**没有在真实手机上测过，也没有请孩子试玩过。**
 

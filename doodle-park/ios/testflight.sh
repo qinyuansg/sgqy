@@ -21,7 +21,15 @@ cat > "$OUT/options.plist" <<P
 <key>testFlightInternalTestingOnly</key>$([ -n "$EXTERNAL" ] && echo '<false/>' || echo '<true/>')
 </dict></plist>
 P
-set -- -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OUT/options.plist" -exportPath "$OUT/signed"
+set -- -exportArchive -archivePath "$ARCHIVE"
 [ -n "$DRY" ] || set -- "$@" -allowProvisioningUpdates -authenticationKeyPath "$KEY_FILE" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
-xcodebuild "$@"
+if ! xcodebuild "$@" -exportOptionsPlist "$OUT/options.plist" -exportPath "$OUT/signed"; then
+  [ -z "$DRY" ] || exit 1
+  echo "Xcode did not send it. Second way: Xcode signs it here, and altool, Apple's tool for uploads, sends it."
+  sed 's#<string>upload</string>#<string>export</string>#' "$OUT/options.plist" > "$OUT/options-file.plist"
+  xcodebuild "$@" -exportOptionsPlist "$OUT/options-file.plist" -exportPath "$OUT/file"
+  mkdir -p "$OUT/private_keys"; cp "$KEY_FILE" "$OUT/private_keys/AuthKey_$KEY_ID.p8"            # altool looks for its key in this folder
+  (cd "$OUT" && xcrun altool --upload-app -f file/*.ipa -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID") || { rm -rf "$OUT/private_keys"; exit 1; }
+  rm -rf "$OUT/private_keys"
+fi
 echo "Sent. Apple now checks the build; it then shows up in App Store Connect under TestFlight, and a mail says so."
