@@ -2,7 +2,8 @@
 # Signs an archive of the app and sends it to App Store Connect, where it turns into a TestFlight build. Needs a Mac with Xcode 26 or newer.
 #   TEAM=ABCDE12345 KEY_ID=... ISSUER_ID=... KEY_FILE=/path/AuthKey_....p8 sh ios/testflight.sh <DoodlePark.xcarchive> <new folder>
 # The key is an App Store Connect API key of the team with the role Admin. Xcode makes the certificate and the profile with it, Apple keeps them;
-# nothing has to be installed on this Mac. The app itself (its name and bundle ID) has to exist in App Store Connect before.
+# nothing has to be installed on this Mac. Only people of the team can test the build; EXTERNAL=yes allows other testers and the App Store.
+# The app itself (its name and bundle ID) has to exist in App Store Connect before.
 set -e
 ARCHIVE=$1; OUT=$2; : "${ARCHIVE:?which archive}" "${OUT:?which folder}" "${TEAM:?the team ID}" "${KEY_ID:?the key ID}" "${ISSUER_ID:?the issuer ID}" "${KEY_FILE:?the .p8 file}"
 mkdir -p "$OUT"
@@ -16,6 +17,7 @@ cat > "$OUT/options.plist" <<P
 <key>teamID</key><string>$TEAM</string>
 <key>manageAppVersionAndBuildNumber</key><false/>
 <key>uploadSymbols</key><true/>
+<key>testFlightInternalTestingOnly</key>$([ -n "$EXTERNAL" ] && echo '<false/>' || echo '<true/>')
 </dict></plist>
 P
 xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OUT/options.plist" -exportPath "$OUT/signed" \

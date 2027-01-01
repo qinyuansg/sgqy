@@ -4,7 +4,7 @@ name: Doodle Park iOS
 on:
   push:
     branches: ['claude/amazing-franklin-biz15n']
-    paths: ['doodle-park/**', '.github/workflows/doodle-park-ios.yml']
+    paths: ['doodle-park/**', '!doodle-park/**.md', '.github/workflows/doodle-park-ios.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
       matrix:
         include:
           - { what: first-visit, mac: macos-26, phone: 'iPhone 17', tests: 'testA_FirstVisit' }
-          - { what: big-phone, mac: macos-26, phone: 'iPhone 17 Pro Max', tests: 'testB_PauseHomeAndTurning testC_ParentsAndName' }
+          - { what: big-phone, mac: macos-26, phone: 'iPhone 17 Pro Max', tests: 'testB_PauseHomeAndTurning testC_ParentsAndName testF_PageTakenAway' }
           - { what: small-phone, mac: macos-26, phone: 'iPhone SE (3rd generation)', tests: 'testA_FirstVisit testD_DrawAFriend' }
           - { what: tablet, mac: macos-26, phone: 'iPad (A16)', tests: 'testB_PauseHomeAndTurning testD_DrawAFriend' }
           - { what: newest-system, mac: xcode-27, phone: 'iPhone 18 Pro Max', tests: 'testA_FirstVisit testB_PauseHomeAndTurning' }

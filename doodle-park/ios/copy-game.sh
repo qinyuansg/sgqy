@@ -24,6 +24,8 @@ if [ -s "$HERE/family/name.txt" ]; then
   printf "export const ARTIST = '%s';\n" "$(head -1 "$HERE/family/name.txt" | tr -d "'\\\\\r\n")" > "$OUT/js/artist.js"
   WHO="$WHO, with a name"
 fi
+# A zip from the internet and a folder in iCloud leave marks on the files that stop the signature.
+! command -v xattr > /dev/null || xattr -cr "$OUT" 2> /dev/null || true
 # Test builds can be looked into and can play by themselves (Probe.swift).
 [ "$CONFIGURATION" != Debug ] || cp "$HERE/probe.js" "$GAME/test/bot.js" "$OUT/"
 echo "$(find "$OUT" -type f | wc -l | tr -d ' ') files, $WHO, in $OUT"

@@ -28,9 +28,9 @@ Needed once: a membership in the [Apple Developer Program](https://developer.app
 
 ### With a Mac
 
-1. Install Xcode 26 or newer from the App Store and open `DoodlePark.xcodeproj`.
-2. Xcode > Settings > Accounts: add your Apple Account.
-3. Click the blue DoodlePark at the top left, then the target DoodlePark > Signing & Capabilities, and choose your Team. If Xcode says that the bundle identifier is taken, change its last word.
+1. Install Xcode 26 or newer from the App Store. Xcode > Settings > Accounts: add your Apple Account.
+2. Open `DoodlePark.xcodeproj`. Click the blue DoodlePark at the top left, then the target DoodlePark > Signing & Capabilities, and choose your Team. If Xcode says that the bundle identifier is taken, change its last word.
+3. Connect the iPhone by cable, choose it at the top and press ▶. The iPhone asks for Settings > Privacy & Security > Developer Mode. This registers the phone; a new account [cannot archive without one](https://developer.apple.com/forums/thread/842473).
 4. Choose "Any iOS Device (arm64)" at the top, then Product > Archive.
 5. In the window that opens: Distribute App > "TestFlight Internal Only" > Distribute. If Apple does not know the app yet, Xcode asks for its name and makes the entry.
 6. [App Store Connect](https://appstoreconnect.apple.com/apps) > the app > TestFlight > the + next to Internal Testing: make a group, switch on automatic distribution, invite yourself.

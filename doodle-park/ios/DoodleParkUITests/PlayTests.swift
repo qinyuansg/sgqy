@@ -309,6 +309,23 @@ final class PlayTests: XCTestCase {
         XCTAssertEqual(again.number("saved.pals"), 1, "the drawing is gone")
     }
 
+    // MARK: a phone with little memory
+
+    /// check.sh ends the process of the page when it reads the note below, as the system does when memory is short. By hand in Xcode this test is left out.
+    func testF_PageTakenAway() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["KILLER"] != nil, "only with check.sh")
+        _ = park(["-save", Self.veteran(#""sun":2,"zebra":1"#)])
+        tap("play")
+        let ride = until("the ride", 60) { $0.riding }
+        note("TAKE THE PAGE AWAY")
+        let again = until("the title after the page was taken away", 180) { $0.mode == "title" && $0.still && $0.button("start") != nil }
+        keep("came-back")
+        XCTAssertEqual(again.number("saved.stars.sun"), ride.number("saved.stars.sun"), "the stars are gone")
+        tap("start")
+        until("the park", 60) { $0.mode == "hub" && $0.still }
+        hear("after the page was taken away")
+    }
+
     // MARK: all ten rides, by themselves, in real time
 
     private func tour(_ rides: [Int]) {

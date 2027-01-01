@@ -6,11 +6,12 @@ HERE=$(cd "$(dirname "$0")" && pwd); WANT=$1; OUT=$2; shift 2; mkdir -p "$OUT"; 
 for t in "$@"; do ONLY="$ONLY -only-testing:DoodleParkUITests/PlayTests/$t"; done
 ID=$(sh "$HERE/simulator.sh" "$WANT") || { echo "::error::no simulator $WANT"; exit 1; }
 echo "simulator $(xcrun simctl list devices | grep "$ID" | head -1 | sed 's/^ *//'), up at $(date +%T)"
-xcodebuild test -project "$HERE/DoodlePark.xcodeproj" -scheme DoodlePark -destination "platform=iOS Simulator,id=$ID" -derivedDataPath "${DERIVED:-$OUT/build}" -resultBundlePath "$OUT/tests.xcresult" \
+TEST_RUNNER_KILLER=yes xcodebuild test -project "$HERE/DoodlePark.xcodeproj" -scheme DoodlePark -destination "platform=iOS Simulator,id=$ID" -derivedDataPath "${DERIVED:-$OUT/build}" -resultBundlePath "$OUT/tests.xcresult" \
   -collect-test-diagnostics never -test-timeouts-enabled YES -default-test-execution-time-allowance 1500 -maximum-test-execution-time-allowance 1500 $ONLY > "$OUT/log.txt" 2>&1 &
 X=$!; T=0; LOOKS=0                                                     # a test that hangs has to say so instead of using up the Mac
 while kill -0 $X 2>/dev/null; do
   sleep 5; T=$((T + 5))
+  [ -f "$OUT/taken" ] || ! grep -q "^NOTE .*TAKE THE PAGE AWAY" "$OUT/log.txt" || { pkill -9 -f com.apple.WebKit.WebContent; date +%T > "$OUT/taken"; echo "the page's process was ended"; }   # testF
   if [ $((T % 30)) = 0 ]; then                                         # does it talk to anybody, and how much memory does it take?
     P=$(pgrep -f 'DoodlePark.app/DoodlePark|com.apple.WebKit' | tr '\n' ','); APP=$(pgrep -f 'DoodlePark.app/DoodlePark')
     [ -z "$APP" ] || { LOOKS=$((LOOKS + 1)); lsof -nP -i -a -p "${P%,}" 2>/dev/null | tail -n +2 >> "$OUT/net.txt"; ps -axo rss=,comm= | awk '/WebKit.WebContent/ { a += $1 } /WebKit.GPU/ { b += $1 } /DoodlePark.app\/DoodlePark$/ { c += $1 } END { printf "%d %d %d\n", a / 1024, b / 1024, c / 1024 }' >> "$OUT/memory.txt"; }
