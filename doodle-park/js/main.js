@@ -17,7 +17,7 @@ import * as UI from './ui.js';
 import * as C from './corners.js';
 import { redraw } from './again.js';
 const { min, max, abs, floor } = Math, on = UI.on, cv = document.getElementById('c'), TEST = location.hash.startsWith('#test'), input = new Input(document.getElementById('touch')); input.seen = UI.ring;
-let R, Q, hub, stage, ride = null, mode = 'load', busy = true, W = 1, H = 1, played = 0, cur = -1, idle = 0, nags = 0, jar0 = 0, again = null, asked = false, told = false, gone = false;
+let R, Q, hub, stage, ride = null, mode = 'load', busy = true, W = 1, H = 1, played = 0, cur = -1, idle = 0, nags = 0, jar0 = 0, again = null, asked = false, told = false, gone = false, urged = false;
 const hex = n => '#' + n.toString(16).padStart(6, '0'), SOFT = ['#9fdcf6', '#ffd23f', '#ffb3c4', '#a6dc7c'], cols = id => { const T = THEME[id]; return [hex(T.sky[1]), hex(T.land[0]), hex(T.side), '#ffd23f']; };
 const app = { UI, input, calm, save, persist, W, H, quick: false };
 
@@ -65,7 +65,8 @@ const music = () => { A.music('park', 0); A.setHeat(0); };
 /** Change scenes behind the crayon curtain. Nothing can be pressed until it has opened again. */
 async function curtain(c, f) { busy = true; hold(); try { await UI.wipe(c, async () => { await f(); Q.hold(); draw(); }); } catch (e) { (R.getContext().isContextLost() ? console.log : console.error)(e); if (ride) endRide(); goHub(hub.i); } busy = false; hold(); if (gone) away(); }
 function goHub(i) { C.stop(); hub.hands = null; UI.tray(''); UI.breath(''); hub.home(i, true); hub.refresh(); mode = 'hub'; cur = -1; idle = 0; nags = 0; UI.show('hub'); music(); A.prime(mooded() ? [] : ['mood', ...MOODS.map(m => 'md_' + m[0])], 'go', [i, i + 1, i - 1].map(j => LEVELS[j] && 'w_' + LEVELS[j].id), 'next', 'love', 'lock', 'jar', 'who'); }
-on.start = () => { if (busy || mode !== 'title') return; A.unlock(); A.applyVolumes(); music(); if (!save.story) tale(); else { const hi = A.talk(mooded() ? ['hey', 'title'] : ['hey'], .2); curtain(SOFT, () => goHub(startAt())).then(() => hello(hi)); } };
+/** When this browser still keeps the sound back, the hand shows a short tap once more. After that the game begins in any case. */
+on.start = async () => { if (busy || mode !== 'title') return; A.unlock(); if (await A.needsTap() && !urged) { urged = true; UI.handOn('start'); return; } if (busy || mode !== 'title') return; A.applyVolumes(); music(); if (!save.story) tale(); else { const hi = A.talk(mooded() ? ['hey', 'title'] : ['hey'], .2); curtain(SOFT, () => goHub(startAt())).then(() => hello(hi)); } };
 const startAt = () => { const n = hub.next(); return n >= 0 ? n : 0; };
 // Four pictures. The storyteller speaks, and the monkey answers with his own voice. The words on the page are the words that are spoken.
 const TALE = [[['hey', `嘿，${ARTIST || '小画家'}！`], ['s1', '嘘，你听！画本里，住着十个好朋友。']], [['s2', '可是呀，小猴子拿走了魔法蜡笔，画得到处都是！'], ['s2m', '嘿嘿，真好玩！']], [['s3m', '我也想，跟大家一起玩。'], ['s3', '原来呀，他只是不知道怎么说。']], [['s4', '走，我们坐上小车，去告诉他：一起玩吧！']]];
@@ -99,7 +100,7 @@ function leave(a, cut) { const go = () => { const n = hub.next(); C.stop(); hub.
 /** Time to look out of the window. Only a grown-up starts the next round. */
 function rest() { if (!save.rest || played < save.rest * 60 || UI.panelOn()) return false; A.music(null); UI.rest(() => { played = 0; music(); }); return true; }
 on.pause = () => { if (!ride || busy || ride.paused || ride.state === 'load') return; ride.pause(); note('pause', ride.state); A.suspend(true); UI.pause(); };
-on.resume = () => { if (!ride?.paused) return; UI.closePanel(); A.suspend(false); ride.resume(); Q.hold(.6); };
+on.resume = () => { if (!ride?.paused) return; UI.closePanel(); A.suspend(false); ride.resume(); Q.hold(.6); if (!A.speaking()) UI.askAgain(); }; // after a break nobody knows the question any more
 on.quit = () => { if (!ride || busy) return; const i = LEVELS.indexOf(ride.L); note('quit', ride.state); UI.closePanel(); A.suspend(false); A.hushVoice(); persist(); curtain(cols(LEVELS[i].id), () => { endRide(); goHub(i); }); };
 const away = () => { gone = true; if (ride && !busy) on.pause(); A.suspend(true); persist(); }, back = () => { gone = false; last = performance.now(); Q?.hold(1.5); if (!ride?.paused) A.suspend(false); };
 document.addEventListener('visibilitychange', () => document.hidden ? away() : back()); window.phone?.meet(away, back); // an app is also told about calls and the control centre

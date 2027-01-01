@@ -36,7 +36,7 @@ enum Probe {
         guard on else { return }
         if list.contains("-strict") { configuration.mediaTypesRequiringUserActionForPlayback = .all }
         let text = ["probe", "bot"].compactMap { Bundle.main.url(forResource: $0, withExtension: "js", subdirectory: "www") }.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
-        configuration.userContentController.addUserScript(WKUserScript(source: text + "\nwindow.rides = [\(value("-play") ?? "")];", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        configuration.userContentController.addUserScript(WKUserScript(source: text + "\nwindow.rides = [\(value("-play") ?? "")]; window.strict = \(list.contains("-strict"));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
     /// The answer of the page becomes the name of a label that nobody sees and no finger touches.

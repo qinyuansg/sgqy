@@ -12,8 +12,14 @@ export function unlock() {
     cap = C.createWaveShaper(); cap.curve = Float32Array.from({ length: 2049 }, (_, i) => { const x = i / 1024 - 1, a = Math.abs(x); return a < .75 ? x : Math.sign(x) * (.75 + .22 * Math.tanh((a - .75) / .22)); }); lim.connect(cap); cap.connect(C.destination);
     master = C.createGain(); master.connect(lim); mus = C.createGain(); sfx = C.createGain(); vox = C.createGain(); air = C.createGain(); air.connect(master); dip = C.createBiquadFilter(); dip.type = 'peaking'; dip.frequency.value = 2100; dip.Q.value = .6; mus.connect(dip); dip.connect(master); sfx.connect(master); vox.connect(master); ear = C.createAnalyser(); ear.fftSize = 512; vox.connect(ear); applyVolumes(); bake();
   }
-  if (C.state !== 'running') C.resume().catch(() => { });
+  if (C.state !== 'running' && !held) { if (!shy()) asked = performance.now(); C.resume().catch(() => { }); }        // a break stays silent, whatever is pressed meanwhile
 }
+// Sound begins a moment after it was asked for. Words wait for that moment; of the effects only the first three do, or they would all go off at once later.
+let asked = -1e4, queue = 0; const nearly = () => C && C.state !== 'running' && !held && wanted() && performance.now() - asked < 700, blink = () => new Promise(r => setTimeout(r, 15)), room = () => !!C && (C.state === 'running' ? (queue = 0, true) : queue++ < 3);
+// Safari lets sound begin only after a short, quiet tap; a long or a sliding press is none. The app needs no tap.
+const shy = () => C.state !== 'running' && !window.phone?.loud && navigator.userActivation?.hasBeenActive === false;
+/** True when the press that has just ended began everything but the sound. */
+export async function needsTap() { const end = performance.now() + 300, q = () => !!C && save.sound && shy(); while (q() && performance.now() < end) await blink(); return q(); }
 // Three separate volumes, 0 (off) to 3, plus one switch for everything.
 const MUS = [0, .13, .24, .36], SFX = [0, .2, .38, .58], VOX = [0, .55, .85, 1.2]; const mv = () => MUS[save.vol.music] ?? .24, sv = () => SFX[save.vol.sfx] ?? .38, av = () => [0, .6, 1, 1.5][save.vol.sfx] ?? 1;
 export function applyVolumes() { if (!C) return; master.gain.value = save.sound ? 1 : 0; back(0); vox.gain.value = VOX[save.vol.voice] ?? .85; }
@@ -41,10 +47,10 @@ function bake() {
   buf.shake = tone(.09, t => (Math.random() * 2 - 1) * e(-Math.abs(t - .03) * 70) * .35);
   [noise, hiss] = [1.5, 5].map(l => mk(l, (d, n) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }));
 }
-function play(b, at, rate = 1, vol = 1, out = sfx, pan = 0) { if (!C || !b) return; const s = C.createBufferSource(), g = C.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); if (pan && C.createStereoPanner) { const p = C.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(out); } else g.connect(out); s.out = g; s.start(Math.max(C.currentTime, at || 0)); return s; }
+function play(b, at, rate = 1, vol = 1, out = sfx, pan = 0) { if (!C || !b || (out !== vox && !room())) return; const s = C.createBufferSource(), g = C.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); if (pan && C.createStereoPanner) { const p = C.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(out); } else g.connect(out); s.out = g; s.start(Math.max(C.currentTime, at || 0)); return s; }
 const st = n => 2 ** (n / 12);
-function sweep(type, f0, f1, len, vol, at = 0, q) { if (!C) return; const t = C.currentTime + at, o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + len); let n = o; if (q) { const f = C.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = q; f.Q.value = 3; o.connect(f); n = f; } n.connect(g); g.connect(sfx); o.start(t); o.stop(t + len + .02); }
-function whoosh(f0, f1, len, vol, pan = 0, at = 0) { if (!C) return; const t = C.currentTime + at, s = C.createBufferSource(), f = C.createBiquadFilter(), g = C.createGain(); s.buffer = noise; f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(vol, t + len * .6); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(f); f.connect(g); if (C.createStereoPanner) { const p = C.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(sfx); } else g.connect(sfx); s.start(t, Math.random()); s.stop(t + len + .05); }
+function sweep(type, f0, f1, len, vol, at = 0, q) { if (!room()) return; const t = C.currentTime + at, o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + len); let n = o; if (q) { const f = C.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = q; f.Q.value = 3; o.connect(f); n = f; } n.connect(g); g.connect(sfx); o.start(t); o.stop(t + len + .02); }
+function whoosh(f0, f1, len, vol, pan = 0, at = 0) { if (!room()) return; const t = C.currentTime + at, s = C.createBufferSource(), f = C.createBiquadFilter(), g = C.createGain(); s.buffer = noise; f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(vol, t + len * .6); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(f); f.connect(g); if (C.createStereoPanner) { const p = C.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(sfx); } else g.connect(sfx); s.start(t, Math.random()); s.stop(t + len + .05); }
 const T = () => C ? C.currentTime : 0;
 export const fx = {
   tap: () => play(buf.marimba, 0, st(12), .5), pop: () => { sweep('sine', 300, 900, .09, .5); }, big: () => { play(buf.kick, 0, 1.2, .9); sweep('sine', 200, 700, .16, .4); },
@@ -111,12 +117,12 @@ export const speaking = () => now() < until;
 export const length = (...ks) => audible() ? ks.reduce((s, k) => s + .1 + Math.max(len[k] || 0, len[k + '_2'] || 0), 0) : 0;
 export function hushVoice() { token++; quiet(); if (C) back(.2, C.currentTime); }
 // pri 2 interrupts, 1 waits politely, 0 is skipped when someone is talking. Resolves to the seconds until the words end.
-export async function say(k, pri = 1, vol = 1) { if (Array.isArray(k)) k = k[Math.random() * k.length | 0]; if (!audible()) return 0; if (pri === 0 && speaking()) return 0; if (pri === 2) token++; const my = token, b = await clip(k); if (!b || my !== token) return 0; if (pri === 0 && speaking()) return 0; let at = C.currentTime; if (pri === 1 && until > at) at = Math.min(until + .08, at + 2.5); if (pri === 2) quiet(); cue(k, b, at, vol); return b.duration + at - C.currentTime; }
+export async function say(k, pri = 1, vol = 1) { if (Array.isArray(k)) k = k[Math.random() * k.length | 0]; while (nearly()) await blink(); if (!audible()) return 0; if (pri === 0 && speaking()) return 0; if (pri === 2) token++; const my = token, b = await clip(k); if (!b || my !== token) return 0; if (pri === 0 && speaking()) return 0; let at = C.currentTime; if (pri === 1 && until > at) at = Math.min(until + .08, at + 2.5); if (pri === 2) quiet(); cue(k, b, at, vol); return b.duration + at - C.currentTime; }
 let token = 0; const naps = [], nap = s => new Promise(r => naps.push({ t: s, r }));
 /** The game's own clock drives every wait between words, so a pause holds the story too. Call once per frame. */
 export function advance(dt) { for (let i = naps.length - 1; i >= 0; i--) if ((naps[i].t -= dt) <= 0) naps.splice(i, 1)[0].r(); }
 /** Several clips one after another. A newer talk() or say(…, 2) replaces it. Without sound it still takes `still` seconds per clip, so pictures keep their pace. */
-export async function talk(keys, still = 1.1) { const my = ++token; quiet(); for (const k of keys) { if (my !== token) return false; if (typeof k === 'number') { await nap(k); continue; } let d = 0; if (audible()) { const b = await clip(k); if (my !== token) return false; if (b) { cue(k, b, C.currentTime); d = b.duration; } } if (d) { while (my === token && C.currentTime < until + .1) await nap(.01); } else await nap(still); } return my === token; }
+export async function talk(keys, still = 1.1) { const my = ++token; quiet(); while (nearly()) await blink(); for (const k of keys) { if (my !== token) return false; if (typeof k === 'number') { await nap(k); continue; } let d = 0; if (audible()) { const b = await clip(k); if (my !== token) return false; if (b) { cue(k, b, C.currentTime); d = b.duration; } } if (d) { while (my === token && C.currentTime < until + .1) await nap(.01); } else await nap(still); } return my === token; }
 // ---- Music: a tiny toy band. Notes are scale degrees; layers join as the run heats up. ----
 const MAJ = [0, 2, 4, 5, 7, 9, 11], deg = (d, k) => k + MAJ[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
 const SONG = {
@@ -146,6 +152,6 @@ function tick() {
   }
 }
 let held = false, clock = -1;
-export function suspend(on) { held = on; if (!C) return; if (on) C.suspend().catch(() => { }); else C.resume().catch(() => { }); }
+export function suspend(on) { held = on; if (!C) return; if (on) C.suspend().catch(() => { }); else { asked = performance.now(); C.resume().catch(() => { }); } }
 /** A call or an alarm stops the sound, and phones do not always start it again; some say that it runs while its clock stands still. Looked at every two seconds. */
 function wake() { if (held || document.hidden) { clock = -1; return; } const t = C.currentTime; if (C.state !== 'running') { clock = -1; C.resume().catch(() => { }); } else if (t !== clock) clock = t; else { clock = -1; C.suspend().then(() => held || C.resume()).catch(() => { }); } }

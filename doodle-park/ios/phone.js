@@ -5,6 +5,7 @@
   let away = () => { }, back = () => { }, gone = false, touched = 0;
   window.phone = {
     saved: window.saved ?? null,                                   // the stored progress as text, null on the very first day
+    loud: true,                                                    // sound may begin by itself; a browser waits for a tap
     keep: text => tell('keep', { text }),
     buzz: how => tell('buzz', { how }),                            // soft · bump · yes
     meet(a, b) { away = a; back = b; tell('ready'); if (gone) away(); },

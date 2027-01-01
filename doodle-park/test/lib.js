@@ -21,6 +21,18 @@ exports.WATCH = () => {
   const alive = () => { gc(); return all.map(r => r.deref()).filter(c => c && c.id !== 'wipe' && c.width > 1); }, name = c => `${c.from} ${c.width}x${c.height}${document.contains(c) ? ' on the page' : ''}`;
   window.note2d = async () => { await new Promise(r => setTimeout(r, 30)); window.was = alive().map(c => ({ c, px: px(c) })).filter(q => full(q.px)); return was.length; };
   window.empty2d = () => { for (const c of alive()) get.call(c, '2d').putImageData(new ImageData(c.width, c.height), 0, 0); return was.filter(q => full(px(q.c))).length; };
-  /** What had something on it before and is still in use: how many are empty now, or look different? */
-  window.look2d = async () => { const W = was.map(q => ({ r: new WeakRef(q.c), px: q.px })); window.was = null; await new Promise(r => setTimeout(r, 60)); gc(); const A = W.map(q => ({ c: q.r.deref(), px: q.px })).filter(q => q.c), E = A.filter(q => !full(px(q.c))), D = A.filter(q => full(px(q.c)) && mean(px(q.c), q.px) > 2.5); return { n: A.length, empty: E.map(q => name(q.c)), other: D.map(q => name(q.c) + ' ' + mean(px(q.c), q.px).toFixed(1)) }; };
+  /** What had something on it before and is still in use: how many are empty now, or look different? A picture that was replaced is thrown away, and on a busy machine the collector needs a moment to find it; one that is in use never goes. */
+  window.look2d = async () => {
+    const W = was.map(q => ({ r: new WeakRef(q.c), px: q.px })); window.was = null; let s;
+    const see = () => { const A = W.map(q => ({ c: q.r.deref(), px: q.px })).filter(q => q.c); return { n: A.length, empty: A.filter(q => !full(px(q.c))).map(q => name(q.c)), other: A.filter(q => full(px(q.c)) && mean(px(q.c), q.px) > 2.5).map(q => name(q.c) + ' ' + mean(px(q.c), q.px).toFixed(1)) }; };
+    for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, i ? 250 : 60)); gc(); await new Promise(r => setTimeout(r)); s = { ...see(), looks: i + 1 }; if (!s.empty.length && !s.other.length) break; } return s;
+  };
+};
+/** In the page before everything else: notes every sentence that is started (HEARD: its file, the state of the sound, the time in the ride) and every effect that has to wait because the sound is off (BURST). */
+exports.EARS = () => {
+  const tag = new WeakMap(), H = window.HEARD = [], B = window.BURST = [], ab = Response.prototype.arrayBuffer, P = BaseAudioContext.prototype, dec = P.decodeAudioData, cut = ArrayBuffer.prototype.slice, Q = AudioScheduledSourceNode.prototype, o = Q.start, S = AudioBufferSourceNode.prototype, st = S.start;
+  Response.prototype.arrayBuffer = async function () { const a = await ab.call(this), m = /voice\/(\w+)\.mp3/.exec(this.url); if (m) tag.set(a, m[1]); return a; }; ArrayBuffer.prototype.slice = function (...a) { const r = cut.apply(this, a), k = tag.get(this); if (k) tag.set(r, k); return r; };
+  P.decodeAudioData = function (a, y, n) { const k = tag.get(a); return dec.call(this, a, b => { if (k) tag.set(b, k); y?.(b); }, n); };
+  S.start = function (...a) { const k = tag.get(this.buffer); window.CTX = this.context; if (k) H.push([k, this.context.state, window.game?.ride?.t ?? -1]); else if (this.context.state !== 'running' && !this.loop) B.push(1); return st.apply(this, a); };
+  Q.start = function (...a) { if (this.context.state !== 'running' && !(this.frequency?.value < 5)) B.push(1); /* slower ones only let the wind swell */ return o.apply(this, a); };
 };

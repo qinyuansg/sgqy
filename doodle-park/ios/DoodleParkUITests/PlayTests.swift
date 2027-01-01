@@ -17,7 +17,8 @@ final class PlayTests: XCTestCase {
         var still: Bool { !yes("busy") }
         var riding: Bool { at("ride.state") != nil && still }
         var next: CGPoint? { let p = list("ride.next"); return p.count == 2 ? CGPoint(x: p[0], y: p[1]) : nil }
-        var errors: [String] { at("errors") as? [String] ?? [] }
+        func words(_ path: String) -> [String] { at(path) as? [String] ?? [] }
+        var errors: [String] { words("errors") }
         struct Button { let name: String, key: String, frame: CGRect }
         var buttons: [Button] {
             (all["buttons"] as? [[String: Any]] ?? []).map { b in
@@ -123,6 +124,14 @@ final class PlayTests: XCTestCase {
         note("\(what): a voice is heard after \(Int(Date().timeIntervalSince(from))) s, \(now.line("sound"))")
     }
 
+    /// The very first words of every visit, with the name of the little painter. They are easily lost, because sound begins a moment after the touch.
+    private func greeted(_ what: String) {
+        hear(what)
+        let heard = look().words("sound.heard")
+        note("\(what), sentences so far: \(heard.joined(separator: " "))")
+        XCTAssertEqual(heard.first, "hey", "the greeting was not heard")
+    }
+
     /// How many colours the screen really shows, on a coarse grid. Buttons alone make a few dozen, the game more than a hundred.
     private func colours() -> Int {
         guard let image = XCUIScreen.main.screenshot().image.cgImage else { return 0 }
@@ -207,9 +216,11 @@ final class PlayTests: XCTestCase {
             if Date().timeIntervalSince(from) > 90 { keep("failed"); XCTFail("the story did not end. \(now.short)"); return }
             usleep(150_000)
         }
-        let said = look().at("said") as? [String] ?? []
+        let said = look().words("said"), heard = look().words("sound.heard")
         note("the story had \(said.count) sentences: \(said.joined(separator: " / "))")
         XCTAssertEqual(said.count, 7, "sentences of the story are missing")
+        note("heard by then: \(heard.joined(separator: " "))")
+        XCTAssertEqual(["hey", "s1", "s2", "s2m", "s3m", "s3", "s4"].filter { !heard.contains($0) }, [], "sentences of the story were not heard")
         let hub = until("the park") { $0.button("play") != nil }
         sleep(2)
         keep("03-park")
@@ -236,6 +247,7 @@ final class PlayTests: XCTestCase {
         let back = until("the park without the story", 30) { ($0.mode == "hub" && $0.still) || $0.mode == "tale" }
         XCTAssertEqual(back.mode, "hub", "the story came a second time")
         note("closed and opened again: the progress is there, \(back.line("saved"))")
+        greeted("coming back")
     }
 
     // MARK: pause, home, turning the phone, edges
@@ -387,13 +399,13 @@ final class PlayTests: XCTestCase {
 
     /// A small child presses long, and the finger slides while it presses. A browser does not call that a click; here every button has to count it, and once only.
     func testH_SmallHands() {
-        start(["-strict", "-save", Self.veteran(#""sun":3,"zebra":3,"cloud":3"#)])
+        let three = Self.veteran(#""sun":3,"zebra":3,"cloud":3"#)
+        start(["-save", three])
         until("the title", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
         sleep(1)
         note("before the first touch: \(look().line("sound"))")
         press("start", 2.2) { $0.mode == "hub" && $0.still }
-        let heard = until("sound after one long press") { $0.text("sound.state") == "running" }
-        note("sound waits for a touch here, as in a browser; after one long press: \(heard.line("sound"))")
+        greeted("after one long press")
         sleep(1)
         let here = look().number("at")
         press("prev", 1.6) { $0.number("at") == here - 1 }
@@ -404,6 +416,20 @@ final class PlayTests: XCTestCase {
         press("play", 1.2, slide: 14) { $0.riding }
         press("pause", 1.5) { $0.yes("ride.paused") }
         press("resume", 0.3, slide: -14) { $0.riding && !$0.yes("ride.paused") }
+        app.terminate()
+
+        // A browser is stricter than the app: only a short tap lets sound begin there. After a long press the page shows one, and then begins with its voice.
+        start(["-strict", "-save", three])
+        until("the title, as strict as a browser", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
+        sleep(1)
+        tap("start", hold: 2.2)
+        let asks = until("an answer to a long press", 20) { $0.yes("hand") || $0.mode != "title" }
+        note("as strict as a browser, after one long press: \(asks.mode), the hand points: \(asks.yes("hand")), \(asks.line("sound"))")
+        keep("a-browser-wants-a-short-tap")
+        XCTAssertEqual(asks.mode, "title", "the game began without its voice")
+        tap("start")
+        until("the park, as strict as a browser", 60) { $0.mode == "hub" && $0.still }
+        greeted("after the short tap")
     }
 
     private func press(_ name: String, _ hold: Double, slide: Double = 0, _ done: (Look) -> Bool) {

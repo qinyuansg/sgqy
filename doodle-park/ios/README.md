@@ -29,7 +29,7 @@ Needed once: a membership in the [Apple Developer Program](https://developer.app
 
 ### With a Mac
 
-1. Install Xcode 26 or newer from the App Store. Xcode > Settings > Accounts: add your Apple Account.
+1. Install Xcode 26 or newer from the App Store, with its iOS component (Xcode asks at the first start; later: Xcode > Settings > Components > Get). Xcode > Settings > Accounts: add your Apple Account.
 2. Open `DoodlePark.xcodeproj`. Click the blue DoodlePark at the top left, then the target DoodlePark > Signing & Capabilities, and choose your Team. If Xcode says that the bundle identifier is taken, change its last word.
 3. Connect the iPhone by cable, choose it at the top and press ▶. The iPhone asks for Settings > Privacy & Security > Developer Mode. This registers the phone; a new account [cannot archive without one](https://developer.apple.com/forums/thread/842473).
 4. Choose "Any iOS Device (arm64)" at the top, then Product > Archive.
