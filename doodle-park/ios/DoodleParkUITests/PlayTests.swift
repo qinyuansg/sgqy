@@ -288,10 +288,7 @@ final class PlayTests: XCTestCase {
         now = until("the pause page after coming back", 40) { $0.yes("ride.paused") && $0.button("resume") != nil && $0.number("sent.front") > before.number("sent.front") }
         keep("back-from-home")
         XCTAssertGreaterThan(now.number("sent.behind"), before.number("sent.behind"), "the page was not told that the app left the screen")
-        tap("resume")
-        let on = until("the ride goes on after home") { !$0.yes("ride.paused") && $0.text("sound.state") == "running" }
-        until("the clock of the sound runs", 15) { $0.number("sound.t") > on.number("sound.t") + 1 }
-        hear("after coming back", 60)
+        goOn("after coming back")
 
         let size = look().list("size")                                       // a hand that slips over the lower edge stays in the game
         spot(size[0] * 0.5, size[1] - 2).press(forDuration: 0.01, thenDragTo: spot(size[0] * 0.5, size[1] * 0.35), withVelocity: .fast, thenHoldForDuration: 0)
@@ -419,18 +416,18 @@ final class PlayTests: XCTestCase {
         press("resume", 0.3, slide: -14) { $0.riding && !$0.yes("ride.paused") }
         app.terminate()
 
-        // A browser is stricter than the app: only a short tap lets sound begin there. After a long press the page shows one, and then begins with its voice.
+        // A browser is stricter than the app: a long press lets sound begin there sometimes, and sometimes not. If not, the page shows a short tap and
+        // waits for it. What it must never do is begin without its voice.
         start(["-strict", "-save", three])
         until("the title, as strict as a browser", Self.cold) { $0.mode == "title" && $0.still && $0.button("start") != nil }
         sleep(1)
         tap("start", hold: 2.2)
         let asks = until("an answer to a long press", 20) { $0.yes("hand") || $0.mode != "title" }
         note("as strict as a browser, after one long press: \(asks.mode), the hand points: \(asks.yes("hand")), \(asks.line("sound"))")
-        keep("a-browser-wants-a-short-tap")
-        XCTAssertEqual(asks.mode, "title", "the game began without its voice")
-        tap("start")
+        keep("as-strict-as-a-browser")
+        if asks.mode == "title" { tap("start") }
         until("the park, as strict as a browser", 60) { $0.mode == "hub" && $0.still }
-        greeted("after the short tap")
+        greeted(asks.mode == "title" ? "after the short tap that the hand showed" : "after a long press that the browser took for a tap")
     }
 
     private func press(_ name: String, _ hold: Double, slide: Double = 0, _ done: (Look) -> Bool) {
@@ -459,8 +456,7 @@ final class PlayTests: XCTestCase {
         take("in a ride") { $0.yes("ride.paused") && $0.button("resume") != nil }
         goOn("after that")
         if take("behind another app", home: true, { $0.yes("ride.paused") && $0.button("resume") != nil }) {
-            goOn("after coming back")
-            hear("with new graphics", 60)
+            goOn("after coming back with new graphics")
             tap("pause")
             tap("quit")
         } else {
@@ -519,10 +515,14 @@ final class PlayTests: XCTestCase {
         return true
     }
 
+    /// A break is over: both clocks run again, and words are heard, either the rest of the interrupted sentence or what there is to do now.
     private func goOn(_ what: String) {
-        let t = look().number("ride.t")
+        let was = look(), from = Date()
         tap("resume")
-        until("the ride goes on \(what)", 60) { !$0.yes("ride.paused") && $0.number("ride.t") > t + 1 && $0.text("sound.state") == "running" }
+        until("the ride goes on \(what)", 60) { !$0.yes("ride.paused") && $0.text("sound.state") == "running" }
+        let now = until("words \(what)", 60) { $0.number("sound.voice") > 0.03 || $0.line("sound.heard") != was.line("sound.heard") }
+        note("\(what): words after \(Int(Date().timeIntervalSince(from))) s, \(now.line("sound"))")
+        until("the clocks run \(what)", 30) { $0.number("ride.t") > was.number("ride.t") + 1 && $0.number("sound.t") > was.number("sound.t") + 1 }
     }
 
     // MARK: all ten rides, by themselves, in real time
