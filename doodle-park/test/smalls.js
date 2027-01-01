@@ -1,19 +1,9 @@
 // A phone that takes the graphics away empties every small canvas as well: faces, road signs, the painted monkey, a half-finished drawing.
 // The 3D picture comes back by itself, and these have to be drawn again. node smalls.js [folder for pictures]
 const { chromium } = require('playwright'), L = require('./lib.js'); let bad = 0; const T = (ok, s, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', s, more); };
-/** In the page before everything else: every canvas that is drawn on is known, but not kept alive. */
-const WATCH = () => {
-  const all = [], get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { const g = get.call(this, t, ...a); if (t === '2d' && g && !this.known) { this.known = all.push(new WeakRef(this)); this.from = new Error().stack.split('\n').slice(2, 4).map(l => l.match(/js\/(\w+)\.js/)?.[1]).filter(Boolean)[0] || '?'; } return g; };
-  const px = c => get.call(c, '2d').getImageData(0, 0, c.width, c.height).data, mean = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); return d / a.length; }, full = d => d.some((v, i) => i % 4 === 3 && v > 8);
-  const alive = () => { gc(); return all.map(r => r.deref()).filter(c => c && c.id !== 'wipe' && c.width > 1); }, name = c => `${c.from} ${c.width}x${c.height}${document.contains(c) ? ' on the page' : ''}`;
-  window.note2d = async () => { await new Promise(r => setTimeout(r, 30)); window.was = alive().map(c => ({ c, px: px(c) })).filter(q => full(q.px)); return was.length; };
-  window.empty2d = () => { for (const c of alive()) get.call(c, '2d').putImageData(new ImageData(c.width, c.height), 0, 0); return was.filter(q => full(px(q.c))).length; };
-  /** What had something on it before and is still in use: how many are empty now, or look different? */
-  window.look2d = async () => { const W = was.map(q => ({ r: new WeakRef(q.c), px: q.px })); window.was = null; await new Promise(r => setTimeout(r, 60)); gc(); const A = W.map(q => ({ c: q.r.deref(), px: q.px })).filter(q => q.c), E = A.filter(q => !full(px(q.c))), D = A.filter(q => full(px(q.c)) && mean(px(q.c), q.px) > 2.5); return { n: A.length, empty: E.map(q => name(q.c)), other: D.map(q => name(q.c) + ' ' + mean(px(q.c), q.px).toFixed(1)) }; };
-};
 (async () => {
   const b = await chromium.launch({ args: [...L.ARGS, '--js-flags=--expose-gc'] }), out = process.argv[2] || 'out', { p, errs, said } = await (async () => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }), p = await c.newPage(), errs = [], said = {}; p.on('pageerror', e => errs.push('PAGEERROR ' + e.message + ' ' + (e.stack || '').slice(0, 500))); p.on('console', m => { const t = m.text(); if (m.type() !== 'error' && m.type() !== 'warning' || /GPU stall|GL Driver|willReadFrequently/.test(t)) return; const k = t.match(/WebGL: (.*)/)?.[1].slice(0, 90); if (k) said[k] = (said[k] || 0) + 1; else errs.push(m.type() + ': ' + t.slice(0, 300)); }); return { p, errs, said }; })();
-  await p.addInitScript(WATCH); const base = await L.serve();
+  await p.addInitScript(L.WATCH); const base = await L.serve();
   // Two drawn friends and a painted monkey, as a child would have left them.
   await p.goto(base + 'test/blank.html'); const art = await p.evaluate(() => { const A = []; for (const [f, s] of [['#f2453d', 60], ['#3d9bf0', 90]]) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = f; g.beginPath(); g.arc(128, 128, s, 0, 7); g.fill(); g.fillStyle = '#ffd23f'; g.fillRect(100, 150, 60, 14); A.push(c.toDataURL()); } const c = document.createElement('canvas'); c.width = 500; c.height = 396; const g = c.getContext('2d'); g.fillStyle = '#4fc06a'; g.beginPath(); g.arc(150, 190, 40, 0, 7); g.arc(350, 190, 40, 0, 7); g.fill(); A.push(c.toDataURL()); return A; });
   await p.evaluate(s => localStorage.setItem('doodle-park-v1', s), JSON.stringify(L.save({ stars: { sun: 2, zebra: 2, cloud: 1 }, s: { moods: [], tier: 0, paint: art[2], pals: art.slice(0, 2).map(png => ({ png, t: 1 })) } })));
