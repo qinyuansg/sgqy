@@ -28,6 +28,12 @@ jobs:
         run: |
           mkdir -p out; xcodebuild archive -project doodle-park/ios/DoodlePark.xcodeproj -scheme DoodlePark -destination 'generic/platform=iOS' -archivePath out/store.xcarchive CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" > store.log 2>&1 || { grep -E "error:" store.log | sort -u | head -20; tail -30 store.log; exit 1; }
           sh doodle-park/ios/inspect.sh out/store.xcarchive store.log
+      - name: The way to TestFlight, rehearsed without an account
+        run: |
+          for d in export upload; do
+            DRY=$d TEAM=ABCDE12345 sh doodle-park/ios/testflight.sh out/store.xcarchive "$RUNNER_TEMP/dry-$d" > dry.log 2>&1 && echo "== $d: went through" || echo "== $d: stopped"
+            grep -E "error:|EXPORT|rror Domain" dry.log | awk '!seen[$0]++' | cut -c1-500 | head -12
+          done
       - name: The packed project, unpacked somewhere else, with a stand-in for the voices of a family
         run: |
           cd doodle-park/ios; mkdir -p family/voice; cp ../assets/voice/*.mp3 family/voice/; echo Mia > family/name.txt; python3 pack.py "$RUNNER_TEMP/pack.zip"; rm -rf family
