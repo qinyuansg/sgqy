@@ -2,7 +2,7 @@ import XCTest
 
 /// Plays the installed app with real touches: in Xcode with Product > Test (Command-U), or with check.sh.
 /// The test build says what is on the screen and where a finger would go next (probe.js). Nothing is called inside the game:
-/// whatever happens in the tests is what a finger can do. Only the tour E plays all ten rides by itself, in real time and with sound.
+/// whatever happens in the tests is what a finger can do. The tours E play all ten rides, in real time and with sound.
 final class PlayTests: XCTestCase {
     private let app = XCUIApplication()
 
@@ -177,12 +177,19 @@ final class PlayTests: XCTestCase {
         return until("the park", 60) { $0.mode == "hub" && $0.still }
     }
 
+    private var silent = 0, loudest = 0.0          // of the ride that is played: looks at a silence of more than 4 s, and the loudest word
+
     /// Plays the ride that is on the screen to its end, as a careful child would: where the game asks for a finger, a finger goes. Taps and swipes take turns.
     private func play(_ seconds: Double, pictures: String) -> Look {
         let end = Date().addingTimeInterval(seconds)
-        var last = "", turn = 0, now = look()
+        var last = "", turn = 0, now = look(), road = false
+        silent = 0
+        loudest = 0
         while now.mode != "res" {
             if Date() > end { keep("failed"); XCTFail("the ride did not end in \(Int(seconds)) s. \(now.short)"); return now }
+            loudest = max(loudest, now.number("sound.voice"))
+            if now.number("sound.quiet") > 4 { silent += 1 }
+            if !road, now.text("ride.state") == "ride", now.number("ride.stars") > 5 { road = true; keep("\(pictures)-road") }
             let state = now.text("ride.state")
             if state != last, !state.isEmpty { last = state; note("\(pictures): \(state) at \(now.line("ride.t")) s, \(now.line("ride.stars")) stars, \(now.line("ride.hits")) bumps"); usleep(700_000); keep("\(pictures)-\(state)"); now = look() }
             if let p = now.next {
@@ -525,30 +532,35 @@ final class PlayTests: XCTestCase {
         until("the clocks run \(what)", 30) { $0.number("ride.t") > was.number("ride.t") + 1 && $0.number("sound.t") > was.number("sound.t") + 1 }
     }
 
-    // MARK: all ten rides, by themselves, in real time
+    // MARK: all ten rides, in real time
 
+    /// Ride after ride, as a child plays them: the arrows to its park, the green button, a finger wherever the game asks for one, the result, the green arrow.
     private func tour(_ rides: [Int]) {
-        let list = rides.map(String.init).joined(separator: ",")
-        start(["-save", Self.veteran(#""sun":2,"zebra":1"#), "-play", list])
-        until("the title", Self.cold) { $0.mode == "title" }
-        var last = "", left = rides.count, from = Date(), heard = 0.0, silent = 0
-        let end = Date().addingTimeInterval(Double(rides.count) * 190)
-        while left > 0 {
-            let now = look(), id = now.text("ride.id"), state = now.text("ride.state"), here = "\(id)-\(state)"
-            heard = max(heard, now.number("sound.voice"))
-            if now.number("sound.quiet") > 4 { silent += 1 }
-            if !state.isEmpty, here != last {
-                last = here
-                usleep(state == "ride" ? 9_000_000 : 1_600_000)
-                keep(here)
+        _ = park(["-save", Self.veteran(#""sun":2,"zebra":1"#)])
+        var quiet = 0
+        for i in rides {
+            for _ in 1...12 {
+                sleep(1)                                                        // the parks glide for a moment
+                let at = Int(until("a park", 60) { $0.mode == "hub" && $0.still }.number("at"))
+                if at == i { break }
+                tap(at < i ? "nextst" : "prev")
+                until("the park beside it", 20) { Int($0.number("at")) != at }
             }
-            let rest = (now.at("rides") as? [Any])?.count ?? 0
-            if now.mode == "res", last != "res", now.still { last = "res"; sleep(3); keep("\(rides[rides.count - left])-result"); note("ride \(rides[rides.count - left]): \(Int(Date().timeIntervalSince(from))) s, loudest voice \(heard), speed \(now.line("speed")), stars \(now.line("saved.stars")), errors \(now.errors)"); from = Date(); XCTAssertGreaterThan(heard, 0.05, "nobody spoke"); heard = 0 }
-            if rest < left { left = rest }
-            if Date() > end { keep("failed"); XCTFail("the tour did not end, \(left) rides left. \(now.short)"); return }
-            usleep(200_000)
+            XCTAssertEqual(Int(look().number("at")), i, "the arrows do not lead to this park")
+            let before = look().number("fingers.down"), from = Date()
+            go()
+            let id = look().text("ride.id"), end = play(300, pictures: id)
+            sleep(3)
+            keep("\(id)-result")
+            note("ride \(i), \(id): \(Int(Date().timeIntervalSince(from))) s, \(Int(end.number("fingers.down") - before)) touches, loudest voice \(loudest), speed \(end.line("speed")), stars \(end.line("saved.stars")), errors \(end.errors)")
+            XCTAssertGreaterThan(loudest, 0.05, "nobody spoke")
+            XCTAssertGreaterThan(end.number("saved.stars.\(id)"), 0, "no star for this ride")
+            quiet += silent
+            tap("onward")
+            until("the parks again", 60) { $0.mode == "hub" && $0.still }
+            sleep(2)
         }
-        note("tour \(list) done, moments of silence longer than 4 s: \(silent)")
+        note("tour \(rides.map(String.init).joined(separator: ",")) done, moments of silence longer than 4 s: \(quiet)")
     }
 
     func testE_TourOne() { tour([0, 1, 2, 3, 4]) }

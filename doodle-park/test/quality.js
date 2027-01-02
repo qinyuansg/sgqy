@@ -1,4 +1,4 @@
-// The picture quality finds its place by itself: on a fast phone, in battery mode, on a slow phone, after one hot afternoon, and on a phone that is busy in its first minute.
+// The picture quality finds its place by itself: on a fast phone, in battery mode, on a slow phone, after one hot afternoon, on phones that are busy for a while, and on one that gets hot again and again.
 const L = require('./lib.js');
 (async () => {
   const { b, p, errs } = await L.open({ page: 'test/blank.html', hash: '' });
@@ -20,12 +20,14 @@ const L = require('./lib.js');
     v = visit(s, slow); say(v.end === first && v.bad < 8, `the same phone, the next visit: steps ${v.steps}, ${v.bad} of 300 s too slow`);
     s = { tier: null }; v = visit(s, hot, 120); const warm = v.end, seen = []; for (let i = 0; i < 3; i++) seen.push(visit(s, fast, 120).end); say(warm > 0 && seen[0] === 0, `one hot afternoon ends at step ${warm}; the next visits: ${seen}`);
     s = { tier: null }; v = visit(s, busy); say(Math.max(...v.steps) > 1 && v.end === 0, `a phone that is busy for its first 30 s, as after an installation: steps ${v.steps}, sharp again in the same visit`);
+    let below = 0; for (let k = 0; k < 400; k++) { const end = 15 + rnd() * 60, cpu = 8 + rnd() * 14, px = 1 + rnd() * 5, load = Array.from({ length: 90 }, () => .6 + rnd() * 1.5); if (visit({ tier: null }, (d, sh, t) => t < end ? Math.max(16.7, (cpu + px * d * d + sh / 300) * load[t | 0]) : 16.7, 600).end) below++; } say(!below, `400 phones that are busy in an irregular way for 15 to 75 s: ${below} stay below the best picture`);
+    let heat = 0; v = visit({ tier: null }, (d, sh) => { const work = 4 + 2.2 * d * d + sh / 400; heat = Math.max(0, heat + (work > 14 ? 1 : -1)); return Math.max(16.7, work * (heat > 3000 ? 1.7 : 1)); }, 900); const back = v.steps.filter((k, i) => i && !k).length; say(back === 1 && v.end === 1 && v.bad < 12, `a phone that gets hot whenever the picture is at its best: steps ${v.steps}, one second chance, ${v.bad} of 900 s too slow`);
     return out;
   });
   let bad = 0; const say = (ok, t) => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', t); }; for (const [ok, t] of r) say(ok, t); await b.close();
   // the real game behind a real curtain: from the lowest step to the one with a shadow
   const g = await L.open({ touch: true, save: L.save({ stars: { sun: 2 }, s: { moods: [], tier: 5 } }) }); await g.p.waitForSelector('#title.on', { timeout: 40000 }); await g.p.waitForTimeout(600);
-  const at = () => g.p.evaluate(() => ({ mode: game.mode, t: game.Q.t, shadow: game.hub.light.d.castShadow ? game.hub.light.d.shadow.mapSize.x : 0, saved: game.save.tier })), a = await at(); await g.p.evaluate(() => { game.Q.smooth = 12; game.Q.before = 0; game.Q.done = false; }); await g.p.tap('#title [data-a=start]'); await g.p.waitForFunction(() => game.mode === 'hub' && document.querySelector('#hub.on'), null, { timeout: 20000 }); const c = await at();
+  const at = () => g.p.evaluate(() => ({ mode: game.mode, t: game.Q.t, shadow: game.hub.light.d.castShadow ? game.hub.light.d.shadow.mapSize.x : 0, saved: game.save.tier })), a = await at(); await g.p.evaluate(() => { game.Q.smooth = 12; game.Q.before = 0; }); await g.p.tap('#title [data-a=start]'); await g.p.waitForFunction(() => game.mode === 'hub' && document.querySelector('#hub.on'), null, { timeout: 20000 }); const c = await at();
   say(a.t === 4 && a.shadow === 0 && c.t === 3 && c.shadow === 512 && c.saved === 3, `behind the curtain from step ${a.t} (shadow ${a.shadow}) to step ${c.t} (shadow ${c.shadow})`); await g.p.screenshot({ path: 'out/quality.png' }); await g.b.close();
   errs.push(...g.errs); if (errs.length) bad++; console.log(`${bad} bad, errors:`, errs.slice(0, 3).join(' | ') || 'none'); process.exit(bad ? 1 : 0);
 })();
