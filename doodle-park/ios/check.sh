@@ -38,8 +38,8 @@ while kill -0 $X 2>/dev/null; do
   OLD=$(tail -1 "$OUT/log.txt" | sed -nE 's/.*Terminate com\.huahuaxingla\.doodlepark:([0-9]+)$/\1/p')      # between two tests the app is closed; a busy Mac sometimes does not manage it
   if [ -n "$OLD" ]; then STUCK=$((STUCK + 1)); [ $STUCK != 5 ] || { kill -9 "$OLD" 2>/dev/null; echo "the app did not close within 20 seconds and was ended"; }; else STUCK=0; fi
   if [ $((T % 30)) = 0 ]; then                                         # does it talk to anybody, and how much memory does it take?
-    P=$(pgrep -f 'DoodlePark.app/DoodlePark|com.apple.WebKit' | tr '\n' ','); APP=$(pgrep -f 'DoodlePark.app/DoodlePark')
-    [ -z "$APP" ] || { LOOKS=$((LOOKS + 1)); lsof -nP -i -a -p "${P%,}" 2>/dev/null | tail -n +2 >> "$OUT/net.txt"; ps -axo rss=,comm= | awk '/WebKit.WebContent/ { a += $1 } /WebKit.GPU/ { b += $1 } /DoodlePark.app\/DoodlePark$/ { c += $1 } END { printf "%d %d %d\n", a / 1024, b / 1024, c / 1024 }' >> "$OUT/memory.txt"; }
+    APP=$(pgrep -f 'DoodlePark.app/DoodlePark'); P=$(pgrep -f 'DoodlePark.app/DoodlePark|com.apple.WebKit' | tr '\n' ',')      # the app first: with an empty list lsof would show every program of this Mac
+    [ -z "$APP" ] || [ -z "$P" ] || { LOOKS=$((LOOKS + 1)); lsof -nP -i -a -p "${P%,}" 2>/dev/null | tail -n +2 >> "$OUT/net.txt"; ps -axo rss=,comm= | awk '/WebKit.WebContent/ { a += $1 } /WebKit.GPU/ { b += $1 } /DoodlePark.app\/DoodlePark$/ { c += $1 } END { printf "%d %d %d\n", a / 1024, b / 1024, c / 1024 }' >> "$OUT/memory.txt"; }
   fi
   [ $((T % 60)) != 0 ] || { give_way; I=$(look 2); echo "$(date +%T) load $(sysctl -n vm.loadavg | cut -d' ' -f2), idle $I%, memory free $(memory_pressure 2>/dev/null | tail -1 | grep -oE '[0-9]+%'), busy: $(busy 1 6) $(grep -E '^NOTE|Test Case|error:' "$OUT/log.txt" | tail -1 | cut -c1-260)"; }
   [ $(date +%s) -lt $END ] || { echo "error: stopped, ${LIMIT:-3000} seconds after the beginning" >> "$OUT/log.txt"; kill $X; sleep 5; kill -9 $X 2>/dev/null; }
