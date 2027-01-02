@@ -76,8 +76,10 @@ export class Hub {
   // ---- islands ----
   home(i, now = true) { this.leaveTitle(); this.leaveNook(); this.mode = 'hub'; this.ring.visible = true; if (i != null) this.go(i, now); this.shot('hub', now); this.star.show = 0; this.near(); }
   /** Build the island in front first, then its neighbours, one at a time in quiet moments. */
-  /** Make the first islands ready while the title is still showing. */
-  warm(i) { if (this.mode === 'title' && i < N) { this.to = this.a = i; this.near(); } }
+  /** Make the first islands ready during the title and the story. */
+  warm(i) { if (/title|story/.test(this.mode) && i < N) { this.to = this.a = i; this.near(); } }
+  /** The curtain waits for the island in front, but never longer than five seconds. */
+  async there() { const q = this.isles[this.i], t = performance.now(); while (q && !q.built && performance.now() - t < 5000) await new Promise(r => setTimeout(r, 40)); }
   near() {
     const i = this.i; this.want = [i, i + 1, i - 1, i + 2, i - 2].filter(k => k >= 0 && k < N); this.li = i; if (i >= N - 2) this.buildStudio(); if (i < N) this.isles[i].sharp();
     this.isles.forEach((q, k) => { if (!q.busy || abs(k - i) <= 3) return; q.dispose(); const n = this.isles[k] = new Isle(LEVELS[k]); n.o.position.copy(q.o.position); n.o.rotation.copy(q.o.rotation); this.ring.add(n.o); n.state(!!me().stars[n.id], this.open(k)); });
