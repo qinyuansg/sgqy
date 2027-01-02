@@ -497,10 +497,11 @@ final class PlayTests: XCTestCase {
         while Date().timeIntervalSince(taken) < 35 { usleep(500_000) }         // never three times in half a minute: no phone does that
         let before = look(), full = colours(), lost = before.number("lost"), page = before.line("before")
         if home { XCUIDevice.shared.press(.home); sleep(3) }
-        taken = Date()
         note("TAKE THE GRAPHICS AWAY, \(place)")
-        let from = Date()
         if home { sleep(8); app.activate() }
+        until("the graphics go away \(place)", 240) { $0.number("lost") > lost || $0.line("before") != page }      // a busy Mac does it late; the game is only asked from here on
+        taken = Date()
+        let from = taken
         let now = until("the graphics are back \(place)", 90) {
             home && $0.line("before") != page && $0.mode == "title" && $0.still && $0.button("start") != nil
                 || $0.number("lost") > lost && $0.number("back") >= $0.number("lost") && !$0.yes("dark") && ready($0)

@@ -31,10 +31,11 @@ take_away() {                                                           # only f
 }
 TEST_RUNNER_KILLER=yes xcodebuild test-without-building -parallel-testing-enabled NO -project "$HERE/DoodlePark.xcodeproj" -scheme DoodlePark -destination "platform=iOS Simulator,id=$ID" -derivedDataPath "$DERIVED" -resultBundlePath "$OUT/tests.xcresult" \
   -collect-test-diagnostics never -test-timeouts-enabled YES -default-test-execution-time-allowance 1500 -maximum-test-execution-time-allowance 1500 $ONLY > "$OUT/log.txt" 2>&1 &
-X=$!; T=0; LOOKS=0; STUCK=0; TAKEN=0                                                     # a test that hangs has to say so instead of using up the Mac
+X=$!; T=0; LOOKS=0; STUCK=0                                                     # a test that hangs has to say so instead of using up the Mac
+( TAKEN=0; while kill -0 $X 2>/dev/null; do sleep 1; N=$(grep -c "^NOTE .*TAKE THE [PG]" "$OUT/log.txt"); [ "$N" -gt $TAKEN ] || continue; TAKEN=$N      # testF and testG wait for this, so it does not wait for anything below
+  case "$(grep "^NOTE .*TAKE THE [PG]" "$OUT/log.txt" | tail -1)" in *"THE PAGE"*) take_away WebContent ;; *) take_away GPU ;; esac; done ) &
 while kill -0 $X 2>/dev/null; do
   sleep 5; T=$((T + 5))
-  N=$(grep -c "^NOTE .*TAKE THE [PG]" "$OUT/log.txt"); if [ "$N" -gt $TAKEN ]; then TAKEN=$N; case "$(grep "^NOTE .*TAKE THE [PG]" "$OUT/log.txt" | tail -1)" in *"THE PAGE"*) take_away WebContent ;; *) take_away GPU ;; esac; fi      # testF and testG
   OLD=$(tail -1 "$OUT/log.txt" | sed -nE 's/.*Terminate com\.huahuaxingla\.doodlepark:([0-9]+)$/\1/p')      # between two tests the app is closed; a busy Mac sometimes does not manage it
   if [ -n "$OLD" ]; then STUCK=$((STUCK + 1)); [ $STUCK != 5 ] || { kill -9 "$OLD" 2>/dev/null; echo "the app did not close within 20 seconds and was ended"; }; else STUCK=0; fi
   if [ $((T % 30)) = 0 ]; then                                         # does it talk to anybody, and how much memory does it take?
