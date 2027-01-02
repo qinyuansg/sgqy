@@ -63,7 +63,7 @@ on.panel = open => { if (ride) return; if (open) input.disable(); else { g = nul
 // ---- playground ----
 const music = () => { A.music('park', 0); A.setHeat(0); };
 /** Change scenes behind the crayon curtain. Nothing can be pressed until it has opened again. */
-async function curtain(c, f) { busy = true; hold(); try { await UI.wipe(c, async () => { await f(); Q.hold(); draw(); }); } catch (e) { (R.getContext().isContextLost() ? console.log : console.error)(e); if (ride) endRide(); goHub(hub.i); } busy = false; hold(); if (gone) away(); }
+async function curtain(c, f) { busy = true; hold(); try { await UI.wipe(c, async () => { await f(); Q.rise(); Q.hold(); draw(); }); } catch (e) { (R.getContext().isContextLost() ? console.log : console.error)(e); if (ride) endRide(); goHub(hub.i); } busy = false; hold(); if (gone) away(); }
 function goHub(i) { C.stop(); hub.hands = null; UI.tray(''); UI.breath(''); hub.home(i, true); hub.refresh(); mode = 'hub'; cur = -1; idle = 0; nags = 0; UI.show('hub'); music(); A.prime(mooded() ? [] : ['mood', ...MOODS.map(m => 'md_' + m[0])], 'go', [i, i + 1, i - 1].map(j => LEVELS[j] && 'w_' + LEVELS[j].id), 'next', 'love', 'lock', 'jar', 'who'); }
 /** When this browser still keeps the sound back, the hand shows a short tap once more. After that the game begins in any case. */
 on.start = async () => { if (busy || mode !== 'title') return; A.unlock(); if (!urged && await A.needsTap()) { urged = true; UI.handOn('start'); return; } if (busy || mode !== 'title') return; A.applyVolumes(); music(); if (!save.story) tale(); else { const hi = A.talk(mooded() ? ['hey', 'title'] : ['hey'], .2); curtain(SOFT, () => goHub(startAt())).then(() => hello(hi)); } };

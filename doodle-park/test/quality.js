@@ -1,4 +1,4 @@
-// The picture quality finds its place by itself: on a fast phone, a phone in battery mode, a slow phone, and after one hot afternoon.
+// The picture quality finds its place by itself: on a fast phone, in battery mode, on a slow phone, after one hot afternoon, and on a phone that is busy in its first minute.
 const L = require('./lib.js');
 (async () => {
   const { b, p, errs } = await L.open({ page: 'test/blank.html', hash: '' });
@@ -6,16 +6,26 @@ const L = require('./lib.js');
     const { Quality, TIERS } = await import('/js/quality.js'), main = await (await fetch('/js/main.js')).text(), out = [], say = (ok, t) => out.push([ok, t]);
     // the way the game itself begins: what it makes of the saved step
     const from = new Function('save', 'return ' + main.match(/new Quality\((.+?), tier\)/)[1]);
-    let n = 0; const rnd = () => ((n = (n * 1103515245 + 12345) % 2147483648) / 2147483648);
-    /** One visit: `ms` tells how long a frame takes with these pixels and this shadow. Returns the steps, the last one is saved. */
-    const visit = (save, ms, s = 120) => { let now, t = 0, bad = 0; const steps = [], q = new Quality(from(save), (k, [d, sh]) => { steps.push(k); now = ms(d, sh); }); while (t < s * 1000) { const f = now * (.94 + rnd() * .12); q.frame(f); t += f; if (f > 24) bad += f / 1000; } save.tier = q.t; return { steps, end: q.t, bad: +bad.toFixed(1) }; };
-    const fast = () => 16.7, battery = () => 33.3, slow = (d, sh) => Math.max(16.7, 6 + 9.5 * d * d + sh / 300), hot = (d, sh) => 1.9 * Math.max(16.7, 5 + 2.5 * d * d + sh / 300);
+    let n = 7; const rnd = () => ((n = (n * 1103515245 + 12345) % 2147483648) / 2147483648);
+    /** One visit with a curtain every 40 s. `ms` tells how long a frame takes with these pixels, this shadow, at this second. The last step is saved. */
+    const visit = (save, ms, s = 300) => {
+      let now, t = 0, bad = 0, next = 6; const steps = [], q = new Quality(from(save), (k, [d, sh]) => { steps.push(k); now = a => ms(d, sh, a); });
+      while (t < s * 1000) { const f = now(t / 1000) * (.94 + rnd() * .12); q.frame(f); t += f; if (f > 24) bad += f / 1000; if (t > next * 1000) { next += 40; q.rise(); q.hold(); } }
+      save.tier = q.t; return { steps, end: q.t, bad: +bad.toFixed(1) };
+    };
+    const fast = () => 16.7, battery = () => 33.3, slow = (d, sh) => Math.max(16.7, 6 + 9.5 * d * d + sh / 300), hot = (d, sh) => 1.9 * Math.max(16.7, 5 + 2.5 * d * d + sh / 300), busy = (d, sh, t) => t < 30 ? 14 + 9 * d * d + sh / 90 : 16.7;
     let s = { tier: null }, v = visit(s, fast); say(v.end === 0 && v.steps.length === 1, `a fast phone stays at the best picture: ${v.steps}`);
-    s = { tier: null }; v = visit(s, battery); say(v.end === 0, `a phone held at 30 frames by its battery mode: steps ${v.steps}, ends at ${v.end}`);
-    s = { tier: null }; v = visit(s, slow); const first = v.end; say(first > 0 && slow(...TIERS[first]) < 24, `a slow phone: steps ${v.steps}, a frame takes ${slow(...TIERS[0]).toFixed(0)} ms at first and ${slow(...TIERS[first]).toFixed(0)} ms then, ${v.bad} s too slow`);
-    v = visit(s, slow); say(v.end === first && v.steps.length <= 2, `the same phone, the next visit: steps ${v.steps}, ${v.bad} s too slow`);
-    s = { tier: null }; v = visit(s, hot); const warm = v.end, seen = []; for (let i = 0; i < 5; i++) seen.push(visit(s, fast).end); say(warm > 0 && seen[seen.length - 1] === 0, `one hot afternoon ends at step ${warm}; the next visits: ${seen}`);
+    s = { tier: null }; v = visit(s, battery); say(v.end === 0 && v.steps.length === 3, `a phone held at 30 frames by its battery mode: steps ${v.steps}, ends at ${v.end}`);
+    s = { tier: null }; v = visit(s, slow); const first = v.end, tries = v.steps.filter((k, i) => i && k < v.steps[i - 1]).length; say(first > 0 && slow(...TIERS[first]) < 24 && tries <= 1, `a slow phone: steps ${v.steps}, a frame takes ${slow(...TIERS[0]).toFixed(0)} ms at first and ${slow(...TIERS[first]).toFixed(0)} ms then, ${v.bad} of 300 s too slow`);
+    v = visit(s, slow); say(v.end === first && v.bad < 8, `the same phone, the next visit: steps ${v.steps}, ${v.bad} of 300 s too slow`);
+    s = { tier: null }; v = visit(s, hot, 120); const warm = v.end, seen = []; for (let i = 0; i < 3; i++) seen.push(visit(s, fast, 120).end); say(warm > 0 && seen[0] === 0, `one hot afternoon ends at step ${warm}; the next visits: ${seen}`);
+    s = { tier: null }; v = visit(s, busy); say(Math.max(...v.steps) > 1 && v.end === 0, `a phone that is busy for its first 30 s, as after an installation: steps ${v.steps}, sharp again in the same visit`);
     return out;
   });
-  let bad = 0; for (const [ok, t] of r) { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', t); } if (errs.length) bad++; console.log(`${bad} bad, errors:`, errs.slice(0, 3).join(' | ') || 'none'); await b.close(); process.exit(bad ? 1 : 0);
+  let bad = 0; const say = (ok, t) => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', t); }; for (const [ok, t] of r) say(ok, t); await b.close();
+  // the real game behind a real curtain: from the lowest step to the one with a shadow
+  const g = await L.open({ touch: true, save: L.save({ stars: { sun: 2 }, s: { moods: [], tier: 5 } }) }); await g.p.waitForSelector('#title.on', { timeout: 40000 }); await g.p.waitForTimeout(600);
+  const at = () => g.p.evaluate(() => ({ mode: game.mode, t: game.Q.t, shadow: game.hub.light.d.castShadow ? game.hub.light.d.shadow.mapSize.x : 0, saved: game.save.tier })), a = await at(); await g.p.evaluate(() => { game.Q.smooth = 12; game.Q.before = 0; game.Q.done = false; }); await g.p.tap('#title [data-a=start]'); await g.p.waitForFunction(() => game.mode === 'hub' && document.querySelector('#hub.on'), null, { timeout: 20000 }); const c = await at();
+  say(a.t === 4 && a.shadow === 0 && c.t === 3 && c.shadow === 512 && c.saved === 3, `behind the curtain from step ${a.t} (shadow ${a.shadow}) to step ${c.t} (shadow ${c.shadow})`); await g.p.screenshot({ path: 'out/quality.png' }); await g.b.close();
+  errs.push(...g.errs); if (errs.length) bad++; console.log(`${bad} bad, errors:`, errs.slice(0, 3).join(' | ') || 'none'); process.exit(bad ? 1 : 0);
 })();
