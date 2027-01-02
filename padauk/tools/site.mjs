@@ -12,7 +12,6 @@ if (!process.argv[2] || existsSync(to)) { console.error('Give the name of a new 
 
 await mkdir(to, { recursive: true });
 for (const d of ['css', 'js', 'icons']) await cp(join(from, d), join(to, d), { recursive: true });
-await writeFile(join(to, '.nojekyll'), '');
 await writeFile(join(to, 'household.js'), `// The website copy. The real child comes out of the private link, never from this file.
 export default { door: true, child: { name: 'Mia', dob: '2023-06-10', she: 'she' } };
 `);
