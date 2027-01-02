@@ -1,7 +1,9 @@
 // Starts the page: the sample home, or the family's real home once they have set it up.
 import { html, render, useState, useEffect, useMemo, useRef } from './lib/h.js';
 import household from '../household.js';
-import { memoryStore, localStore, sharedStore } from './store.js';
+import { memoryStore, sharedStore, localStore } from './store.js';
+import { Door, settle, recall, remember, forget, openStore, linkUp, newPassword, newToken, linkOf } from './door.js';
+import { codeIn } from './lock.js';
 import { demoSeed, demoAt, DEMO_DAY, DEMO_TIMES } from './demo.js';
 import { useMakeApp, Phone, fullName } from './shell.js';
 import { sgNow, clockS, mins, DAY3, DAYS, isDate, fmt } from './dates.js';
@@ -83,8 +85,8 @@ const onPhone = (where) => ({
   async get() { try { return JSON.parse(box.get('private') || '{}'); } catch { return {}; } },
   set(v, fail) { if (!box.set('private', JSON.stringify(v))) fail?.(); },
 });
-function privatePage(db, uid, owner) {
-  if (!db) return onPhone('Saved on this phone only.');
+function privatePage(db, uid, owner, site) {
+  if (!db) return onPhone(site ? 'Saved on this phone only. Please add Padauk to your home screen, so the phone keeps it.' : 'Saved on this phone only.');
   if (owner || !uid) return onPhone('This phone uses the family’s account, so this page is saved on this phone only.');
   const doc = db.doc(`data/users/${uid}/private`);
   let fail = null;
@@ -96,10 +98,10 @@ function privatePage(db, uid, owner) {
   };
 }
 
-async function connect() {
+async function connect(key) {
   const use = async (n) => { try { return (await window.claude?.use?.(n)) || null; } catch { return null; } };
   const db = window.claude?.use ? await use('db') : null;
-  if (!db) return { store: localStore(), owner: null, priv: privatePage(null), shared: false };
+  if (!db) return { store: key ? await openStore(key) : localStore(), owner: null, priv: privatePage(null, '', false, Boolean(key)), shared: false };
   const user = await use('user');
   const owner = (await user?.isOwner?.()) ?? false;
   const editor = (await user?.canEdit?.()) ?? owner;
@@ -110,7 +112,8 @@ async function connect() {
 
 /* ---------- the page ---------- */
 
-const useTick = (store) => { const [, set] = useState(0); useEffect(() => (store ? store.subscribe((v) => set(v)) : undefined), [store]); };
+// draws again after every change, also after one that came in before this page was listening
+const useTick = (store) => { const [, set] = useState(0); useEffect(() => { if (!store) return undefined; set(store.version); return store.subscribe((v) => set(v)); }, [store]); };
 function useWidth() {
   const [w, set] = useState(innerWidth);
   useEffect(() => { const f = () => set(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
@@ -138,10 +141,11 @@ function useNow(live) {
   return now;
 }
 
-function App({ was }) {
+function App({ was, first }) {
   const w = useWidth();
   const dark = useDark();
   const [live, setLive] = useState(null);
+  const [key, setKey] = useState(first); // what the private link carried, on the website copy only
   const [time, setTime] = useState(was.time || '10:20');
   const [view, setView] = useState(was.view || (location.hash === '#family' ? 'fam' : 'her'));
   const [role, setRole] = useState(was.role || (location.hash === '#her' ? 'her' : location.hash === '#family' ? 'fam' : box.get('role')));
@@ -152,24 +156,32 @@ function App({ was }) {
   const demo = useMemo(() => memoryStore(demoAt(seed, time)), []);
   const notes = useRef({});
 
-  useEffect(() => { let on = true; connect().then((c) => on && setLive(c)); return () => { on = false; }; }, []);
+  useEffect(() => { let on = true; connect(first).then((c) => on && setLive(c)); return () => { on = false; }; }, []);
   useTick(live?.store); useTick(demo);
   App.state = { time, view, role };
 
   const started = Boolean(live?.store.get('plan/home')?.started);
   const now = useNow(started && !sample);
-  const knew = box.get('home') === '1';
+  const knew = box.get('home') === '1' || Boolean(key?.data.g);
   useEffect(() => { if (started) box.set('home', '1'); }, [started]);
   const go = (t) => { setTime(t); demo.load(demoAt(seed, t)); };
+  const change = (k, store) => { setKey(k); if (store) { live.store.close?.(); setLive({ ...live, store }); } };
+  const link = key && live && {
+    on: Boolean(key.data.g), url: linkOf(key),
+    connect: async (token, word, say) => { const n = await linkUp(key, live.store, token, word, say); change(n.key, n.store); },
+    password: async (word) => change(await newPassword(key, word)),
+    renew: async (token, word, say) => { const n = await newToken(key, live.store, token, word, say); change(n.key, n.store); return n.gone; },
+    out: async (sure) => { if (!sure) await live.store.flush?.(); live.store.forget?.(); forget(); box.set('role', ''); location.reload(); },
+  };
   const pick = (r) => { setRole(r); setPeek(false); box.set('role', r); open.her = null; open.fam = null; };
 
-  if (setup) return html`<${Setup} live=${live} dark=${dark} was=${was.form} onBack=${() => { App.form = null; setSetup(false); }} onDone=${() => { App.form = null; pick('fam'); open.fam = 'house'; setSample(false); setSetup(false); }} />`;
+  if (setup) return html`<${Setup} live=${live} dark=${dark} was=${was.form} onBack=${() => { App.form = null; setSetup(false); }} onDone=${() => { App.form = null; pick('fam'); open.fam = 'house'; open.link = Boolean(link && !link.on); setSample(false); setSetup(false); }} />`;
 
   // a phone that already knows its home waits for it instead of flashing the sample
   const here = Boolean(live) && (live.store.ready || live.store.stale); // every part has arrived
   const waiting = (started || knew) && !here;
   if (waiting && !sample) {
-    return html`<main class="opening"><${Art} svg=${flower(84)} /><b>Opening your home</b>${live?.store.stale && html`<p>This takes longer than usual. Please check the internet.</p><button type="button" class="tx" onClick=${() => location.reload()}>Try again</button>`}</main>`;
+    return html`<main class="opening"><${Art} svg=${flower(84)} /><b>Opening your home</b>${live?.store.stale && html`<p>${live.store.error || 'This takes longer than usual. Please check the internet.'}</p><button type="button" class="tx" onClick=${() => location.reload()}>Try again</button>`}</main>`;
   }
 
   if (started && !sample) {
@@ -178,7 +190,7 @@ function App({ was }) {
     const common = { dark, priv: live.priv, switchRole: () => { setRole(null); setPeek(false); box.set('role', ''); }, lookSample: () => setSample(true) };
     const share = live.share && live.owner ? html`<claude-share hidden><button type="button" class="tx">Share</button></claude-share>` : null;
     const wide = w >= 900 && me === 'fam';
-    const fam = { ...common, share, showHer: wide ? null : () => setPeek(true) };
+    const fam = { ...common, share, link, askLink: () => { const a = open.link; open.link = false; return a; }, showHer: wide ? null : () => setPeek(true) };
     if (wide) {
       return html`<main class="stage pair" style=${{ '--wv': 'none' }}><div class="dev"><p>Family</p><div class="device"><${Side} side="fam" store=${live.store} now=${now} frame extra=${fam} /></div></div>
         <div class="dev"><p>${fullName(live.store.get('plan/home'))}’s app, to look at</p><div class="device"><${Side} side="her" store=${live.store} now=${now} readonly frame extra=${common} /></div></div></main>`;
@@ -249,15 +261,22 @@ function Setup({ live, dark, was, onBack, onDone }) {
       <span class="q">How the app speaks about ${v.child || 'the child'}</span><${Seg} label="Pronoun" value=${v.she} items=${[['', 'Name only'], ['she', 'She'], ['he', 'He']]} onChange=${(x) => put({ she: x })} />
       <div class="tell-t"><span>${v.child || 'The child'} goes to preschool</span><${Toggle} on=${v.school} label="Goes to preschool" onChange=${(x) => put({ school: x })} /></div></section>
     <section><h2>Her weekly rest day</h2><div class="wd7" role="radiogroup" aria-label="Weekly rest day">${ORDER.map((d) => html`<button type="button" role="radio" aria-checked=${v.rest === d} aria-label=${DAYS[d]} class=${v.rest === d ? 'on' : ''} onClick=${() => put({ rest: d })}>${DAY3[d]}</button>`)}</div><p class="hint">Agree on it together. No jobs are planned on this day.</p></section>
-    <button type="submit" class="btn main wide" disabled=${!ok}>Start</button><p class="hint ctr">${!live ? '' : live.shared ? 'Saved in the private space of this page. Only people you invite can see it.' : 'Saved in this browser only. Open the page from Claude to use it on two phones.'}</p>
+    <button type="submit" class="btn main wide" disabled=${!ok}>Start</button><p class="hint ctr">${!live ? '' : household.door ? 'Next, you connect her phone.' : live.shared ? 'Saved in the private space of this page. Only people you invite can see it.' : 'Saved in this browser only. Open the page from Claude to use it on two phones.'}</p>
   </form></main><//>`;
 }
 
 /* ---------- go ---------- */
 
+const root = document.getElementById('root');
 function start(was = {}) {
   Object.assign(open, was.open || {}); Object.assign(drafts, was.drafts || {});
-  render(html`<${App} was=${was} />`, document.getElementById('root'));
+  const begin = (key) => { Object.assign(household.child, key?.data.c); render(html`<${App} was=${was} first=${key} />`, root); };
+  if (!household.door || window.claude?.use) { begin(null); return; }
+  // the website copy stays shut until the private link and the password fit
+  const enter = (k) => { settle(); render(null, root); begin(k); };
+  addEventListener('hashchange', () => { if (codeIn(location.href) && !recall()) location.reload(); }); // another link was opened in this window
+  const known = recall();
+  if (known) enter(remember(known)); else render(html`<${Door} onOpen=${(k) => enter(remember(k))} />`, root);
 }
 // a new version of the page opens with the same view and the same unsent words
 window.claude?.hot?.snapshot?.(() => ({ ...App.state, open: { ...open }, form: App.form || null, drafts: { ...drafts } }));

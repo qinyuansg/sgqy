@@ -1,5 +1,5 @@
 // The family's Home tab: the facts only they know, the tea talk, and the same transparency list she has.
-import { html } from '../lib/h.js';
+import { html, useEffect } from '../lib/h.js';
 import { useApp, Icon, Art, Btn, Row, Seg, Flowers, useDraft } from '../ui.js';
 import { tea } from '../art.js';
 import { weekId, near, isDate } from '../dates.js';
@@ -8,14 +8,19 @@ import { TEA, TEA_HER, STARS } from '../data/phrases.js';
 import { teaLatest } from '../insights.js';
 import { About } from '../helper/child.js';
 import { Seen, Know, TeaCard } from '../helper/me.js';
+import { Connect, FamilyLink } from './link.js';
 
 export function FamHome() {
   const app = useApp();
   const filled = FACTS.filter((f) => app.child[f.id]).length;
   const open = (t, c) => app.push({ t, c, back: 'Home' });
   const fam = app.home.family || [];
+  const alone = app.link && !app.link.on; // this home is still on one phone only
+  const join = () => open('Connect her phone', Connect);
+  useEffect(() => { if (app.askLink?.() && alone) join(); }, []); // right after the first questions
   const need = [!app.home.address && 'address', !fam.some((p) => p?.phone) && 'phone numbers', filled < 3 && `${app.childName}’s facts`].filter(Boolean);
   return html`<header class="plain-h"><h1>Our home</h1></header><div class="body">
+    ${alone && html`<div class="wake join"><${Icon} n="device-mobile" s=${34} /><div><b>Connect her phone</b><p>Your home is only on this phone now.</p></div><${Btn} k="main" onClick=${join}>Connect both phones<//></div>`}
     ${need.length > 0 && html`<div class="soft-note"><${Icon} n="first-aid" s=${28} /><p><b>Please fill in: ${need.join(', ')}.</b> ${app.name} needs these if something happens to ${app.childName}.</p></div>`}
     <div class="rows"><${Row} ic="first-aid" tint="ask" t="Address and phone numbers" d=${app.home.address || 'Shown on the 995 page'} onClick=${() => open('Address and phones', Contacts)} />
       <${Row} ic="baby" tint="child" t=${`About ${app.childName}`} d=${`${filled} of ${FACTS.length} filled in`} onClick=${() => open(`About ${app.childName}`, About)} />
@@ -23,12 +28,13 @@ export function FamHome() {
     <h3 class="sec">${app.name}</h3><div class="rows"><${Row} ic="user-circle" tint="rest" t="Name and how you call each other" d=${`${app.name}, ${fam.map((p) => p?.call).filter(Boolean).join(' and ')}`} onClick=${() => open('Names', Names)} />
       <${Row} ic="eye" tint="home" t="What you can see, and what you cannot" d="She has the same list" onClick=${() => open('What you can see', Seen)} />
       <${Row} ic="lifebuoy" tint="clean" t="Good to know and helplines" d="Rest days, salary, windows, from MOM" onClick=${() => open('Good to know', Know)} /></div>
-    <h3 class="sec">This app</h3><div class="rows">${app.share && html`<div class="row"><${Icon} n="share-network" s=${26} /><span class="row-t"><b>Invite ${app.name}</b><small>Share with her email, as Editor</small></span>${app.share}</div>`}
+    <h3 class="sec">This app</h3><div class="rows">${app.link?.on && html`<${Row} ic="link" tint="ask" t="Family link" d="For her phone and for new phones" onClick=${() => open('Family link', FamilyLink)} />`}
+      ${app.share && html`<div class="row"><${Icon} n="share-network" s=${26} /><span class="row-t"><b>Invite ${app.name}</b><small>Share with her email, as Editor</small></span>${app.share}</div>`}
       ${app.showHer && html`<${Row} ic="device-mobile" tint="rest" t="Open her app" d=${app.demo ? 'Try what she sees' : 'To look at. Only she ticks.'} onClick=${app.showHer} />`}
       ${app.switchRole && html`<${Row} ic="users-three" tint="shop" t="Change who uses this phone" onClick=${app.switchRole} />`}
       ${app.lookSample && html`<${Row} ic="sparkle" tint="child" t="Look at the sample home" onClick=${app.lookSample} />`}
       ${app.startReal && html`<${Row} ic="house-line" tint="child" t="Start with our own home" d="Leave the sample" onClick=${app.startReal} />`}</div>
-    <p class="hint">${app.store.kind === 'shared' ? 'Saved in your private shared space. Both phones update by themselves.' : app.store.kind === 'local' ? 'Saved on this device only.' : 'This is a sample home. Nothing is saved.'}</p></div>`;
+    <p class="hint">${app.store.kind === 'shared' ? 'Saved in your private shared space. Both phones update by themselves.' : app.store.kind === 'vault' ? 'Saved in your own GitHub account, locked. Both phones update by themselves.' : app.store.kind === 'local' ? 'Saved on this device only.' : 'This is a sample home. Nothing is saved.'}</p></div>`;
 }
 
 function Contacts() {

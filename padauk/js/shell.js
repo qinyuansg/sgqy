@@ -97,7 +97,16 @@ export function Phone({ made, tabs, views, frame, dark }) {
       ${sheets.map((s) => html`<${SheetHost} key=${s.id} fn=${s.fn} close=${() => app.closeSheet(s.id)} />`)}
       <${Petals} burst=${burst} />
       <div class="toast-w" role="status" aria-live="polite">${toast && html`<div class="toast" key=${toast.id}><span>${toast.text}</span>${toast.undo && html`<button type="button" onClick=${() => { toast.undo(); setToast(null); }}>Undo</button>`}</div>`}</div>
-      ${app.store.error && html`<div class="err" role="alert">${app.store.error}</div>`}
+      <${StoreNote} app=${app} />
     </div></${AppCtx.Provider}>`;
 }
 const SheetHost = ({ fn, close }) => fn(close);
+
+// No internet is nobody's fault: a small line above the tabs. Only what needs a person is said on top.
+function StoreNote({ app }) {
+  const [read, setRead] = useState('');
+  const text = (app.side === 'her' && app.store.toHer) || app.store.error;
+  if (!text || text === read) return null;
+  return app.store.calm ? html`<p class="calm" role="status"><${Icon} n="globe-hemisphere-east" s=${16} />${text}</p>`
+    : html`<div class="err" role="alert"><p>${text}</p><button type="button" class="tx" onClick=${() => setRead(text)}>OK</button></div>`;
+}

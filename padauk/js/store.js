@@ -1,29 +1,30 @@
-// One small document store with three places to keep the data:
+// One small document store with four places to keep the data:
 //   memory  the sample home, nothing is saved
 //   local   this browser only
-//   shared  the page's private database, live on both phones
+//   shared  the private database of a claude.ai page, live on both phones
+//   vault   the family's own GitHub account, locked, live on both phones (vault.js)
 //
 // Documents are plain objects at 'collection/id'. Both sides only ever patch the
 // fields they own, so her ticks and the family's notes never overwrite each other.
 // A field is cleared by writing null, never by deleting it.
 
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+export const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 export function merge(a, b) {
   const out = { ...(isObj(a) ? a : {}) };
   for (const k of Object.keys(b)) out[k] = isObj(b[k]) ? merge(out[k], b[k]) : b[k];
   return out;
 }
-const clone = (v) => JSON.parse(JSON.stringify(v));
+export const clone = (v) => JSON.parse(JSON.stringify(v));
 
 export const COLLECTIONS = ['plan', 'days', 'sleep', 'asks', 'talk', 'kind', 'shop', 'tea', 'me'];
 
-function base(kind) {
+export function base(kind) {
   const cols = new Map(COLLECTIONS.map((c) => [c, new Map()]));
   const subs = new Set();
   const api = {
     kind,
     version: 0,
-    ready: kind !== 'shared',
+    ready: kind === 'memory' || kind === 'local',
     stale: false,
     error: '',
     get(path) { const [c, id] = path.split('/'); return cols.get(c)?.get(id); },
